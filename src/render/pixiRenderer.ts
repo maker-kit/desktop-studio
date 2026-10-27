@@ -3,6 +3,7 @@ import type { Geometry2D, LaserJob, Point, Rect, SceneObject, SceneState } from 
 import { geometryBounds, pointInPolygon, transformGeometry } from '../core/geometry';
 import type { IRenderer, SceneView } from './types';
 import { documentVarReader, readCanvasPalette, type CanvasPalette, type CanvasTheme } from './palette';
+import { watchHostResize, type Size } from './resize';
 
 interface ViewportState {
   zoom: number;
@@ -22,11 +23,11 @@ export class PixiRenderer implements IRenderer {
   private preview: LaserJob | null = null;
   private view: ViewportState = { zoom: 1, offsetX: 0, offsetY: 0 };
   private palette: CanvasPalette = readCanvasPalette(() => '', 'dark');
+  private stopResize: (() => void) | null = null;
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
       background: this.palette.appBackground,
-      resizeTo: host,
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
@@ -36,6 +37,19 @@ export class PixiRenderer implements IRenderer {
     this.app.stage.addChild(this.world);
     this.world.addChild(this.plate, this.grid, this.content, this.overlay);
     this.app.canvas.style.display = 'block';
+    this.stopResize = watchHostResize(host, (size) => this.resizeTo(size));
+  }
+
+  dispose(): void {
+    this.stopResize?.();
+    this.stopResize = null;
+  }
+
+  private resizeTo(size: Size): void {
+    if (this.app.screen.width === size.width && this.app.screen.height === size.height) return;
+    const resolution = Math.min(window.devicePixelRatio || 1, 2);
+    this.app.renderer.resize(size.width, size.height, resolution);
+    this.fit();
   }
 
   setTheme(theme: CanvasTheme): void {
