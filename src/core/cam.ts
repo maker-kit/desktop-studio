@@ -1,0 +1,162 @@
+import type { ContourNode, LaserJob, LaserPass, Point, ProjectState, SceneObject, SceneState } from './types';
+import { flattenClosed, geometryBounds, transformGeometry } from './geometry';
+import { resolvedLaser } from './commands';
+
+export interface ILaserCAM {
+  generate(state: SceneState): LaserJob;
+}
+
+export class ClipperLaserCAM implements ILaserCAM {
+  generate(state: SceneState): LaserJob {
+    return generateLaserJob({ scene: state, assets: new Map() });
+  }
+}
+
+export const laserCAM: ILaserCAM = new ClipperLaserCAM();
+
+export function generateLaserJob(project: ProjectState): LaserJob {
+  const passes: LaserPass[] = [];
+  let order = 0;
+  for (const object of project.scene.objects.values()) {
+    const layer = project.scene.layers.find((item) => item.id === object.layerId);
+    if (!layer?.visible) continue;
+    const laser = resolvedLaser(project, object);
+    const grayscale = Math.max(0, Math.min(100, laser.grayscale ?? 100));
+    const power = laser.mode === 'cut' ? laser.power : Math.round(laser.power * (grayscale / 100));
+    const worldGeometry = transformGeometry(object.geometry, object.transform);
+    let paths: Point[][] = [];
+    if (laser.mode === 'cut') {
+      paths = flattenClosed(worldGeometry).map((contour) => closePath(contour));
+      paths.push(...worldGeometry.open.map((path) => path.map((point) => ({ ...point }))));
+    } else {
+      paths = hatchGeometry(worldGeometry, laser.mode === 'depth' ? 1.0 : 0.6);
+    }
+    paths = sortPaths(paths);
+    if (paths.length === 0) continue;
+    const repeat = laser.mode === 'depth'
+      ? Math.max(laser.repeat, Math.ceil(Math.max(0, laser.depth ?? 0) / 0.1))
+      : laser.repeat;
+    passes.push({
+      mode: laser.mode,
+      paths,
+      power,
+      speed: laser.speed,
+      repeat,
+      depth: laser.mode === 'depth' ? (laser.depth ?? 0) : undefined,
+      sourceObjectIds: [object.id],
+      order: order++,
+    });
+  }
+  return { passes, createdAt: new Date().toISOString() };
+}
+
+export function laserJobToGcode(job: LaserJob): string {
+  const lines: string[] = [
+    '; Cavo laser job',
+    `; generated ${job.createdAt}`,
+    'G21 ; millimeters',
+    'G90 ; absolute positioning',
+    'M5 ; laser off',
+  ];
+  for (const pass of job.passes) {
+    lines.push('', `; pass ${pass.order + 1} ${pass.mode} power=${pass.power} speed=${pass.speed} repeat=${pass.repeat}`);
+    for (let repeat = 0; repeat < pass.repeat; repeat += 1) {
+      for (const path of pass.paths) {
+        if (path.length < 2) continue;
+        const first = path[0];
+        lines.push(`G0 X${format(first.x)} Y${format(first.y)}`);
+        lines.push(`M3 S${Math.round(pass.power * 10)}`);
+        for (let index = 1; index < path.length; index += 1) {
+          const point = path[index];
+          lines.push(`G1 X${format(point.x)} Y${format(point.y)} F${Math.round(pass.speed)}`);
+        }
+        lines.push('M5');
+      }
+    }
+  }
+  lines.push('M5', 'G0 X0 Y0', '; end');
+  return lines.join('\n') + '\n';
+}
+
+function format(value: number): string {
+  const fixed = value.toFixed(3);
+  return fixed.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1');
+}
+
+function closePath(contour: Point[]): Point[] {
+  if (contour.length === 0) return [];
+  const first = contour[0];
+  const last = contour[contour.length - 1];
+  if (Math.hypot(first.x - last.x, first.y - last.y) > 1e-5) return [...contour, { ...first }];
+  return contour.map((point) => ({ ...point }));
+}
+
+function hatchGeometry(geometry: ReturnType<typeof transformGeometry>, spacing: number): Point[][] {
+  const contours = flattenClosed(geometry);
+  if (contours.length === 0) return [];
+  const bounds = geometryBounds(geometry);
+  const paths: Point[][] = [];
+  const safeSpacing = Math.max(0.2, spacing);
+  for (let y = bounds.y + safeSpacing / 2; y < bounds.y + bounds.height; y += safeSpacing) {
+    const intersections: number[] = [];
+    for (const contour of contours) {
+      for (let index = 0; index < contour.length; index += 1) {
+        const a = contour[index];
+        const b = contour[(index + 1) % contour.length];
+        if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+          intersections.push(a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y));
+        }
+      }
+    }
+    intersections.sort((a, b) => a - b);
+    for (let index = 0; index + 1 < intersections.length; index += 2) {
+      if (intersections[index + 1] - intersections[index] > 0.01) {
+        paths.push([{ x: intersections[index], y }, { x: intersections[index + 1], y }]);
+      }
+    }
+  }
+  return paths;
+}
+
+function sortPaths(paths: Point[][]): Point[][] {
+  const remaining = [...paths];
+  const result: Point[][] = [];
+  let cursor: Point = { x: 0, y: 0 };
+  while (remaining.length > 0) {
+    let bestIndex = 0;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const first = remaining[index][0];
+      const last = remaining[index][remaining[index].length - 1];
+      const distance = Math.min(distanceBetween(cursor, first), distanceBetween(cursor, last));
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+      }
+    }
+    const next = remaining.splice(bestIndex, 1)[0];
+    const first = next[0];
+    const last = next[next.length - 1];
+    if (distanceBetween(cursor, last) < distanceBetween(cursor, first)) next.reverse();
+    result.push(next);
+    cursor = next[next.length - 1];
+  }
+  return result;
+}
+
+function distanceBetween(a: Point, b: Point): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+export function previewJobBounds(job: LaserJob) {
+  const points = job.passes.flatMap((pass) => pass.paths.flat());
+  if (points.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  return {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    width: Math.max(...xs) - Math.min(...xs),
+    height: Math.max(...ys) - Math.min(...ys),
+  };
+}

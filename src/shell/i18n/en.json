@@ -1,0 +1,191 @@
+{
+  "app": {
+    "fatalTitle": "Cavo failed to start",
+    "untitledName": "Untitled.cavo",
+    "title": "Cavo — Laser Studio"
+  },
+  "toolbar": {
+    "open": "Open",
+    "openTitle": "Open (⌘O)",
+    "save": "Save",
+    "saveTitle": "Save (⌘S)",
+    "undo": "Undo",
+    "undoTitle": "Undo (⌘Z)",
+    "redo": "Redo",
+    "redoTitle": "Redo (⇧⌘Z)",
+    "preview": "Preview",
+    "previewTitle": "Preview laser job",
+    "export": "Export",
+    "exportTitle": "Export G-code",
+    "languageAria": "Language",
+    "themeAria": "Theme"
+  },
+  "theme": {
+    "auto": "Auto",
+    "light": "Light",
+    "dark": "Dark"
+  },
+  "tools": {
+    "select": "Select",
+    "selectTitle": "Select (V)",
+    "rect": "Rect",
+    "rectTitle": "Rectangle (R)",
+    "circle": "Circle",
+    "circleTitle": "Circle (C)",
+    "text": "Text",
+    "textTitle": "Text (T)"
+  },
+  "rail": {
+    "import": "Import",
+    "importTitle": "Import SVG / DXF / Image",
+    "sample": "Sample",
+    "sampleTitle": "Add a demo composition",
+    "fit": "Fit",
+    "fitTitle": "Fit to canvas (F)"
+  },
+  "stage": {
+    "design": "Design",
+    "laserPreview": "Laser preview",
+    "canvas": "CANVAS",
+    "inspector": "Inspector",
+    "nothingSelected": "Nothing selected",
+    "hint": "V select · R rect · C circle · T text · Space pan · Scroll zoom",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in"
+  },
+  "dialog": {
+    "title": "Text to paths",
+    "cancel": "Cancel",
+    "create": "Create paths",
+    "filtersDesign": "Design files",
+    "filtersAll": "All files"
+  },
+  "empty": {
+    "title": "Start with a shape",
+    "body": "Import an SVG, DXF or bitmap, or drop a demo composition on the canvas.",
+    "demo": "Demo"
+  },
+  "canvas": {
+    "title": "Canvas",
+    "width": "Width",
+    "height": "Height",
+    "mode": "Mode"
+  },
+  "layers": {
+    "title": "Layers",
+    "layerLaser": "Layer laser",
+    "layer": "Layer",
+    "toggleVisibility": "Toggle visibility"
+  },
+  "laser": {
+    "cut": "Cut",
+    "engrave": "Engrave",
+    "depth25": "2.5D depth",
+    "power": "Power",
+    "speed": "Speed",
+    "repeat": "Repeat",
+    "depth": "Depth",
+    "grayPower": "Gray power %",
+    "applyToLayer": "Apply to layer",
+    "applyToObject": "Apply laser settings",
+    "mode": "Mode"
+  },
+  "selection": {
+    "title": "Selection",
+    "shapesOne": "{{count}} shape",
+    "shapesMany": "{{count}} shapes",
+    "object": "Object",
+    "name": "Name",
+    "scaleX": "Scale X",
+    "scaleY": "Scale Y",
+    "rotation": "Rotation",
+    "laser": "Laser",
+    "meta": "object · {{mode}}",
+    "commands": "commands",
+    "edit": "Edit",
+    "union": "Union",
+    "intersect": "Intersect",
+    "subtract": "Subtract",
+    "offsetOut": "Offset +1",
+    "offsetIn": "Offset −1",
+    "duplicate": "Duplicate",
+    "alignLeft": "Align left",
+    "centerX": "Center X",
+    "alignTop": "Align top",
+    "distributeX": "Distribute X",
+    "actions": "Actions",
+    "destructive": "destructive",
+    "delete": "Delete selection"
+  },
+  "status": {
+    "objectsOne": "{{count}} object",
+    "objectsMany": "{{count}} objects",
+    "selected": "{{count}} selected",
+    "laserPreview": "LASER PREVIEW"
+  },
+  "toast": {
+    "opened": "Opened {{name}}",
+    "importedOne": "Imported {{count}} shape",
+    "importedMany": "Imported {{count}} shapes",
+    "nothingToSave": "Nothing to save yet",
+    "saved": "Project saved",
+    "nothingToExport": "Nothing to export yet",
+    "exported": "Exported {{count}} passes",
+    "previewing": "Previewing {{count}} passes",
+    "previewOff": "Preview off",
+    "textPaths": "Text converted to paths",
+    "demoAdded": "Demo composition added",
+    "laserApplied": "Laser settings applied",
+    "layerUpdated": "Layer {{name}} updated"
+  },
+  "names": {
+    "rectangle": "Rectangle",
+    "circle": "Circle",
+    "frame": "Frame",
+    "lens": "Lens",
+    "rail": "Rail"
+  },
+  "menu": {
+    "app": "Cavo",
+    "about": "About Cavo",
+    "services": "Services",
+    "hide": "Hide Cavo",
+    "hideOthers": "Hide Others",
+    "showAll": "Show All",
+    "quit": "Quit Cavo",
+    "edit": "Edit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "selectAll": "Select All",
+    "view": "View",
+    "reload": "Reload",
+    "devTools": "Toggle Developer Tools",
+    "resetZoom": "Actual Size",
+    "zoomIn": "Zoom In",
+    "zoomOut": "Zoom Out",
+    "fullscreen": "Toggle Full Screen",
+    "window": "Window",
+    "minimize": "Minimize",
+    "zoom": "Zoom",
+    "close": "Close Window",
+    "front": "Bring All to Front",
+    "help": "Help"
+  },
+  "errors": {
+    "invalidCavo": "Invalid .cavo: missing manifest or scene",
+    "unsupportedCavoVersion": "Unsupported .cavo version: {{version}}",
+    "unsupportedFile": "Unsupported file type: {{name}}",
+    "missingAsset": "Missing asset: {{name}}",
+    "bitmapNoGeometry": "Bitmap trace produced no usable geometry",
+    "canvasUnavailable": "Canvas 2D is unavailable",
+    "notSvg": "Not an SVG document",
+    "svgNoShapes": "SVG has no supported shapes",
+    "noFont": "No system font found for text-to-path",
+    "needsDesktopShell": "Text-to-path needs the desktop shell",
+    "emptyText": "Empty text",
+    "noReadableFont": "No readable system font found for text-to-path"
+  }
+}

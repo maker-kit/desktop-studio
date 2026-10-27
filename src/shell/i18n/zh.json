@@ -1,0 +1,191 @@
+{
+  "app": {
+    "fatalTitle": "Cavo 启动失败",
+    "untitledName": "未命名.cavo",
+    "title": "Cavo — 激光工作室"
+  },
+  "toolbar": {
+    "open": "打开",
+    "openTitle": "打开 (⌘O)",
+    "save": "保存",
+    "saveTitle": "保存 (⌘S)",
+    "undo": "撤销",
+    "undoTitle": "撤销 (⌘Z)",
+    "redo": "重做",
+    "redoTitle": "重做 (⇧⌘Z)",
+    "preview": "预览",
+    "previewTitle": "预览激光加工",
+    "export": "导出",
+    "exportTitle": "导出 G-code",
+    "languageAria": "语言",
+    "themeAria": "主题"
+  },
+  "theme": {
+    "auto": "跟随系统",
+    "light": "亮色",
+    "dark": "暗色"
+  },
+  "tools": {
+    "select": "选择",
+    "selectTitle": "选择 (V)",
+    "rect": "矩形",
+    "rectTitle": "矩形 (R)",
+    "circle": "圆形",
+    "circleTitle": "圆形 (C)",
+    "text": "文字",
+    "textTitle": "文字 (T)"
+  },
+  "rail": {
+    "import": "导入",
+    "importTitle": "导入 SVG / DXF / 图片",
+    "sample": "示例",
+    "sampleTitle": "添加示例图形",
+    "fit": "适应",
+    "fitTitle": "适应画布 (F)"
+  },
+  "stage": {
+    "design": "设计",
+    "laserPreview": "激光预览",
+    "canvas": "画布",
+    "inspector": "属性",
+    "nothingSelected": "未选择对象",
+    "hint": "V 选择 · R 矩形 · C 圆形 · T 文字 · 空格 平移 · 滚轮 缩放",
+    "zoomOut": "缩小",
+    "zoomIn": "放大"
+  },
+  "dialog": {
+    "title": "文字转路径",
+    "cancel": "取消",
+    "create": "生成路径",
+    "filtersDesign": "设计文件",
+    "filtersAll": "所有文件"
+  },
+  "empty": {
+    "title": "从一个图形开始",
+    "body": "导入 SVG、DXF 或位图，或在画布上添加示例图形。",
+    "demo": "示例"
+  },
+  "canvas": {
+    "title": "画布",
+    "width": "宽度",
+    "height": "高度",
+    "mode": "模式"
+  },
+  "layers": {
+    "title": "图层",
+    "layerLaser": "图层激光",
+    "layer": "图层",
+    "toggleVisibility": "切换可见性"
+  },
+  "laser": {
+    "cut": "切割",
+    "engrave": "雕刻",
+    "depth25": "2.5D 深度",
+    "power": "功率",
+    "speed": "速度",
+    "repeat": "重复",
+    "depth": "深度",
+    "grayPower": "灰度功率 %",
+    "applyToLayer": "应用到图层",
+    "applyToObject": "应用激光参数",
+    "mode": "模式"
+  },
+  "selection": {
+    "title": "选择",
+    "shapesOne": "{{count}} 个图形",
+    "shapesMany": "{{count}} 个图形",
+    "object": "对象",
+    "name": "名称",
+    "scaleX": "X 缩放",
+    "scaleY": "Y 缩放",
+    "rotation": "旋转",
+    "laser": "激光",
+    "meta": "对象 · {{mode}}",
+    "commands": "命令",
+    "edit": "编辑",
+    "union": "并集",
+    "intersect": "交集",
+    "subtract": "差集",
+    "offsetOut": "外扩 +1",
+    "offsetIn": "内缩 −1",
+    "duplicate": "复制",
+    "alignLeft": "左对齐",
+    "centerX": "水平居中",
+    "alignTop": "顶对齐",
+    "distributeX": "水平分布",
+    "actions": "操作",
+    "destructive": "不可撤销",
+    "delete": "删除所选"
+  },
+  "status": {
+    "objectsOne": "{{count}} 个对象",
+    "objectsMany": "{{count}} 个对象",
+    "selected": "已选 {{count}}",
+    "laserPreview": "激光预览"
+  },
+  "toast": {
+    "opened": "已打开 {{name}}",
+    "importedOne": "已导入 {{count}} 个图形",
+    "importedMany": "已导入 {{count}} 个图形",
+    "nothingToSave": "还没有可保存的内容",
+    "saved": "工程已保存",
+    "nothingToExport": "还没有可导出的内容",
+    "exported": "已导出 {{count}} 个加工遍",
+    "previewing": "预览 {{count}} 个加工遍",
+    "previewOff": "预览已关闭",
+    "textPaths": "文字已转为路径",
+    "demoAdded": "已添加示例图形",
+    "laserApplied": "激光参数已应用",
+    "layerUpdated": "图层 {{name}} 已更新"
+  },
+  "names": {
+    "rectangle": "矩形",
+    "circle": "圆形",
+    "frame": "边框",
+    "lens": "透镜",
+    "rail": "导轨"
+  },
+  "menu": {
+    "app": "Cavo",
+    "about": "关于 Cavo",
+    "services": "服务",
+    "hide": "隐藏 Cavo",
+    "hideOthers": "隐藏其他",
+    "showAll": "显示全部",
+    "quit": "退出 Cavo",
+    "edit": "编辑",
+    "undo": "撤销",
+    "redo": "重做",
+    "cut": "剪切",
+    "copy": "拷贝",
+    "paste": "粘贴",
+    "selectAll": "全选",
+    "view": "视图",
+    "reload": "重新载入",
+    "devTools": "开发者工具",
+    "resetZoom": "实际大小",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fullscreen": "切换全屏",
+    "window": "窗口",
+    "minimize": "最小化",
+    "zoom": "缩放",
+    "close": "关闭窗口",
+    "front": "前置全部窗口",
+    "help": "帮助"
+  },
+  "errors": {
+    "invalidCavo": ".cavo 文件无效：缺少 manifest 或 scene",
+    "unsupportedCavoVersion": "不支持的 .cavo 版本：{{version}}",
+    "unsupportedFile": "不支持的文件类型：{{name}}",
+    "missingAsset": "缺少资源：{{name}}",
+    "bitmapNoGeometry": "位图描摹没有产生可用图形",
+    "canvasUnavailable": "当前环境不支持 Canvas 2D",
+    "notSvg": "不是 SVG 文档",
+    "svgNoShapes": "SVG 中没有受支持的图形",
+    "noFont": "没有找到可用于文字转路径的系统字体",
+    "needsDesktopShell": "文字转路径需要在桌面客户端中使用",
+    "emptyText": "文字为空",
+    "noReadableFont": "没有可读取的系统字体用于文字转路径"
+  }
+}

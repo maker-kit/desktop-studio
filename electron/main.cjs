@@ -1,0 +1,200 @@
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+
+const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
+
+const DEFAULT_MENU_LABELS = {
+  app: 'Cavo',
+  about: 'About Cavo',
+  services: 'Services',
+  hide: 'Hide Cavo',
+  hideOthers: 'Hide Others',
+  showAll: 'Show All',
+  quit: 'Quit Cavo',
+  edit: 'Edit',
+  undo: 'Undo',
+  redo: 'Redo',
+  cut: 'Cut',
+  copy: 'Copy',
+  paste: 'Paste',
+  selectAll: 'Select All',
+  view: 'View',
+  reload: 'Reload',
+  devTools: 'Toggle Developer Tools',
+  resetZoom: 'Actual Size',
+  zoomIn: 'Zoom In',
+  zoomOut: 'Zoom Out',
+  fullscreen: 'Toggle Full Screen',
+  window: 'Window',
+  minimize: 'Minimize',
+  zoom: 'Zoom',
+  close: 'Close Window',
+  front: 'Bring All to Front',
+  help: 'Help',
+};
+
+let menuLabels = { ...DEFAULT_MENU_LABELS };
+
+function buildMenu() {
+  const label = menuLabels;
+  const template = [];
+
+  if (process.platform === 'darwin') {
+    template.push({
+      label: label.app,
+      submenu: [
+        { role: 'about', label: label.about },
+        { type: 'separator' },
+        { role: 'services', label: label.services },
+        { type: 'separator' },
+        { role: 'hide', label: label.hide },
+        { role: 'hideOthers', label: label.hideOthers },
+        { role: 'unhide', label: label.showAll },
+        { type: 'separator' },
+        { role: 'quit', label: label.quit },
+      ],
+    });
+  }
+
+  template.push({
+    label: label.edit,
+    submenu: [
+      { role: 'undo', label: label.undo },
+      { role: 'redo', label: label.redo },
+      { type: 'separator' },
+      { role: 'cut', label: label.cut },
+      { role: 'copy', label: label.copy },
+      { role: 'paste', label: label.paste },
+      { role: 'selectAll', label: label.selectAll },
+    ],
+  });
+
+  template.push({
+    label: label.view,
+    submenu: [
+      { role: 'reload', label: label.reload },
+      { role: 'toggleDevTools', label: label.devTools },
+      { type: 'separator' },
+      { role: 'resetZoom', label: label.resetZoom },
+      { role: 'zoomIn', label: label.zoomIn },
+      { role: 'zoomOut', label: label.zoomOut },
+      { type: 'separator' },
+      { role: 'togglefullscreen', label: label.fullscreen },
+    ],
+  });
+
+  template.push({
+    label: label.window,
+    submenu: [
+      { role: 'minimize', label: label.minimize },
+      { role: 'zoom', label: label.zoom },
+      { role: 'close', label: label.close },
+      { type: 'separator' },
+      { role: 'front', label: label.front },
+    ],
+  });
+
+  if (process.platform !== 'darwin') {
+    template.push({
+      label: label.help,
+      submenu: [{ role: 'about', label: label.about }],
+    });
+  }
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+ipcMain.on('cavo:menu-labels', (_event, labels) => {
+  if (!labels || typeof labels !== 'object') return;
+  menuLabels = { ...DEFAULT_MENU_LABELS, ...labels };
+  buildMenu();
+});
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 920,
+    minWidth: 1080,
+    minHeight: 680,
+    backgroundColor: '#0b0d10',
+    title: 'Cavo',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 16, y: 16 },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  if (isDev) {
+    win.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  }
+}
+
+ipcMain.handle('cavo:open-file', async (_event, filters) => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: filters ?? [
+      { name: 'Design files', extensions: ['svg', 'dxf', 'png', 'jpg', 'jpeg', 'cavo'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  const filePath = result.filePaths[0];
+  const data = await fs.readFile(filePath);
+  return { path: filePath, name: path.basename(filePath), data };
+});
+
+ipcMain.handle('cavo:read-file', async (_event, filePath) => {
+  const data = await fs.readFile(filePath);
+  return { path: filePath, name: path.basename(filePath), data };
+});
+
+ipcMain.handle('cavo:save-file', async (_event, name, data) => {
+  const result = await dialog.showSaveDialog({ defaultPath: name });
+  if (result.canceled || !result.filePath) return null;
+  await fs.writeFile(result.filePath, Buffer.from(data));
+  return result.filePath;
+});
+
+ipcMain.handle('cavo:font-paths', async () => {
+  const candidates = [
+    '/System/Library/Fonts/Supplemental/Arial.ttf',
+    '/System/Library/Fonts/Supplemental/Arial Unicode.ttf',
+    '/System/Library/Fonts/Supplemental/NISC18030.ttf',
+    '/System/Library/Fonts/Hiragino Sans GB.ttc',
+    '/System/Library/Fonts/Supplemental/Helvetica.ttf',
+    '/System/Library/Fonts/Helvetica.ttc',
+    '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+    'C:\\Windows\\Fonts\\arial.ttf',
+    'C:\\Windows\\Fonts\\msyh.ttc',
+    'C:\\Windows\\Fonts\\simsun.ttc',
+  ];
+  const found = [];
+  for (const candidate of candidates) {
+    try {
+      await fs.access(candidate);
+      found.push(candidate);
+    } catch {
+      // ignore missing platform fonts
+    }
+  }
+  return found;
+});
+
+app.whenReady().then(() => {
+  buildMenu();
+  createWindow();
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
