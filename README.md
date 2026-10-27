@@ -32,6 +32,16 @@ npm test
 
 `导入 SVG/DXF/位图 → 2D 编辑 → 2.5D 深度 → LaserJob → 标准 G-code / 通用激光指令 → 预览`
 
+## Test
+
+```bash
+npm test          # Vitest：core / shell 单测
+npm run e2e       # 构建 + Playwright 驱动真 Electron 跑端到端（e2e/）
+npm run e2e:only  # 跳过构建，直接跑 e2e
+```
+
+E2E 通过 `CAVO_E2E=1` 打开测试缝：跳过原生文件/保存对话框、保存写入临时目录、隔离 userData；报告在 `playwright-report/`，机器可读结果在 `test-results/results.json`。
+
 ## 结构
 
 - `src/core/`：SceneState、Command、undo/redo、几何 IR、导入、CAM、`.cavo`
