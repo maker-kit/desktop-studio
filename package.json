@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "start": "electron .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "e2e": "npm run build && playwright test",
+    "e2e:only": "playwright test"
   },
   "dependencies": {
     "clipper2-wasm": "^0.4.0",
@@ -22,6 +24,7 @@
     "pixi.js": "^8.6.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.0",
     "@xmldom/xmldom": "^0.8.15",
     "electron": "^37.0.0",
     "typescript": "^5.8.3",

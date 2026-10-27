@@ -1,0 +1,89 @@
+import { expect, test } from '@playwright/test';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { canvasFillsViewport, importSvg, launchApp, type LaunchedApp } from './helpers';
+
+let launched: LaunchedApp | null = null;
+
+test.afterEach(async () => {
+  await launched?.close();
+  launched = null;
+});
+
+test('boots with a visible, filled canvas', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await expect(page.getByTestId('viewport')).toBeVisible();
+  await expect.poll(() => canvasFillsViewport(page)).toBe(true);
+  await expect(page.getByTestId('inspector-title')).toHaveText('Nothing selected');
+  expect((await launched.state()).objects).toBe(0);
+});
+
+test('imports an SVG onto the canvas', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await importSvg(page);
+  await expect.poll(async () => (await launched!.state()).objects).toBe(2);
+  await expect.poll(async () => (await launched!.state()).selection).toBe(2);
+  await expect(page.getByTestId('inspector-body')).toContainText('2 shapes');
+  await expect(page.getByTestId('status-objects')).toContainText('2');
+});
+
+test('duplicates the selection, then undoes and redoes it', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await importSvg(page);
+  await expect.poll(async () => (await launched!.state()).objects).toBe(2);
+  const base = (await launched.state()).objects;
+  expect(base).toBe(2);
+
+  await page.getByTestId('action-duplicate').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(base * 2);
+
+  await page.getByTestId('toolbar-undo').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(base);
+
+  await page.getByTestId('toolbar-redo').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(base * 2);
+});
+
+test('exports G-code', async () => {
+  launched = await launchApp();
+  const { page, outputDir } = launched;
+
+  await importSvg(page);
+  await page.getByTestId('toolbar-export').click();
+
+  await expect.poll(() => readdirSync(outputDir).filter((name) => name.endsWith('.gcode')).length).toBe(1);
+  const file = readdirSync(outputDir).find((name) => name.endsWith('.gcode'))!;
+  const gcode = readFileSync(join(outputDir, file), 'utf8');
+
+  expect(gcode).toContain('G1');
+  expect(gcode).toContain('M5');
+  expect(gcode.length).toBeGreaterThan(50);
+});
+
+test('saves a .cavo project and restores it', async () => {
+  launched = await launchApp();
+  const { page, outputDir } = launched;
+
+  await importSvg(page);
+  await expect.poll(async () => (await launched!.state()).objects).toBe(2);
+  const before = await launched.state();
+
+  await page.getByTestId('toolbar-save').click();
+  await expect.poll(() => readdirSync(outputDir).filter((name) => name.endsWith('.cavo')).length).toBe(1);
+  const cavo = readdirSync(outputDir).find((name) => name.endsWith('.cavo'))!;
+
+  await page.getByTestId('action-union').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(1);
+
+  await page.getByTestId('toolbar-open').click();
+  await page.setInputFiles('#browser-file', join(outputDir, cavo));
+
+  await expect.poll(async () => (await launched!.state()).objects).toBe(before.objects);
+  await expect(page.getByTestId('file-title')).toHaveText(cavo);
+});

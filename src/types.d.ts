@@ -13,13 +13,25 @@ interface CavoNativeFile {
   data: Uint8Array;
 }
 
+interface CavoTestHook {
+  objectCount(): number;
+  selectionCount(): number;
+  backgroundHex(): number;
+  screen(): { width: number; height: number };
+  zoom(): number;
+  theme(): string;
+  language(): string;
+}
+
 interface Window {
+  __cavoTest?: CavoTestHook;
   cavoNative?: {
     openFile: (filters?: Array<{ name: string; extensions: string[] }>) => Promise<CavoNativeFile | null>;
     readFile: (filePath: string) => Promise<CavoNativeFile>;
     saveFile: (name: string, data: Uint8Array) => Promise<string | null>;
     fontPaths: () => Promise<string[]>;
     setMenu: (labels: Record<string, string>) => void;
+    e2e?: boolean;
     platform: string;
   };
 }

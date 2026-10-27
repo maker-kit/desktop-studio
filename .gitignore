@@ -4,3 +4,5 @@ dist/
 *.log
 docs/交换区-不提交/
 docs/test-不提交/
+test-results/
+playwright-report/

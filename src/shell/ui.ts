@@ -101,6 +101,19 @@ export class App {
     this.store.subscribe(() => this.refresh());
     this.refresh();
     this.renderer.fit();
+    this.installTestHook();
+  }
+
+  private installTestHook(): void {
+    window.__cavoTest = {
+      objectCount: () => this.store.scene.objects.size,
+      selectionCount: () => this.selected.size,
+      backgroundHex: () => this.renderer.backgroundHex(),
+      screen: () => this.renderer.screenSize(),
+      zoom: () => this.renderer.getZoom(),
+      theme: () => getResolvedTheme(),
+      language: () => currentLanguage(),
+    };
   }
 
   private shellMarkup(): string {
@@ -109,22 +122,22 @@ export class App {
         <header class="titlebar">
           <div class="titlebar-drag">
             <div class="brand"><span class="brand-mark">C</span><span class="brand-name">Cavo</span></div>
-            <div class="file-name"><span id="file-title" data-i18n="app.untitledName">${t('app.untitledName')}</span><span class="file-dot"></span><span class="muted">MVP</span></div>
+            <div class="file-name"><span id="file-title" data-testid="file-title" data-i18n="app.untitledName">${t('app.untitledName')}</span><span class="file-dot"></span><span class="muted">MVP</span></div>
           </div>
           <div class="titlebar-actions">
-            <button class="tb-btn" data-action="open" title="${t('toolbar.openTitle')}" data-i18n-title="toolbar.openTitle">${icon('folder')}<span data-i18n="toolbar.open">${t('toolbar.open')}</span></button>
-            <button class="tb-btn" data-action="save" title="${t('toolbar.saveTitle')}" data-i18n-title="toolbar.saveTitle">${icon('save')}<span data-i18n="toolbar.save">${t('toolbar.save')}</span></button>
+            <button class="tb-btn" data-action="open" data-testid="toolbar-open" title="${t('toolbar.openTitle')}" data-i18n-title="toolbar.openTitle">${icon('folder')}<span data-i18n="toolbar.open">${t('toolbar.open')}</span></button>
+            <button class="tb-btn" data-action="save" data-testid="toolbar-save" title="${t('toolbar.saveTitle')}" data-i18n-title="toolbar.saveTitle">${icon('save')}<span data-i18n="toolbar.save">${t('toolbar.save')}</span></button>
             <span class="tb-divider"></span>
-            <button class="icon-btn" data-action="undo" title="${t('toolbar.undoTitle')}" data-i18n-title="toolbar.undoTitle">${icon('undo')}</button>
-            <button class="icon-btn" data-action="redo" title="${t('toolbar.redoTitle')}" data-i18n-title="toolbar.redoTitle">${icon('redo')}</button>
+            <button class="icon-btn" data-action="undo" data-testid="toolbar-undo" title="${t('toolbar.undoTitle')}" data-i18n-title="toolbar.undoTitle">${icon('undo')}</button>
+            <button class="icon-btn" data-action="redo" data-testid="toolbar-redo" title="${t('toolbar.redoTitle')}" data-i18n-title="toolbar.redoTitle">${icon('redo')}</button>
             <span class="tb-divider"></span>
-            <button class="tb-btn" data-action="preview" title="${t('toolbar.previewTitle')}" data-i18n-title="toolbar.previewTitle">${icon('play')}<span data-i18n="toolbar.preview">${t('toolbar.preview')}</span></button>
-            <button class="tb-btn primary" data-action="export-gcode" title="${t('toolbar.exportTitle')}" data-i18n-title="toolbar.exportTitle">${icon('code')}<span data-i18n="toolbar.export">${t('toolbar.export')}</span></button>
+            <button class="tb-btn" data-action="preview" data-testid="toolbar-preview" title="${t('toolbar.previewTitle')}" data-i18n-title="toolbar.previewTitle">${icon('play')}<span data-i18n="toolbar.preview">${t('toolbar.preview')}</span></button>
+            <button class="tb-btn primary" data-action="export-gcode" data-testid="toolbar-export" title="${t('toolbar.exportTitle')}" data-i18n-title="toolbar.exportTitle">${icon('code')}<span data-i18n="toolbar.export">${t('toolbar.export')}</span></button>
             <span class="tb-divider"></span>
-            <select class="pref-select" data-pref="lang" aria-label="${t('toolbar.languageAria')}" data-i18n-aria="toolbar.languageAria">
+            <select class="pref-select" data-pref="lang" data-testid="pref-lang" aria-label="${t('toolbar.languageAria')}" data-i18n-aria="toolbar.languageAria">
               ${LANGUAGES.map((language) => `<option value="${language.value}" ${currentLanguage() === language.value ? 'selected' : ''}>${language.label}</option>`).join('')}
             </select>
-            <select class="pref-select" data-pref="theme" aria-label="${t('toolbar.themeAria')}" data-i18n-aria="toolbar.themeAria">
+            <select class="pref-select" data-pref="theme" data-testid="pref-theme" aria-label="${t('toolbar.themeAria')}" data-i18n-aria="toolbar.themeAria">
               <option value="auto" ${getThemeChoice() === 'auto' ? 'selected' : ''} data-i18n="theme.auto">${t('theme.auto')}</option>
               <option value="light" ${getThemeChoice() === 'light' ? 'selected' : ''} data-i18n="theme.light">${t('theme.light')}</option>
               <option value="dark" ${getThemeChoice() === 'dark' ? 'selected' : ''} data-i18n="theme.dark">${t('theme.dark')}</option>
@@ -141,10 +154,10 @@ export class App {
               <button class="tool-btn" data-tool="text" title="${t('tools.textTitle')}" data-i18n-title="tools.textTitle">${icon('text')}<span data-i18n="tools.text">${t('tools.text')}</span></button>
             </div>
             <div class="rail-divider"></div>
-            <button class="tool-btn" data-action="import" title="${t('rail.importTitle')}" data-i18n-title="rail.importTitle">${icon('import')}<span data-i18n="rail.import">${t('rail.import')}</span></button>
-            <button class="tool-btn" data-action="sample" title="${t('rail.sampleTitle')}" data-i18n-title="rail.sampleTitle">${icon('spark')}<span data-i18n="rail.sample">${t('rail.sample')}</span></button>
+            <button class="tool-btn" data-action="import" data-testid="rail-import" title="${t('rail.importTitle')}" data-i18n-title="rail.importTitle">${icon('import')}<span data-i18n="rail.import">${t('rail.import')}</span></button>
+            <button class="tool-btn" data-action="sample" data-testid="rail-sample" title="${t('rail.sampleTitle')}" data-i18n-title="rail.sampleTitle">${icon('spark')}<span data-i18n="rail.sample">${t('rail.sample')}</span></button>
             <div class="rail-spacer"></div>
-            <button class="tool-btn" data-action="fit" title="${t('rail.fitTitle')}" data-i18n-title="rail.fitTitle">${icon('fit')}<span data-i18n="rail.fit">${t('rail.fit')}</span></button>
+            <button class="tool-btn" data-action="fit" data-testid="rail-fit" title="${t('rail.fitTitle')}" data-i18n-title="rail.fitTitle">${icon('fit')}<span data-i18n="rail.fit">${t('rail.fit')}</span></button>
           </aside>
 
           <main class="stage">
@@ -152,7 +165,7 @@ export class App {
               <div class="crumbs"><span class="crumb active" data-i18n="stage.design">${t('stage.design')}</span><span class="crumb" data-i18n="stage.laserPreview">${t('stage.laserPreview')}</span></div>
               <div class="stage-meta"><span id="preview-badge" class="pill">2D</span><span class="muted" id="stage-size">${this.sizeLabel()}</span></div>
             </div>
-            <div id="viewport" class="viewport"></div>
+            <div id="viewport" class="viewport" data-testid="viewport"></div>
             <div class="viewport-hud left"><span class="hud-label" data-i18n="stage.canvas">${t('stage.canvas')}</span><strong id="canvas-label">400 × 400 mm</strong></div>
             <div class="viewport-hud right">
               <button data-action="zoom-out" title="${t('stage.zoomOut')}" data-i18n-title="stage.zoomOut">${icon('minus')}</button>
@@ -164,19 +177,19 @@ export class App {
 
           <aside class="inspector">
             <div class="inspector-head">
-              <div><div class="eyebrow" data-i18n="stage.inspector">${t('stage.inspector')}</div><h2 id="inspector-title">${t('stage.nothingSelected')}</h2></div>
+              <div><div class="eyebrow" data-i18n="stage.inspector">${t('stage.inspector')}</div><h2 id="inspector-title" data-testid="inspector-title">${t('stage.nothingSelected')}</h2></div>
               <span id="selection-badge" class="count-badge">0</span>
             </div>
-            <div id="inspector-body" class="inspector-body"></div>
+            <div id="inspector-body" class="inspector-body" data-testid="inspector-body"></div>
           </aside>
         </div>
 
         <footer class="statusbar">
-          <span id="status-objects">${t('status.objectsMany', { count: 0 })}</span>
+          <span id="status-objects" data-testid="status-objects">${t('status.objectsMany', { count: 0 })}</span>
           <span class="status-sep"></span>
-          <span id="status-selection">${t('status.selected', { count: 0 })}</span>
+          <span id="status-selection" data-testid="status-selection">${t('status.selected', { count: 0 })}</span>
           <span class="status-sep"></span>
-          <span id="status-zoom">100%</span>
+          <span id="status-zoom" data-testid="status-zoom">100%</span>
           <span class="status-spacer"></span>
           <span class="status-hint" data-i18n="stage.hint">${t('stage.hint')}</span>
         </footer>
@@ -185,10 +198,10 @@ export class App {
       <div id="text-dialog" class="modal-backdrop" hidden>
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="text-dialog-title">
           <h3 id="text-dialog-title" data-i18n="dialog.title">${t('dialog.title')}</h3>
-          <input id="text-dialog-input" value="CAVO" maxlength="64" autocomplete="off">
+          <input id="text-dialog-input" data-testid="text-dialog-input" value="CAVO" maxlength="64" autocomplete="off">
           <div class="modal-actions">
             <button data-action="text-cancel" data-i18n="dialog.cancel">${t('dialog.cancel')}</button>
-            <button class="primary" data-action="text-confirm" data-i18n="dialog.create">${t('dialog.create')}</button>
+            <button class="primary" data-action="text-confirm" data-testid="text-dialog-confirm" data-i18n="dialog.create">${t('dialog.create')}</button>
           </div>
         </div>
       </div>
@@ -326,12 +339,12 @@ export class App {
       <div class="section">
         <div class="section-title"><span>${t('selection.edit')}</span><span class="section-meta">${t('selection.commands')}</span></div>
         <div class="action-grid">
-          <button data-action="boolean-union" ${objects.length < 2 ? 'disabled' : ''}>${t('selection.union')}</button>
+          <button data-action="boolean-union" data-testid="action-union" ${objects.length < 2 ? 'disabled' : ''}>${t('selection.union')}</button>
           <button data-action="boolean-intersect" ${objects.length < 2 ? 'disabled' : ''}>${t('selection.intersect')}</button>
           <button data-action="boolean-difference" ${objects.length < 2 ? 'disabled' : ''}>${t('selection.subtract')}</button>
           <button data-action="offset-out">${t('selection.offsetOut')}</button>
           <button data-action="offset-in">${t('selection.offsetIn')}</button>
-          <button data-action="duplicate">${t('selection.duplicate')}</button>
+          <button data-action="duplicate" data-testid="action-duplicate">${t('selection.duplicate')}</button>
           <button data-action="align-left" ${objects.length < 1 ? 'disabled' : ''}>${t('selection.alignLeft')}</button>
           <button data-action="align-center-x">${t('selection.centerX')}</button>
           <button data-action="align-top">${t('selection.alignTop')}</button>
@@ -694,7 +707,7 @@ export class App {
       };
       input.value = '';
       input.addEventListener('change', onChange);
-      input.click();
+      if (!window.cavoNative?.e2e) input.click();
     });
   }
 

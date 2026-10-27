@@ -1,0 +1,119 @@
+import { _electron as electron, expect, type ElectronApplication, type Page } from '@playwright/test';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export interface AppState {
+  objects: number;
+  selection: number;
+  background: number;
+  screen: { width: number; height: number };
+  zoom: number;
+  theme: string;
+  language: string;
+}
+
+export interface LaunchedApp {
+  app: ElectronApplication;
+  page: Page;
+  userDataDir: string;
+  outputDir: string;
+  close(): Promise<void>;
+  state(): Promise<AppState>;
+}
+
+export function tempDir(prefix: string): string {
+  return mkdtempSync(join(tmpdir(), prefix));
+}
+
+export interface LaunchOptions {
+  userDataDir?: string;
+  outputDir?: string;
+  /** Force the UI language so assertions do not depend on the host locale. */
+  language?: 'en' | 'system';
+}
+
+export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedApp> {
+  const userDataDir = options.userDataDir ?? tempDir('cavo-e2e-userdata-');
+  const outputDir = options.outputDir ?? tempDir('cavo-e2e-out-');
+  const language = options.language ?? 'en';
+
+  const app = await electron.launch({
+    args: ['.'],
+    env: {
+      ...process.env,
+      CAVO_E2E: '1',
+      CAVO_E2E_USER_DATA: userDataDir,
+      CAVO_E2E_OUTPUT: outputDir,
+    },
+  });
+
+  const page = await app.firstWindow();
+  const waitReady = async (): Promise<void> => {
+    await page.waitForSelector('[data-testid="viewport"] canvas');
+    await page.waitForFunction(() => Boolean((window as any).__cavoTest));
+  };
+  await waitReady();
+
+  if (language !== 'system') {
+    const stored = await page.evaluate(() => localStorage.getItem('cavo.lang'));
+    if (stored !== language) {
+      await page.evaluate((value) => localStorage.setItem('cavo.lang', value), language);
+      await page.reload();
+      await waitReady();
+    }
+  }
+
+  const readState = async (): Promise<AppState> => {
+    const state = await page.evaluate(() => {
+      const hook = (window as any).__cavoTest;
+      if (!hook) return null;
+      return {
+        objects: hook.objectCount(),
+        selection: hook.selectionCount(),
+        background: hook.backgroundHex(),
+        screen: hook.screen(),
+        zoom: hook.zoom(),
+        theme: hook.theme(),
+        language: hook.language(),
+      };
+    });
+    if (!state) throw new Error('cavo test hook is unavailable');
+    return state as AppState;
+  };
+
+  return {
+    app,
+    page,
+    userDataDir,
+    outputDir,
+    state: readState,
+    close: async () => {
+      await app.close();
+    },
+  };
+}
+
+export async function canvasFillsViewport(page: Page): Promise<boolean> {
+  const viewport = await page.getByTestId('viewport').boundingBox();
+  const canvas = await page.getByTestId('viewport').locator('canvas').boundingBox();
+  if (!viewport || !canvas) return false;
+  return Math.abs(viewport.width - canvas.width) <= 2 && Math.abs(viewport.height - canvas.height) <= 2;
+}
+
+export async function importSvg(page: Page, name = 'shapes.svg'): Promise<void> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <rect x="10" y="10" width="60" height="40"/>
+  <circle cx="80" cy="70" r="25"/>
+</svg>`;
+  await page.getByTestId('rail-import').click();
+  await page.setInputFiles('#browser-file', {
+    name,
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(svg),
+  });
+}
+
+export async function expectObjectCount(launched: LaunchedApp, count: number): Promise<void> {
+  await expect.poll(async () => (await launched.state()).objects).toBe(count);
+}

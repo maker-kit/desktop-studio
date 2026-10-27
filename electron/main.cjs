@@ -3,6 +3,10 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
+const e2eUserData = process.env.CAVO_E2E_USER_DATA;
+const e2eOutputDir = process.env.CAVO_E2E_OUTPUT;
+
+if (e2eUserData) app.setPath('userData', e2eUserData);
 
 const DEFAULT_MENU_LABELS = {
   app: 'Cavo',
@@ -160,6 +164,14 @@ ipcMain.handle('cavo:save-file', async (_event, name, data) => {
   if (result.canceled || !result.filePath) return null;
   await fs.writeFile(result.filePath, Buffer.from(data));
   return result.filePath;
+});
+
+ipcMain.handle('cavo:e2e-save', async (_event, name, data) => {
+  if (!e2eOutputDir) return null;
+  await fs.mkdir(e2eOutputDir, { recursive: true });
+  const filePath = path.join(e2eOutputDir, path.basename(name));
+  await fs.writeFile(filePath, Buffer.from(data));
+  return filePath;
 });
 
 ipcMain.handle('cavo:font-paths', async () => {

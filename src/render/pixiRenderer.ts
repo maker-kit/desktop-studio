@@ -133,6 +133,14 @@ export class PixiRenderer implements IRenderer {
     return this.view.zoom;
   }
 
+  backgroundHex(): number {
+    return this.palette.appBackground;
+  }
+
+  screenSize(): { width: number; height: number } {
+    return { width: this.app.screen.width, height: this.app.screen.height };
+  }
+
   hitTest(point: Point): SceneObject | null {
     if (!this.scene) return null;
     const objects = [...this.scene.objects.values()];
