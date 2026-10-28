@@ -2,7 +2,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { AssetRecord, CanvasState, LaserJob, Layer, ProjectState, SceneObject, SceneState } from './types';
 import { CavoError } from './errors';
 
-const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 interface CavoManifest {
   app: 'cavo';
@@ -48,7 +48,9 @@ export function loadCavo(bytes: Uint8Array): { project: ProjectState; job: Laser
   const sceneBytes = files['scene.json'];
   if (!manifestBytes || !sceneBytes) throw new CavoError('errors.invalidCavo');
   const manifest = JSON.parse(strFromU8(manifestBytes)) as CavoManifest;
-  if (manifest.app !== 'cavo' || manifest.formatVersion !== FORMAT_VERSION) {
+  if (manifest.app !== 'cavo') throw new CavoError('errors.invalidCavo');
+  const version = Number(manifest.formatVersion);
+  if (!Number.isFinite(version) || version > FORMAT_VERSION) {
     throw new CavoError('errors.unsupportedCavoVersion', { version: manifest.formatVersion });
   }
   const sceneFile = JSON.parse(strFromU8(sceneBytes)) as CavoSceneFile;

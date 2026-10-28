@@ -1,10 +1,11 @@
-import { defineConfig, mergeConfig } from 'vitest/config';
-import viteConfig from './vite.config';
+import { defineConfig } from 'vitest/config';
+import { inlineWasm } from './build/inlineWasm';
 
-export default mergeConfig(viteConfig, defineConfig({
+export default defineConfig({
+  plugins: [inlineWasm()],
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
     setupFiles: ['./src/test/setup.ts'],
   },
-}));
+});

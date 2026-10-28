@@ -37,18 +37,5 @@ export async function changeLanguage(language: string): Promise<void> {
   if (typeof document !== 'undefined') {
     document.documentElement.lang = language;
     document.title = t('app.title');
-    applyDom();
   }
-}
-
-export function applyDom(root: ParentNode = document): void {
-  root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((element) => {
-    element.textContent = t(element.dataset.i18n ?? '');
-  });
-  root.querySelectorAll<HTMLElement>('[data-i18n-title]').forEach((element) => {
-    element.title = t(element.dataset.i18nTitle ?? '');
-  });
-  root.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach((element) => {
-    element.setAttribute('aria-label', t(element.dataset.i18nAria ?? ''));
-  });
 }

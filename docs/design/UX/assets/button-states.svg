@@ -1,0 +1,25 @@
+<svg width="900" height="320" viewBox="0 0 900 320" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif">
+  <defs><filter id="sh" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#000" flood-opacity="0.3"/></filter></defs>
+  <rect width="900" height="320" fill="#0e1217"/>
+  <text x="32" y="40" fill="#e8edf4" font-size="18" font-weight="700">按钮三层级 × 三态（全部无边框）</text>
+  <text x="32" y="64" fill="#6b7682" font-size="12">手感：hover 升起+阴影 / 按下沉底收阴影 / 松开稳回。位移 1px 级，过渡 ~150ms，无弹跳。</text>
+
+  <text x="32" y="104" fill="#8a94a0" font-size="12">Primary（实心主题色，一屏唯一）</text>
+  <rect x="32" y="116" width="92" height="38" rx="9" fill="#72d7ff"/><text x="78" y="140" fill="#06202b" font-size="12" font-weight="700" text-anchor="middle">默认</text>
+  <rect x="140" y="113" width="92" height="38" rx="9" fill="#8ce0ff" filter="url(#sh)"/><text x="186" y="137" fill="#06202b" font-size="12" font-weight="700" text-anchor="middle">hover</text>
+  <rect x="248" y="119" width="92" height="34" rx="9" fill="#5bc4ef"/><text x="294" y="140" fill="#06202b" font-size="12" font-weight="700" text-anchor="middle">按下</text>
+
+  <text x="32" y="192" fill="#8a94a0" font-size="12">Secondary（弱灰填充）</text>
+  <rect x="32" y="204" width="92" height="38" rx="9" fill="#1d242d"/><text x="78" y="228" fill="#aeb8c4" font-size="12" text-anchor="middle">默认</text>
+  <rect x="140" y="201" width="92" height="38" rx="9" fill="#283039" filter="url(#sh)"/><text x="186" y="225" fill="#e8edf4" font-size="12" text-anchor="middle">hover</text>
+  <rect x="248" y="207" width="92" height="34" rx="9" fill="#161c23"/><text x="294" y="228" fill="#aeb8c4" font-size="12" text-anchor="middle">按下</text>
+
+  <text x="480" y="104" fill="#8a94a0" font-size="12">Ghost（透明，hover 才出弱底）</text>
+  <rect x="480" y="116" width="92" height="38" rx="9" fill="none"/><text x="526" y="140" fill="#8a94a0" font-size="12" text-anchor="middle">默认</text>
+  <rect x="588" y="116" width="92" height="38" rx="9" fill="#ffffff" fill-opacity="0.06"/><text x="634" y="140" fill="#e8edf4" font-size="12" text-anchor="middle">hover</text>
+  <rect x="696" y="119" width="92" height="32" rx="9" fill="#ffffff" fill-opacity="0.03"/><text x="742" y="139" fill="#aeb8c4" font-size="12" text-anchor="middle">按下</text>
+
+  <text x="480" y="192" fill="#8a94a0" font-size="12">输入/Select（唯一保留弱边界，聚焦转主题色+柔光）</text>
+  <rect x="480" y="204" width="130" height="34" rx="8" fill="#0f141a" stroke="#2a323c" stroke-width="1"/><text x="498" y="226" fill="#e8edf4" font-size="12">默认</text>
+  <rect x="628" y="204" width="130" height="34" rx="8" fill="#0f141a" stroke="#72d7ff" stroke-width="1.5"/><rect x="625" y="201" width="136" height="40" rx="10" fill="none" stroke="#72d7ff" stroke-opacity="0.25" stroke-width="3"/><text x="646" y="226" fill="#e8edf4" font-size="12">聚焦</text>
+</svg>

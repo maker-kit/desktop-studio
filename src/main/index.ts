@@ -1,8 +1,8 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
-const fs = require('node:fs/promises');
-const path = require('node:path');
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from 'electron';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
-const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
+const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 const e2eUserData = process.env.CAVO_E2E_USER_DATA;
 const e2eOutputDir = process.env.CAVO_E2E_OUTPUT;
 
@@ -38,11 +38,13 @@ const DEFAULT_MENU_LABELS = {
   help: 'Help',
 };
 
-let menuLabels = { ...DEFAULT_MENU_LABELS };
+type MenuLabels = typeof DEFAULT_MENU_LABELS;
 
-function buildMenu() {
+let menuLabels: MenuLabels = { ...DEFAULT_MENU_LABELS };
+
+function buildMenu(): void {
   const label = menuLabels;
-  const template = [];
+  const template: MenuItemConstructorOptions[] = [];
 
   if (process.platform === 'darwin') {
     template.push({
@@ -61,61 +63,58 @@ function buildMenu() {
     });
   }
 
-  template.push({
-    label: label.edit,
-    submenu: [
-      { role: 'undo', label: label.undo },
-      { role: 'redo', label: label.redo },
-      { type: 'separator' },
-      { role: 'cut', label: label.cut },
-      { role: 'copy', label: label.copy },
-      { role: 'paste', label: label.paste },
-      { role: 'selectAll', label: label.selectAll },
-    ],
-  });
-
-  template.push({
-    label: label.view,
-    submenu: [
-      { role: 'reload', label: label.reload },
-      { role: 'toggleDevTools', label: label.devTools },
-      { type: 'separator' },
-      { role: 'resetZoom', label: label.resetZoom },
-      { role: 'zoomIn', label: label.zoomIn },
-      { role: 'zoomOut', label: label.zoomOut },
-      { type: 'separator' },
-      { role: 'togglefullscreen', label: label.fullscreen },
-    ],
-  });
-
-  template.push({
-    label: label.window,
-    submenu: [
-      { role: 'minimize', label: label.minimize },
-      { role: 'zoom', label: label.zoom },
-      { role: 'close', label: label.close },
-      { type: 'separator' },
-      { role: 'front', label: label.front },
-    ],
-  });
+  template.push(
+    {
+      label: label.edit,
+      submenu: [
+        { role: 'undo', label: label.undo },
+        { role: 'redo', label: label.redo },
+        { type: 'separator' },
+        { role: 'cut', label: label.cut },
+        { role: 'copy', label: label.copy },
+        { role: 'paste', label: label.paste },
+        { role: 'selectAll', label: label.selectAll },
+      ],
+    },
+    {
+      label: label.view,
+      submenu: [
+        { role: 'reload', label: label.reload },
+        { role: 'toggleDevTools', label: label.devTools },
+        { type: 'separator' },
+        { role: 'resetZoom', label: label.resetZoom },
+        { role: 'zoomIn', label: label.zoomIn },
+        { role: 'zoomOut', label: label.zoomOut },
+        { type: 'separator' },
+        { role: 'togglefullscreen', label: label.fullscreen },
+      ],
+    },
+    {
+      label: label.window,
+      submenu: [
+        { role: 'minimize', label: label.minimize },
+        { role: 'zoom', label: label.zoom },
+        { role: 'close', label: label.close },
+        { type: 'separator' },
+        { role: 'front', label: label.front },
+      ],
+    },
+  );
 
   if (process.platform !== 'darwin') {
-    template.push({
-      label: label.help,
-      submenu: [{ role: 'about', label: label.about }],
-    });
+    template.push({ label: label.help, submenu: [{ role: 'about', label: label.about }] });
   }
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-ipcMain.on('cavo:menu-labels', (_event, labels) => {
+ipcMain.on('cavo:menu-labels', (_event, labels: Partial<MenuLabels>) => {
   if (!labels || typeof labels !== 'object') return;
   menuLabels = { ...DEFAULT_MENU_LABELS, ...labels };
   buildMenu();
 });
 
-function createWindow() {
+function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
@@ -126,21 +125,21 @@ function createWindow() {
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
     webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
+      preload: path.join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
     },
   });
 
-  if (isDev) {
-    win.loadURL(process.env.VITE_DEV_SERVER_URL);
+  if (isDev && process.env.ELECTRON_RENDERER_URL) {
+    void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
-    win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+    void win.loadFile(path.join(__dirname, '../renderer/index.html'));
   }
 }
 
-ipcMain.handle('cavo:open-file', async (_event, filters) => {
+ipcMain.handle('cavo:open-file', async (_event, filters?: Array<{ name: string; extensions: string[] }>) => {
   const result = await dialog.showOpenDialog({
     properties: ['openFile'],
     filters: filters ?? [
@@ -154,19 +153,19 @@ ipcMain.handle('cavo:open-file', async (_event, filters) => {
   return { path: filePath, name: path.basename(filePath), data };
 });
 
-ipcMain.handle('cavo:read-file', async (_event, filePath) => {
+ipcMain.handle('cavo:read-file', async (_event, filePath: string) => {
   const data = await fs.readFile(filePath);
   return { path: filePath, name: path.basename(filePath), data };
 });
 
-ipcMain.handle('cavo:save-file', async (_event, name, data) => {
+ipcMain.handle('cavo:save-file', async (_event, name: string, data: Uint8Array) => {
   const result = await dialog.showSaveDialog({ defaultPath: name });
   if (result.canceled || !result.filePath) return null;
   await fs.writeFile(result.filePath, Buffer.from(data));
   return result.filePath;
 });
 
-ipcMain.handle('cavo:e2e-save', async (_event, name, data) => {
+ipcMain.handle('cavo:e2e-save', async (_event, name: string, data: Uint8Array) => {
   if (!e2eOutputDir) return null;
   await fs.mkdir(e2eOutputDir, { recursive: true });
   const filePath = path.join(e2eOutputDir, path.basename(name));
@@ -187,7 +186,7 @@ ipcMain.handle('cavo:font-paths', async () => {
     'C:\\Windows\\Fonts\\msyh.ttc',
     'C:\\Windows\\Fonts\\simsun.ttc',
   ];
-  const found = [];
+  const found: string[] = [];
   for (const candidate of candidates) {
     try {
       await fs.access(candidate);

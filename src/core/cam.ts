@@ -1,6 +1,7 @@
 import type { ContourNode, LaserJob, LaserPass, Point, ProjectState, SceneObject, SceneState } from './types';
 import { flattenClosed, geometryBounds, transformGeometry } from './geometry';
 import { resolvedLaser } from './commands';
+import { offsetGeometry } from './geometryOps';
 
 export interface ILaserCAM {
   generate(state: SceneState): LaserJob;
@@ -24,14 +25,19 @@ export function generateLaserJob(project: ProjectState): LaserJob {
     const grayscale = Math.max(0, Math.min(100, laser.grayscale ?? 100));
     const power = laser.mode === 'cut' ? laser.power : Math.round(laser.power * (grayscale / 100));
     const worldGeometry = transformGeometry(object.geometry, object.transform);
+    const overcut = Math.max(0, laser.overcut ?? 0);
     let paths: Point[][] = [];
-    if (laser.mode === 'cut') {
-      paths = flattenClosed(worldGeometry).map((contour) => closePath(contour));
-      paths.push(...worldGeometry.open.map((path) => path.map((point) => ({ ...point }))));
+    if (laser.mode === 'cut' || laser.mode === 'engrave-line') {
+      const kerf = laser.mode === 'cut' ? Math.max(0, laser.kerf ?? 0) : 0;
+      const outline = kerf > 0 ? offsetGeometry(worldGeometry, kerf / 2) : worldGeometry;
+      paths = flattenClosed(outline).map((contour) => applyOvercut(closePath(contour), overcut));
+      if (outline.open.length > 0) {
+        paths.push(...outline.open.map((path) => path.map((point) => ({ ...point }))));
+      }
     } else {
       paths = hatchGeometry(worldGeometry, laser.mode === 'depth' ? 1.0 : 0.6);
     }
-    paths = sortPaths(paths);
+    paths = sortPaths(paths, laser.scanMode !== 'uni');
     if (paths.length === 0) continue;
     const repeat = laser.mode === 'depth'
       ? Math.max(laser.repeat, Math.ceil(Math.max(0, laser.depth ?? 0) / 0.1))
@@ -43,6 +49,12 @@ export function generateLaserJob(project: ProjectState): LaserJob {
       speed: laser.speed,
       repeat,
       depth: laser.mode === 'depth' ? (laser.depth ?? 0) : undefined,
+      kerf: laser.mode === 'cut' ? Math.max(0, laser.kerf ?? 0) : undefined,
+      zOffset: laser.zOffset ?? 0,
+      airAssist: laser.airAssist ?? true,
+      scanMode: laser.scanMode ?? 'bi',
+      overcut: laser.mode === 'cut' ? overcut : undefined,
+      resumeFromBreak: laser.resumeFromBreak ?? false,
       sourceObjectIds: [object.id],
       order: order++,
     });
@@ -60,6 +72,10 @@ export function laserJobToGcode(job: LaserJob): string {
   ];
   for (const pass of job.passes) {
     lines.push('', `; pass ${pass.order + 1} ${pass.mode} power=${pass.power} speed=${pass.speed} repeat=${pass.repeat}`);
+    if (pass.resumeFromBreak) lines.push('; resume-from-break');
+    if (pass.airAssist ?? true) lines.push('M8 ; air assist on');
+    const zOffset = pass.zOffset ?? 0;
+    if (zOffset !== 0) lines.push(`G0 Z${format(zOffset)}`);
     for (let repeat = 0; repeat < pass.repeat; repeat += 1) {
       for (const path of pass.paths) {
         if (path.length < 2) continue;
@@ -73,6 +89,8 @@ export function laserJobToGcode(job: LaserJob): string {
         lines.push('M5');
       }
     }
+    if (zOffset !== 0) lines.push('G0 Z0');
+    if (pass.airAssist ?? true) lines.push('M9 ; air assist off');
   }
   lines.push('M5', 'G0 X0 Y0', '; end');
   return lines.join('\n') + '\n';
@@ -118,7 +136,20 @@ function hatchGeometry(geometry: ReturnType<typeof transformGeometry>, spacing: 
   return paths;
 }
 
-function sortPaths(paths: Point[][]): Point[][] {
+function applyOvercut(path: Point[], overcut: number): Point[] {
+  if (overcut <= 0 || path.length < 3) return path;
+  const first = path[0];
+  const last = path[path.length - 1];
+  if (Math.hypot(first.x - last.x, first.y - last.y) > 1e-5) return path;
+  const previous = path[path.length - 2];
+  const dx = first.x - previous.x;
+  const dy = first.y - previous.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1e-6) return path;
+  return [...path, { x: first.x + (dx / length) * overcut, y: first.y + (dy / length) * overcut }];
+}
+
+function sortPaths(paths: Point[][], allowFlip = true): Point[][] {
   const remaining = [...paths];
   const result: Point[][] = [];
   let cursor: Point = { x: 0, y: 0 };
@@ -137,7 +168,7 @@ function sortPaths(paths: Point[][]): Point[][] {
     const next = remaining.splice(bestIndex, 1)[0];
     const first = next[0];
     const last = next[next.length - 1];
-    if (distanceBetween(cursor, last) < distanceBetween(cursor, first)) next.reverse();
+    if (allowFlip && distanceBetween(cursor, last) < distanceBetween(cursor, first)) next.reverse();
     result.push(next);
     cursor = next[next.length - 1];
   }

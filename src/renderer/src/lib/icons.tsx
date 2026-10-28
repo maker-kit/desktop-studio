@@ -1,0 +1,45 @@
+import type { ReactNode } from 'react';
+
+const ICONS: Record<string, ReactNode> = {
+  select: <path d="M5 3l14 8-6 1.6L10 19 5 3z" />,
+  rect: <rect x="4" y="5" width="16" height="14" rx="2" />,
+  circle: <circle cx="12" cy="12" r="7" />,
+  text: <path d="M5 5h14M12 5v14M8 19h8" />,
+  import: <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v3h16v-3" />,
+  spark: (
+    <>
+      <path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3z" />
+      <path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16z" />
+    </>
+  ),
+  undo: <path d="M9 7H5V3M5 7a8 8 0 1 1-1.5 8" />,
+  redo: <path d="M15 7h4V3M19 7a8 8 0 1 0 1.5 8" />,
+  folder: <path d="M3 7h7l2 2h9v10H3V7z" />,
+  save: (
+    <>
+      <path d="M5 4h11l3 3v13H5V4z" />
+      <path d="M8 4v5h7V4M8 20v-6h8v6" />
+    </>
+  ),
+  play: <path d="M8 5l11 7-11 7V5z" />,
+  code: <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" />,
+  fit: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  trash: <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />,
+  eye: (
+    <>
+      <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </>
+  ),
+  eyeoff: <path d="M3 3l18 18M10.6 6.2A11.8 11.8 0 0 1 12 6c6.5 0 10 6 10 6a18 18 0 0 1-3 3.4M6.3 6.8C3.7 8.4 2 12 2 12s3.5 6 10 6c1.3 0 2.5-.2 3.6-.6" />,
+};
+
+export function Icon({ name }: { name: string }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      {ICONS[name] ?? null}
+    </svg>
+  );
+}

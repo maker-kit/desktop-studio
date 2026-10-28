@@ -1,0 +1,248 @@
+import { useCallback, useRef, useState } from 'react';
+import type { Geometry2D, Point, SceneState } from '../../../core/types';
+import { cloneGeometry, transformPoint } from '../../../core/geometry';
+import {
+  breakNode,
+  contourFor,
+  deleteNode,
+  insertNode,
+  moveNode,
+  simplify as simplifyGeometry,
+  type NodeLocator,
+} from '../../../core/nodeOps';
+import { ReplaceGeometryCommand } from '../../../core/commands';
+import type { SceneStore } from '../../../core/store';
+import type { PixiRenderer } from '../../../render/pixiRenderer';
+import { t } from '../../../shell/i18n';
+import { inverseTransformPoint, sameLocator } from '../lib/format';
+import { selectedObjects } from '../lib/scene';
+import type { NodeEditState, ToastKind } from '../ui-types';
+
+interface NodeEditArgs {
+  store: SceneStore;
+  renderer: PixiRenderer;
+  scene: SceneState;
+  selection: string[];
+  show: (text: string, kind: ToastKind) => void;
+}
+
+export interface NodeEditApi {
+  active: boolean;
+  tolerance: number;
+  setTolerance: (value: number) => void;
+  toggle: () => void;
+  exit: () => void;
+  syncFromScene: () => void;
+  pointerDown: (event: PointerEvent, host: HTMLElement) => boolean;
+  pointerMove: (event: PointerEvent) => boolean;
+  pointerUp: () => boolean;
+  action: (action: string) => void;
+}
+
+export function useNodeEdit(args: NodeEditArgs): NodeEditApi {
+  const { store, renderer, scene, selection, show } = args;
+  const nodeRef = useRef<NodeEditState | null>(null);
+  const [active, setActive] = useState(false);
+  const [tolerance, setTolerance] = useState(0.5);
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+
+  const entriesFor = useCallback((state: NodeEditState): Array<{ locator: NodeLocator; point: Point }> => {
+    const object = sceneRef.current.objects.get(state.objectId);
+    if (!object) return [];
+    const entries: Array<{ locator: NodeLocator; point: Point }> = [];
+    state.geometry.closed.forEach((node, path) => {
+      node.contour.forEach((point, index) => {
+        entries.push({ locator: { kind: 'closed', path, index }, point });
+      });
+    });
+    state.geometry.open.forEach((pathPoints, pathIndex) => {
+      pathPoints.forEach((point, index) => {
+        entries.push({ locator: { kind: 'open', path: pathIndex, index }, point });
+      });
+    });
+    return entries;
+  }, []);
+
+  const sync = useCallback(() => {
+    const state = nodeRef.current;
+    if (!state) {
+      renderer.setNodeEdit(null);
+      return;
+    }
+    const object = sceneRef.current.objects.get(state.objectId);
+    if (!object) {
+      renderer.setNodeEdit(null);
+      return;
+    }
+    const entries = entriesFor(state);
+    const selected = state.locator
+      ? entries.findIndex((entry) => sameLocator(entry.locator, state.locator as NodeLocator))
+      : -1;
+    renderer.setNodeEdit({
+      points: entries.map((entry) => transformPoint(entry.point, object.transform)),
+      selected,
+    });
+  }, [entriesFor, renderer]);
+
+  const exit = useCallback(() => {
+    nodeRef.current = null;
+    setActive(false);
+    renderer.setNodeEdit(null);
+  }, [renderer]);
+
+  const toggle = useCallback(() => {
+    if (nodeRef.current) {
+      exit();
+      return;
+    }
+    const objects = selectedObjects(sceneRef.current, selectionRef.current);
+    if (objects.length !== 1) {
+      show(t('toast.nodeNeedsSelection'), 'error');
+      return;
+    }
+    nodeRef.current = {
+      objectId: objects[0].id,
+      geometry: cloneGeometry(objects[0].geometry),
+      locator: null,
+      drag: null,
+    };
+    setActive(true);
+    sync();
+    show(t('toast.nodeModeOn'), 'ok');
+  }, [exit, show, sync]);
+
+  const syncFromScene = useCallback(() => {
+    const state = nodeRef.current;
+    if (!state) return;
+    const object = sceneRef.current.objects.get(state.objectId);
+    if (!object) {
+      exit();
+      return;
+    }
+    state.geometry = cloneGeometry(object.geometry);
+    sync();
+  }, [exit, sync]);
+
+  const commitGeometry = useCallback((next: Geometry2D, label: string) => {
+    const state = nodeRef.current;
+    if (!state) return;
+    state.geometry = next;
+    store.execute(new ReplaceGeometryCommand(
+      [state.objectId],
+      new Map([[state.objectId, next]]),
+      label,
+    ));
+    sync();
+  }, [store, sync]);
+
+  const pointerDown = useCallback((event: PointerEvent, host: HTMLElement) => {
+    const state = nodeRef.current;
+    if (!state) return false;
+    const rect = host.getBoundingClientRect();
+    const screenX = event.clientX - rect.left;
+    const screenY = event.clientY - rect.top;
+    let best: NodeLocator | null = null;
+    let bestDistance = 12;
+    const object = sceneRef.current.objects.get(state.objectId);
+    for (const entry of entriesFor(state)) {
+      const screen = renderer.worldToScreen(object ? transformPoint(entry.point, object.transform) : entry.point);
+      const distance = Math.hypot(screen.x - screenX, screen.y - screenY);
+      if (distance <= bestDistance) {
+        bestDistance = distance;
+        best = entry.locator;
+      }
+    }
+    if (best) {
+      state.locator = best;
+      state.drag = { locator: best, original: cloneGeometry(state.geometry) };
+      host.setPointerCapture(event.pointerId);
+    } else {
+      state.locator = null;
+    }
+    sync();
+    return true;
+  }, [entriesFor, renderer, sync]);
+
+  const pointerMove = useCallback((event: PointerEvent) => {
+    const state = nodeRef.current;
+    if (!state?.drag) return false;
+    const object = sceneRef.current.objects.get(state.objectId);
+    if (!object) return true;
+    const world = renderer.clientToWorld(event.clientX, event.clientY);
+    const local = inverseTransformPoint(world, object.transform);
+    const next = moveNode(state.drag.original, state.drag.locator, local);
+    state.geometry = next;
+    const preview: SceneState = { ...sceneRef.current, objects: new Map(sceneRef.current.objects) };
+    preview.objects.set(object.id, { ...object, geometry: next });
+    renderer.setScene(preview);
+    sync();
+    return true;
+  }, [renderer, sync]);
+
+  const pointerUp = useCallback(() => {
+    const state = nodeRef.current;
+    if (!state?.drag) return false;
+    const drag = state.drag;
+    state.drag = null;
+    const geometry = state.geometry;
+    state.geometry = drag.original;
+    renderer.setScene(sceneRef.current);
+    commitGeometry(geometry, 'Move node');
+    return true;
+  }, [commitGeometry, renderer]);
+
+  const action = useCallback((name: string) => {
+    const state = nodeRef.current;
+    if (!state) return;
+    if (name === 'node-exit') {
+      exit();
+      return;
+    }
+    if (name === 'node-simplify') {
+      commitGeometry(simplifyGeometry(state.geometry, Number.isFinite(tolerance) ? tolerance : 0.5), 'Simplify nodes');
+      state.locator = null;
+      sync();
+      return;
+    }
+    if (!state.locator) {
+      show(t('toast.nodeNeedsNode'), 'error');
+      return;
+    }
+    const locator = state.locator;
+    if (name === 'node-delete') {
+      commitGeometry(deleteNode(state.geometry, locator), 'Delete node');
+      state.locator = null;
+    } else if (name === 'node-break') {
+      commitGeometry(breakNode(state.geometry, locator), 'Break node');
+      state.locator = null;
+    } else if (name === 'node-insert') {
+      const points = contourFor(state.geometry, locator);
+      if (!points) return;
+      const nextIndex = locator.kind === 'closed' ? (locator.index + 1) % points.length : locator.index + 1;
+      const next = points[nextIndex];
+      if (!next) return;
+      const current = points[locator.index];
+      commitGeometry(
+        insertNode(state.geometry, locator, { x: (current.x + next.x) / 2, y: (current.y + next.y) / 2 }),
+        'Insert node',
+      );
+    }
+    sync();
+  }, [commitGeometry, exit, show, sync, tolerance]);
+
+  return {
+    active,
+    tolerance,
+    setTolerance,
+    toggle,
+    exit,
+    syncFromScene,
+    pointerDown,
+    pointerMove,
+    pointerUp,
+    action,
+  };
+}

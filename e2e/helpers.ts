@@ -49,9 +49,19 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   });
 
   const page = await app.firstWindow();
+  page.on('console', (msg) => console.log(`[renderer:${msg.type()}] ${msg.text()}`));
+  page.on('pageerror', (error) => console.log(`[renderer:pageerror] ${error.message}`));
   const waitReady = async (): Promise<void> => {
-    await page.waitForSelector('[data-testid="viewport"] canvas');
-    await page.waitForFunction(() => Boolean((window as any).__cavoTest));
+    try {
+      await page.waitForSelector('[data-testid="viewport"] canvas');
+      await page.waitForFunction(() => Boolean((window as any).__cavoTest));
+    } catch (error) {
+      const snapshot = await page
+        .evaluate(() => document.documentElement.outerHTML.slice(0, 4000))
+        .catch(() => '<unavailable>');
+      console.log(`[e2e] waitReady failed; document snapshot:\n${snapshot}`);
+      throw error;
+    }
   };
   await waitReady();
 

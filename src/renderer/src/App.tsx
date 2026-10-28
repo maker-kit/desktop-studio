@@ -1,0 +1,414 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LaserJob } from '../../core/types';
+import { SceneStore } from '../../core/store';
+import { initGeometryOps } from '../../core/geometryOps';
+import { laserCAM } from '../../core/cam';
+import { UNKNOWN_MATERIAL_ID } from '../../core/material';
+import { availableFontPaths } from '../../core/loaders';
+import { PixiRenderer } from '../../render/pixiRenderer';
+import { changeLanguage, currentLanguage, t } from '../../shell/i18n';
+import { syncNativeMenu } from '../../shell/nativeMenu';
+import { getResolvedTheme, getThemeChoice, setThemeChoice } from '../../shell/theme';
+import { saveLanguage, type ThemeChoice } from '../../shell/preference';
+import { Inspector } from './components/Inspector';
+import { Stage } from './components/Stage';
+import { Statusbar } from './components/Statusbar';
+import { TextDialog } from './components/TextDialog';
+import { Titlebar } from './components/Titlebar';
+import { Toolrail } from './components/Toolrail';
+import { useCanvasInteraction } from './hooks/useCanvasInteraction';
+import { useEditorActions } from './hooks/useEditorActions';
+import { useLaserEditor } from './hooks/useLaserEditor';
+import { useNodeEdit } from './hooks/useNodeEdit';
+import { useProjectIO } from './hooks/useProjectIO';
+import { useScene } from './hooks/useScene';
+import { useShortcuts } from './hooks/useShortcuts';
+import { useTextDialog } from './hooks/useTextDialog';
+import { useTextObjects } from './hooks/useTextObjects';
+import { useToast } from './hooks/useToast';
+import { selectedObjects } from './lib/scene';
+import type { MaterialChoice, TextDialogValue, Tool } from './ui-types';
+
+export function App() {
+  const storeRef = useRef<SceneStore | null>(null);
+  if (!storeRef.current) storeRef.current = new SceneStore();
+  const store = storeRef.current;
+
+  const rendererRef = useRef<PixiRenderer | null>(null);
+  if (!rendererRef.current) rendererRef.current = new PixiRenderer();
+  const renderer = rendererRef.current;
+
+  const { scene, version } = useScene(store);
+  const [selection, setSelectionState] = useState<string[]>([]);
+  const selectionRef = useRef<string[]>([]);
+  const [documentName, setDocumentName] = useState<string | null>(null);
+  const [previewActive, setPreviewActiveState] = useState(false);
+  const previewRef = useRef(false);
+  const [materialChoice, setMaterialChoice] = useState<MaterialChoice>({
+    object: UNKNOWN_MATERIAL_ID,
+    layer: UNKNOWN_MATERIAL_ID,
+  });
+  const [layerTargetId, setLayerTargetId] = useState('layer_1');
+  const [language, setLanguage] = useState(currentLanguage());
+  const [themeChoice, setThemeChoiceState] = useState<ThemeChoice>(getThemeChoice());
+  const [zoom, setZoom] = useState(1);
+  const [fontPaths, setFontPaths] = useState<string[]>([]);
+
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const spaceRef = useRef(false);
+  const readyRef = useRef(false);
+  const jobRef = useRef<LaserJob | null>(null);
+  const geometryReady = useRef<Promise<void> | null>(null);
+
+  const { toast, show, showError } = useToast();
+  const textDialog = useTextDialog();
+  const node = useNodeEdit({ store, renderer, scene, selection, show });
+  const laser = useLaserEditor({
+    store,
+    scene,
+    selection,
+    layerTargetId,
+    materialChoice,
+    setMaterialChoice,
+    show,
+  });
+
+  const syncZoom = useCallback(() => setZoom(renderer.getZoom()), [renderer]);
+
+  const setSelection = useCallback((ids: string[]) => {
+    selectionRef.current = ids;
+    setSelectionState(ids);
+    setMaterialChoice((current) => (
+      current.object === UNKNOWN_MATERIAL_ID ? current : { ...current, object: UNKNOWN_MATERIAL_ID }
+    ));
+    renderer.setSelection(ids);
+  }, [renderer]);
+
+  const setPreviewActive = useCallback((active: boolean) => {
+    previewRef.current = active;
+    setPreviewActiveState(active);
+  }, []);
+
+  const ensureGeometry = useCallback(() => {
+    if (!geometryReady.current) geometryReady.current = initGeometryOps();
+    return geometryReady.current;
+  }, []);
+
+  const io = useProjectIO({
+    store,
+    renderer,
+    previewRef,
+    jobRef,
+    setPreviewActive,
+    setDocumentName,
+    setSelection,
+    onViewChange: syncZoom,
+    show,
+    showError,
+  });
+
+  const handleReady = useCallback(() => {
+    readyRef.current = true;
+    renderer.render({ scene: store.scene, selection: selectionRef.current });
+    renderer.fit();
+    syncZoom();
+  }, [renderer, store, syncZoom]);
+
+  const editor = useEditorActions({ store, selectionRef, setSelection, ensureGeometry, show });
+  const textObjects = useTextObjects({
+    store,
+    selectionRef,
+    setSelection,
+    promptText: textDialog.promptText,
+    show,
+    showError,
+  });
+  const {
+    addRectangle,
+    addCircle,
+    addSample,
+    deleteSelection,
+    offsetSelection,
+    booleanSelection,
+    arrange,
+    toggleLayer,
+    renameObject,
+    moveToLayer,
+    transformObject,
+  } = editor;
+  const { addText, editTextObject } = textObjects;
+
+  const togglePreview = useCallback(() => {
+    const next = !previewRef.current;
+    setPreviewActive(next);
+    const job = next ? laserCAM.generate(store.scene) : null;
+    jobRef.current = job;
+    renderer.previewLaserJob(job);
+    show(next ? t('toast.previewing', { count: job?.passes.length ?? 0 }) : t('toast.previewOff'), 'ok');
+  }, [renderer, setPreviewActive, show, store]);
+
+  const setTool = useCallback((tool: Tool) => {
+    if (tool === 'rect') addRectangle();
+    else if (tool === 'circle') addCircle();
+    else if (tool === 'text') void addText();
+  }, [addCircle, addRectangle, addText]);
+
+  const changeLayerTarget = useCallback((id: string) => {
+    setLayerTargetId(id);
+    setMaterialChoice((current) => (
+      current.layer === UNKNOWN_MATERIAL_ID ? current : { ...current, layer: UNKNOWN_MATERIAL_ID }
+    ));
+  }, []);
+
+  const handleAction = useCallback(async (action: string) => {
+    if (action === 'open' || action === 'import') await io.openFile();
+    else if (action === 'save') await io.saveProject();
+    else if (action === 'export-gcode') await io.exportGcode();
+    else if (action === 'undo') store.undo();
+    else if (action === 'redo') store.redo();
+    else if (action === 'preview') togglePreview();
+    else if (action === 'fit') {
+      renderer.fit();
+      syncZoom();
+    } else if (action === 'zoom-in') {
+      renderer.zoomBy(1.15);
+      syncZoom();
+    } else if (action === 'zoom-out') {
+      renderer.zoomBy(0.87);
+      syncZoom();
+    } else if (action === 'add-rect') addRectangle();
+    else if (action === 'add-circle') addCircle();
+    else if (action === 'sample') addSample();
+    else if (action === 'delete') deleteSelection();
+    else if (action === 'edit-text') await editTextObject();
+    else if (action === 'toggle-node-edit') node.toggle();
+    else if (action === 'offset-out') await offsetSelection(1);
+    else if (action === 'offset-in') await offsetSelection(-1);
+    else if (action === 'boolean-union') await booleanSelection('union');
+    else if (action === 'boolean-intersect') await booleanSelection('intersect');
+    else if (action === 'boolean-difference') await booleanSelection('difference');
+    else if (action === 'duplicate') arrange('duplicate');
+    else if (action === 'align-left') arrange('left');
+    else if (action === 'align-center-x') arrange('center-x');
+    else if (action === 'align-top') arrange('top');
+    else if (action === 'distribute-x') arrange('distribute-x');
+  }, [
+    addCircle,
+    addRectangle,
+    addSample,
+    arrange,
+    booleanSelection,
+    deleteSelection,
+    editTextObject,
+    io,
+    node,
+    offsetSelection,
+    renderer,
+    store,
+    syncZoom,
+    togglePreview,
+  ]);
+
+  const changeLang = useCallback(async (value: string) => {
+    saveLanguage(value);
+    await changeLanguage(value);
+    syncNativeMenu();
+    setLanguage(currentLanguage());
+  }, []);
+
+  const changeTheme = useCallback((value: ThemeChoice) => {
+    setThemeChoice(value);
+    setThemeChoiceState(value);
+  }, []);
+
+  useCanvasInteraction(hostRef, {
+    store,
+    renderer,
+    selectionRef,
+    setSelection,
+    node,
+    spaceRef,
+    onViewChange: syncZoom,
+  });
+
+  useShortcuts({
+    dialogOpen: textDialog.initial !== null,
+    spaceRef,
+    store,
+    renderer,
+    nodeActive: node.active,
+    exitNodeEdit: node.exit,
+    setSelection,
+    deleteSelection,
+    setTool,
+    saveProject: io.saveProject,
+    openFile: io.openFile,
+    onViewChange: syncZoom,
+  });
+
+  useEffect(() => {
+    syncNativeMenu();
+  }, []);
+
+  useEffect(() => {
+    void ensureGeometry();
+    let cancelled = false;
+    availableFontPaths()
+      .then((paths) => {
+        if (!cancelled) setFontPaths(paths);
+      })
+      .catch(() => {
+        if (!cancelled) setFontPaths([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ensureGeometry]);
+
+  const nodeRef = useRef(node);
+  nodeRef.current = node;
+  useEffect(() => {
+    if (!readyRef.current) return;
+    renderer.render({ scene, selection: selectionRef.current });
+    if (previewRef.current) {
+      const job = laserCAM.generate(scene);
+      jobRef.current = job;
+      renderer.previewLaserJob(job);
+    } else {
+      renderer.previewLaserJob(null);
+    }
+    nodeRef.current.syncFromScene();
+    syncZoom();
+  }, [version, previewActive, scene, renderer, syncZoom]);
+
+  useEffect(() => {
+    window.__cavoTest = {
+      objectCount: () => store.scene.objects.size,
+      selectionCount: () => selectionRef.current.length,
+      backgroundHex: () => renderer.backgroundHex(),
+      screen: () => renderer.screenSize(),
+      zoom: () => renderer.getZoom(),
+      theme: () => getResolvedTheme(),
+      language: () => currentLanguage(),
+    };
+    return () => {
+      delete window.__cavoTest;
+    };
+  }, [renderer, store]);
+
+  useEffect(() => {
+    const onResize = () => window.setTimeout(syncZoom, 60);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [syncZoom]);
+
+  const objects = selectedObjects(scene, selection);
+  const inspectorTitle = objects.length === 0
+    ? t('stage.nothingSelected')
+    : objects.length === 1
+      ? objects[0].name
+      : t('status.objectsMany', { count: objects.length });
+  const runAction = useCallback((action: string) => {
+    void handleAction(action);
+  }, [handleAction]);
+  const confirmText = useCallback((value: TextDialogValue) => textDialog.close(value), [textDialog]);
+
+  return (
+    <>
+      <div className="app-shell">
+        <Titlebar
+          documentName={documentName}
+          language={language}
+          themeChoice={themeChoice}
+          previewActive={previewActive}
+          canUndo={store.canUndo()}
+          canRedo={store.canRedo()}
+          onOpen={() => void io.openFile()}
+          onSave={() => void io.saveProject()}
+          onUndo={() => store.undo()}
+          onRedo={() => store.redo()}
+          onPreview={togglePreview}
+          onExport={() => void io.exportGcode()}
+          onLanguage={(value) => void changeLang(value)}
+          onTheme={changeTheme}
+        />
+        <div className="workspace">
+          <Toolrail
+            onTool={setTool}
+            onImport={() => void io.openFile()}
+            onSample={addSample}
+            onFit={() => {
+              renderer.fit();
+              syncZoom();
+            }}
+          />
+          <Stage
+            renderer={renderer}
+            hostRef={hostRef}
+            scene={scene}
+            previewActive={previewActive}
+            node={node}
+            toast={toast}
+            onReady={handleReady}
+            onFit={() => {
+              renderer.fit();
+              syncZoom();
+            }}
+            onZoomIn={() => {
+              renderer.zoomBy(1.15);
+              syncZoom();
+            }}
+            onZoomOut={() => {
+              renderer.zoomBy(0.87);
+              syncZoom();
+            }}
+          />
+          <Inspector
+            title={inspectorTitle}
+            count={objects.length}
+            empty={objects.length === 0 ? {
+              scene,
+              layer: laser.layer,
+              layerLaser: laser.layerLaser,
+              materialId: materialChoice.layer,
+              onLayerTarget: changeLayerTarget,
+              onMaterial: (id) => laser.chooseMaterial('layer', id),
+              onApplyLaser: (attr) => laser.applyLaser('layer', attr),
+              onToggleLayer: toggleLayer,
+              onAction: runAction,
+            } : null}
+            selection={objects.length > 0 ? {
+              scene,
+              objects,
+              objectLaser: laser.objectLaser,
+              materialId: materialChoice.object,
+              onApplyLaser: (attr) => laser.applyLaser('object', attr),
+              onMaterial: (id) => laser.chooseMaterial('object', id),
+              onAction: runAction,
+              onName: renameObject,
+              onLayerId: moveToLayer,
+              onTransform: transformObject,
+            } : null}
+          />
+        </div>
+        <Statusbar objectCount={scene.objects.size} selectionCount={selection.length} zoom={zoom} />
+      </div>
+      <input
+        id="browser-file"
+        ref={io.fileInputRef}
+        type="file"
+        hidden
+        accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,.bmp,.cavo"
+        onChange={io.handleFileChange}
+      />
+      {textDialog.initial ? (
+        <TextDialog
+          initial={textDialog.initial}
+          fontPaths={fontPaths}
+          onCancel={() => textDialog.close(null)}
+          onConfirm={confirmText}
+        />
+      ) : null}
+    </>
+  );
+}

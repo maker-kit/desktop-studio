@@ -32,7 +32,9 @@ export interface Geometry2D {
   origin: Point;
 }
 
-export type LaserMode = 'cut' | 'engrave' | 'depth';
+export type LaserMode = 'cut' | 'engrave' | 'engrave-line' | 'depth';
+
+export type ScanMode = 'uni' | 'bi';
 
 export interface LaserAttr {
   mode: LaserMode;
@@ -41,6 +43,15 @@ export interface LaserAttr {
   repeat: number;
   depth?: number;
   grayscale?: number;
+  /** Kerf compensation in mm (cut). */
+  kerf?: number;
+  /** Focus offset in mm, positive = lower the head. */
+  zOffset?: number;
+  airAssist?: boolean;
+  scanMode?: ScanMode;
+  /** Overcut in mm past the start point (cut). */
+  overcut?: number;
+  resumeFromBreak?: boolean;
 }
 
 export interface Layer {
@@ -51,6 +62,13 @@ export interface Layer {
   laser?: LaserAttr;
 }
 
+export interface TextMeta {
+  content: string;
+  fontPath: string;
+  size: number;
+  lineHeight?: number;
+}
+
 export interface SceneObject {
   id: Id;
   layerId: Id;
@@ -58,6 +76,7 @@ export interface SceneObject {
   transform: Transform;
   geometry: Geometry2D;
   laser?: LaserAttr;
+  text?: TextMeta;
 }
 
 export interface CanvasState {
@@ -98,6 +117,12 @@ export interface LaserPass {
   speed: number;
   repeat: number;
   depth?: number;
+  kerf?: number;
+  zOffset?: number;
+  airAssist?: boolean;
+  scanMode?: ScanMode;
+  overcut?: number;
+  resumeFromBreak?: boolean;
   sourceObjectIds: Id[];
   order: number;
 }
@@ -134,6 +159,12 @@ export const DEFAULT_LASER: LaserAttr = {
   repeat: 1,
   depth: 0,
   grayscale: 100,
+  kerf: 0,
+  zOffset: 0,
+  airAssist: true,
+  scanMode: 'bi',
+  overcut: 0,
+  resumeFromBreak: false,
 };
 
 export const DEFAULT_TRANSFORM: Transform = {

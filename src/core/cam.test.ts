@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { generateLaserJob, laserJobToGcode } from './cam';
+import { initGeometryOps } from './geometryOps';
 import { createObject, resolvedLaser } from './commands';
 import { geometryFromRect } from './geometry';
 import { createInitialProject } from './store';
 import { DEFAULT_LASER, type LaserAttr, type ProjectState, type SceneObject } from './types';
 
 const transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
+
+beforeAll(async () => {
+  await initGeometryOps();
+});
 
 function projectWith(object: SceneObject, layerLaser?: Partial<LaserAttr>): ProjectState {
   const project = createInitialProject();
@@ -91,5 +96,68 @@ describe('G-code output', () => {
     const starts = gcode.split('\n').filter((line) => line.startsWith('M3 S')).length;
     expect(job.passes[0].repeat).toBe(3);
     expect(starts).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('v2 CAM modes and process parameters', () => {
+  it('traces the outline for engrave-line instead of hatching', () => {
+    const project = projectWith(square({ mode: 'engrave-line', power: 30 }));
+    const pass = generateLaserJob(project).passes[0];
+    expect(pass.mode).toBe('engrave-line');
+    expect(pass.paths).toHaveLength(1);
+    expect(pass.paths[0]).toHaveLength(5);
+    expect(pass.power).toBe(30);
+  });
+
+  it('keeps every scan line in the same direction for uni scan mode', () => {
+    const project = projectWith(square({ mode: 'engrave', scanMode: 'uni' }));
+    const paths = generateLaserJob(project).passes[0].paths;
+    expect(paths.length).toBeGreaterThan(1);
+    for (const path of paths) expect(path[1].x).toBeGreaterThan(path[0].x);
+  });
+
+  it('allows alternating scan lines for bi scan mode', () => {
+    const project = projectWith(square({ mode: 'engrave', scanMode: 'bi' }));
+    const paths = generateLaserJob(project).passes[0].paths;
+    const reversing = paths.filter((path) => path[1].x < path[0].x);
+    expect(reversing.length).toBeGreaterThan(0);
+  });
+
+  it('grows the cut outline by the kerf compensation', () => {
+    const project = projectWith(square({ mode: 'cut', kerf: 1 }));
+    const pass = generateLaserJob(project).passes[0];
+    const points = pass.paths.flat();
+    const width = Math.max(...points.map((point) => point.x)) - Math.min(...points.map((point) => point.x));
+    expect(width).toBeGreaterThan(10.5);
+    expect(pass.kerf).toBe(1);
+  });
+
+  it('extends the cut path past its start by the overcut', () => {
+    const project = projectWith(square({ mode: 'cut', overcut: 0.5 }));
+    const path = generateLaserJob(project).passes[0].paths[0];
+    const first = path[0];
+    const last = path[path.length - 1];
+    expect(Math.hypot(last.x - first.x, last.y - first.y)).toBeCloseTo(0.5, 5);
+    expect(path.length).toBe(6);
+  });
+
+  it('carries air assist, z-offset and resume flags into the G-code', () => {
+    const project = projectWith(square({ mode: 'cut', airAssist: true, zOffset: 0.4, resumeFromBreak: true }));
+    const pass = generateLaserJob(project).passes[0];
+    expect(pass).toMatchObject({ zOffset: 0.4, airAssist: true, resumeFromBreak: true });
+
+    const gcode = laserJobToGcode({ passes: [pass], createdAt: '2026-10-27T00:00:00.000Z' });
+    expect(gcode).toContain('M8 ; air assist on');
+    expect(gcode).toContain('M9 ; air assist off');
+    expect(gcode).toContain('G0 Z0.4');
+    expect(gcode).toContain('G0 Z0');
+    expect(gcode).toContain('; resume-from-break');
+  });
+
+  it('omits the air pump commands when air assist is off', () => {
+    const project = projectWith(square({ mode: 'cut', airAssist: false }));
+    const gcode = laserJobToGcode(generateLaserJob(project));
+    expect(gcode).not.toContain('M8');
+    expect(gcode).not.toContain('M9');
   });
 });

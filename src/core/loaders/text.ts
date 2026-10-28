@@ -1,5 +1,5 @@
 import * as opentypeImport from 'opentype.js';
-import type { Geometry2D, SceneFragment } from '../types';
+import type { Geometry2D, Point, SceneFragment } from '../types';
 import { geometryBounds, geometryFromContours } from '../geometry';
 import { parsePathData } from './svg';
 import { fitGeometriesToCanvas } from './common';
@@ -31,25 +31,47 @@ export async function loadFont(path?: string): Promise<{ font: any; path: string
   return { font, path: candidate };
 }
 
-export async function textToFragment(text: string, size = 32, fontPath?: string): Promise<SceneFragment> {
-  const { font } = await loadFontForText(text, fontPath);
-  const path = font.getPath(text, 0, 0, size);
-  const data: string = path.toPathData(2);
-  const parts = parsePathData(data);
-  const closed = parts
-    .filter((part) => part.closed)
-    .map((part) => part.points.map((point) => ({ x: point.x, y: point.y })));
-  const open = parts
-    .filter((part) => !part.closed)
-    .map((part) => part.points.map((point) => ({ x: point.x, y: point.y })));
+export const DEFAULT_LINE_HEIGHT = 1.2;
+
+export async function textToFragment(
+  text: string,
+  size = 32,
+  fontPath?: string,
+  lineHeight = DEFAULT_LINE_HEIGHT,
+): Promise<SceneFragment> {
+  const { font, path: resolvedFontPath } = await loadFontForText(text, fontPath);
+  const lines = text.split('\n');
+  const closed: Point[][] = [];
+  const open: Point[][] = [];
+  const step = size * Math.max(0.5, lineHeight);
+  lines.forEach((line, index) => {
+    if (!line.trim()) return;
+    const path = font.getPath(line, 0, index * step, size);
+    const parts = parsePathData(path.toPathData(2));
+    for (const part of parts) {
+      const points = part.points.map((point) => ({ x: point.x, y: point.y }));
+      // Glyph outlines are closed rings even when the emitted path data omits `Z`.
+      if (points.length >= 3) closed.push(points);
+      else if (points.length >= 2) open.push(points);
+    }
+  });
   const geometry = geometryFromContours(closed, open);
   const bounds = geometryBounds(geometry);
   if (bounds.width === 0 && bounds.height === 0) throw new CavoError('errors.emptyText');
-  return fitGeometriesToCanvas([{ geometry, name: text.trim() || 'Text' }], 'Text');
+  const fragment = fitGeometriesToCanvas([{ geometry, name: text.trim() || 'Text' }], 'Text');
+  for (const object of fragment.objects) {
+    object.text = {
+      content: text,
+      fontPath: resolvedFontPath,
+      size,
+      lineHeight,
+    };
+  }
+  return fragment;
 }
 
-export async function textGeometry(text: string, size = 32, fontPath?: string): Promise<Geometry2D> {
-  const fragment = await textToFragment(text, size, fontPath);
+export async function textGeometry(text: string, size = 32, fontPath?: string, lineHeight = DEFAULT_LINE_HEIGHT): Promise<Geometry2D> {
+  const fragment = await textToFragment(text, size, fontPath, lineHeight);
   return fragment.objects[0]?.geometry ?? geometryFromContours([]);
 }
 

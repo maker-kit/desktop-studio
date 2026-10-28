@@ -46,9 +46,10 @@ E2E 通过 `CAVO_E2E=1` 打开测试缝：跳过原生文件/保存对话框、�
 
 - `src/core/`：SceneState、Command、undo/redo、几何 IR、导入、CAM、`.cavo`
 - `src/render/`：PixiJS 视口与预览
-- `src/shell/`：Electron 壳的 UI、交互、偏好（语言 / 主题）
+- `src/renderer/`：React 界面（App + 面板组件 + hooks），PixiJS 画布由 ref/effect 隔离、不进 React 渲染
+- `src/shell/`：偏好（语言 / 主题）、i18n、原生菜单标签
 - `src/shell/i18n/`：`en.json` / `zh.json` 语言包（i18next）
-- `electron/`：主进程、preload、文件对话框
+- `src/main/`、`src/preload/`：Electron 主进程与 preload（electron-vite 构建）
 - `docs/spec/mvp/`：MVP requirements / design / tasks
 
 ## 当前实现边界
@@ -62,5 +63,5 @@ E2E 通过 `CAVO_E2E=1` 打开测试缝：跳过原生文件/保存对话框、�
 - `.cavo` 包含 manifest / scene / assets / cam（有 job 时）/ agent 占位。
 - 主题三态 `light / dark / auto`（默认 auto，跟随系统并实时响应）；画布背景、网格、图形与预览色随主题切换。
 - 语言 select 支持 English / 中文，首次启动跟随系统、回退 en；语言与主题选择均持久化。
-- 文案一律走 `t()` / `data-i18n*`：界面、原生菜单（`electron/main.cjs` 通过 `cavo:menu-labels` 接收翻译）、文件对话框过滤器、错误提示都在语言包内；`src/shell/i18n/keys.test.ts` 会扫源码，发现未登记或用而未定义的 key 直接红。
+- 文案一律走 `t()`（React 重渲染即时生效）：界面、原生菜单（`src/main/index.ts` 通过 `cavo:menu-labels` 接收翻译）、文件对话框过滤器、错误提示都在语言包内；`src/shell/i18n/keys.test.ts` 会扫源码，发现未登记或用而未定义的 key 直接红。
 - core 逻辑由 Vitest 覆盖：布尔/偏移、CAM/G-code、撤销重做、激光属性继承、`.cavo` 往返、SVG/DXF 导入。

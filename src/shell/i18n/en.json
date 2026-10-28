@@ -58,7 +58,11 @@
     "cancel": "Cancel",
     "create": "Create paths",
     "filtersDesign": "Design files",
-    "filtersAll": "All files"
+    "filtersAll": "All files",
+    "font": "Font",
+    "size": "Size",
+    "lineHeight": "Line height",
+    "autoFont": "Auto"
   },
   "empty": {
     "title": "Start with a shape",
@@ -88,7 +92,18 @@
     "grayPower": "Gray power %",
     "applyToLayer": "Apply to layer",
     "applyToObject": "Apply laser settings",
-    "mode": "Mode"
+    "mode": "Mode",
+    "tabLine": "Line engrave",
+    "tabFill": "Fill engrave",
+    "tabCut": "Line cut",
+    "zOffset": "Z offset (mm)",
+    "kerf": "Kerf (mm)",
+    "overcut": "Overcut (mm)",
+    "scanMode": "Scan mode",
+    "scanBi": "Bidirectional",
+    "scanUni": "Unidirectional",
+    "airAssist": "Air assist",
+    "resume": "Resume after break"
   },
   "selection": {
     "title": "Selection",
@@ -136,7 +151,11 @@
     "textPaths": "Text converted to paths",
     "demoAdded": "Demo composition added",
     "laserApplied": "Laser settings applied",
-    "layerUpdated": "Layer {{name}} updated"
+    "layerUpdated": "Layer {{name}} updated",
+    "textUpdated": "Text updated",
+    "nodeNeedsSelection": "Select a single shape to edit nodes",
+    "nodeModeOn": "Node editing on",
+    "nodeNeedsNode": "Pick a node first"
   },
   "names": {
     "rectangle": "Rectangle",
@@ -187,5 +206,30 @@
     "needsDesktopShell": "Text-to-path needs the desktop shell",
     "emptyText": "Empty text",
     "noReadableFont": "No readable system font found for text-to-path"
+  },
+  "material": {
+    "label": "Material"
+  },
+  "materials": {
+    "plywood3": "Basswood plywood 3mm",
+    "acrylic3": "Acrylic 3mm",
+    "leather2": "Leather 2mm",
+    "cardboard3": "Kraft board 3mm",
+    "pine3": "Pine 3mm",
+    "unknown": "Unknown material"
+  },
+  "nodes": {
+    "title": "Nodes",
+    "insert": "Insert",
+    "delete": "Delete",
+    "break": "Break",
+    "simplify": "Simplify",
+    "tolerance": "Tolerance",
+    "exit": "Exit",
+    "enter": "Edit nodes"
+  },
+  "text": {
+    "edit": "Edit text",
+    "meta": "Text"
   }
 }

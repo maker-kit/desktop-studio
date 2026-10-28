@@ -24,6 +24,7 @@ export class PixiRenderer implements IRenderer {
   private view: ViewportState = { zoom: 1, offsetX: 0, offsetY: 0 };
   private palette: CanvasPalette = readCanvasPalette(() => '', 'dark');
   private stopResize: (() => void) | null = null;
+  private nodeEdit: { points: Point[]; selected: number } | null = null;
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
@@ -117,6 +118,18 @@ export class PixiRenderer implements IRenderer {
     this.draw();
   }
 
+  setNodeEdit(state: { points: Point[]; selected: number } | null): void {
+    this.nodeEdit = state;
+    this.draw();
+  }
+
+  worldToScreen(point: Point): Point {
+    return {
+      x: point.x * this.view.zoom + this.view.offsetX,
+      y: point.y * this.view.zoom + this.view.offsetY,
+    };
+  }
+
   screenToWorld(screenX: number, screenY: number): Point {
     return {
       x: (screenX - this.view.offsetX) / this.view.zoom,
@@ -191,6 +204,16 @@ export class PixiRenderer implements IRenderer {
     }
 
     this.overlay.clear();
+    if (this.nodeEdit) {
+      const size = 7 / this.view.zoom;
+      this.nodeEdit.points.forEach((point, index) => {
+        const selected = index === this.nodeEdit!.selected;
+        this.overlay
+          .rect(point.x - size / 2, point.y - size / 2, size, size)
+          .fill({ color: selected ? '#ffd166' : this.palette.plate })
+          .stroke({ color: selected ? '#ffb703' : this.palette.selection, width: 1.2 / this.view.zoom });
+      });
+    }
     if (this.preview) {
       for (const pass of this.preview.passes) {
         for (const path of pass.paths) {

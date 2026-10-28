@@ -1,8 +1,8 @@
-import { defineConfig } from 'vite';
-import type { Plugin } from 'vite';
 import { readFileSync } from 'node:fs';
+import type { Plugin } from 'vite';
 
-function inlineWasm(): Plugin {
+/** Inlines `*.wasm?inline` imports as base64 data URLs (clipper2-wasm ships a wasm asset). */
+export function inlineWasm(): Plugin {
   return {
     name: 'cavo-inline-wasm',
     enforce: 'pre',
@@ -14,18 +14,3 @@ function inlineWasm(): Plugin {
     },
   };
 }
-
-export default defineConfig({
-  plugins: [inlineWasm()],
-  base: './',
-  server: {
-    host: '127.0.0.1',
-    port: 5173,
-    strictPort: true,
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-    target: 'es2022',
-  },
-});

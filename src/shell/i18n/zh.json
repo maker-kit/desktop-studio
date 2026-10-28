@@ -58,7 +58,11 @@
     "cancel": "取消",
     "create": "生成路径",
     "filtersDesign": "设计文件",
-    "filtersAll": "所有文件"
+    "filtersAll": "所有文件",
+    "font": "字体",
+    "size": "字号",
+    "lineHeight": "行距",
+    "autoFont": "自动"
   },
   "empty": {
     "title": "从一个图形开始",
@@ -88,7 +92,18 @@
     "grayPower": "灰度功率 %",
     "applyToLayer": "应用到图层",
     "applyToObject": "应用激光参数",
-    "mode": "模式"
+    "mode": "模式",
+    "tabLine": "线条雕刻",
+    "tabFill": "填充雕刻",
+    "tabCut": "线条切割",
+    "zOffset": "焦点偏移 (mm)",
+    "kerf": "割缝补偿 (mm)",
+    "overcut": "过切 (mm)",
+    "scanMode": "扫描模式",
+    "scanBi": "双向",
+    "scanUni": "单向",
+    "airAssist": "气泵",
+    "resume": "断点续雕"
   },
   "selection": {
     "title": "选择",
@@ -136,7 +151,11 @@
     "textPaths": "文字已转为路径",
     "demoAdded": "已添加示例图形",
     "laserApplied": "激光参数已应用",
-    "layerUpdated": "图层 {{name}} 已更新"
+    "layerUpdated": "图层 {{name}} 已更新",
+    "textUpdated": "文字已更新",
+    "nodeNeedsSelection": "请选中单个图形再编辑节点",
+    "nodeModeOn": "已进入节点编辑",
+    "nodeNeedsNode": "请先点选一个节点"
   },
   "names": {
     "rectangle": "矩形",
@@ -187,5 +206,30 @@
     "needsDesktopShell": "文字转路径需要在桌面客户端中使用",
     "emptyText": "文字为空",
     "noReadableFont": "没有可读取的系统字体用于文字转路径"
+  },
+  "material": {
+    "label": "材料"
+  },
+  "materials": {
+    "plywood3": "椴木胶合板 3mm",
+    "acrylic3": "亚克力 3mm",
+    "leather2": "皮革 2mm",
+    "cardboard3": "牛皮纸板 3mm",
+    "pine3": "松木 3mm",
+    "unknown": "未知材料"
+  },
+  "nodes": {
+    "title": "节点",
+    "insert": "插入",
+    "delete": "删除",
+    "break": "断开",
+    "simplify": "简化",
+    "tolerance": "容差",
+    "exit": "退出",
+    "enter": "编辑节点"
+  },
+  "text": {
+    "edit": "编辑文字",
+    "meta": "文字"
   }
 }
