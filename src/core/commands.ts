@@ -218,11 +218,17 @@ export class ReplaceGeometryCommand implements Command {
 export class OffsetCommand implements Command {
   private inner: Command;
 
-  constructor(ids: string[], delta: number) {
+  /**
+   * @param precomputed 可选：Worker 已算好的本地坐标几何（id→Geometry）。
+   *   传入则直接落库（异步算+同步落库）；不传则主线程同步 offsetGeometry（fallback / 原行为）。
+   */
+  constructor(ids: string[], delta: number, precomputed?: Map<string, Geometry2D>) {
     this.inner = new MutateCommand('Offset', (project) => {
       for (const id of ids) {
         const object = project.scene.objects.get(id);
-        if (object) object.geometry = offsetGeometry(object.geometry, delta);
+        if (!object) continue;
+        const pre = precomputed?.get(id);
+        object.geometry = pre ? cloneGeometry(pre) : offsetGeometry(object.geometry, delta);
       }
     });
   }
@@ -240,11 +246,15 @@ export class BooleanCommand implements Command {
   private inner: Command;
   resultId?: string;
 
-  constructor(ids: string[], operation: 'union' | 'intersect' | 'difference') {
+  /**
+   * @param precomputedGeometry 可选：Worker 已算好的世界坐标布尔结果几何。
+   *   传入则直接落库；不传则主线程同步 booleanGeometry（fallback / 原行为）。
+   */
+  constructor(ids: string[], operation: 'union' | 'intersect' | 'difference', precomputedGeometry?: Geometry2D) {
     this.inner = new MutateCommand(`Boolean ${operation}`, (project) => {
       const objects = ids.map((id) => project.scene.objects.get(id)).filter((object): object is SceneObject => Boolean(object));
       if (objects.length < 2) return;
-      const geometry = booleanGeometry(objects, operation);
+      const geometry = precomputedGeometry ? cloneGeometry(precomputedGeometry) : booleanGeometry(objects, operation);
       const first = objects[0];
       const result: SceneObject = createObject(geometry, {
         layerId: first.layerId,

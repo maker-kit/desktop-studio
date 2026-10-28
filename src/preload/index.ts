@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('cavoNative', {
     ? (name: string, data: Uint8Array) => ipcRenderer.invoke('cavo:e2e-save', name, data)
     : (name: string, data: Uint8Array) => ipcRenderer.invoke('cavo:save-file', name, data),
   fontPaths: () => ipcRenderer.invoke('cavo:font-paths'),
+  traceBitmap: (data: Uint8Array, options?: Record<string, unknown>) =>
+    ipcRenderer.invoke('cavo:trace-bitmap', data, options) as Promise<string>,
   setMenu: (labels: Record<string, string>) => ipcRenderer.send('cavo:menu-labels', labels),
   platform: process.platform,
 });

@@ -124,6 +124,43 @@ export async function importSvg(page: Page, name = 'shapes.svg'): Promise<void> 
   });
 }
 
+/** 构造一张带黑色方块的 24bit BMP（供描摹用例：VTracer 应描出至少一个轮廓）。 */
+export function makeBmp(size = 16): Buffer {
+  const rowSize = Math.ceil((size * 3) / 4) * 4;
+  const pixels = Buffer.alloc(rowSize * size, 0xff); // 白底
+  // 中间画一个黑色实心方块
+  const lo = Math.floor(size / 4);
+  const hi = Math.floor((size * 3) / 4);
+  for (let y = lo; y < hi; y++) {
+    for (let x = lo; x < hi; x++) {
+      const o = y * rowSize + x * 3;
+      pixels[o] = 0; pixels[o + 1] = 0; pixels[o + 2] = 0;
+    }
+  }
+  const fileSize = 54 + pixels.length;
+  const bmp = Buffer.alloc(fileSize);
+  bmp.write('BM', 0);
+  bmp.writeUInt32LE(fileSize, 2);
+  bmp.writeUInt32LE(54, 10);
+  bmp.writeUInt32LE(40, 14);
+  bmp.writeInt32LE(size, 18);
+  bmp.writeInt32LE(size, 22);
+  bmp.writeUInt16LE(1, 26);
+  bmp.writeUInt16LE(24, 28);
+  bmp.writeUInt32LE(pixels.length, 34);
+  pixels.copy(bmp, 54);
+  return bmp;
+}
+
+export async function importBitmap(page: Page, name = 'mark.bmp'): Promise<void> {
+  await page.getByTestId('rail-import').click();
+  await page.setInputFiles('#browser-file', {
+    name,
+    mimeType: 'image/bmp',
+    buffer: makeBmp(),
+  });
+}
+
 export async function expectObjectCount(launched: LaunchedApp, count: number): Promise<void> {
   await expect.poll(async () => (await launched.state()).objects).toBe(count);
 }

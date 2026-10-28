@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { canvasFillsViewport, importSvg, launchApp, type LaunchedApp } from './helpers';
+import { canvasFillsViewport, importBitmap, importSvg, launchApp, type LaunchedApp } from './helpers';
 
 let launched: LaunchedApp | null = null;
 
@@ -29,6 +29,16 @@ test('imports an SVG onto the canvas', async () => {
   await expect.poll(async () => (await launched!.state()).selection).toBe(2);
   await expect(page.getByTestId('inspector-body')).toContainText('2 shapes');
   await expect(page.getByTestId('status-objects')).toContainText('2');
+});
+
+test('traces a bitmap into vector objects (VTracer via main process)', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  // 导入一张带黑色方块的 BMP：走 cavoNative.traceBitmap → 主进程 VTracer → SVG → 落画布。
+  await importBitmap(page);
+  // 描摹应产出至少一个矢量对象（黑色方块的轮廓）。
+  await expect.poll(async () => (await launched!.state()).objects).toBeGreaterThanOrEqual(1);
 });
 
 test('duplicates the selection, then undoes and redoes it', async () => {

@@ -53,6 +53,12 @@ export default defineConfig({
   },
   renderer: {
     plugins: [react(), inlineWasm(), cspPlugin()],
+    // 计算 Worker（src/worker/computeWorker.ts）也 import clipper2-wasm 的 *.wasm?inline，
+    // Worker 子构建走独立插件管线，必须同样挂 inlineWasm，否则 rollup 无法解析 .wasm。
+    worker: {
+      format: 'es',
+      plugins: () => [inlineWasm()],
+    },
     build: {
       target: 'es2022',
     },

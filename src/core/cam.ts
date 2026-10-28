@@ -1,4 +1,4 @@
-import type { ContourNode, LaserJob, LaserPass, Point, ProjectState, SceneObject, SceneState } from './types';
+import type { Geometry2D, LaserAttr, LaserJob, LaserPass, Point, ProjectState, SceneState } from './types';
 import { flattenClosed, geometryBounds, transformGeometry } from './geometry';
 import { resolvedLaser } from './commands';
 import { offsetGeometry } from './geometryOps';
@@ -15,51 +15,88 @@ export class ClipperLaserCAM implements ILaserCAM {
 
 export const laserCAM: ILaserCAM = new ClipperLaserCAM();
 
-export function generateLaserJob(project: ProjectState): LaserJob {
-  const passes: LaserPass[] = [];
-  let order = 0;
+/** 单对象加工输入（纯数据：已在世界坐标的几何 + 解析后的 laser 参数）。供 Worker 下沉复用。 */
+export interface CamUnit {
+  worldGeometry: Geometry2D;
+  laser: LaserAttr;
+  sourceObjectId: string;
+}
+
+/**
+ * 单对象 → LaserPass 的纯函数（无 project 依赖）。
+ * 从 generateLaserJob 提取，逻辑不变；主线程与 Worker 共用此核心。
+ * 返回 null 表示该对象无可加工路径（跳过）。
+ */
+export function buildPass(unit: CamUnit, order: number): LaserPass | null {
+  const { worldGeometry, laser } = unit;
+  const grayscale = Math.max(0, Math.min(100, laser.grayscale ?? 100));
+  const power = laser.mode === 'cut' ? laser.power : Math.round(laser.power * (grayscale / 100));
+  const overcut = Math.max(0, laser.overcut ?? 0);
+  let paths: Point[][] = [];
+  if (laser.mode === 'cut' || laser.mode === 'engrave-line') {
+    const kerf = laser.mode === 'cut' ? Math.max(0, laser.kerf ?? 0) : 0;
+    const outline = kerf > 0 ? offsetGeometry(worldGeometry, kerf / 2) : worldGeometry;
+    paths = flattenClosed(outline).map((contour) => applyOvercut(closePath(contour), overcut));
+    if (outline.open.length > 0) {
+      paths.push(...outline.open.map((path) => path.map((point) => ({ ...point }))));
+    }
+  } else {
+    paths = hatchGeometry(worldGeometry, laser.mode === 'depth' ? 1.0 : 0.6);
+  }
+  paths = sortPaths(paths, laser.scanMode !== 'uni');
+  if (paths.length === 0) return null;
+  const repeat = laser.mode === 'depth'
+    ? Math.max(laser.repeat, Math.ceil(Math.max(0, laser.depth ?? 0) / 0.1))
+    : laser.repeat;
+  return {
+    mode: laser.mode,
+    paths,
+    power,
+    speed: laser.speed,
+    repeat,
+    depth: laser.mode === 'depth' ? (laser.depth ?? 0) : undefined,
+    kerf: laser.mode === 'cut' ? Math.max(0, laser.kerf ?? 0) : undefined,
+    zOffset: laser.zOffset ?? 0,
+    airAssist: laser.airAssist ?? true,
+    scanMode: laser.scanMode ?? 'bi',
+    overcut: laser.mode === 'cut' ? overcut : undefined,
+    resumeFromBreak: laser.resumeFromBreak ?? false,
+    sourceObjectIds: [unit.sourceObjectId],
+    order,
+  };
+}
+
+/** 从 SceneState 抽出 CAM 所需的纯数据单元（主线程用；可序列化传 Worker）。 */
+export function extractCamUnits(project: ProjectState): CamUnit[] {
+  const units: CamUnit[] = [];
   for (const object of project.scene.objects.values()) {
     const layer = project.scene.layers.find((item) => item.id === object.layerId);
     if (!layer?.visible) continue;
-    const laser = resolvedLaser(project, object);
-    const grayscale = Math.max(0, Math.min(100, laser.grayscale ?? 100));
-    const power = laser.mode === 'cut' ? laser.power : Math.round(laser.power * (grayscale / 100));
-    const worldGeometry = transformGeometry(object.geometry, object.transform);
-    const overcut = Math.max(0, laser.overcut ?? 0);
-    let paths: Point[][] = [];
-    if (laser.mode === 'cut' || laser.mode === 'engrave-line') {
-      const kerf = laser.mode === 'cut' ? Math.max(0, laser.kerf ?? 0) : 0;
-      const outline = kerf > 0 ? offsetGeometry(worldGeometry, kerf / 2) : worldGeometry;
-      paths = flattenClosed(outline).map((contour) => applyOvercut(closePath(contour), overcut));
-      if (outline.open.length > 0) {
-        paths.push(...outline.open.map((path) => path.map((point) => ({ ...point }))));
-      }
-    } else {
-      paths = hatchGeometry(worldGeometry, laser.mode === 'depth' ? 1.0 : 0.6);
-    }
-    paths = sortPaths(paths, laser.scanMode !== 'uni');
-    if (paths.length === 0) continue;
-    const repeat = laser.mode === 'depth'
-      ? Math.max(laser.repeat, Math.ceil(Math.max(0, laser.depth ?? 0) / 0.1))
-      : laser.repeat;
-    passes.push({
-      mode: laser.mode,
-      paths,
-      power,
-      speed: laser.speed,
-      repeat,
-      depth: laser.mode === 'depth' ? (laser.depth ?? 0) : undefined,
-      kerf: laser.mode === 'cut' ? Math.max(0, laser.kerf ?? 0) : undefined,
-      zOffset: laser.zOffset ?? 0,
-      airAssist: laser.airAssist ?? true,
-      scanMode: laser.scanMode ?? 'bi',
-      overcut: laser.mode === 'cut' ? overcut : undefined,
-      resumeFromBreak: laser.resumeFromBreak ?? false,
-      sourceObjectIds: [object.id],
-      order: order++,
+    units.push({
+      worldGeometry: transformGeometry(object.geometry, object.transform),
+      laser: resolvedLaser(project, object),
+      sourceObjectId: object.id,
     });
   }
+  return units;
+}
+
+/** 由纯数据单元生成 LaserJob（Worker 与主线程共用）。 */
+export function generateLaserJobFromUnits(units: CamUnit[]): LaserJob {
+  const passes: LaserPass[] = [];
+  let order = 0;
+  for (const unit of units) {
+    const pass = buildPass(unit, order);
+    if (pass) {
+      passes.push(pass);
+      order += 1;
+    }
+  }
   return { passes, createdAt: new Date().toISOString() };
+}
+
+export function generateLaserJob(project: ProjectState): LaserJob {
+  return generateLaserJobFromUnits(extractCamUnits(project));
 }
 
 export function laserJobToGcode(job: LaserJob): string {

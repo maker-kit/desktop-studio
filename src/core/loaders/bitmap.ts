@@ -4,10 +4,29 @@ import { parseSvg } from './svg';
 import { CavoError } from '../errors';
 
 export async function parseBitmap(bytes: Uint8Array, mime: string, name = 'Bitmap'): Promise<SceneFragment> {
+  const svg = await traceToSvg(bytes, mime);
+  const filtered = removeLightPaths(svg);
+  const fragment = parseSvg(filtered, name);
+  const objects = fragment.objects.filter((object) => isMeaningfulObject(object));
+  if (objects.length === 0) throw new CavoError('errors.bitmapNoGeometry');
+  return { objects };
+}
+
+/**
+ * 描摹：位图字节 → SVG 字符串。
+ * 首选 VTracer（主进程 wasm，质量更好、计算不占 UI 线程，经 cavoNative 桥）；
+ * 无 native 桥时（纯浏览器 / 单测 / E2E 无 preload）回退 imagetracerjs。
+ */
+async function traceToSvg(bytes: Uint8Array, mime: string): Promise<string> {
+  const native = typeof window !== 'undefined' ? window.cavoNative?.traceBitmap : undefined;
+  if (native) {
+    return native(bytes);
+  }
+  // Fallback：imagetracerjs（依赖 DOM，仅主线程/浏览器可用）。
   const imageData = await imageDataFromBytes(bytes, mime);
   const module = await import('imagetracerjs');
   const ImageTracer: any = (module as any).default ?? module;
-  const svg: string = ImageTracer.imagedataToSVG(imageData, {
+  return ImageTracer.imagedataToSVG(imageData, {
     numberofcolors: 2,
     colorsampling: 0,
     colorquantcycles: 1,
@@ -19,11 +38,6 @@ export async function parseBitmap(bytes: Uint8Array, mime: string, name = 'Bitma
     strokewidth: 0,
     scale: 1,
   });
-  const filtered = removeLightPaths(svg);
-  const fragment = parseSvg(filtered, name);
-  const objects = fragment.objects.filter((object) => isMeaningfulObject(object));
-  if (objects.length === 0) throw new CavoError('errors.bitmapNoGeometry');
-  return { objects };
 }
 
 async function imageDataFromBytes(bytes: Uint8Array, mime: string): Promise<ImageData> {

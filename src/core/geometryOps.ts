@@ -27,14 +27,26 @@ function engine(): ClipperModule {
 type BooleanOp = 'union' | 'intersect' | 'difference';
 
 export function booleanGeometry(objects: SceneObject[], operation: BooleanOp): Geometry2D {
-  if (objects.length === 0) return { closed: [], open: [], unit: 'mm', origin: { x: 0, y: 0 } };
-  if (objects.length === 1) return transformGeometry(objects[0].geometry, objects[0].transform);
+  // 把对象变换到世界坐标后，委托给纯几何入口（供 Worker 复用同一算法）。
+  return booleanGeometries(
+    objects.map((object) => transformGeometry(object.geometry, object.transform)),
+    operation,
+  );
+}
+
+/**
+ * 纯数据布尔入口：接受「已在世界坐标」的几何数组。
+ * 与 booleanGeometry 共用同一 clipper 算法，仅入口形态不同（供 Web Worker 下沉调用）。
+ */
+export function booleanGeometries(geometries: Geometry2D[], operation: BooleanOp): Geometry2D {
+  if (geometries.length === 0) return { closed: [], open: [], unit: 'mm', origin: { x: 0, y: 0 } };
+  if (geometries.length === 1) return cloneWorldGeometry(geometries[0]);
 
   const C = engine();
   const sets: any[] = [];
   try {
-    for (const object of objects) {
-      const raw = toPaths64(orientedContours(transformGeometry(object.geometry, object.transform)));
+    for (const geometry of geometries) {
+      const raw = toPaths64(orientedContours(geometry));
       const normalized = C.UnionSelf64(raw, C.FillRule.NonZero);
       raw.delete();
       sets.push(normalized);
@@ -125,6 +137,19 @@ function orientedContours(geometry: Geometry2D): Point[][] {
   };
   for (const node of geometry.closed) visit(node, 0);
   return contours;
+}
+
+function cloneWorldGeometry(geometry: Geometry2D): Geometry2D {
+  const cloneNode = (node: ContourNode): ContourNode => ({
+    contour: node.contour.map((point) => ({ ...point })),
+    holes: node.holes.map(cloneNode),
+  });
+  return {
+    closed: geometry.closed.map(cloneNode),
+    open: geometry.open.map((path) => path.map((point) => ({ ...point }))),
+    unit: geometry.unit,
+    origin: { ...geometry.origin },
+  };
 }
 
 function decodeWasmDataUrl(dataUrl: string): Uint8Array {

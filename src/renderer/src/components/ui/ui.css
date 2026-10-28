@@ -178,17 +178,11 @@
 .ui-tabs__item:hover { color: var(--text); }
 .ui-tabs__item.is-active { color: var(--text); font-weight: 600; background: var(--panel-raised); }
 .ui-tabs__item:disabled { opacity: 0.4; cursor: default; }
+/* 选中态用填充块表达（见 .is-active），不再用主题色底线——
+   细底线靠 JS 算宽易不平直/不对齐，且违背"主题色作实心块不作细线"原则。 */
 .ui-tabs__indicator {
-  position: absolute;
-  left: 0;
-  bottom: 2px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0;
-  transition: transform var(--dur) var(--ease), width var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  display: none;
 }
-.ui-tabs__indicator.is-ready { opacity: 1; }
 
 /* ---------- Dialog ---------- */
 .ui-dialog-backdrop {

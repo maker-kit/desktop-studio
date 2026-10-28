@@ -173,6 +173,24 @@ ipcMain.handle('cavo:e2e-save', async (_event, name: string, data: Uint8Array) =
   return filePath;
 });
 
+// 位图描摹：在主进程用 VTracer(wasm, 无原生依赖)把图片字节转 SVG。
+// 放主进程的原因：VTracer 是 nodejs-target wasm（glue 走 CJS/Node 加载），
+// renderer/Worker 不便直接加载；描摹非实时，经 IPC 调用即可，且不占 UI 线程。
+let vtracerModule: { convertBuffer(bytes: Uint8Array, options?: Record<string, unknown>): string } | null = null;
+async function loadVtracer() {
+  if (!vtracerModule) {
+    vtracerModule = (await import('@visioncortex/vtracer')) as unknown as typeof vtracerModule;
+  }
+  return vtracerModule!;
+}
+
+ipcMain.handle('cavo:trace-bitmap', async (_event, data: Uint8Array, options?: Record<string, unknown>) => {
+  const vt = await loadVtracer();
+  // 默认：黑白阈值 + 样条，贴合激光雕刻/切割的矢量需求；可被 options 覆盖。
+  const opts = { clustering: 'bw', mode: 'spline', filterSpeckle: 4, ...(options ?? {}) };
+  return vt.convertBuffer(data instanceof Uint8Array ? data : new Uint8Array(data), opts);
+});
+
 ipcMain.handle('cavo:font-paths', async () => {
   const candidates = [
     '/System/Library/Fonts/Supplemental/Arial.ttf',

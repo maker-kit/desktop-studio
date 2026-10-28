@@ -1,6 +1,10 @@
 declare module 'fflate';
 declare module 'imagetracerjs';
 declare module 'opentype.js';
+declare module '@visioncortex/vtracer' {
+  export function convertBuffer(buffer: Uint8Array, options?: Record<string, unknown>): string;
+  export function convertPixels(rgba: Uint8Array, width: number, height: number, options?: Record<string, unknown>): string;
+}
 
 declare module '*.wasm?inline' {
   const dataUrl: string;
@@ -30,6 +34,7 @@ interface Window {
     readFile: (filePath: string) => Promise<CavoNativeFile>;
     saveFile: (name: string, data: Uint8Array) => Promise<string | null>;
     fontPaths: () => Promise<string[]>;
+    traceBitmap?: (data: Uint8Array, options?: Record<string, unknown>) => Promise<string>;
     setMenu: (labels: Record<string, string>) => void;
     e2e?: boolean;
     platform: string;

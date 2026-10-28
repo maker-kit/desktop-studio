@@ -11,8 +11,9 @@ import {
   TransformObjectsCommand,
   createObject,
 } from '../../../core/commands';
-import { geometryFromCircle, geometryFromRect } from '../../../core/geometry';
-import { DEFAULT_LASER } from '../../../core/types';
+import { geometryFromCircle, geometryFromRect, transformGeometry } from '../../../core/geometry';
+import { DEFAULT_LASER, type Geometry2D } from '../../../core/types';
+import { runBoolean, runOffset } from '../../../worker/workerClient';
 import { t } from '../../../shell/i18n';
 import type { ToastKind } from '../ui-types';
 
@@ -25,7 +26,8 @@ interface EditorActionsArgs {
 }
 
 export function useEditorActions(args: EditorActionsArgs) {
-  const { store, selectionRef, setSelection, ensureGeometry, show } = args;
+  // ensureGeometry 不再在此解构：几何引擎初始化已由 worker client（含 fallback）内部负责。
+  const { store, selectionRef, setSelection, show } = args;
 
   const addRectangle = useCallback(() => {
     const count = store.scene.objects.size;
@@ -76,19 +78,31 @@ export function useEditorActions(args: EditorActionsArgs) {
   }, [selectionRef, setSelection, store]);
 
   const offsetSelection = useCallback(async (delta: number) => {
-    if (selectionRef.current.length === 0) return;
-    await ensureGeometry();
-    store.execute(new OffsetCommand([...selectionRef.current], delta));
-  }, [ensureGeometry, selectionRef, store]);
+    const ids = [...selectionRef.current];
+    if (ids.length === 0) return;
+    // 异步算（Worker，不卡 UI）+ 同步落库。offset 在对象本地坐标系做（与原行为一致）。
+    const precomputed = new Map<string, Geometry2D>();
+    for (const id of ids) {
+      const object = store.scene.objects.get(id);
+      if (!object) continue;
+      precomputed.set(id, await runOffset(object.geometry, delta));
+    }
+    store.execute(new OffsetCommand(ids, delta, precomputed));
+  }, [selectionRef, store]);
 
   const booleanSelection = useCallback(async (operation: 'union' | 'intersect' | 'difference') => {
     const ids = [...selectionRef.current];
     if (ids.length < 2) return;
-    await ensureGeometry();
-    const command = new BooleanCommand(ids, operation);
+    // 异步算布尔（Worker）：传各对象世界坐标几何；结果世界坐标，落库建结果对象。
+    const geometries = ids
+      .map((id) => store.scene.objects.get(id))
+      .filter((object): object is NonNullable<typeof object> => Boolean(object))
+      .map((object) => transformGeometry(object.geometry, object.transform));
+    const result = geometries.length >= 2 ? await runBoolean(geometries, operation) : null;
+    const command = new BooleanCommand(ids, operation, result ?? undefined);
     store.execute(command);
     setSelection(command.resultId ? [command.resultId] : []);
-  }, [ensureGeometry, selectionRef, setSelection, store]);
+  }, [selectionRef, setSelection, store]);
 
   const arrange = useCallback((mode: ArrangeMode) => {
     if (selectionRef.current.length === 0) return;
