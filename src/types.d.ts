@@ -25,6 +25,10 @@ interface CavoTestHook {
   zoom(): number;
   theme(): string;
   language(): string;
+  /** 单选对象的世界包围盒宽度（无选区/多选为 0）。供缩放手柄 e2e 断言尺寸变化。 */
+  selectionWidth(): number;
+  /** 单选对象某角手柄的浏览器 client 坐标（无单选为 null）。供 e2e 定位手柄拖拽。 */
+  selectionHandleClient(corner: 'tl' | 'tr' | 'bl' | 'br'): { x: number; y: number } | null;
 }
 
 interface Window {

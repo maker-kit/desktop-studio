@@ -367,6 +367,24 @@ export function App() {
       zoom: () => renderer.getZoom(),
       theme: () => getResolvedTheme(),
       language: () => currentLanguage(),
+      selectionWidth: () => {
+        const ids = selectionRef.current;
+        if (ids.length !== 1) return 0;
+        const object = store.scene.objects.get(ids[0]);
+        return object ? renderer.objectWorldBounds(object).width : 0;
+      },
+      selectionHandleClient: (corner) => {
+        const ids = selectionRef.current;
+        if (ids.length !== 1) return null;
+        const object = store.scene.objects.get(ids[0]);
+        if (!object) return null;
+        const b = renderer.objectWorldBounds(object);
+        const world = {
+          x: corner === 'tl' || corner === 'bl' ? b.x : b.x + b.width,
+          y: corner === 'tl' || corner === 'tr' ? b.y : b.y + b.height,
+        };
+        return renderer.worldToClient(world);
+      },
     };
     return () => {
       delete window.__cavoTest;

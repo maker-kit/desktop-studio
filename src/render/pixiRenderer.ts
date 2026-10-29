@@ -149,6 +149,13 @@ export class PixiRenderer implements IRenderer {
     return this.screenToWorld(clientX - rect.left, clientY - rect.top);
   }
 
+  /** 世界坐标 → 浏览器 client 坐标（只读，供 e2e 定位手柄做拖拽）。 */
+  worldToClient(point: Point): Point {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const screen = this.worldToScreen(point);
+    return { x: screen.x + rect.left, y: screen.y + rect.top };
+  }
+
   getZoom(): number {
     return this.view.zoom;
   }
@@ -175,6 +182,36 @@ export class PixiRenderer implements IRenderer {
 
   objectWorldBounds(object: SceneObject): Rect {
     return geometryBounds(transformGeometry(object.geometry, object.transform));
+  }
+
+  /**
+   * 命中选中框四角手柄（只读，供交互层做拖拽缩放）。仅单选时有效。
+   * 命中半径按 zoom 换算（屏幕恒定像素），与 drawSelection 画的四角一致。
+   * 旋转对象（rotation≠0）不命中：缩放数学按无旋转 AABB 推导，旋转下角点不跟手，
+   * 故本期对旋转对象不启用手柄缩放（spec：不做旋转手柄）。
+   */
+  hitTestHandle(point: Point): { id: string; corner: 'tl' | 'tr' | 'bl' | 'br' } | null {
+    if (!this.scene || this.selection.size !== 1) return null;
+    const id = [...this.selection][0];
+    const object = this.scene.objects.get(id);
+    if (!object) return null;
+    if (object.transform.rotation !== 0) return null;
+    const layer = this.scene.layers.find((item) => item.id === object.layerId);
+    if (!layer?.visible || layer.locked) return null;
+    const bounds = this.objectWorldBounds(object);
+    const radius = 6 / this.view.zoom;
+    const corners: Array<{ corner: 'tl' | 'tr' | 'bl' | 'br'; x: number; y: number }> = [
+      { corner: 'tl', x: bounds.x, y: bounds.y },
+      { corner: 'tr', x: bounds.x + bounds.width, y: bounds.y },
+      { corner: 'bl', x: bounds.x, y: bounds.y + bounds.height },
+      { corner: 'br', x: bounds.x + bounds.width, y: bounds.y + bounds.height },
+    ];
+    for (const handle of corners) {
+      if (Math.abs(point.x - handle.x) <= radius && Math.abs(point.y - handle.y) <= radius) {
+        return { id, corner: handle.corner };
+      }
+    }
+    return null;
   }
 
   private applyView(): void {

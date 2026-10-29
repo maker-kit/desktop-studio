@@ -115,3 +115,36 @@ test('toolrail group opens a flyout and the shape tool adds an object', async ()
   await page.getByTestId('rail-group-3d').click();
   await expect(page.getByTestId('tool-flyout')).toHaveCount(0);
 });
+
+test('drags a corner handle to resize the selected object, then undoes it', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  // 加一个矩形并选中（图形大类 → 矩形）。
+  await page.getByTestId('rail-group-shape').click();
+  await page.getByTestId('tool-rect').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(1);
+  await expect.poll(async () => (await launched!.state()).selection).toBe(1);
+
+  const widthBefore = await page.evaluate(() => (window as any).__cavoTest.selectionWidth());
+  expect(widthBefore).toBeGreaterThan(0);
+
+  // 取右下角手柄的 client 坐标，拖向右下 120px。
+  const handle = await page.evaluate(() => (window as any).__cavoTest.selectionHandleClient('br'));
+  expect(handle).not.toBeNull();
+
+  await page.mouse.move(handle.x, handle.y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 60, handle.y + 60, { steps: 4 });
+  await page.mouse.move(handle.x + 120, handle.y + 120, { steps: 4 });
+  await page.mouse.up();
+
+  // 宽度变大（可撤销的 TransformObjectsCommand 已提交）。
+  await expect.poll(async () => page.evaluate(() => (window as any).__cavoTest.selectionWidth())).toBeGreaterThan(widthBefore + 1);
+
+  // 撤销 → 还原到原宽度。
+  await page.keyboard.press('Control+z');
+  await expect
+    .poll(async () => Math.round(await page.evaluate(() => (window as any).__cavoTest.selectionWidth())))
+    .toBe(Math.round(widthBefore));
+});
