@@ -39,6 +39,7 @@ export type ScanMode = 'uni' | 'bi';
 export interface LaserAttr {
   mode: LaserMode;
   power: number;
+  /** Feed rate in mm/min. Emitted directly as the G-code F word (no ×60 conversion). */
   speed: number;
   repeat: number;
   depth?: number;

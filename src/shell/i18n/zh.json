@@ -88,7 +88,7 @@
     "engrave": "雕刻",
     "depth25": "2.5D 深度",
     "power": "功率",
-    "speed": "速度",
+    "speed": "速度 (mm/min)",
     "repeat": "重复",
     "depth": "深度",
     "grayPower": "灰度功率 %",

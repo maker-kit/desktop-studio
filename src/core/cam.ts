@@ -3,6 +3,12 @@ import { flattenClosed, geometryBounds, transformGeometry } from './geometry';
 import { resolvedLaser } from './commands';
 import { offsetGeometry } from './geometryOps';
 
+/**
+ * G-code 主轴/激光 S 量程上限（power 100% → S_MAX）。
+ * 抽成常量为将来机型适配留口子；当前值与历史 `power * 10` 等价（0–1000），不改行为。
+ */
+export const S_MAX = 1000;
+
 export interface ILaserCAM {
   generate(state: SceneState): LaserJob;
 }
@@ -118,7 +124,7 @@ export function laserJobToGcode(job: LaserJob): string {
         if (path.length < 2) continue;
         const first = path[0];
         lines.push(`G0 X${format(first.x)} Y${format(first.y)}`);
-        lines.push(`M3 S${Math.round(pass.power * 10)}`);
+        lines.push(`M3 S${Math.round((pass.power / 100) * S_MAX)}`);
         for (let index = 1; index < path.length; index += 1) {
           const point = path[index];
           lines.push(`G1 X${format(point.x)} Y${format(point.y)} F${Math.round(pass.speed)}`);

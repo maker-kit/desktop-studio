@@ -88,7 +88,7 @@
     "engrave": "Engrave",
     "depth25": "2.5D depth",
     "power": "Power",
-    "speed": "Speed",
+    "speed": "Speed (mm/min)",
     "repeat": "Repeat",
     "depth": "Depth",
     "grayPower": "Gray power %",
