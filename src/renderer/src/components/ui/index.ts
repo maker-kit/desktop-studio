@@ -6,6 +6,7 @@ export { TextInput, type TextInputProps } from './TextInput';
 export { Select, type SelectProps } from './Select';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';
 export { Dialog, type DialogProps } from './Dialog';
+export { ContextMenu, type ContextMenuProps } from './ContextMenu';
 export { Toast, type ToastData } from './Toast';
 export { Tooltip } from './Tooltip';
 export { Switch, type SwitchProps } from './Switch';

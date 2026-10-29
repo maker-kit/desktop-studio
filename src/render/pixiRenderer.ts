@@ -24,7 +24,8 @@ export class PixiRenderer implements IRenderer {
   private view: ViewportState = { zoom: 1, offsetX: 0, offsetY: 0 };
   private palette: CanvasPalette = readCanvasPalette(() => '', 'dark');
   private stopResize: (() => void) | null = null;
-  private nodeEdit: { points: Point[]; selected: number } | null = null;
+  private nodeEdit: { points: Point[]; selected: number; marked?: number[] } | null = null;
+  private measure: { from: Point; to: Point } | null = null;
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
@@ -118,8 +119,14 @@ export class PixiRenderer implements IRenderer {
     this.draw();
   }
 
-  setNodeEdit(state: { points: Point[]; selected: number } | null): void {
+  setNodeEdit(state: { points: Point[]; selected: number; marked?: number[] } | null): void {
     this.nodeEdit = state;
+    this.draw();
+  }
+
+  /** 测距辅助层：画两点连线（只读，不入场景）。null 清除。 */
+  setMeasure(state: { from: Point; to: Point } | null): void {
+    this.measure = state;
     this.draw();
   }
 
@@ -206,13 +213,26 @@ export class PixiRenderer implements IRenderer {
     this.overlay.clear();
     if (this.nodeEdit) {
       const size = 7 / this.view.zoom;
+      const marked = new Set(this.nodeEdit.marked ?? []);
       this.nodeEdit.points.forEach((point, index) => {
         const selected = index === this.nodeEdit!.selected;
+        const isMarked = marked.has(index);
+        const fill = selected ? '#ffd166' : isMarked ? '#8ecae6' : this.palette.plate;
+        const stroke = selected ? '#ffb703' : isMarked ? '#219ebc' : this.palette.selection;
         this.overlay
           .rect(point.x - size / 2, point.y - size / 2, size, size)
-          .fill({ color: selected ? '#ffd166' : this.palette.plate })
-          .stroke({ color: selected ? '#ffb703' : this.palette.selection, width: 1.2 / this.view.zoom });
+          .fill({ color: fill })
+          .stroke({ color: stroke, width: 1.2 / this.view.zoom });
       });
+    }
+    if (this.measure) {
+      const { from, to } = this.measure;
+      this.overlay.moveTo(from.x, from.y).lineTo(to.x, to.y)
+        .stroke({ color: '#ffb703', width: 1.4 / this.view.zoom, alpha: 0.95 });
+      const dot = 5 / this.view.zoom;
+      for (const point of [from, to]) {
+        this.overlay.circle(point.x, point.y, dot / 2).fill({ color: '#ffb703' });
+      }
     }
     if (this.preview) {
       for (const pass of this.preview.passes) {

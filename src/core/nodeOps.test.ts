@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  alignNodes,
   breakNode,
   contourFor,
+  cutAtNode,
   deleteNode,
   insertNode,
   moveNode,
@@ -72,6 +74,102 @@ describe('node operations', () => {
   it('ignores invalid locators instead of corrupting geometry', () => {
     const next = deleteNode(square(), at(99));
     expect(contour(next)).toHaveLength(4);
+  });
+});
+
+describe('cutAtNode', () => {
+  it('cuts a closed contour into one open path starting at the node', () => {
+    const next = cutAtNode(square(), at(1));
+    expect(next.closed).toHaveLength(0);
+    expect(next.open).toHaveLength(1);
+    expect(next.open[0][0]).toEqual({ x: 10, y: 0 });
+    expect(next.open[0][next.open[0].length - 1]).toEqual({ x: 10, y: 0 });
+    expect(next.open[0]).toHaveLength(5);
+  });
+
+  it('cuts an open path into two at the node, sharing the node', () => {
+    const line = geometryFromContours([], [[
+      { x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }, { x: 15, y: 0 },
+    ]]);
+    const next = cutAtNode(line, at(1, 0, 'open'));
+    expect(next.open).toHaveLength(2);
+    expect(next.open[0]).toEqual([{ x: 0, y: 0 }, { x: 5, y: 0 }]);
+    expect(next.open[1]).toEqual([{ x: 5, y: 0 }, { x: 10, y: 0 }, { x: 15, y: 0 }]);
+  });
+
+  it('refuses to cut an open path at an endpoint', () => {
+    const line = geometryFromContours([], [[{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 10, y: 0 }]]);
+    expect(cutAtNode(line, at(0, 0, 'open')).open).toHaveLength(1);
+    expect(cutAtNode(line, at(2, 0, 'open')).open).toHaveLength(1);
+  });
+
+  it('ignores invalid locators', () => {
+    expect(cutAtNode(square(), at(99)).closed).toHaveLength(1);
+  });
+});
+
+describe('alignNodes', () => {
+  it('aligns selected nodes to the left (min x)', () => {
+    const next = alignNodes(square(), [at(0), at(3)], 'left');
+    // 节点 0 (0,0) 与 节点 3 (0,10) x 已为 0；换选 1,2（x=10）对齐左。
+    const aligned = alignNodes(square(), [at(1), at(2), at(0)], 'left');
+    expect(contour(aligned)[0].x).toBe(0);
+    expect(contour(aligned)[1].x).toBe(0);
+    expect(contour(aligned)[2].x).toBe(0);
+    expect(contour(aligned)[3]).toEqual({ x: 0, y: 10 });
+    // 保证不动 y。
+    expect(contour(next)[0].y).toBe(0);
+  });
+
+  it('aligns selected nodes to center-y', () => {
+    const next = alignNodes(square(), [at(0), at(2)], 'center-y');
+    // 0 (y=0) 与 2 (y=10) 的中线 y=5。
+    expect(contour(next)[0].y).toBe(5);
+    expect(contour(next)[2].y).toBe(5);
+    expect(contour(next)[1]).toEqual({ x: 10, y: 0 });
+  });
+
+  it('aligns to bottom (max y)', () => {
+    const next = alignNodes(square(), [at(0), at(2)], 'bottom');
+    expect(contour(next)[0].y).toBe(10);
+    expect(contour(next)[2].y).toBe(10);
+  });
+
+  it('is a no-op with fewer than two valid nodes', () => {
+    expect(contour(alignNodes(square(), [at(0)], 'left'))).toEqual(contour(square()));
+    expect(contour(alignNodes(square(), [], 'left'))).toEqual(contour(square()));
+  });
+
+  it('dedupes repeated locators', () => {
+    const next = alignNodes(square(), [at(1), at(1)], 'left');
+    // 去重后只剩 1 个有效节点 → no-op。
+    expect(contour(next)).toEqual(contour(square()));
+  });
+});
+
+describe('node cut / align through ReplaceGeometryCommand', () => {
+  it('cut applies and inverts back', () => {
+    const project = createInitialProject();
+    const object = createObject(square(), { transform: { ...DEFAULT_TRANSFORM } });
+    project.scene.objects.set(object.id, object);
+    const next = cutAtNode(object.geometry, at(1));
+    const command = new ReplaceGeometryCommand([object.id], new Map([[object.id, next]]), 'Node cut');
+    command.apply(project);
+    expect(project.scene.objects.get(object.id)!.geometry.open).toHaveLength(1);
+    command.invert().apply(project);
+    expect(contour(project.scene.objects.get(object.id)!.geometry)).toEqual(contour(square()));
+  });
+
+  it('align applies and inverts back', () => {
+    const project = createInitialProject();
+    const object = createObject(square(), { transform: { ...DEFAULT_TRANSFORM } });
+    project.scene.objects.set(object.id, object);
+    const next = alignNodes(object.geometry, [at(0), at(2)], 'center-y');
+    const command = new ReplaceGeometryCommand([object.id], new Map([[object.id, next]]), 'Align nodes');
+    command.apply(project);
+    expect(contour(project.scene.objects.get(object.id)!.geometry)[0].y).toBe(5);
+    command.invert().apply(project);
+    expect(contour(project.scene.objects.get(object.id)!.geometry)).toEqual(contour(square()));
   });
 });
 

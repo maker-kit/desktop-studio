@@ -8,6 +8,8 @@ interface ToolrailProps {
   onImport: () => void;
   onSample: () => void;
   onFit: () => void;
+  onProcessMode: () => void;
+  onImageAdjust: () => void;
 }
 
 const TOOLS: Array<{ value: Tool; icon: string; label: string; title: string }> = [
@@ -17,7 +19,7 @@ const TOOLS: Array<{ value: Tool; icon: string; label: string; title: string }> 
   { value: 'text', icon: 'text', label: 'tools.text', title: 'tools.textTitle' },
 ];
 
-export function Toolrail({ onTool, onImport, onSample, onFit }: ToolrailProps) {
+export function Toolrail({ onTool, onImport, onSample, onFit, onProcessMode, onImageAdjust }: ToolrailProps) {
   return (
     <aside className="toolrail">
       <div className="rail-group">
@@ -41,6 +43,12 @@ export function Toolrail({ onTool, onImport, onSample, onFit }: ToolrailProps) {
       </Button>
       <Button variant="ghost" className="rail-btn" data-testid="rail-sample" title={t('rail.sampleTitle')} onClick={onSample} icon={<Icon name="spark" />}>
         {t('rail.sample')}
+      </Button>
+      <Button variant="ghost" className="rail-btn" data-testid="rail-process" title={t('process.title')} onClick={onProcessMode} icon={<Icon name="fit" />}>
+        {t('rail.process')}
+      </Button>
+      <Button variant="ghost" className="rail-btn" data-testid="rail-image" title={t('image.title')} onClick={onImageAdjust} icon={<Icon name="spark" />}>
+        {t('rail.image')}
       </Button>
       <div className="rail-spacer" />
       <Button variant="ghost" className="rail-btn" data-testid="rail-fit" title={t('rail.fitTitle')} onClick={onFit} icon={<Icon name="fit" />}>

@@ -15,6 +15,18 @@ export function NodeBar({ node }: { node: NodeEditApi }) {
       <Button variant="ghost" size="sm" data-testid="node-break" onClick={() => node.action('node-break')}>
         {t('nodes.break')}
       </Button>
+      <Button variant="ghost" size="sm" data-testid="node-cut" onClick={() => node.action('node-cut')}>
+        {t('nodes.cut')}
+      </Button>
+      <span className="node-bar-group" data-testid="node-align">
+        <span className="node-bar-label">{t('nodes.align')}</span>
+        <Button variant="ghost" size="sm" data-testid="node-align-left" onClick={() => node.action('node-align-left')}>{t('nodes.alignLeft')}</Button>
+        <Button variant="ghost" size="sm" data-testid="node-align-center-x" onClick={() => node.action('node-align-center-x')}>{t('nodes.alignCenterX')}</Button>
+        <Button variant="ghost" size="sm" data-testid="node-align-right" onClick={() => node.action('node-align-right')}>{t('nodes.alignRight')}</Button>
+        <Button variant="ghost" size="sm" data-testid="node-align-top" onClick={() => node.action('node-align-top')}>{t('nodes.alignTop')}</Button>
+        <Button variant="ghost" size="sm" data-testid="node-align-center-y" onClick={() => node.action('node-align-center-y')}>{t('nodes.alignCenterY')}</Button>
+        <Button variant="ghost" size="sm" data-testid="node-align-bottom" onClick={() => node.action('node-align-bottom')}>{t('nodes.alignBottom')}</Button>
+      </span>
       <label className="node-bar-field">
         <span>{t('nodes.tolerance')}</span>
         <NumberInput

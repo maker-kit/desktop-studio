@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import type { MouseEvent, RefObject } from 'react';
 import type { SceneState } from '../../../core/types';
 import type { PixiRenderer } from '../../../render/pixiRenderer';
 import { t } from '../../../shell/i18n';
@@ -21,6 +21,7 @@ interface StageProps {
   onFit: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
+  onContextMenu?: (event: MouseEvent) => void;
 }
 
 export function Stage(props: StageProps) {
@@ -39,7 +40,7 @@ export function Stage(props: StageProps) {
           <span className="muted" id="stage-size">{sizeLabel}</span>
         </div>
       </div>
-      <CanvasStage renderer={props.renderer} hostRef={props.hostRef} onReady={props.onReady} />
+      <CanvasStage renderer={props.renderer} hostRef={props.hostRef} onReady={props.onReady} onContextMenu={props.onContextMenu} />
       <CanvasHud
         sizeLabel={sizeLabel}
         onZoomIn={props.onZoomIn}

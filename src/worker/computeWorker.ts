@@ -4,6 +4,7 @@
 
 import { booleanGeometries, offsetGeometry, initGeometryOps } from '../core/geometryOps';
 import { generateLaserJobFromUnits } from '../core/cam';
+import { applyImageAdjust } from '../core/imageOps';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 let geomReady: Promise<void> | null = null;
@@ -12,6 +13,12 @@ const ensureGeom = (): Promise<void> => (geomReady ??= initGeometryOps());
 async function handle(request: WorkerRequest): Promise<WorkerResponse> {
   const { id, task } = request;
   try {
+    // 图像调节是纯 RGBA 数组运算，不需几何引擎，先短路（避免无谓 init）。
+    if (task.type === 'imageAdjust') {
+      const { rgba, width, height, ops } = task.payload;
+      const result = applyImageAdjust(rgba, ops);
+      return { id, ok: true, result: { rgba: result, width, height } };
+    }
     await ensureGeom();
     if (task.type === 'boolean') {
       return { id, ok: true, result: booleanGeometries(task.payload.geometries, task.payload.op) };
@@ -25,6 +32,13 @@ async function handle(request: WorkerRequest): Promise<WorkerResponse> {
   }
 }
 
+function transferablesFor(response: WorkerResponse): Transferable[] {
+  if (response.ok && 'rgba' in response.result) {
+    return [response.result.rgba.buffer];
+  }
+  return [];
+}
+
 self.onmessage = (event: MessageEvent<WorkerRequest>) => {
-  void handle(event.data).then((response) => self.postMessage(response));
+  void handle(event.data).then((response) => self.postMessage(response, transferablesFor(response)));
 };

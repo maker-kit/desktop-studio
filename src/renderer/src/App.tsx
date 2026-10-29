@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LaserJob } from '../../core/types';
 import { SceneStore } from '../../core/store';
 import { initGeometryOps } from '../../core/geometryOps';
@@ -10,6 +10,10 @@ import { changeLanguage, currentLanguage, t } from '../../shell/i18n';
 import { syncNativeMenu } from '../../shell/nativeMenu';
 import { getResolvedTheme, getThemeChoice, setThemeChoice } from '../../shell/theme';
 import { saveLanguage, type ThemeChoice } from '../../shell/preference';
+import { ArrayDialog } from './components/ArrayDialog';
+import { ProcessModeDialog } from './components/ProcessModeDialog';
+import { ImageAdjustPanel } from './components/ImageAdjustPanel';
+import { ContextMenu } from './components/ui';
 import { Inspector } from './components/Inspector';
 import { Stage } from './components/Stage';
 import { Statusbar } from './components/Statusbar';
@@ -19,6 +23,9 @@ import { Toolrail } from './components/Toolrail';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
 import { useEditorActions } from './hooks/useEditorActions';
 import { useLaserEditor } from './hooks/useLaserEditor';
+import { useContextMenu } from './hooks/useContextMenu';
+import { useImageAdjust } from './hooks/useImageAdjust';
+import { useMeasure } from './hooks/useMeasure';
 import { useNodeEdit } from './hooks/useNodeEdit';
 import { useProjectIO } from './hooks/useProjectIO';
 import { useScene } from './hooks/useScene';
@@ -60,9 +67,14 @@ export function App() {
   const jobRef = useRef<LaserJob | null>(null);
   const geometryReady = useRef<Promise<void> | null>(null);
 
+  const [arrayOpen, setArrayOpen] = useState(false);
+  const [processOpen, setProcessOpen] = useState(false);
+  const [imageOpen, setImageOpen] = useState(false);
+
   const { toast, show, showError } = useToast();
   const textDialog = useTextDialog();
   const node = useNodeEdit({ store, renderer, scene, selection, show });
+  const measure = useMeasure({ renderer });
   const laser = useLaserEditor({
     store,
     scene,
@@ -115,6 +127,15 @@ export function App() {
   }, [renderer, store, syncZoom]);
 
   const editor = useEditorActions({ store, selectionRef, setSelection, ensureGeometry, show });
+  const imageAdjust = useImageAdjust({
+    store,
+    renderer,
+    version,
+    setSelection,
+    onViewChange: syncZoom,
+    show,
+    showError,
+  });
   const textObjects = useTextObjects({
     store,
     selectionRef,
@@ -131,12 +152,29 @@ export function App() {
     offsetSelection,
     booleanSelection,
     arrange,
+    squareArray,
+    radialArray,
     toggleLayer,
     renameObject,
     moveToLayer,
     transformObject,
   } = editor;
   const { addText, editTextObject } = textObjects;
+
+  const contextActions = useMemo(() => ({
+    booleanSelection,
+    offsetSelection,
+    arrange,
+    deleteSelection,
+  }), [arrange, booleanSelection, deleteSelection, offsetSelection]);
+
+  const contextMenu = useContextMenu({
+    renderer,
+    selectionCount: selection.length,
+    selectionRef,
+    setSelection,
+    actions: contextActions,
+  });
 
   const togglePreview = useCallback(() => {
     const next = !previewRef.current;
@@ -192,6 +230,17 @@ export function App() {
     else if (action === 'align-center-x') arrange('center-x');
     else if (action === 'align-top') arrange('top');
     else if (action === 'distribute-x') arrange('distribute-x');
+    else if (action === 'array-open') {
+      if (selectionRef.current.length === 0) show(t('toast.arrayNeedsSelection'), 'error');
+      else setArrayOpen(true);
+    } else if (action === 'measure-toggle') {
+      measure.toggle();
+      show(measure.active ? t('toast.measureOff') : t('toast.measureOn'), 'ok');
+    } else if (action === 'process-open') {
+      setProcessOpen(true);
+    } else if (action === 'image-open') {
+      setImageOpen(true);
+    }
   }, [
     addCircle,
     addRectangle,
@@ -202,12 +251,37 @@ export function App() {
     editTextObject,
     io,
     node,
+    measure,
     offsetSelection,
     renderer,
+    selectionRef,
+    show,
     store,
     syncZoom,
     togglePreview,
   ]);
+
+  const applySquareArray = useCallback((params: Parameters<typeof squareArray>[0]) => {
+    const count = squareArray(params);
+    setArrayOpen(false);
+    if (count > 0) show(t('toast.arrayAdded', { count }), 'ok');
+  }, [show, squareArray]);
+
+  const applyRadialArray = useCallback((params: Parameters<typeof radialArray>[0]) => {
+    const count = radialArray(params);
+    setArrayOpen(false);
+    if (count > 0) show(t('toast.arrayAdded', { count }), 'ok');
+  }, [radialArray, show]);
+
+  const applyBatchProcess = useCallback((params: Parameters<typeof squareArray>[0]) => {
+    setProcessOpen(false);
+    if (selectionRef.current.length === 0) {
+      show(t('toast.processNeedsSelection'), 'error');
+      return;
+    }
+    const count = squareArray(params);
+    if (count > 0) show(t('toast.batchReady', { count }), 'ok');
+  }, [selectionRef, show, squareArray]);
 
   const changeLang = useCallback(async (value: string) => {
     saveLanguage(value);
@@ -227,6 +301,7 @@ export function App() {
     selectionRef,
     setSelection,
     node,
+    measure,
     spaceRef,
     onViewChange: syncZoom,
   });
@@ -337,6 +412,8 @@ export function App() {
             onTool={setTool}
             onImport={() => void io.openFile()}
             onSample={addSample}
+            onProcessMode={() => setProcessOpen(true)}
+            onImageAdjust={() => setImageOpen(true)}
             onFit={() => {
               renderer.fit();
               syncZoom();
@@ -350,6 +427,7 @@ export function App() {
             node={node}
             toast={toast}
             onReady={handleReady}
+            onContextMenu={contextMenu.onContextMenu}
             onFit={() => {
               renderer.fit();
               syncZoom();
@@ -391,7 +469,7 @@ export function App() {
             } : null}
           />
         </div>
-        <Statusbar objectCount={scene.objects.size} selectionCount={selection.length} zoom={zoom} />
+        <Statusbar objectCount={scene.objects.size} selectionCount={selection.length} zoom={zoom} measureDistance={measure.distance} />
       </div>
       <input
         id="browser-file"
@@ -409,6 +487,31 @@ export function App() {
           onConfirm={confirmText}
         />
       ) : null}
+      {arrayOpen ? (
+        <ArrayDialog
+          onCancel={() => setArrayOpen(false)}
+          onApplySquare={applySquareArray}
+          onApplyRadial={applyRadialArray}
+        />
+      ) : null}
+      {processOpen ? (
+        <ProcessModeDialog
+          onCancel={() => setProcessOpen(false)}
+          onPlanar={() => setProcessOpen(false)}
+          onBatch={applyBatchProcess}
+        />
+      ) : null}
+      {imageOpen ? (
+        <ImageAdjustPanel api={imageAdjust} onClose={() => setImageOpen(false)} />
+      ) : null}
+      <ContextMenu
+        open={contextMenu.open}
+        x={contextMenu.x}
+        y={contextMenu.y}
+        items={contextMenu.items}
+        onClose={contextMenu.close}
+        aria-label={t('ctx.menuAria')}
+      />
     </>
   );
 }

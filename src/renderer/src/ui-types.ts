@@ -32,6 +32,8 @@ export interface NodeEditState {
   objectId: string;
   geometry: Geometry2D;
   locator: NodeLocator | null;
+  /** 多节点对齐用：shift 点选累积的节点集合。 */
+  marked: NodeLocator[];
   drag: { locator: NodeLocator; original: Geometry2D } | null;
 }
 

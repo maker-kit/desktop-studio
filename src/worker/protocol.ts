@@ -8,6 +8,7 @@
 
 import type { Geometry2D, LaserJob } from '../core/types';
 import type { CamUnit } from '../core/cam';
+import type { ImageAdjustOps } from '../core/imageOps';
 
 export type BooleanOp = 'union' | 'intersect' | 'difference';
 
@@ -27,10 +28,28 @@ export interface CamPayload {
   units: CamUnit[];
 }
 
+/**
+ * 图像调节：主线程把位图解码成 RGBA → Worker 逐像素算 → 返回调整后 RGBA。
+ * 纯数组运算，rgba 走 Transferable（ArrayBuffer）避免拷贝。
+ */
+export interface ImageAdjustPayload {
+  rgba: Uint8Array;
+  width: number;
+  height: number;
+  ops: ImageAdjustOps;
+}
+
+export interface ImageAdjustResult {
+  rgba: Uint8Array;
+  width: number;
+  height: number;
+}
+
 export type WorkerTask =
   | { type: 'boolean'; payload: BooleanPayload }
   | { type: 'offset'; payload: OffsetPayload }
-  | { type: 'cam'; payload: CamPayload };
+  | { type: 'cam'; payload: CamPayload }
+  | { type: 'imageAdjust'; payload: ImageAdjustPayload };
 
 export interface WorkerRequest {
   id: number;
@@ -38,7 +57,7 @@ export interface WorkerRequest {
 }
 
 export type WorkerResponse =
-  | { id: number; ok: true; result: Geometry2D | LaserJob }
+  | { id: number; ok: true; result: Geometry2D | LaserJob | ImageAdjustResult }
   | { id: number; ok: false; error: string };
 
 /** 结果类型映射，供客户端做类型收窄。 */
@@ -46,4 +65,5 @@ export type ResultFor<T extends WorkerTask['type']> =
   T extends 'boolean' ? Geometry2D :
   T extends 'offset' ? Geometry2D :
   T extends 'cam' ? LaserJob :
+  T extends 'imageAdjust' ? ImageAdjustResult :
   never;

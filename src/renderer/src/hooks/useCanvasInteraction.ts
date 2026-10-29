@@ -4,6 +4,7 @@ import { TranslateObjectsCommand } from '../../../core/commands';
 import type { SceneStore } from '../../../core/store';
 import type { PixiRenderer } from '../../../render/pixiRenderer';
 import type { NodeEditApi } from './useNodeEdit';
+import type { MeasureApi } from './useMeasure';
 
 interface DragState {
   ids: string[];
@@ -18,6 +19,7 @@ interface CanvasInteractionArgs {
   selectionRef: MutableRefObject<string[]>;
   setSelection: (ids: string[]) => void;
   node: NodeEditApi;
+  measure: MeasureApi;
   spaceRef: MutableRefObject<boolean>;
   onViewChange: () => void;
 }
@@ -43,6 +45,7 @@ export function useCanvasInteraction(
         return;
       }
       if (event.button !== 0) return;
+      if (current.measure.pointerDown(event)) return;
       if (current.node.pointerDown(event, host)) return;
 
       const point = current.renderer.clientToWorld(event.clientX, event.clientY);

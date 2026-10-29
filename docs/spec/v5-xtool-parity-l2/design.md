@@ -10,7 +10,7 @@
 | R2 剪刀/节点对齐 | nodeOps + ReplaceGeometryCommand | nodeOps 加 cut/alignNodes 纯函数 |
 | R3 文字变形/焊接 | TransformObjectsCommand（变形）、BooleanCommand union（焊接） | 文字变形 UI |
 | R4 方形/环形阵列 | AddObjectsCommand / ArrangeCommand | ArrayCommand（或扩 Arrange）、测距工具 |
-| R5 图像调节 | v4 Worker 通道 | worker 加 imageAdjust 任务 + 像素运算 |
+| R5 图像调节 | v4 worker client（renderer Worker）+ 主进程 VTracer `convertPixels` 重描摹 | worker 加 imageAdjust 任务（纯 RGBA 像素运算） |
 
 ## 1. R1 加工台/夹具模式
 - 加工模式选择：React 弹窗 `<ProcessModeDialog/>`，列出：平面加工（启用）、批量加工（启用）、滚轴旋转/爪盘旋转/拆刀条（**置灰 + tooltip "需对应附件，暂未支持"**）。
@@ -35,10 +35,17 @@
   - 副本生成（算偏移/旋转后的 transform）是主线程纯逻辑，不需 Worker。**不要再引入额外 ArrayCommand 或裸 MutateCommand**——AddObjectsCommand 已满足原子性与可撤销。
 - **测距**：纯 UI 工具态（React state），画布上点两点、显示距离 mm；**只读，不发 Command、不改 SceneState**。渲染两点连线/标注走 overlay 或 renderer 辅助层。
 
-## 5. R5 图像调节（走 Worker）
-- `src/worker/protocol.ts` 加任务 `{ type:'imageAdjust', payload:{ bytes, mime, ops:{invert?,grayscale?,brightness?,contrast?} } } → 调整后 ImageData/bytes`。
-- Worker 内对 ImageData 做像素运算（纯 JS，canvas/OffscreenCanvas）。主线程 await 结果更新该位图资产，触发重描摹预览（若已描摹）。
-- 调节是对**位图资产**的处理，结果影响后续雕刻/描摹；原图可保留以便重置（资产层加"调整参数"记录，非 SceneState 根结构）。
+## 5. R5 图像调节（对齐 v4 现状）
+> v4 已落地：Worker 通道 `src/worker/{protocol,computeWorker,workerClient}`（现有 boolean/offset/cam 任务 + fallback）；描摹已换为**主进程 VTracer**（`cavoNative.traceBitmap`，bitmap.ts 优先走它、imagetracerjs 为 fallback）。R5 在此之上加：
+- **像素运算走 renderer 的 Worker**（复用 v4 workerClient，不是主进程）：`protocol.ts` 加任务 `{ type:'imageAdjust', payload:{ rgba: Uint8Array; width; height; ops:{invert?,grayscale?,brightness?,contrast?} } } → 调整后 rgba`。
+  - 像素运算是**纯数组运算**（对 RGBA 字节逐像素算），**不依赖浏览器 API / 不依赖 OffscreenCanvas**，Worker 内直接算，天然满足下沉判据。
+  - 主线程负责把位图解码成 RGBA（主线程有 canvas）→ 传 Worker 调整 → 拿回调整后 RGBA。
+  - **大块 rgba 用 Transferable 传**（ArrayBuffer），避免拷贝。
+  - fallback：Worker 不可用时主线程同步算（v4 client 已有 degraded 机制，imageAdjust 同样支持）。
+- 调节结果是对**位图资产**的处理：更新资产的"已调整像素"。**重描摹复用现有 traceBitmap 管线**（调整后 RGBA 编码回 PNG → 现有 bitmap loader → native 走 VTracer `convertBuffer`、无 native 回退 imagetracerjs）。
+  - 【架构裁决 2026-10-28】原 design 写"走主进程 `convertPixels`"，code 改为复用 traceBitmap 管线——效果等价、零新 IPC、零改 main/preload 契约，风险更小；多一次 PNG 编码在非实时调节场景可忽略。**采纳此做法**，不加 convertPixels 桥。
+- 原图保留以便重置（资产层记"调整参数"，非 SceneState 根结构）。
+- 【架构裁决 2026-10-28】图像调节面向**位图资产列表**操作，而非"选中画布对象"——因 SceneObject 无 assetId 回指，为守"不扩 SceneState 根结构"红线。代价：不如"选中图→右侧调"直观，属体验降级但可接受。**"对象↔资产双向关联"留作后续架构专项**（做素材库/图像工作流时评估给 SceneObject 加 assetId 或建关联表）。
 
 ## 6. 代码组织（防巨型）
 - 新 UI：`<ProcessModeDialog/>`、`<ArrayDialog/>`、`<ImageAdjustPanel/>`、NodeBar 扩按钮、测距工具态——各自成组件/hook。

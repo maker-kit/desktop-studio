@@ -4,9 +4,10 @@
 import type { Geometry2D, LaserJob } from '../core/types';
 import { booleanGeometries, offsetGeometry, initGeometryOps } from '../core/geometryOps';
 import { generateLaserJobFromUnits, type CamUnit } from '../core/cam';
-import type { BooleanOp, ResultFor, WorkerRequest, WorkerResponse, WorkerTask } from './protocol';
+import { applyImageAdjust, type ImageAdjustOps } from '../core/imageOps';
+import type { BooleanOp, ImageAdjustResult, ResultFor, WorkerRequest, WorkerResponse, WorkerTask } from './protocol';
 
-type AnyResult = Geometry2D | LaserJob;
+type AnyResult = Geometry2D | LaserJob | ImageAdjustResult;
 
 interface Pending {
   resolve: (value: AnyResult) => void;
@@ -55,6 +56,10 @@ class ComputeClient {
   /** 主线程本地同步算（degraded / fallback 路径）。与 Worker 内走同一算法。 */
   private async local(task: WorkerTask): Promise<AnyResult> {
     if (task.type === 'cam') return generateLaserJobFromUnits(task.payload.units);
+    if (task.type === 'imageAdjust') {
+      const { rgba, width, height, ops } = task.payload;
+      return { rgba: applyImageAdjust(rgba, ops), width, height };
+    }
     await initGeometryOps();
     if (task.type === 'boolean') return booleanGeometries(task.payload.geometries, task.payload.op);
     return offsetGeometry(task.payload.geometry, task.payload.delta);
@@ -67,10 +72,12 @@ class ComputeClient {
     }
     const id = this.nextId++;
     const request: WorkerRequest = { id, task };
+    // 图像调节 rgba 走 Transferable，避免大块像素拷贝。
+    const transfer: Transferable[] = task.type === 'imageAdjust' ? [task.payload.rgba.buffer] : [];
     try {
       return await new Promise<AnyResult>((resolve, reject) => {
         this.pending.set(id, { resolve, reject });
-        worker.postMessage(request);
+        worker.postMessage(request, transfer);
       }) as ResultFor<T['type']>;
     } catch {
       // Worker 侧出错 → 降级并本地重算一次，保证调用方拿到结果。
@@ -98,4 +105,13 @@ export function runOffset(geometry: Geometry2D, delta: number): Promise<Geometry
 
 export function runCam(units: CamUnit[]): Promise<LaserJob> {
   return computeClient.run({ type: 'cam', payload: { units } });
+}
+
+export function runImageAdjust(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  ops: ImageAdjustOps,
+): Promise<ImageAdjustResult> {
+  return computeClient.run({ type: 'imageAdjust', payload: { rgba, width, height, ops } });
 }

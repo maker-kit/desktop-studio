@@ -12,7 +12,13 @@ import {
   createObject,
 } from '../../../core/commands';
 import { geometryFromCircle, geometryFromRect, transformGeometry } from '../../../core/geometry';
-import { DEFAULT_LASER, type Geometry2D } from '../../../core/types';
+import {
+  radialArrayCopies,
+  squareArrayCopies,
+  type RadialArrayParams,
+  type SquareArrayParams,
+} from '../../../core/arrayUtils';
+import { DEFAULT_LASER, type Geometry2D, type SceneObject } from '../../../core/types';
 import { runBoolean, runOffset } from '../../../worker/workerClient';
 import { t } from '../../../shell/i18n';
 import type { ToastKind } from '../ui-types';
@@ -109,6 +115,34 @@ export function useEditorActions(args: EditorActionsArgs) {
     store.execute(new ArrangeCommand([...selectionRef.current], mode));
   }, [selectionRef, store]);
 
+  const selectedSources = useCallback((): SceneObject[] => {
+    return selectionRef.current
+      .map((id) => store.scene.objects.get(id))
+      .filter((object): object is SceneObject => Boolean(object));
+  }, [selectionRef, store]);
+
+  /**
+   * 阵列：算副本（纯函数）→ 一次 AddObjectsCommand 原子加入，一步可撤销。
+   * 返回新增副本数（供 toast / 批量加工复用）。
+   */
+  const squareArray = useCallback((params: SquareArrayParams): number => {
+    const sources = selectedSources();
+    if (sources.length === 0) return 0;
+    const copies = squareArrayCopies(sources, params);
+    if (copies.length === 0) return 0;
+    store.execute(new AddObjectsCommand(copies, 'Square array'));
+    return copies.length;
+  }, [selectedSources, store]);
+
+  const radialArray = useCallback((params: RadialArrayParams): number => {
+    const sources = selectedSources();
+    if (sources.length === 0) return 0;
+    const copies = radialArrayCopies(sources, params);
+    if (copies.length === 0) return 0;
+    store.execute(new AddObjectsCommand(copies, 'Radial array'));
+    return copies.length;
+  }, [selectedSources, store]);
+
   const toggleLayer = useCallback((id: string) => {
     store.execute(new MutateCommand('Toggle layer visibility', (project) => {
       const layer = project.scene.layers.find((item) => item.id === id);
@@ -142,6 +176,8 @@ export function useEditorActions(args: EditorActionsArgs) {
     offsetSelection,
     booleanSelection,
     arrange,
+    squareArray,
+    radialArray,
     toggleLayer,
     renameObject,
     moveToLayer,
