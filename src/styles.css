@@ -105,6 +105,15 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
   font-size: 13px;
   -webkit-font-smoothing: antialiased;
+  /* 桌面应用：默认禁止选中 UI 文本（label/按钮/标题），避免网页式拖蓝复制。 */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 例外：真正需要选中/编辑的输入类元素恢复可选。 */
+input, textarea, [contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button, input, select { font: inherit; }
