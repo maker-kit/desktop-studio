@@ -116,12 +116,18 @@ export async function importSvg(page: Page, name = 'shapes.svg'): Promise<void> 
   <rect x="10" y="10" width="60" height="40"/>
   <circle cx="80" cy="70" r="25"/>
 </svg>`;
-  await page.getByTestId('rail-import').click();
+  await openImport(page);
   await page.setInputFiles('#browser-file', {
     name,
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(svg),
   });
+}
+
+/** V7：导入入口在「图片」大类的二级浮层里。先点一级图片，再点浮层内的导入项。 */
+async function openImport(page: Page): Promise<void> {
+  await page.getByTestId('rail-group-image').click();
+  await page.getByTestId('tool-import').click();
 }
 
 /** 构造一张带黑色方块的 24bit BMP（供描摹用例：VTracer 应描出至少一个轮廓）。 */
@@ -153,7 +159,7 @@ export function makeBmp(size = 16): Buffer {
 }
 
 export async function importBitmap(page: Page, name = 'mark.bmp'): Promise<void> {
-  await page.getByTestId('rail-import').click();
+  await openImport(page);
   await page.setInputFiles('#browser-file', {
     name,
     mimeType: 'image/bmp',

@@ -24,6 +24,15 @@ const ICONS: Record<string, ReactNode> = {
   play: <path d="M8 5l11 7-11 7V5z" />,
   code: <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" />,
   fit: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="8.5" cy="9" r="1.6" />
+      <path d="M21 16l-5-5-7 7" />
+    </>
+  ),
+  cube: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 3v18M4 7.5l8 4.5 8-4.5" />,
+  check: <path d="M5 12l4 4 10-10" />,
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   trash: <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />,

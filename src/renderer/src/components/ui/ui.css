@@ -265,17 +265,21 @@
 .ui-switch.is-on .ui-switch__thumb { transform: translateX(12px); background: var(--on-accent); }
 .ui-switch:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 
-/* ---------- ContextMenu（右键菜单，DOM overlay，不进 Pixi 层） ---------- */
-.ui-context-menu {
+/* ---------- FloatingMenu（v6 ContextMenu / v7 ToolFlyout 共用基座，DOM overlay，不进 Pixi 层） ---------- */
+.ui-floating-menu {
   position: fixed;
   z-index: 60;
-  min-width: 168px;
-  padding: 5px;
   border-radius: 12px;
   background: var(--panel-raised);
   box-shadow: var(--shadow);
   outline: none;
   animation: ui-fade-in var(--dur) var(--ease);
+}
+
+/* ---------- ContextMenu（右键菜单） ---------- */
+.ui-context-menu {
+  min-width: 168px;
+  padding: 5px;
 }
 .ui-context-menu__group { padding: 2px 0; }
 .ui-context-menu__group + .ui-context-menu__group {
@@ -306,6 +310,54 @@
   cursor: default;
   background: transparent;
   color: var(--soft);
+}
+
+/* ---------- ToolFlyout（工具栏二级浮层，v7） ---------- */
+.ui-tool-flyout {
+  min-width: 176px;
+  padding: 5px;
+  overflow-y: auto;
+}
+.ui-tool-flyout__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.ui-tool-flyout__item:hover,
+.ui-tool-flyout__item.is-active { background: var(--fill-weak); color: var(--text); }
+.ui-tool-flyout__item.is-current { color: var(--text); }
+.ui-tool-flyout__item:disabled {
+  opacity: 0.35;
+  cursor: default;
+  background: transparent;
+  color: var(--soft);
+}
+.ui-tool-flyout__check {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--accent);
+}
+.ui-tool-flyout__check svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ui-tool-flyout__label { flex: 1; }
+.ui-tool-flyout__shortcut {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- Spinner（busy 态样式，接入留 v4） ---------- */

@@ -1,59 +1,119 @@
+import { useRef, useState } from 'react';
 import { t } from '../../../shell/i18n';
 import { Icon } from '../lib/icons';
 import type { Tool } from '../ui-types';
-import { Button } from './ui';
+import {
+  TOOLBAR_FOOTER,
+  TOOL_GROUPS,
+  dispatchToolItem,
+  groupKeyForTool,
+  type ToolGroup,
+  type ToolItem,
+} from '../lib/toolbarConfig';
+import { Button, ToolFlyout } from './ui';
 
 interface ToolrailProps {
+  activeTool: Tool;
   onTool: (tool: Tool) => void;
   onImport: () => void;
-  onSample: () => void;
-  onFit: () => void;
-  onProcessMode: () => void;
   onImageAdjust: () => void;
+  onSample: () => void;
+  onProcessMode: () => void;
+  onFit: () => void;
+  onComingSoon: () => void;
 }
 
-const TOOLS: Array<{ value: Tool; icon: string; label: string; title: string }> = [
-  { value: 'select', icon: 'select', label: 'tools.select', title: 'tools.selectTitle' },
-  { value: 'rect', icon: 'rect', label: 'tools.rect', title: 'tools.rectTitle' },
-  { value: 'circle', icon: 'circle', label: 'tools.circle', title: 'tools.circleTitle' },
-  { value: 'text', icon: 'text', label: 'tools.text', title: 'tools.textTitle' },
-];
+export function Toolrail(props: ToolrailProps) {
+  const { activeTool, onTool, onImport, onImageAdjust, onSample, onProcessMode, onFit, onComingSoon } = props;
+  const [flyout, setFlyout] = useState<{
+    group: ToolGroup;
+    rect: { top: number; right: number; left: number; width: number };
+  } | null>(null);
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const activeGroup = groupKeyForTool(activeTool);
 
-export function Toolrail({ onTool, onImport, onSample, onFit, onProcessMode, onImageAdjust }: ToolrailProps) {
+  const openFlyout = (group: ToolGroup) => {
+    const el = buttonRefs.current[group.key];
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setFlyout({ group, rect: { top: rect.top, right: rect.right, left: rect.left, width: rect.width } });
+  };
+
+  const handleGroupClick = (group: ToolGroup) => {
+    if (group.placeholder) {
+      onComingSoon();
+      return;
+    }
+    if (!group.items || group.items.length === 0) {
+      onTool(group.key as Tool);
+      setFlyout(null);
+      return;
+    }
+    // 再次点同一大类则收起。
+    if (flyout?.group.key === group.key) setFlyout(null);
+    else openFlyout(group);
+  };
+
+  const handleSelect = (item: ToolItem) => {
+    dispatchToolItem(item, {
+      onTool: (key) => onTool(key as Tool),
+      onImport,
+      onImageAdjust,
+      onSample,
+    });
+  };
+
+  const footerAction = (key: 'process' | 'fit') => {
+    if (key === 'process') onProcessMode();
+    else onFit();
+  };
+
   return (
     <aside className="toolrail">
       <div className="rail-group">
-        {TOOLS.map((tool) => (
+        {TOOL_GROUPS.map((group) => (
           <Button
-            key={tool.value}
+            key={group.key}
+            ref={(el) => { buttonRefs.current[group.key] = el; }}
             variant="ghost"
             className="rail-btn"
-            active={tool.value === 'select'}
-            title={t(tool.title)}
-            onClick={() => onTool(tool.value)}
-            icon={<Icon name={tool.icon} />}
+            active={activeGroup === group.key || flyout?.group.key === group.key}
+            data-testid={`rail-group-${group.key}`}
+            title={t(group.label)}
+            onClick={() => handleGroupClick(group)}
+            icon={<Icon name={group.icon} />}
           >
-            {t(tool.label)}
+            {t(group.label)}
           </Button>
         ))}
       </div>
-      <div className="rail-divider" />
-      <Button variant="ghost" className="rail-btn" data-testid="rail-import" title={t('rail.importTitle')} onClick={onImport} icon={<Icon name="import" />}>
-        {t('rail.import')}
-      </Button>
-      <Button variant="ghost" className="rail-btn" data-testid="rail-sample" title={t('rail.sampleTitle')} onClick={onSample} icon={<Icon name="spark" />}>
-        {t('rail.sample')}
-      </Button>
-      <Button variant="ghost" className="rail-btn" data-testid="rail-process" title={t('process.title')} onClick={onProcessMode} icon={<Icon name="fit" />}>
-        {t('rail.process')}
-      </Button>
-      <Button variant="ghost" className="rail-btn" data-testid="rail-image" title={t('image.title')} onClick={onImageAdjust} icon={<Icon name="spark" />}>
-        {t('rail.image')}
-      </Button>
       <div className="rail-spacer" />
-      <Button variant="ghost" className="rail-btn" data-testid="rail-fit" title={t('rail.fitTitle')} onClick={onFit} icon={<Icon name="fit" />}>
-        {t('rail.fit')}
-      </Button>
+      <div className="rail-divider" />
+      {TOOLBAR_FOOTER.map((item) => (
+        <Button
+          key={item.key}
+          variant="ghost"
+          className="rail-btn"
+          data-testid={`rail-${item.key}`}
+          title={t(item.label)}
+          onClick={() => footerAction(item.key)}
+          icon={<Icon name={item.icon} />}
+        >
+          {t(item.label)}
+        </Button>
+      ))}
+      {flyout ? (
+        <ToolFlyout
+          open
+          anchorRect={flyout.rect}
+          items={flyout.group.items ?? []}
+          activeKey={activeTool}
+          ignoreTarget={buttonRefs.current[flyout.group.key]}
+          aria-label={t(flyout.group.label)}
+          onSelect={handleSelect}
+          onClose={() => setFlyout(null)}
+        />
+      ) : null}
     </aside>
   );
 }

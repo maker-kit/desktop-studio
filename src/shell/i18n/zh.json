@@ -18,7 +18,29 @@
     "export": "导出",
     "exportTitle": "导出 G-code",
     "languageAria": "语言",
-    "themeAria": "主题"
+    "themeAria": "主题",
+    "comingSoon": "即将推出",
+    "group": {
+      "select": "选择",
+      "shape": "图形",
+      "image": "图片",
+      "text": "文字",
+      "3d": "3D",
+      "mako": "mako"
+    },
+    "item": {
+      "line": "线条",
+      "rect": "矩形",
+      "circle": "圆形",
+      "polygon": "多边形",
+      "star": "星形",
+      "vector": "矢量笔",
+      "trim": "修剪",
+      "sample": "示例构图",
+      "import": "导入图片",
+      "imageAdjust": "图像调节",
+      "createText": "创建文字"
+    }
   },
   "theme": {
     "auto": "跟随系统",

@@ -70,6 +70,7 @@ export function App() {
   const [arrayOpen, setArrayOpen] = useState(false);
   const [processOpen, setProcessOpen] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
+  const [activeTool, setActiveTool] = useState<Tool>('select');
 
   const { toast, show, showError } = useToast();
   const textDialog = useTextDialog();
@@ -186,6 +187,7 @@ export function App() {
   }, [renderer, setPreviewActive, show, store]);
 
   const setTool = useCallback((tool: Tool) => {
+    setActiveTool(tool);
     if (tool === 'rect') addRectangle();
     else if (tool === 'circle') addCircle();
     else if (tool === 'text') void addText();
@@ -409,11 +411,13 @@ export function App() {
         />
         <div className="workspace">
           <Toolrail
+            activeTool={activeTool}
             onTool={setTool}
             onImport={() => void io.openFile()}
             onSample={addSample}
             onProcessMode={() => setProcessOpen(true)}
             onImageAdjust={() => setImageOpen(true)}
+            onComingSoon={() => show(t('toolbar.comingSoon'), 'ok')}
             onFit={() => {
               renderer.fit();
               syncZoom();

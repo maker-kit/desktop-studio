@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
@@ -12,7 +12,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   block?: boolean;
 }
 
-export function Button({
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
   variant = 'secondary',
   size = 'md',
   icon,
@@ -22,9 +22,10 @@ export function Button({
   children,
   type = 'button',
   ...rest
-}: ButtonProps) {
+}, ref) {
   return (
     <button
+      ref={ref}
       type={type}
       className={cx('btn', `btn--${variant}`, `btn--${size}`, active && 'is-active', block && 'btn--block', className)}
       {...rest}
@@ -33,4 +34,4 @@ export function Button({
       {children != null ? <span className="btn__label">{children}</span> : null}
     </button>
   );
-}
+});

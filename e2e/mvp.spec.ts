@@ -97,3 +97,21 @@ test('saves a .cavo project and restores it', async () => {
   await expect.poll(async () => (await launched!.state()).objects).toBe(before.objects);
   await expect(page.getByTestId('file-title')).toHaveText(cavo);
 });
+
+test('toolrail group opens a flyout and the shape tool adds an object', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  // 点「图形」一级大类 → 右侧二级浮层出现。
+  await page.getByTestId('rail-group-shape').click();
+  await expect(page.getByTestId('tool-flyout')).toBeVisible();
+
+  // 选浮层里的矩形（tool 项）→ 新增一个对象，浮层收起。
+  await page.getByTestId('tool-rect').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(1);
+  await expect(page.getByTestId('tool-flyout')).toHaveCount(0);
+
+  // 占位大类（3D）不开浮层，仅提示。
+  await page.getByTestId('rail-group-3d').click();
+  await expect(page.getByTestId('tool-flyout')).toHaveCount(0);
+});

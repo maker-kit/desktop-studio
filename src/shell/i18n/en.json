@@ -18,7 +18,29 @@
     "export": "Export",
     "exportTitle": "Export G-code",
     "languageAria": "Language",
-    "themeAria": "Theme"
+    "themeAria": "Theme",
+    "comingSoon": "Coming soon",
+    "group": {
+      "select": "Select",
+      "shape": "Shapes",
+      "image": "Image",
+      "text": "Text",
+      "3d": "3D",
+      "mako": "mako"
+    },
+    "item": {
+      "line": "Line",
+      "rect": "Rectangle",
+      "circle": "Circle",
+      "polygon": "Polygon",
+      "star": "Star",
+      "vector": "Vector pen",
+      "trim": "Trim",
+      "sample": "Demo composition",
+      "import": "Import image",
+      "imageAdjust": "Image adjust",
+      "createText": "Create text"
+    }
   },
   "theme": {
     "auto": "Auto",
