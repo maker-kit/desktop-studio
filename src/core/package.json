@@ -1,0 +1,15 @@
+{
+  "name": "@cavo/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cavo 几何/CAM 平台无关核——与 UI 解耦，经 CorePlatform 注入平台能力。将来 mobile/tablet 共用。",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "clipper2-wasm": "^0.4.0",
+    "fflate": "^0.8.2",
+    "opentype.js": "^1.3.4"
+  }
+}

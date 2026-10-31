@@ -1,5 +1,4 @@
 import Clipper2Z from 'clipper2-wasm';
-import wasmDataUrl from 'clipper2-wasm/dist/es/clipper2z.wasm?inline';
 import type { ContourNode, Geometry2D, Point, SceneObject } from './types';
 import { contourArea, geometryFromContours, transformGeometry } from './geometry';
 
@@ -10,12 +9,14 @@ type ClipperModule = Awaited<ReturnType<typeof Clipper2Z>>;
 let clipper: ClipperModule | null = null;
 let clipperPromise: Promise<ClipperModule> | null = null;
 
-export async function initGeometryOps(): Promise<void> {
+/**
+ * 初始化 clipper2 引擎。wasm 二进制由调用方（平台侧）加载并传入——
+ * 核不认任何打包器专用的 wasm import 语法（去 Vite `?inline` 耦合，保持平台无关）。
+ * UI/测试各自用其打包器把 clipper2z.wasm 读成 Uint8Array 传进来。
+ */
+export async function initGeometryOps(wasmBinary: Uint8Array): Promise<void> {
   if (clipper) return;
-  clipperPromise ??= (async () => {
-    const binary = decodeWasmDataUrl(wasmDataUrl);
-    return Clipper2Z({ wasmBinary: binary }) as unknown as Promise<ClipperModule>;
-  })();
+  clipperPromise ??= (Clipper2Z({ wasmBinary }) as unknown as Promise<ClipperModule>);
   clipper = await clipperPromise;
 }
 
@@ -150,13 +151,4 @@ function cloneWorldGeometry(geometry: Geometry2D): Geometry2D {
     unit: geometry.unit,
     origin: { ...geometry.origin },
   };
-}
-
-function decodeWasmDataUrl(dataUrl: string): Uint8Array {
-  const comma = dataUrl.indexOf(',');
-  if (comma < 0) throw new Error('Invalid inline WASM asset');
-  const binary = atob(dataUrl.slice(comma + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
 }

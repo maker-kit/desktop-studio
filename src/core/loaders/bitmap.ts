@@ -2,9 +2,11 @@ import type { SceneFragment, SceneObject } from '../types';
 import { geometryBounds } from '../geometry';
 import { parseSvg } from './svg';
 import { CavoError } from '../errors';
+import { corePlatform, type SvgNode } from '../platform';
 
 export async function parseBitmap(bytes: Uint8Array, mime: string, name = 'Bitmap'): Promise<SceneFragment> {
-  const svg = await traceToSvg(bytes, mime);
+  // 描摹链（vtracer 主选 + imagetracerjs 回退）收敛在平台实现，核只要 bytes→SVG。
+  const svg = await corePlatform().traceBitmap(bytes, mime);
   const filtered = removeLightPaths(svg);
   const fragment = parseSvg(filtered, name);
   const objects = fragment.objects.filter((object) => isMeaningfulObject(object));
@@ -12,53 +14,20 @@ export async function parseBitmap(bytes: Uint8Array, mime: string, name = 'Bitma
   return { objects };
 }
 
-/**
- * 描摹：位图字节 → SVG 字符串。
- * 首选 VTracer（主进程 wasm，质量更好、计算不占 UI 线程，经 cavoNative 桥）；
- * 无 native 桥时（纯浏览器 / 单测 / E2E 无 preload）回退 imagetracerjs。
- */
-async function traceToSvg(bytes: Uint8Array, mime: string): Promise<string> {
-  const native = typeof window !== 'undefined' ? window.cavoNative?.traceBitmap : undefined;
-  if (native) {
-    return native(bytes);
-  }
-  // Fallback：imagetracerjs（依赖 DOM，仅主线程/浏览器可用）。
-  const imageData = await imageDataFromBytes(bytes, mime);
-  const module = await import('imagetracerjs');
-  const ImageTracer: any = (module as any).default ?? module;
-  return ImageTracer.imagedataToSVG(imageData, {
-    numberofcolors: 2,
-    colorsampling: 0,
-    colorquantcycles: 1,
-    ltres: 1,
-    qtres: 1,
-    pathomit: 8,
-    rightangleenhance: false,
-    linefilter: false,
-    strokewidth: 0,
-    scale: 1,
-  });
-}
-
-async function imageDataFromBytes(bytes: Uint8Array, mime: string): Promise<ImageData> {
-  const blob = new Blob([bytes.slice().buffer], { type: mime || 'image/png' });
-  const bitmap = await createImageBitmap(blob);
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const context = canvas.getContext('2d');
-  if (!context) throw new CavoError('errors.canvasUnavailable');
-  context.drawImage(bitmap, 0, 0);
-  return context.getImageData(0, 0, canvas.width, canvas.height);
-}
-
+/** 删掉浅色（接近白）填充的 path——描摹白底产生的噪声轮廓。走平台无关 SvgNode，不碰 DOM。 */
 function removeLightPaths(svg: string): string {
-  const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
-  for (const element of Array.from(document.querySelectorAll('path'))) {
-    const fill = element.getAttribute('fill') ?? '';
-    if (isLightColor(fill)) element.remove();
-  }
-  return new XMLSerializer().serializeToString(document);
+  const root = corePlatform().parseSvg(svg);
+  pruneLightPaths(root);
+  return corePlatform().serializeSvg(root);
+}
+
+/** 递归剔除浅色 path 子节点（就地改 children）。 */
+function pruneLightPaths(node: SvgNode): void {
+  node.children = node.children.filter((child) => {
+    if (child.tag === 'path' && isLightColor(child.attrs.fill ?? '')) return false;
+    pruneLightPaths(child);
+    return true;
+  });
 }
 
 function isLightColor(value: string): boolean {

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { booleanGeometry, initGeometryOps, offsetGeometry } from './geometryOps';
+import { loadClipperBinary } from '../clipperBinary';
 import { createObject } from './commands';
 import { contourArea, geometryBounds, geometryFromCircle, geometryFromRect } from './geometry';
 import type { Geometry2D } from './types';
@@ -18,7 +19,7 @@ const transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
 
 describe('clipper2-wasm geometry ops', () => {
   beforeAll(async () => {
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
   });
 
   it('unions overlapping rectangles', () => {

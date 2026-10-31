@@ -1,0 +1,20 @@
+{
+  "//": "核平台无关门禁：lib 不开 DOM，核必须在无浏览器类型环境下 tsc 通过。残留任何 window/document/Blob/DOMParser 会在此暴露。跑：tsc -p src/core/tsconfig.json --noEmit",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "types": [],
+    "strict": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true
+  },
+  "include": ["."],
+  "exclude": ["**/*.test.ts"]
+}

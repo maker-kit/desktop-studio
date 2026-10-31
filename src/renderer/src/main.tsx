@@ -6,6 +6,11 @@ import { App } from './App';
 import { initI18n, t } from '../../shell/i18n';
 import { initTheme } from '../../shell/theme';
 import { loadPreference } from '../../shell/preference';
+import { setCorePlatform } from '../../core/platform';
+import { RendererPlatform } from './platform/RendererPlatform';
+
+// 核的平台能力注入——必须在任何导入/CAM 调用前。
+setCorePlatform(new RendererPlatform());
 
 interface ErrorState {
   message: string | null;

@@ -32,9 +32,22 @@ export interface Geometry2D {
   origin: Point;
 }
 
-export type LaserMode = 'cut' | 'engrave' | 'engrave-line' | 'depth';
+export type LaserMode = 'cut' | 'engrave' | 'engrave-line' | 'depth' | 'raster';
 
 export type ScanMode = 'uni' | 'bi';
+
+/** 真 2.5D 变功率扫描段：世界坐标一段水平线，功率 0–100。 */
+export interface RasterSegment {
+  x0: number;
+  x1: number;
+  power: number;
+}
+
+/** 真 2.5D 一条扫描行：世界 y + 若干变功率段。纯数据，可序列化进 .cavo。 */
+export interface RasterRow {
+  y: number;
+  segments: RasterSegment[];
+}
 
 export interface LaserAttr {
   mode: LaserMode;
@@ -53,6 +66,12 @@ export interface LaserAttr {
   /** Overcut in mm past the start point (cut). */
   overcut?: number;
   resumeFromBreak?: boolean;
+  /** 真 2.5D 栅格雕刻：扫描行间距 mm（≈DPI）。默认 0.1。 */
+  rasterLineInterval?: number;
+  /** 真 2.5D：灰度→功率曲线弯曲度，1=线性。可配（材料响应不同）。 */
+  rasterGamma?: number;
+  /** 真 2.5D：≥此灰度视为白、跳过（0–255）。默认 250。 */
+  rasterWhite?: number;
 }
 
 export interface Layer {
@@ -78,6 +97,8 @@ export interface SceneObject {
   geometry: Geometry2D;
   laser?: LaserAttr;
   text?: TextMeta;
+  /** 源位图资产 id（位图导入时回填）；真 2.5D 栅格雕刻据此回取原始灰度。向后兼容。 */
+  sourceAssetId?: Id;
 }
 
 export interface CanvasState {
@@ -124,6 +145,8 @@ export interface LaserPass {
   scanMode?: ScanMode;
   overcut?: number;
   resumeFromBreak?: boolean;
+  /** 真 2.5D 栅格雕刻的变功率扫描行；raster 模式用此、其余模式用 paths。 */
+  rasterRows?: RasterRow[];
   sourceObjectIds: Id[];
   order: number;
 }

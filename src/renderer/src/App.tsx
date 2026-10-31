@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LaserJob } from '../../core/types';
 import { SceneStore } from '../../core/store';
 import { initGeometryOps } from '../../core/geometryOps';
-import { laserCAM } from '../../core/cam';
+import { loadClipperBinary } from '../../clipperBinary';
+import { extractCamUnitsWithRaster } from '../../core/cam';
+import { runCam } from '../../worker/workerClient';
 import { UNKNOWN_MATERIAL_ID } from '../../core/material';
 import { availableFontPaths } from '../../core/loaders';
 import { PixiRenderer } from '../../render/pixiRenderer';
@@ -103,7 +105,7 @@ export function App() {
   }, []);
 
   const ensureGeometry = useCallback(() => {
-    if (!geometryReady.current) geometryReady.current = initGeometryOps();
+    if (!geometryReady.current) geometryReady.current = initGeometryOps(loadClipperBinary());
     return geometryReady.current;
   }, []);
 
@@ -177,14 +179,33 @@ export function App() {
     actions: contextActions,
   });
 
-  const togglePreview = useCallback(() => {
+  const loadPreviewJob = useCallback(async (): Promise<LaserJob> => {
+    const units = await extractCamUnitsWithRaster(store.project);
+    return runCam(units);
+  }, [store]);
+
+  const togglePreview = useCallback(async () => {
     const next = !previewRef.current;
     setPreviewActive(next);
-    const job = next ? laserCAM.generate(store.scene) : null;
-    jobRef.current = job;
-    renderer.previewLaserJob(job);
-    show(next ? t('toast.previewing', { count: job?.passes.length ?? 0 }) : t('toast.previewOff'), 'ok');
-  }, [renderer, setPreviewActive, show, store]);
+    if (!next) {
+      jobRef.current = null;
+      renderer.previewLaserJob(null);
+      show(t('toast.previewOff'), 'ok');
+      return;
+    }
+    try {
+      const job = await loadPreviewJob();
+      if (!previewRef.current) return;
+      jobRef.current = job;
+      renderer.previewLaserJob(job);
+      show(t('toast.previewing', { count: job.passes.length }), 'ok');
+    } catch (error) {
+      setPreviewActive(false);
+      jobRef.current = null;
+      renderer.previewLaserJob(null);
+      showError(error);
+    }
+  }, [loadPreviewJob, renderer, setPreviewActive, show, showError]);
 
   const setTool = useCallback((tool: Tool) => {
     setActiveTool(tool);
@@ -347,16 +368,26 @@ export function App() {
   useEffect(() => {
     if (!readyRef.current) return;
     renderer.render({ scene, selection: selectionRef.current });
+    let cancelled = false;
     if (previewRef.current) {
-      const job = laserCAM.generate(scene);
-      jobRef.current = job;
-      renderer.previewLaserJob(job);
+      void loadPreviewJob()
+        .then((job) => {
+          if (cancelled || !previewRef.current) return;
+          jobRef.current = job;
+          renderer.previewLaserJob(job);
+        })
+        .catch((error) => {
+          if (!cancelled) showError(error);
+        });
     } else {
       renderer.previewLaserJob(null);
     }
     nodeRef.current.syncFromScene();
     syncZoom();
-  }, [version, previewActive, scene, renderer, syncZoom]);
+    return () => {
+      cancelled = true;
+    };
+  }, [version, previewActive, scene, renderer, syncZoom, loadPreviewJob, showError]);
 
   useEffect(() => {
     window.__cavoTest = {

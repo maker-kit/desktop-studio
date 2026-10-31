@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BooleanCommand, TransformObjectsCommand, createObject } from './commands';
 import { initGeometryOps } from './geometryOps';
+import { loadClipperBinary } from '../clipperBinary';
 import { geometryFromRect } from './geometry';
 import { createInitialProject } from './store';
 import { DEFAULT_TRANSFORM, type SceneObject, type TextMeta } from './types';
@@ -38,7 +39,7 @@ describe('text transform via TransformObjectsCommand', () => {
 
 describe('text weld via BooleanCommand union', () => {
   beforeAll(async () => {
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
   });
 
   it('welds text with another shape into a plain path (text meta dropped)', () => {

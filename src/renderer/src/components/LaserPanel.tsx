@@ -26,9 +26,10 @@ interface Draft {
   airAssist: boolean;
   resumeFromBreak: boolean;
   scanMode: 'bi' | 'uni';
+  rasterLineInterval: string;
 }
 
-type NumericKey = 'power' | 'speed' | 'repeat' | 'depth' | 'grayscale' | 'kerf' | 'zOffset' | 'overcut';
+type NumericKey = 'power' | 'speed' | 'repeat' | 'depth' | 'grayscale' | 'kerf' | 'zOffset' | 'overcut' | 'rasterLineInterval';
 
 function toDraft(attr: LaserAttr): Draft {
   return {
@@ -43,12 +44,13 @@ function toDraft(attr: LaserAttr): Draft {
     airAssist: attr.airAssist ?? true,
     resumeFromBreak: attr.resumeFromBreak ?? false,
     scanMode: attr.scanMode ?? 'bi',
+    rasterLineInterval: formatNumber(attr.rasterLineInterval ?? 0.1),
   };
 }
 
 function signature(attr: LaserAttr): string {
   const draft = toDraft(attr);
-  return [attr.mode, draft.power, draft.speed, draft.repeat, draft.depth, draft.grayscale, draft.kerf, draft.zOffset, draft.overcut, draft.airAssist, draft.resumeFromBreak, draft.scanMode].join('|');
+  return [attr.mode, draft.power, draft.speed, draft.repeat, draft.depth, draft.grayscale, draft.kerf, draft.zOffset, draft.overcut, draft.airAssist, draft.resumeFromBreak, draft.scanMode, draft.rasterLineInterval].join('|');
 }
 
 function build(draft: Draft, attr: LaserAttr, mode: LaserMode): LaserAttr {
@@ -70,6 +72,7 @@ function build(draft: Draft, attr: LaserAttr, mode: LaserMode): LaserAttr {
     airAssist: draft.airAssist,
     resumeFromBreak: draft.resumeFromBreak,
     scanMode: draft.scanMode,
+    rasterLineInterval: Math.max(0.01, read(draft.rasterLineInterval, attr.rasterLineInterval ?? 0.1)),
   };
 }
 
@@ -85,7 +88,8 @@ function sameLaser(a: LaserAttr, b: LaserAttr): boolean {
     && (a.overcut ?? 0) === (b.overcut ?? 0)
     && (a.airAssist ?? true) === (b.airAssist ?? true)
     && (a.resumeFromBreak ?? false) === (b.resumeFromBreak ?? false)
-    && (a.scanMode ?? 'bi') === (b.scanMode ?? 'bi');
+    && (a.scanMode ?? 'bi') === (b.scanMode ?? 'bi')
+    && (a.rasterLineInterval ?? 0.1) === (b.rasterLineInterval ?? 0.1);
 }
 
 export function LaserPanel({ scope, attr, materialId, onApply, onMaterial }: LaserPanelProps) {
@@ -139,6 +143,7 @@ export function LaserPanel({ scope, attr, materialId, onApply, onMaterial }: Las
         items={[
           { value: 'engrave-line', label: t('laser.tabLine') },
           { value: 'engrave', label: t('laser.tabFill') },
+          { value: 'raster', label: t('laser.tabRaster') },
           { value: 'cut', label: t('laser.tabCut') },
         ]}
       />
@@ -190,6 +195,21 @@ export function LaserPanel({ scope, attr, materialId, onApply, onMaterial }: Las
         </>
       ) : null}
       {mode === 'engrave-line' ? field(t('laser.grayPower'), 'grayscale', 5) : null}
+      {mode === 'raster' ? (
+        <>
+          {field(t('laser.rasterLineInterval'), 'rasterLineInterval', 0.05)}
+          <label className="field">
+            <span>{t('laser.scanMode')}</span>
+            <Select
+              value={draft.scanMode}
+              onChange={(event) => commitDraft({ scanMode: event.target.value === 'uni' ? 'uni' : 'bi' })}
+            >
+              <option value="bi">{t('laser.scanBi')}</option>
+              <option value="uni">{t('laser.scanUni')}</option>
+            </Select>
+          </label>
+        </>
+      ) : null}
       <Switch
         checked={draft.airAssist}
         label={t('laser.airAssist')}

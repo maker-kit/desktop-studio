@@ -3,6 +3,7 @@ import { squareArrayCopies } from './arrayUtils';
 import { AddObjectsCommand, createObject } from './commands';
 import { generateLaserJob } from './cam';
 import { initGeometryOps } from './geometryOps';
+import { loadClipperBinary } from '../clipperBinary';
 import { geometryFromRect } from './geometry';
 import { createInitialProject } from './store';
 import { DEFAULT_LASER, DEFAULT_TRANSFORM, type SceneObject } from './types';
@@ -17,7 +18,7 @@ function cutRect(x = 100, y = 100): SceneObject {
 
 describe('batch processing via square array', () => {
   beforeAll(async () => {
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
   });
 
   it('produces N passes for N objects after a batch array', () => {

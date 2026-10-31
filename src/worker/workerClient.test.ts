@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { booleanGeometries, booleanGeometry, initGeometryOps, offsetGeometry } from '../core/geometryOps';
+import { loadClipperBinary } from '../clipperBinary';
 import { createObject } from '../core/commands';
 import { contourArea, geometryBounds, geometryFromRect, transformGeometry } from '../core/geometry';
 import type { Geometry2D } from '../core/types';
@@ -19,7 +20,7 @@ const transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
 
 describe('compute worker client', () => {
   beforeAll(async () => {
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
   });
 
   it('falls back to main thread when Worker is unavailable (jsdom/node)', async () => {
@@ -61,7 +62,7 @@ describe('compute worker client', () => {
 
 describe('cam via client equals direct generateLaserJob', () => {
   beforeAll(async () => {
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
   });
 
   it('same passes as generateLaserJob (fallback path)', async () => {
@@ -85,7 +86,7 @@ describe('cam via client equals direct generateLaserJob', () => {
 
 describe('booleanGeometries pure-data entry equals object entry', () => {
   beforeAll(async () => {
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
   });
 
   it('same result as booleanGeometry (object入口) for union', () => {

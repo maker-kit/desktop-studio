@@ -5,10 +5,11 @@
 import { booleanGeometries, offsetGeometry, initGeometryOps } from '../core/geometryOps';
 import { generateLaserJobFromUnits } from '../core/cam';
 import { applyImageAdjust } from '../core/imageOps';
+import { loadClipperBinary } from '../clipperBinary';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 let geomReady: Promise<void> | null = null;
-const ensureGeom = (): Promise<void> => (geomReady ??= initGeometryOps());
+const ensureGeom = (): Promise<void> => (geomReady ??= initGeometryOps(loadClipperBinary()));
 
 async function handle(request: WorkerRequest): Promise<WorkerResponse> {
   const { id, task } = request;

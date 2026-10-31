@@ -5,6 +5,7 @@ import type { Geometry2D, LaserJob } from '../core/types';
 import { booleanGeometries, offsetGeometry, initGeometryOps } from '../core/geometryOps';
 import { generateLaserJobFromUnits, type CamUnit } from '../core/cam';
 import { applyImageAdjust, type ImageAdjustOps } from '../core/imageOps';
+import { loadClipperBinary } from '../clipperBinary';
 import type { BooleanOp, ImageAdjustResult, ResultFor, WorkerRequest, WorkerResponse, WorkerTask } from './protocol';
 
 type AnyResult = Geometry2D | LaserJob | ImageAdjustResult;
@@ -60,7 +61,7 @@ class ComputeClient {
       const { rgba, width, height, ops } = task.payload;
       return { rgba: applyImageAdjust(rgba, ops), width, height };
     }
-    await initGeometryOps();
+    await initGeometryOps(loadClipperBinary());
     if (task.type === 'boolean') return booleanGeometries(task.payload.geometries, task.payload.op);
     return offsetGeometry(task.payload.geometry, task.payload.delta);
   }

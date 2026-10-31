@@ -3,7 +3,7 @@ import type { LaserJob } from '../../../core/types';
 import type { SceneStore } from '../../../core/store';
 import { addAsset } from '../../../core/assets';
 import { ImportCommand } from '../../../core/commands';
-import { extractCamUnits, laserJobToGcode } from '../../../core/cam';
+import { extractCamUnitsWithRaster, laserJobToGcode } from '../../../core/cam';
 import { runCam } from '../../../worker/workerClient';
 import { formatFromName, loadImportFile, mimeForName } from '../../../core/loaders';
 import { downloadBytes, loadCavo, saveCavo } from '../../../core/project';
@@ -100,6 +100,10 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
       }
       const asset = addAsset(store.project, file.name, file.data, mimeForName(file.name), file.path);
       const fragment = await loadImportFile(store.project, asset);
+      // 位图对象回填源资产 id——真 2.5D 栅格雕刻据此回取原始灰度。
+      if (formatFromName(file.name) === 'bitmap') {
+        for (const object of fragment.objects) object.sourceAssetId = asset.id;
+      }
       store.execute(new ImportCommand(fragment.objects, asset, `Import ${file.name}`));
       const ids = fragment.objects.map((object) => object.id);
       setSelection(ids);
@@ -129,7 +133,7 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
       show(t('toast.nothingToSave'), 'error');
       return;
     }
-    const job = previewRef.current ? await runCam(extractCamUnits(store.project)) : jobRef.current;
+    const job = previewRef.current ? await runCam(await extractCamUnitsWithRaster(store.project)) : jobRef.current;
     const bytes = saveCavo(store.project, job);
     const saved = await saveBytes(t('app.untitledName'), bytes, 'application/zip');
     if (saved) show(t('toast.saved'), 'ok');
@@ -140,7 +144,7 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
       show(t('toast.nothingToExport'), 'error');
       return;
     }
-    const job = await runCam(extractCamUnits(store.project));
+    const job = await runCam(await extractCamUnitsWithRaster(store.project));
     const gcode = laserJobToGcode(job);
     const bytes = new TextEncoder().encode(gcode);
     const saved = await saveBytes('cavo-job.gcode', bytes, 'text/plain');

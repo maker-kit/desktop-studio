@@ -1,6 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { AssetRecord, CanvasState, LaserJob, Layer, ProjectState, SceneObject, SceneState } from './types';
 import { CavoError } from './errors';
+import { corePlatform } from './platform';
 
 export const FORMAT_VERSION = 2;
 
@@ -71,11 +72,6 @@ export function loadCavo(bytes: Uint8Array): { project: ProjectState; job: Laser
 }
 
 export function downloadBytes(name: string, bytes: Uint8Array, mime = 'application/octet-stream'): void {
-  const blob = new Blob([bytes.slice().buffer], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // 落盘/下载是平台副作用，交由注入的平台实现（浏览器用 anchor，其它端用各自 IO）。
+  void corePlatform().download(name, bytes, mime);
 }

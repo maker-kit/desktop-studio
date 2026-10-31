@@ -281,6 +281,12 @@ export class PixiRenderer implements IRenderer {
           }
           this.overlay.stroke({ color: pass.mode === 'cut' ? this.palette.previewCut : this.palette.previewEngrave, width: 0.7, alpha: 0.8 });
         }
+        for (const row of pass.rasterRows ?? []) {
+          for (const segment of row.segments) {
+            this.overlay.moveTo(segment.x0, row.y).lineTo(segment.x1, row.y)
+              .stroke({ color: this.palette.previewEngrave, width: 0.7, alpha: 0.8 });
+          }
+        }
       }
     }
   }

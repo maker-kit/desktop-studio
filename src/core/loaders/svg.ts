@@ -2,6 +2,12 @@ import type { Geometry2D, Point, SceneFragment, SceneObject } from '../types';
 import { geometryBounds, geometryFromContours, unionBounds } from '../geometry';
 import { createObject } from '../commands';
 import { CavoError } from '../errors';
+import { corePlatform, type SvgNode } from '../platform';
+
+/** 取节点属性，缺失返回 null（对齐原 DOM getAttribute 语义，保证分支行为逐字节一致）。 */
+function attr(node: SvgNode, name: string): string | null {
+  return name in node.attrs ? node.attrs[name] : null;
+}
 
 type Matrix = [number, number, number, number, number, number];
 type PathPart = { points: Point[]; closed: boolean };
@@ -203,12 +209,11 @@ function arcPoints(start: Point, rx: number, ry: number, rotation: number, large
 }
 
 export function parseSvg(text: string, sourceName = 'SVG'): SceneFragment {
-  const document = new DOMParser().parseFromString(text, 'image/svg+xml');
-  const root = document.documentElement as unknown as SVGSVGElement;
-  if (!root || root.nodeName.toLowerCase() !== 'svg') throw new CavoError('errors.notSvg');
-  const viewBox = parseViewBox(root.getAttribute('viewBox'));
-  const width = parseLength(root.getAttribute('width'), viewBox?.width ?? 400);
-  const height = parseLength(root.getAttribute('height'), viewBox?.height ?? 400);
+  const root = corePlatform().parseSvg(text);
+  if (!root || root.tag !== 'svg') throw new CavoError('errors.notSvg');
+  const viewBox = parseViewBox(attr(root, 'viewBox'));
+  const width = parseLength(attr(root, 'width'), viewBox?.width ?? 400);
+  const height = parseLength(attr(root, 'height'), viewBox?.height ?? 400);
   const rootMatrix: Matrix = viewBox
     ? [width / viewBox.width, 0, 0, height / viewBox.height, -viewBox.x * width / viewBox.width, -viewBox.y * height / viewBox.height]
     : IDENTITY;
@@ -227,23 +232,23 @@ export function parseSvg(text: string, sourceName = 'SVG'): SceneFragment {
   return { objects };
 }
 
-function walkSvg(element: Element, inherited: Matrix, out: Array<{ geometry: Geometry2D; name: string }>): void {
-  const matrix = multiply(inherited, parseTransform(element.getAttribute('transform')));
-  const tag = element.nodeName.toLowerCase();
+function walkSvg(element: SvgNode, inherited: Matrix, out: Array<{ geometry: Geometry2D; name: string }>): void {
+  const matrix = multiply(inherited, parseTransform(attr(element, 'transform')));
+  const tag = element.tag;
 
   if (tag === 'g' || tag === 'svg' || tag === 'defs') {
     if (tag !== 'defs') {
-      for (const child of Array.from(element.children)) walkSvg(child, matrix, out);
+      for (const child of element.children) walkSvg(child, matrix, out);
     }
     return;
   }
 
-  const name = element.getAttribute('id') || element.getAttribute('inkscape:label') || tag;
+  const name = attr(element, 'id') || attr(element, 'inkscape:label') || tag;
   let closed: Point[][] = [];
   let open: Point[][] = [];
 
   if (tag === 'path') {
-    const parts = parsePathData(element.getAttribute('d') ?? '');
+    const parts = parsePathData(attr(element, 'd') ?? '');
     closed = parts.filter((part) => part.closed).map((part) => part.points.map((point) => applyMatrix(point, matrix)));
     open = parts.filter((part) => !part.closed).map((part) => part.points.map((point) => applyMatrix(point, matrix)));
   } else if (tag === 'rect') {
@@ -265,7 +270,7 @@ function walkSvg(element: Element, inherited: Matrix, out: Array<{ geometry: Geo
     }
     closed = [points];
   } else if (tag === 'polygon' || tag === 'polyline') {
-    const points = parsePoints(element.getAttribute('points') ?? '').map((point) => applyMatrix(point, matrix));
+    const points = parsePoints(attr(element, 'points') ?? '').map((point) => applyMatrix(point, matrix));
     if (tag === 'polygon') closed = [points];
     else open = [points];
   } else if (tag === 'line') {
@@ -302,8 +307,8 @@ function parseLength(value: string | null, fallback: number): number {
   return number;
 }
 
-function numberAttr(element: Element, name: string): number {
-  const value = element.getAttribute(name);
+function numberAttr(element: SvgNode, name: string): number {
+  const value = attr(element, name);
   return value ? Number.parseFloat(value) || 0 : 0;
 }
 

@@ -4,14 +4,14 @@ import { geometryBounds, geometryFromContours } from '../geometry';
 import { parsePathData } from './svg';
 import { fitGeometriesToCanvas } from './common';
 import { CavoError } from '../errors';
+import { corePlatform } from '../platform';
 
 const opentype: any = opentypeImport;
 const fontCache = new Map<string, any>();
 let lastFontPath = '';
 
 export async function availableFontPaths(): Promise<string[]> {
-  if (!window.cavoNative?.fontPaths) return [];
-  return [...new Set(await window.cavoNative.fontPaths())];
+  return [...new Set(await corePlatform().fontPaths())];
 }
 
 export async function loadFont(path?: string): Promise<{ font: any; path: string }> {
@@ -22,9 +22,8 @@ export async function loadFont(path?: string): Promise<{ font: any; path: string
     lastFontPath = candidate;
     return { font: cached, path: candidate };
   }
-  if (!window.cavoNative?.readFile) throw new CavoError('errors.needsDesktopShell');
-  const file = await window.cavoNative.readFile(candidate);
-  const buffer = file.data.buffer.slice(file.data.byteOffset, file.data.byteOffset + file.data.byteLength);
+  const data = await corePlatform().readFile(candidate);
+  const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
   const font = opentype.parse(buffer);
   fontCache.set(candidate, font);
   lastFontPath = candidate;

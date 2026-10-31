@@ -2,6 +2,8 @@ import type { Geometry2D, LaserAttr, LaserJob, LaserPass, Point, ProjectState, S
 import { flattenClosed, geometryBounds, transformGeometry } from './geometry';
 import { resolvedLaser } from './commands';
 import { offsetGeometry } from './geometryOps';
+import { corePlatform } from './platform';
+import { rasterScan, rgbaToGray, DEFAULT_RASTER_MAP, type RasterSource } from './raster';
 
 /**
  * G-code 主轴/激光 S 量程上限（power 100% → S_MAX）。
@@ -26,6 +28,8 @@ export interface CamUnit {
   worldGeometry: Geometry2D;
   laser: LaserAttr;
   sourceObjectId: string;
+  /** 真 2.5D 栅格源（仅位图对象在 raster 模式时填充；纯数据可传 Worker）。 */
+  raster?: RasterSource;
 }
 
 /**
@@ -35,6 +39,34 @@ export interface CamUnit {
  */
 export function buildPass(unit: CamUnit, order: number): LaserPass | null {
   const { worldGeometry, laser } = unit;
+
+  // 真 2.5D：逐像素灰度→功率调制。需栅格源，缺则跳过（无可加工数据）。
+  if (laser.mode === 'raster') {
+    if (!unit.raster) return null;
+    const map = {
+      ...DEFAULT_RASTER_MAP,
+      maxPower: laser.power,
+      gamma: laser.rasterGamma ?? DEFAULT_RASTER_MAP.gamma,
+      white: laser.rasterWhite ?? DEFAULT_RASTER_MAP.white,
+    };
+    const rows = rasterScan(unit.raster, map, laser.rasterLineInterval ?? 0.1, laser.scanMode ?? 'bi');
+    if (rows.length === 0) return null;
+    return {
+      mode: 'raster',
+      paths: [],
+      rasterRows: rows,
+      power: laser.power,
+      speed: laser.speed,
+      repeat: laser.repeat,
+      zOffset: laser.zOffset ?? 0,
+      airAssist: laser.airAssist ?? true,
+      scanMode: laser.scanMode ?? 'bi',
+      resumeFromBreak: laser.resumeFromBreak ?? false,
+      sourceObjectIds: [unit.sourceObjectId],
+      order,
+    };
+  }
+
   const grayscale = Math.max(0, Math.min(100, laser.grayscale ?? 100));
   const power = laser.mode === 'cut' ? laser.power : Math.round(laser.power * (grayscale / 100));
   const overcut = Math.max(0, laser.overcut ?? 0);
@@ -87,6 +119,31 @@ export function extractCamUnits(project: ProjectState): CamUnit[] {
   return units;
 }
 
+/**
+ * 异步版抽取：为 raster 模式的位图对象解码灰度栅格填入 CamUnit。
+ * 非 raster 对象与同步版等价。解码走平台 decodeImage（平台无关）。
+ * 用在导出/预览前（已是 async 链路）；产出的 units 可直接喂 Worker。
+ */
+export async function extractCamUnitsWithRaster(project: ProjectState): Promise<CamUnit[]> {
+  const units = extractCamUnits(project);
+  for (const unit of units) {
+    if (unit.laser.mode !== 'raster') continue;
+    const object = project.scene.objects.get(unit.sourceObjectId);
+    const assetId = object?.sourceAssetId;
+    const asset = assetId ? project.assets.get(assetId) : undefined;
+    if (!asset) continue; // 无源位图，buildPass 会跳过该 unit
+    const image = await corePlatform().decodeImage(asset.bytes, asset.mime);
+    const gray = rgbaToGray(image.rgba, image.width, image.height);
+    unit.raster = {
+      width: image.width,
+      height: image.height,
+      gray,
+      worldRect: geometryBounds(unit.worldGeometry),
+    };
+  }
+  return units;
+}
+
 /** 由纯数据单元生成 LaserJob（Worker 与主线程共用）。 */
 export function generateLaserJobFromUnits(units: CamUnit[]): LaserJob {
   const passes: LaserPass[] = [];
@@ -119,6 +176,24 @@ export function laserJobToGcode(job: LaserJob): string {
     if (pass.airAssist ?? true) lines.push('M8 ; air assist on');
     const zOffset = pass.zOffset ?? 0;
     if (zOffset !== 0) lines.push(`G0 Z${format(zOffset)}`);
+
+    // 真 2.5D 栅格雕刻：逐行逐段输出变功率 S（一行内 S 随灰度变化）。
+    if (pass.rasterRows && pass.rasterRows.length > 0) {
+      for (let repeat = 0; repeat < pass.repeat; repeat += 1) {
+        for (const row of pass.rasterRows) {
+          for (const seg of row.segments) {
+            lines.push(`G0 X${format(seg.x0)} Y${format(row.y)}`);
+            lines.push(`M3 S${Math.round((seg.power / 100) * S_MAX)}`);
+            lines.push(`G1 X${format(seg.x1)} Y${format(row.y)} F${Math.round(pass.speed)}`);
+            lines.push('M5');
+          }
+        }
+      }
+      if (zOffset !== 0) lines.push('G0 Z0');
+      if (pass.airAssist ?? true) lines.push('M9 ; air assist off');
+      continue;
+    }
+
     for (let repeat = 0; repeat < pass.repeat; repeat += 1) {
       for (const path of pass.paths) {
         if (path.length < 2) continue;
@@ -223,7 +298,13 @@ function distanceBetween(a: Point, b: Point): number {
 }
 
 export function previewJobBounds(job: LaserJob) {
-  const points = job.passes.flatMap((pass) => pass.paths.flat());
+  const points = job.passes.flatMap((pass) => {
+    const vector = pass.paths.flat();
+    const raster = (pass.rasterRows ?? []).flatMap((row) =>
+      row.segments.flatMap((seg) => [{ x: seg.x0, y: row.y }, { x: seg.x1, y: row.y }]),
+    );
+    return [...vector, ...raster];
+  });
   if (points.length === 0) return { x: 0, y: 0, width: 0, height: 0 };
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);

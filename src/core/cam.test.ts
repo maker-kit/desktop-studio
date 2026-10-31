@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { generateLaserJob, laserJobToGcode } from './cam';
 import { initGeometryOps } from './geometryOps';
+import { loadClipperBinary } from '../clipperBinary';
 import { createObject, resolvedLaser } from './commands';
 import { geometryFromRect } from './geometry';
 import { createInitialProject } from './store';
@@ -9,7 +10,7 @@ import { DEFAULT_LASER, type LaserAttr, type ProjectState, type SceneObject } fr
 const transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
 
 beforeAll(async () => {
-  await initGeometryOps();
+  await initGeometryOps(loadClipperBinary());
 });
 
 function projectWith(object: SceneObject, layerLaser?: Partial<LaserAttr>): ProjectState {
