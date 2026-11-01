@@ -1,5 +1,5 @@
 ; Cavo laser job
-; generated 2026-10-31T13:51:21.805Z
+; generated 2026-11-01T08:21:58.274Z
 G21 ; millimeters
 G90 ; absolute positioning
 M5 ; laser off
