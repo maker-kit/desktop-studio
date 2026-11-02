@@ -434,6 +434,12 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
         return object ? renderer.objectWorldBounds(object).width : 0;
       },
       bitmapCount: () => renderer.bitmapCount(),
+      selectionPositions: () => {
+        const ids = selectionRef.current;
+        const object = ids.length === 1 ? store.scene.objects.get(ids[0]) : undefined;
+        if (!object) return null;
+        return { rendered: renderer.renderedPosition(object.id), stored: { x: object.transform.x, y: object.transform.y } };
+      },
       selectionImageAdjust: () => {
         const ids = selectionRef.current;
         const object = ids.length === 1 ? store.scene.objects.get(ids[0]) : undefined;

@@ -51,6 +51,7 @@
   --canvas-preview-cut: #ff5c6c;
   --canvas-preview-engrave: #43d6ff;
   --canvas-selection: #7dd3fc;
+  --canvas-guide: #e6edf3;
 }
 
 :root[data-theme='light'] {
@@ -91,6 +92,7 @@
   --canvas-preview-cut: #e04352;
   --canvas-preview-engrave: #0b8fb8;
   --canvas-selection: #1d6fbf;
+  --canvas-guide: #4b5563;
 }
 
 /* ============================================================ 基础 */
@@ -565,7 +567,7 @@ button { color: inherit; }
 .context-bar__group { display: flex; align-items: center; gap: 6px; }
 .context-bar__group + .context-bar__group { padding-left: 10px; border-left: 1px solid var(--line); }
 .context-field { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
-.context-field .ui-input { width: 68px; }
+.context-field .ui-input { width: 80px; }
 
 /* v11 · 抽屉与应用中心 */
 .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }

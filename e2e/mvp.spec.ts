@@ -262,6 +262,36 @@ test('polygon and star insert from the shape flyout, and the line tool draws by 
   await expect(page.getByTestId('context-bar')).toHaveAttribute('data-kind', 'path');
 });
 
+test('dragging an object lands where it was released without snapping back first', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await page.keyboard.press('r');
+  const result = await page.evaluate(() => {
+    const hook = (window as any).__cavoTest;
+    const host = document.querySelector('[data-testid="viewport"]') as HTMLElement;
+    const corner = hook.selectionHandleClient('tl');
+    const far = hook.selectionHandleClient('br');
+    const start = { x: (corner.x + far.x) / 2, y: (corner.y + far.y) / 2 };
+    const fire = (type: string, x: number, y: number) =>
+      host.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1 }));
+    const before = hook.selectionPositions();
+    fire('pointerdown', start.x, start.y);
+    fire('pointermove', start.x + 40, start.y + 25);
+    const during = hook.selectionPositions();
+    fire('pointerup', start.x + 40, start.y + 25);
+    // 同一任务内立刻读：React 还没重渲染，若先结束预览再落库，这里会读到原位置（弹回）。
+    const after = hook.selectionPositions();
+    return { before, during, after };
+  });
+
+  expect(result.during.rendered.x).toBeGreaterThan(result.before.stored.x);
+  expect(result.after.stored.x).toBeGreaterThan(result.before.stored.x);
+  expect(result.after.rendered.x).toBeCloseTo(result.after.stored.x, 5);
+  expect(result.after.rendered.y).toBeCloseTo(result.after.stored.y, 5);
+  expect(result.after.rendered.x).toBeCloseTo(result.during.rendered.x, 5);
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

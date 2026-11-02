@@ -13,6 +13,8 @@ export interface CanvasPalette {
   previewCut: number;
   previewEngrave: number;
   selection: number;
+  /** 辅助线（选中框、测距、画线预览）：虚线，与图形描边区分。 */
+  guide: number;
 }
 
 const CSS_VARS: Record<keyof CanvasPalette, string> = {
@@ -28,6 +30,7 @@ const CSS_VARS: Record<keyof CanvasPalette, string> = {
   previewCut: '--canvas-preview-cut',
   previewEngrave: '--canvas-preview-engrave',
   selection: '--canvas-selection',
+  guide: '--canvas-guide',
 };
 
 export const CANVAS_VARS: string[] = Object.values(CSS_VARS);
@@ -46,6 +49,7 @@ const FALLBACK: Record<CanvasTheme, Record<keyof CanvasPalette, string>> = {
     previewCut: '#ff5c6c',
     previewEngrave: '#43d6ff',
     selection: '#7dd3fc',
+    guide: '#e6edf3',
   },
   light: {
     appBackground: '#eef1f6',
@@ -60,6 +64,7 @@ const FALLBACK: Record<CanvasTheme, Record<keyof CanvasPalette, string>> = {
     previewCut: '#e04352',
     previewEngrave: '#0b8fb8',
     selection: '#1d6fbf',
+    guide: '#4b5563',
   },
 };
 

@@ -185,6 +185,12 @@ export class PixiRenderer implements IRenderer {
     if (entry && object) this.syncBitmap(entry, object, object.transform);
   }
 
+  /** 对象此刻在画布上的绘制位置（容器平移量；E2E 断言“松手不弹回”用）。 */
+  renderedPosition(id: string): Point | null {
+    const entry = this.entries.get(id);
+    return entry ? { x: entry.container.position.x, y: entry.container.position.y } : null;
+  }
+
   /** 已画出像素的位图对象数（E2E 断言用）。 */
   bitmapCount(): number {
     let count = 0;
@@ -398,6 +404,10 @@ export class PixiRenderer implements IRenderer {
       ) {
         this.rebuildEntry(entry, object, selected);
       }
+      // 平移不触发重建，位置每次同步都按当前坐标写回（交互预览中的对象除外）。
+      if (!this.previewMoved.has(object.id) && !this.previewRebuilt.has(object.id)) {
+        entry.container.position.set(object.transform.x, object.transform.y);
+      }
       entry.container.visible = Boolean(layerVisible.get(object.layerId));
       // “执行”关闭的对象仍可见、可编辑，但淡化以区分（R4）。
       entry.container.alpha = object.output === false ? 0.35 : 1;
@@ -482,11 +492,11 @@ export class PixiRenderer implements IRenderer {
     }
     if (this.measure) {
       const { from, to } = this.measure;
-      this.overlay.moveTo(from.x, from.y).lineTo(to.x, to.y)
-        .stroke({ color: '#ffb703', width: 1.4 / this.view.zoom, alpha: 0.95 });
+      dashedPolyline(this.overlay, [from, to], false, this.view.zoom);
+      this.overlay.stroke({ color: this.palette.guide, width: 1 / this.view.zoom, alpha: 0.9 });
       const dot = 5 / this.view.zoom;
       for (const point of [from, to]) {
-        this.overlay.circle(point.x, point.y, dot / 2).fill({ color: '#ffb703' });
+        this.overlay.circle(point.x, point.y, dot / 2).fill({ color: this.palette.guide, alpha: 0.9 });
       }
     }
     if (this.preview) {
@@ -510,17 +520,24 @@ export class PixiRenderer implements IRenderer {
   }
 
   private drawSelection(graphics: any, bounds: Rect): void {
+    // 选中框是辅助线：虚线 + 辅助色，与选中图形的实线描边区分开。
     const pad = 2 / this.view.zoom;
-    graphics.rect(bounds.x - pad, bounds.y - pad, bounds.width + pad * 2, bounds.height + pad * 2)
-      .stroke({ color: this.palette.selection, width: 1.2 / this.view.zoom });
-    const handleSize = 4 / this.view.zoom;
+    const x0 = bounds.x - pad;
+    const y0 = bounds.y - pad;
+    const x1 = bounds.x + bounds.width + pad;
+    const y1 = bounds.y + bounds.height + pad;
+    dashedPolyline(graphics, [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], true, this.view.zoom);
+    graphics.stroke({ color: this.palette.guide, width: 1 / this.view.zoom, alpha: 0.85 });
+    const handleSize = 5 / this.view.zoom;
     for (const [x, y] of [
       [bounds.x, bounds.y],
       [bounds.x + bounds.width, bounds.y],
       [bounds.x, bounds.y + bounds.height],
       [bounds.x + bounds.width, bounds.y + bounds.height],
     ]) {
-      graphics.rect(x - handleSize / 2, y - handleSize / 2, handleSize, handleSize).fill({ color: this.palette.selection });
+      graphics.rect(x - handleSize / 2, y - handleSize / 2, handleSize, handleSize)
+        .fill({ color: this.palette.plate })
+        .stroke({ color: this.palette.guide, width: 1 / this.view.zoom });
     }
   }
 }
@@ -556,6 +573,25 @@ function drawGeometry(graphics: any, geometry: Geometry2D, selected: boolean, pa
     graphics.moveTo(path[0].x, path[0].y);
     for (let index = 1; index < path.length; index += 1) graphics.lineTo(path[index].x, path[index].y);
     graphics.stroke({ color: stroke, width: 1.1 });
+  }
+}
+
+/** 虚线（屏幕上 5px 实 / 4px 空，不随缩放变化）。只建路径，调用方再 stroke。 */
+function dashedPolyline(graphics: any, points: Point[], closed: boolean, zoom: number): void {
+  const dash = 5 / zoom;
+  const gap = 4 / zoom;
+  const vertices = closed ? [...points, points[0]] : points;
+  for (let index = 0; index + 1 < vertices.length; index += 1) {
+    const a = vertices[index];
+    const b = vertices[index + 1];
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    if (length === 0) continue;
+    const ux = (b.x - a.x) / length;
+    const uy = (b.y - a.y) / length;
+    for (let start = 0; start < length; start += dash + gap) {
+      const end = Math.min(length, start + dash);
+      graphics.moveTo(a.x + ux * start, a.y + uy * start).lineTo(a.x + ux * end, a.y + uy * end);
+    }
   }
 }
 

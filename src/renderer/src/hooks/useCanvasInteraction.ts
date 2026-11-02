@@ -151,8 +151,9 @@ export function useCanvasInteraction(
             worldBounds: finished.worldBounds,
             shift: event.shiftKey,
           });
-          current.renderer.clearPreview();
+          // 先落库再结束预览：结束预览时读到的已是新坐标，不会先弹回原位。
           current.store.execute(new TransformObjectsCommand([finished.id], next));
+          current.renderer.clearPreview();
         } else {
           current.renderer.clearPreview();
         }
@@ -168,10 +169,11 @@ export function useCanvasInteraction(
       const dy = point.y - drag.start.y;
       const finished = drag;
       drag = null;
-      current.renderer.clearPreview();
+      // 先落库再结束预览：结束预览时读到的已是新坐标，不会先弹回原位再闪过去。
       if (finished.moved && (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01)) {
         current.store.execute(new TranslateObjectsCommand(finished.ids, dx, dy));
       }
+      current.renderer.clearPreview();
     };
 
     const onWheel = (event: WheelEvent) => {
