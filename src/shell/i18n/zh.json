@@ -40,7 +40,9 @@
       "import": "导入图片",
       "imageAdjust": "图像调节",
       "createText": "创建文字"
-    }
+    },
+    "saveAs": "另存为",
+    "saveAsTitle": "另存为 (⇧⌘S)"
   },
   "theme": {
     "auto": "跟随系统",
@@ -355,5 +357,20 @@
     "process": "加工",
     "exportHint": "未连接设备，将导出 G-code",
     "output": "执行（参与加工）"
+  },
+  "home": {
+    "back": "首页",
+    "title": "首页",
+    "new": "新建项目",
+    "open": "打开",
+    "recent": "最近打开",
+    "empty": "还没有最近打开的工程",
+    "missing": "文件已不存在，已从列表移除：{{name}}"
+  },
+  "unsaved": {
+    "message": "是否保存对当前工程的修改？",
+    "detail": "不保存的话，这些修改会丢失。",
+    "discard": "不保存",
+    "marker": "有未保存的修改"
   }
 }

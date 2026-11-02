@@ -62,8 +62,8 @@
 - [ ] 5.9 R9f：`ditherJarvis` + `LaserAttr.ditherMode`；参数区“图像模式”；单测二值输出。
 
 ### 2F 外壳（单人串行）
-- [ ] 6.1 C3：`currentPath` + 直写保存 + 另存为；`SceneStore.isDirty()`；标题脏标记；main 关窗三选框；E2E 三种选择。
-- [ ] 6.2 R12：main `recent.json` IPC + preload；`HomeView`；视图切换放外壳组件（不加进 `App.tsx`）；返回首页走 6.1 脏检查；E2E 重启后最近列表保留。
+- [x] 6.1 C3（关窗原生三选框无法在 E2E 驱动，E2E 下跳过；回首页/打开工程的三选框已 E2E 覆盖）：`currentPath` + 直写保存 + 另存为；`SceneStore.isDirty()`；标题脏标记；main 关窗三选框；E2E 三种选择。
+- [x] 6.2 R12：main `recent.json` IPC + preload；`HomeView`；视图切换放外壳组件（不加进 `App.tsx`）；返回首页走 6.1 脏检查；E2E 重启后最近列表保留。
 
 ### 2G 图形工具（独立）
 - [ ] 6.3 R13：`core/shapes.ts`（线条/多边形/星形）+ 单测；`Tool` 类型与 `groupKeyForTool` 同步；线条拖拽工具态；去掉三项 `disabled`。

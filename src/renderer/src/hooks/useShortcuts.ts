@@ -13,7 +13,8 @@ interface ShortcutArgs {
   setSelection: (ids: string[]) => void;
   deleteSelection: () => void;
   setTool: (tool: Tool) => void;
-  saveProject: () => Promise<void>;
+  saveProject: () => Promise<unknown>;
+  saveProjectAs: () => Promise<unknown>;
   openFile: () => Promise<void>;
   onViewChange: () => void;
 }
@@ -41,7 +42,7 @@ export function useShortcuts(args: ShortcutArgs): void {
         else current.store.undo();
       } else if (mod && key === 's') {
         event.preventDefault();
-        void current.saveProject();
+        void (event.shiftKey ? current.saveProjectAs() : current.saveProject());
       } else if (mod && key === 'o') {
         event.preventDefault();
         void current.openFile();

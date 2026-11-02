@@ -40,7 +40,9 @@
       "import": "Import image",
       "imageAdjust": "Image adjust",
       "createText": "Create text"
-    }
+    },
+    "saveAs": "Save As",
+    "saveAsTitle": "Save As (⇧⌘S)"
   },
   "theme": {
     "auto": "Auto",
@@ -355,5 +357,20 @@
     "process": "Process",
     "exportHint": "No device connected; G-code will be exported",
     "output": "Output (include in job)"
+  },
+  "home": {
+    "back": "Home",
+    "title": "Home",
+    "new": "New project",
+    "open": "Open",
+    "recent": "Recent",
+    "empty": "No recent projects yet",
+    "missing": "File no longer exists and was removed from the list: {{name}}"
+  },
+  "unsaved": {
+    "message": "Save changes to the current project?",
+    "detail": "Your changes will be lost if you don't save them.",
+    "discard": "Don't Save",
+    "marker": "Unsaved changes"
   }
 }

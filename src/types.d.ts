@@ -17,6 +17,13 @@ interface CavoNativeFile {
   data: Uint8Array;
 }
 
+interface CavoRecentEntry {
+  path: string;
+  name: string;
+  openedAt: string;
+  exists: boolean;
+}
+
 interface CavoTestHook {
   objectCount(): number;
   selectionCount(): number;
@@ -36,7 +43,13 @@ interface Window {
   cavoNative?: {
     openFile: (filters?: Array<{ name: string; extensions: string[] }>) => Promise<CavoNativeFile | null>;
     readFile: (filePath: string) => Promise<CavoNativeFile>;
-    saveFile: (name: string, data: Uint8Array) => Promise<string | null>;
+    saveFile: (name: string, data: Uint8Array, targetPath?: string) => Promise<string | null>;
+    setDirty?: (dirty: boolean, labels?: Record<string, string>) => void;
+    onSaveBeforeClose?: (callback: () => void) => void;
+    closeNow?: () => void;
+    recentList?: () => Promise<CavoRecentEntry[]>;
+    recentAdd?: (filePath: string) => Promise<unknown>;
+    recentRemove?: (filePath: string) => Promise<unknown>;
     fontPaths: () => Promise<string[]>;
     traceBitmap?: (data: Uint8Array, options?: Record<string, unknown>) => Promise<string>;
     setMenu: (labels: Record<string, string>) => void;

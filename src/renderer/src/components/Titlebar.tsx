@@ -5,6 +5,9 @@ import { Button, IconButton, Select } from './ui';
 
 interface TitlebarProps {
   documentName: string | null;
+  dirty: boolean;
+  onHome: () => void;
+  onSaveAs: () => void;
   language: string;
   themeChoice: ThemeChoice;
   canUndo: boolean;
@@ -21,12 +24,14 @@ export function Titlebar(props: TitlebarProps) {
   return (
     <header className="titlebar">
       <div className="titlebar-drag">
+        <IconButton data-testid="toolbar-home" label={t('home.back')} onClick={props.onHome} icon={<Icon name="home" />} />
         <div className="brand">
           <span className="brand-mark">C</span>
           <span className="brand-name">Cavo</span>
         </div>
         <div className="file-name">
           <span id="file-title" data-testid="file-title">{props.documentName ?? t('app.untitledName')}</span>
+          {props.dirty ? <span className="file-dirty" data-testid="file-dirty" title={t('unsaved.marker')}>●</span> : null}
           <span className="file-dot" />
           <span className="muted">MVP</span>
         </div>
@@ -37,6 +42,9 @@ export function Titlebar(props: TitlebarProps) {
         </Button>
         <Button variant="ghost" data-testid="toolbar-save" title={t('toolbar.saveTitle')} onClick={props.onSave} icon={<Icon name="save" />}>
           {t('toolbar.save')}
+        </Button>
+        <Button variant="ghost" data-testid="toolbar-save-as" title={t('toolbar.saveAsTitle')} onClick={props.onSaveAs}>
+          {t('toolbar.saveAs')}
         </Button>
         <span className="tb-divider" />
         <IconButton

@@ -23,6 +23,7 @@ import { JobContextBar } from './components/JobContextBar';
 import { Stage } from './components/Stage';
 import { Statusbar } from './components/Statusbar';
 import { TextDialog } from './components/TextDialog';
+import { UnsavedDialog } from './components/UnsavedDialog';
 import { Titlebar } from './components/Titlebar';
 import { Toolrail } from './components/Toolrail';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
@@ -37,12 +38,22 @@ import { useProjectIO } from './hooks/useProjectIO';
 import { useScene } from './hooks/useScene';
 import { useShortcuts } from './hooks/useShortcuts';
 import { useTextDialog } from './hooks/useTextDialog';
+import { useUnsavedPrompt } from './hooks/useUnsavedPrompt';
 import { useTextObjects } from './hooks/useTextObjects';
 import { useToast } from './hooks/useToast';
 import { selectedObjects } from './lib/scene';
 import type { TextDialogValue, Tool } from './ui-types';
 
-export function App() {
+export interface AppProps {
+  /** 从首页进入时要打开的工程路径（最近打开）。 */
+  initialOpenPath?: string;
+  /** 从首页点“打开”进入：挂载后直接弹打开对话框。 */
+  initialOpenDialog?: boolean;
+  /** 回首页（调用方已处理未保存改动）。 */
+  onHome?: () => void;
+}
+
+export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {}) {
   const storeRef = useRef<SceneStore | null>(null);
   if (!storeRef.current) storeRef.current = new SceneStore();
   const store = storeRef.current;
@@ -77,6 +88,7 @@ export function App() {
   const { toast, show, showError } = useToast();
   const textDialog = useTextDialog();
   const preflightConfirm = usePreflightConfirm();
+  const unsaved = useUnsavedPrompt();
   const node = useNodeEdit({ store, renderer, scene, selection, show });
   const measure = useMeasure({ renderer });
   const laser = useLaserEditor({
@@ -117,6 +129,7 @@ export function App() {
     show,
     showError,
     confirmExport: preflightConfirm.confirm,
+    askUnsaved: unsaved.ask,
   });
 
   const handleReady = useCallback(() => {
@@ -332,6 +345,7 @@ export function App() {
     deleteSelection,
     setTool,
     saveProject: io.saveProject,
+    saveProjectAs: io.saveProjectAs,
     openFile: io.openFile,
     onViewChange: syncZoom,
   });
@@ -420,6 +434,38 @@ export function App() {
     return () => window.removeEventListener('resize', onResize);
   }, [syncZoom]);
 
+  const goHome = useCallback(async () => {
+    if (await io.ensureSaved()) onHome?.();
+  }, [io, onHome]);
+
+  // C3：把脏标记与关窗提示文案推给 main；main 关窗时据此询问。
+  const dirty = store.isDirty();
+  useEffect(() => {
+    window.cavoNative?.setDirty?.(dirty, {
+      message: t('unsaved.message'),
+      detail: t('unsaved.detail'),
+      save: t('toolbar.save'),
+      discard: t('unsaved.discard'),
+      cancel: t('dialog.cancel'),
+    });
+  }, [dirty, language]);
+
+  useEffect(() => {
+    window.cavoNative?.onSaveBeforeClose?.(() => {
+      void io.saveProject().then((saved) => {
+        if (saved) window.cavoNative?.closeNow?.();
+      });
+    });
+  }, [io]);
+
+  const initialOpenRef = useRef(false);
+  useEffect(() => {
+    if (initialOpenRef.current) return;
+    initialOpenRef.current = true;
+    if (initialOpenPath) void io.openPath(initialOpenPath);
+    else if (initialOpenDialog) void io.openFile();
+  }, [initialOpenDialog, initialOpenPath, io]);
+
   const objects = selectedObjects(scene, selection);
   // version 变化即场景变化；预检只读包围盒与参数，主线程同步算。
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -439,6 +485,9 @@ export function App() {
       <div className="app-shell">
         <Titlebar
           documentName={documentName}
+          dirty={store.isDirty()}
+          onHome={() => void goHome()}
+          onSaveAs={() => void io.saveProjectAs()}
           language={language}
           themeChoice={themeChoice}
           canUndo={store.canUndo()}
@@ -561,6 +610,7 @@ export function App() {
           onBatch={applyBatchProcess}
         />
       ) : null}
+      {unsaved.open ? <UnsavedDialog onResolve={unsaved.resolve} /> : null}
       {preflightConfirm.issues ? (
         <PreflightConfirm scene={scene} issues={preflightConfirm.issues} onResolve={preflightConfirm.resolve} />
       ) : null}

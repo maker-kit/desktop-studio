@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { addRecent, listRecent, removeRecent } from './recent';
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 const e2eUserData = process.env.CAVO_E2E_USER_DATA;
@@ -114,6 +115,68 @@ ipcMain.on('cavo:menu-labels', (_event, labels: Partial<MenuLabels>) => {
   buildMenu();
 });
 
+interface CloseLabels {
+  message: string;
+  detail: string;
+  save: string;
+  discard: string;
+  cancel: string;
+}
+
+// C3：renderer 推送脏标记与本地化文案；关窗时有未保存改动则询问。E2E 不弹（无法驱动原生对话框）。
+let dirty = false;
+let closeLabels: CloseLabels = {
+  message: 'Save changes before closing?',
+  detail: 'Your changes will be lost if you do not save them.',
+  save: 'Save',
+  discard: "Don't Save",
+  cancel: 'Cancel',
+};
+const forceClose = new WeakSet<BrowserWindow>();
+
+ipcMain.on('cavo:dirty', (_event, value: boolean, labels?: Partial<CloseLabels>) => {
+  dirty = Boolean(value);
+  if (labels && typeof labels === 'object') closeLabels = { ...closeLabels, ...labels };
+});
+
+ipcMain.on('cavo:close-now', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  forceClose.add(win);
+  win.close();
+});
+
+function guardClose(win: BrowserWindow): void {
+  win.on('close', (event) => {
+    if (process.env.CAVO_E2E === '1' || !dirty || forceClose.has(win)) return;
+    event.preventDefault();
+    void dialog
+      .showMessageBox(win, {
+        type: 'warning',
+        buttons: [closeLabels.save, closeLabels.discard, closeLabels.cancel],
+        defaultId: 0,
+        cancelId: 2,
+        message: closeLabels.message,
+        detail: closeLabels.detail,
+      })
+      .then(({ response }) => {
+        if (response === 0) win.webContents.send('cavo:save-before-close');
+        else if (response === 1) {
+          forceClose.add(win);
+          win.close();
+        }
+      });
+  });
+}
+
+function recentFile(): string {
+  return path.join(app.getPath('userData'), 'recent.json');
+}
+
+ipcMain.handle('cavo:recent-list', () => listRecent(recentFile()));
+ipcMain.handle('cavo:recent-add', (_event, filePath: string) => addRecent(recentFile(), filePath));
+ipcMain.handle('cavo:recent-remove', (_event, filePath: string) => removeRecent(recentFile(), filePath));
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
@@ -132,6 +195,7 @@ function createWindow(): void {
     },
   });
 
+  guardClose(win);
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
     void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
@@ -158,17 +222,22 @@ ipcMain.handle('cavo:read-file', async (_event, filePath: string) => {
   return { path: filePath, name: path.basename(filePath), data };
 });
 
-ipcMain.handle('cavo:save-file', async (_event, name: string, data: Uint8Array) => {
+// targetPath 有值 = 写回已知工程路径（⌘S 第二次起不弹框，C3）；否则弹“另存为”。
+ipcMain.handle('cavo:save-file', async (_event, name: string, data: Uint8Array, targetPath?: string) => {
+  if (targetPath) {
+    await fs.writeFile(targetPath, Buffer.from(data));
+    return targetPath;
+  }
   const result = await dialog.showSaveDialog({ defaultPath: name });
   if (result.canceled || !result.filePath) return null;
   await fs.writeFile(result.filePath, Buffer.from(data));
   return result.filePath;
 });
 
-ipcMain.handle('cavo:e2e-save', async (_event, name: string, data: Uint8Array) => {
+ipcMain.handle('cavo:e2e-save', async (_event, name: string, data: Uint8Array, targetPath?: string) => {
   if (!e2eOutputDir) return null;
   await fs.mkdir(e2eOutputDir, { recursive: true });
-  const filePath = path.join(e2eOutputDir, path.basename(name));
+  const filePath = path.join(e2eOutputDir, path.basename(targetPath || name));
   await fs.writeFile(filePath, Buffer.from(data));
   return filePath;
 });

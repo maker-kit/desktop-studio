@@ -508,3 +508,39 @@ button { color: inherit; }
 .job-device { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .job-device__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .job-tip { display: block; }
+
+/* v11 · 首页与保存状态 */
+.file-dirty { color: var(--accent); font-size: 10px; }
+.home { display: grid; grid-template-rows: auto 1fr; height: 100vh; background: var(--bg); color: var(--text); }
+.home-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px 16px 92px;
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+}
+.home-actions { display: flex; gap: 8px; -webkit-app-region: no-drag; }
+.home-body { padding: 28px 32px; overflow: auto; }
+.home-body h2 { margin: 0 0 14px; font-size: 15px; font-weight: 600; }
+.home-empty, .home-message { color: var(--muted); font-size: 13px; }
+.home-message { color: var(--danger); }
+.home-recent { display: grid; gap: 8px; max-width: 720px; margin: 0; padding: 0; list-style: none; }
+.home-recent__item {
+  display: grid;
+  grid-template-columns: minmax(140px, auto) minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.home-recent__item:hover { background: var(--fill-weak-hover); }
+.home-recent__item span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.home-recent__item.is-missing { opacity: 0.55; }

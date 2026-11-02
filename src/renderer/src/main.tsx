@@ -2,7 +2,7 @@ import { Component, StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../styles.css';
 import './components/ui/ui.css';
-import { App } from './App';
+import { Shell } from './Shell';
 import { initI18n, t } from '../../shell/i18n';
 import { initTheme } from '../../shell/theme';
 import { loadPreference } from '../../shell/preference';
@@ -48,7 +48,7 @@ if (!host) throw new Error('App root missing');
 createRoot(host).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      <Shell />
     </ErrorBoundary>
   </StrictMode>,
 );

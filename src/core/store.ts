@@ -16,6 +16,8 @@ export class SceneStore {
   project: ProjectState;
   private undoStack: Command[] = [];
   private redoStack: Command[] = [];
+  /** 上次保存时的撤销栈顶（C3 脏标记）。null = 空栈时保存/加载。 */
+  private savedMarker: Command | null = null;
   private listeners = new Set<(project: ProjectState) => void>();
 
   constructor(project: ProjectState = createInitialProject()) {
@@ -26,6 +28,17 @@ export class SceneStore {
     this.project = project;
     this.undoStack = [];
     this.redoStack = [];
+    this.savedMarker = null;
+    this.emit();
+  }
+
+  /** 当前工程与上次保存/加载时不同。撤销回到保存点即恢复为干净。 */
+  isDirty(): boolean {
+    return (this.undoStack.at(-1) ?? null) !== this.savedMarker;
+  }
+
+  markSaved(): void {
+    this.savedMarker = this.undoStack.at(-1) ?? null;
     this.emit();
   }
 

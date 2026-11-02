@@ -31,6 +31,8 @@ export interface LaunchOptions {
   outputDir?: string;
   /** Force the UI language so assertions do not depend on the host locale. */
   language?: 'en' | 'system';
+  /** Stay on the home view instead of entering the editor (v11 R12). */
+  stayOnHome?: boolean;
 }
 
 export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedApp> {
@@ -53,6 +55,10 @@ export async function launchApp(options: LaunchOptions = {}): Promise<LaunchedAp
   page.on('pageerror', (error) => console.log(`[renderer:pageerror] ${error.message}`));
   const waitReady = async (): Promise<void> => {
     try {
+      // v11 R12：启动先到首页；默认点“新建项目”进入编辑器。
+      await page.waitForSelector('[data-testid="home"], [data-testid="viewport"] canvas');
+      if (options.stayOnHome) return;
+      if (await page.getByTestId('home').isVisible().catch(() => false)) await page.getByTestId('home-new').click();
       await page.waitForSelector('[data-testid="viewport"] canvas');
       await page.waitForFunction(() => Boolean((window as any).__cavoTest));
     } catch (error) {

@@ -59,3 +59,20 @@ describe('SceneStore undo/redo', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('C3 dirty tracking', () => {
+  it('is clean after load, dirty after an edit, clean again after save or undo to the save point', () => {
+    const store = new SceneStore();
+    expect(store.isDirty()).toBe(false);
+    store.execute(new AddObjectsCommand([createObject(geometryFromRect(0, 0, 1, 1))]));
+    expect(store.isDirty()).toBe(true);
+    store.markSaved();
+    expect(store.isDirty()).toBe(false);
+    store.execute(new AddObjectsCommand([createObject(geometryFromRect(0, 0, 2, 2))]));
+    expect(store.isDirty()).toBe(true);
+    store.undo();
+    expect(store.isDirty()).toBe(false);
+    store.loadProject(store.project);
+    expect(store.isDirty()).toBe(false);
+  });
+});

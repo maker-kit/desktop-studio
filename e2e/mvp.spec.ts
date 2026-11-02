@@ -132,6 +132,53 @@ test('choosing a project material fills unset objects and survives selection cha
   await expect(page.getByTestId('job-device')).toBeVisible();
 });
 
+test('save writes back to the same project, tracks unsaved changes and fills Recent on the home view', async () => {
+  launched = await launchApp();
+  const { page, outputDir, userDataDir } = launched;
+
+  await importSvg(page);
+  await expect(page.getByTestId('file-dirty')).toBeVisible();
+  await page.getByTestId('toolbar-save').click();
+  await expect(page.getByTestId('file-dirty')).toHaveCount(0);
+  const cavoFiles = () => readdirSync(outputDir).filter((name) => name.endsWith('.cavo'));
+  await expect.poll(() => cavoFiles().length).toBe(1);
+
+  // 再改再存：写回同一工程，不产生第二个文件。
+  await page.keyboard.press('Escape');
+  await page.getByTestId('job-material').selectOption('plywood-3');
+  await expect(page.getByTestId('file-dirty')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.getByTestId('file-dirty')).toHaveCount(0);
+  expect(cavoFiles()).toHaveLength(1);
+  const projectName = cavoFiles()[0];
+  await launched.close();
+
+  launched = await launchApp({ userDataDir, outputDir, stayOnHome: true });
+  const home = launched.page;
+  await expect(home.getByTestId('home-recent-item').first()).toContainText(projectName);
+  await home.getByTestId('home-recent-item').first().click();
+  await home.waitForSelector('[data-testid="viewport"] canvas');
+  await expect(home.getByTestId('file-title')).toHaveText(projectName);
+  await expect.poll(async () => (await launched!.state()).objects).toBe(2);
+  await expect(home.getByTestId('file-title')).toHaveText(projectName);
+  await expect(home.getByTestId('job-material')).toHaveValue('plywood-3');
+});
+
+test('going home with unsaved changes asks first; cancel stays, discard leaves', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await importSvg(page);
+  await page.getByTestId('toolbar-home').click();
+  await expect(page.getByTestId('unsaved-cancel')).toBeVisible();
+  await page.getByTestId('unsaved-cancel').click();
+  await expect(page.getByTestId('viewport')).toBeVisible();
+
+  await page.getByTestId('toolbar-home').click();
+  await page.getByTestId('unsaved-discard').click();
+  await expect(page.getByTestId('home')).toBeVisible();
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;
@@ -149,6 +196,8 @@ test('saves a .cavo project and restores it', async () => {
 
   await page.getByTestId('toolbar-open').click();
   await page.setInputFiles('#browser-file', join(outputDir, cavo));
+  // 合并后有未保存改动：打开另一工程前先询问（C3），选“不保存”。
+  await page.getByTestId('unsaved-discard').click();
 
   await expect.poll(async () => (await launched!.state()).objects).toBe(before.objects);
   await expect(page.getByTestId('file-title')).toHaveText(cavo);

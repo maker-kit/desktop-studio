@@ -25,13 +25,27 @@ interface ProjectIOArgs {
   showError: (error: unknown) => void;
   /** 导出闸门：有预检问题时由用户决定是否继续。 */
   confirmExport: (issues: PreflightIssue[]) => Promise<boolean>;
+  /** 有未保存改动时问用户：保存 / 不保存 / 取消（C3）。 */
+  askUnsaved: () => Promise<UnsavedChoice>;
+}
+
+export type UnsavedChoice = 'save' | 'discard' | 'cancel';
+
+function baseName(filePath: string): string {
+  return filePath.split(/[\\/]/).pop() ?? filePath;
 }
 
 export interface ProjectIOApi {
   fileInputRef: RefObject<HTMLInputElement | null>;
   handleFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   openFile: () => Promise<void>;
-  saveProject: () => Promise<void>;
+  /** 按已知路径打开工程（首页最近打开）。 */
+  openPath: (filePath: string) => Promise<boolean>;
+  /** 有路径则直接写回，否则弹“另存为”。返回是否已保存。 */
+  saveProject: () => Promise<boolean>;
+  saveProjectAs: () => Promise<boolean>;
+  /** 有未保存改动时询问；返回 true 表示可以继续（已保存或放弃改动）。 */
+  ensureSaved: () => Promise<boolean>;
   exportGcode: () => Promise<void>;
 }
 
@@ -48,7 +62,9 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
     show,
     showError,
     confirmExport,
+    askUnsaved,
   } = args;
+  const currentPathRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingRef = useRef<((file: ImportInput | null) => void) | null>(null);
 
@@ -84,22 +100,77 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
     });
   }, []);
 
+  const saveBytes = useCallback(async (name: string, bytes: Uint8Array, mime: string, targetPath?: string): Promise<string | null> => {
+    if (window.cavoNative?.saveFile) return window.cavoNative.saveFile(name, bytes, targetPath);
+    downloadBytes(name, bytes, mime);
+    return name;
+  }, []);
+
+  const writeProject = useCallback(async (targetPath: string | null): Promise<boolean> => {
+    if (store.scene.objects.size === 0) {
+      show(t('toast.nothingToSave'), 'error');
+      return false;
+    }
+    const job = previewRef.current ? await runCam(await extractCamUnitsWithRaster(store.project)) : jobRef.current;
+    const bytes = saveCavo(store.project, job);
+    const name = targetPath ? baseName(targetPath) : t('app.untitledName');
+    const saved = await saveBytes(name, bytes, 'application/zip', targetPath ?? undefined);
+    if (!saved) return false;
+    currentPathRef.current = saved;
+    store.markSaved();
+    setDocumentName(baseName(saved));
+    void window.cavoNative?.recentAdd?.(saved);
+    show(t('toast.saved'), 'ok');
+    return true;
+  }, [jobRef, previewRef, saveBytes, setDocumentName, show, store]);
+
+  const saveProject = useCallback(() => writeProject(currentPathRef.current), [writeProject]);
+  const saveProjectAs = useCallback(() => writeProject(null), [writeProject]);
+
+  const ensureSaved = useCallback(async (): Promise<boolean> => {
+    if (!store.isDirty()) return true;
+    const choice = await askUnsaved();
+    if (choice === 'cancel') return false;
+    if (choice === 'discard') return true;
+    return saveProject();
+  }, [askUnsaved, saveProject, store]);
+
+  const loadProjectFile = useCallback((file: ImportInput) => {
+    const loaded = loadCavo(file.data);
+    previewRef.current = false;
+    setPreviewActive(false);
+    setSelection([]);
+    store.loadProject(loaded.project);
+    jobRef.current = loaded.job;
+    currentPathRef.current = file.path ?? null;
+    setDocumentName(file.name);
+    if (file.path) void window.cavoNative?.recentAdd?.(file.path);
+    renderer.render({ scene: store.scene, selection: [] });
+    renderer.fit();
+    onViewChange();
+    show(t('toast.opened', { name: file.name }), 'ok');
+  }, [jobRef, onViewChange, previewRef, renderer, setDocumentName, setPreviewActive, setSelection, show, store]);
+
+  const openPath = useCallback(async (filePath: string): Promise<boolean> => {
+    try {
+      const file = await window.cavoNative?.readFile(filePath);
+      if (!file) return false;
+      loadProjectFile({ name: file.name, data: file.data, path: file.path });
+      return true;
+    } catch (error) {
+      showError(error);
+      return false;
+    }
+  }, [loadProjectFile, showError]);
+
   const openFile = useCallback(async () => {
     try {
       const file = await pickFile();
       if (!file) return;
       if (formatFromName(file.name) === 'cavo') {
-        const loaded = loadCavo(file.data);
-        previewRef.current = false;
-        setPreviewActive(false);
-        setSelection([]);
-        store.loadProject(loaded.project);
-        jobRef.current = loaded.job;
-        setDocumentName(file.name);
-        renderer.render({ scene: store.scene, selection: [] });
-        renderer.fit();
-        onViewChange();
-        show(t('toast.opened', { name: file.name }), 'ok');
+        // 打开工程会替换当前工程：先处理未保存改动。
+        if (!(await ensureSaved())) return;
+        loadProjectFile(file);
         return;
       }
       const asset = addAsset(store.project, file.name, file.data, mimeForName(file.name), file.path);
@@ -121,27 +192,7 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
     } catch (error) {
       showError(error);
     }
-  }, [jobRef, onViewChange, pickFile, previewRef, renderer, setDocumentName, setPreviewActive, setSelection, show, showError, store]);
-
-  const saveBytes = useCallback(async (name: string, bytes: Uint8Array, mime: string): Promise<boolean> => {
-    if (window.cavoNative?.saveFile) {
-      const path = await window.cavoNative.saveFile(name, bytes);
-      return Boolean(path);
-    }
-    downloadBytes(name, bytes, mime);
-    return true;
-  }, []);
-
-  const saveProject = useCallback(async () => {
-    if (store.scene.objects.size === 0) {
-      show(t('toast.nothingToSave'), 'error');
-      return;
-    }
-    const job = previewRef.current ? await runCam(await extractCamUnitsWithRaster(store.project)) : jobRef.current;
-    const bytes = saveCavo(store.project, job);
-    const saved = await saveBytes(t('app.untitledName'), bytes, 'application/zip');
-    if (saved) show(t('toast.saved'), 'ok');
-  }, [jobRef, previewRef, saveBytes, show, store]);
+  }, [ensureSaved, loadProjectFile, onViewChange, pickFile, renderer, setSelection, show, showError, store]);
 
   const exportGcode = useCallback(async () => {
     if (store.scene.objects.size === 0) {
@@ -159,5 +210,5 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
     if (saved) show(t('toast.exported', { count: job.passes.length }), 'ok');
   }, [confirmExport, saveBytes, show, store]);
 
-  return { fileInputRef, handleFileChange, openFile, saveProject, exportGcode };
+  return { fileInputRef, handleFileChange, openFile, openPath, saveProject, saveProjectAs, ensureSaved, exportGcode };
 }
