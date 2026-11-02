@@ -6,6 +6,7 @@ export { TextInput, type TextInputProps } from './TextInput';
 export { Select, type SelectProps } from './Select';
 export { Tabs, type TabItem, type TabsProps } from './Tabs';
 export { Dialog, type DialogProps } from './Dialog';
+export { Drawer, type DrawerProps } from './Drawer';
 export { FloatingMenu, type FloatingMenuProps, type FloatingAnchor } from './FloatingMenu';
 export { ContextMenu, type ContextMenuProps } from './ContextMenu';
 export { ToolFlyout, type ToolFlyoutProps } from './ToolFlyout';

@@ -204,6 +204,27 @@ test('the context bar edits size in mm with a locked ratio and flips the selecti
   await expect(page.getByTestId('context-bar')).toHaveCount(0);
 });
 
+test('the app center searches tools and inserts a material test grid in one undo step', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await page.getByTestId('rail-apps').click();
+  await expect(page.getByTestId('app-center')).toBeVisible();
+  await expect(page.getByTestId('app-nesting')).toBeDisabled();
+  await page.getByTestId('app-search').fill('material');
+  await expect(page.getByTestId('app-measure')).toHaveCount(0);
+
+  await page.getByTestId('app-material-test').click();
+  await expect(page.getByTestId('mt-apply')).toBeVisible();
+  await page.getByTestId('mt-apply').click();
+  // 默认 4 列 × 3 行 = 12 格；标签对象（若有字体）不参与加工。
+  await expect.poll(async () => (await launched!.state()).objects).toBeGreaterThanOrEqual(12);
+  await expect(page.getByTestId('app-recent')).toContainText('Material test grid');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await launched!.state()).objects).toBe(0);
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

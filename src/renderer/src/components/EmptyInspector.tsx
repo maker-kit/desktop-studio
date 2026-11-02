@@ -74,6 +74,7 @@ export function EmptyInspector(props: EmptyInspectorProps) {
             scope="layer"
             attr={props.layerLaser}
             onApply={props.onApplyLaser}
+            onGridTest={() => props.onAction('material-test-open')}
           />
         </div>
       ) : null}

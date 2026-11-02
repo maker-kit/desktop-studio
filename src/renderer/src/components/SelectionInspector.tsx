@@ -76,6 +76,7 @@ export function SelectionInspector(props: SelectionInspectorProps) {
               scope="object"
               attr={props.objectLaser}
               onApply={props.onApplyLaser}
+              onGridTest={() => props.onAction('material-test-open')}
             />
             {first.text ? (
               <Button variant="secondary" block className="section-action" data-testid="action-edit-text" onClick={() => props.onAction('edit-text')}>
@@ -104,8 +105,6 @@ export function SelectionInspector(props: SelectionInspectorProps) {
           <Button variant="secondary" size="sm" onClick={() => props.onAction('align-center-x')}>{t('selection.centerX')}</Button>
           <Button variant="secondary" size="sm" onClick={() => props.onAction('align-top')}>{t('selection.alignTop')}</Button>
           <Button variant="secondary" size="sm" disabled={objects.length < 3} onClick={() => props.onAction('distribute-x')}>{t('selection.distributeX')}</Button>
-          <Button variant="secondary" size="sm" data-testid="action-array" disabled={objects.length < 1} onClick={() => props.onAction('array-open')}>{t('selection.array')}</Button>
-          <Button variant="secondary" size="sm" data-testid="action-measure" onClick={() => props.onAction('measure-toggle')}>{t('selection.measure')}</Button>
         </div>
       </div>
       <div className="section">

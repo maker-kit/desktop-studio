@@ -9,10 +9,11 @@ interface ArrayDialogProps {
   onCancel: () => void;
   onApplySquare: (params: SquareArrayParams) => void;
   onApplyRadial: (params: RadialArrayParams) => void;
+  initialKind?: ArrayKind;
 }
 
-export function ArrayDialog({ onCancel, onApplySquare, onApplyRadial }: ArrayDialogProps) {
-  const [kind, setKind] = useState<ArrayKind>('square');
+export function ArrayDialog({ onCancel, onApplySquare, onApplyRadial, initialKind = 'square' }: ArrayDialogProps) {
+  const [kind, setKind] = useState<ArrayKind>(initialKind);
   const [rows, setRows] = useState('2');
   const [cols, setCols] = useState('3');
   const [gapX, setGapX] = useState('40');

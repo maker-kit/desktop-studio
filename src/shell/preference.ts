@@ -17,6 +17,7 @@ export const LANGUAGES = [
 
 export const LANGUAGE_KEY = 'cavo.lang';
 export const THEME_KEY = 'cavo.theme';
+export const RECENT_APPS_KEY = 'cavo.recentApps';
 export const DEFAULT_LANGUAGE = 'en';
 export const DEFAULT_THEME: ThemeChoice = 'auto';
 
@@ -87,5 +88,24 @@ export function saveTheme(theme: ThemeChoice, storage: PreferenceStorage | null 
     storage?.setItem(THEME_KEY, theme);
   } catch {
     // Persisting is best-effort.
+  }
+}
+
+/** 应用中心“最近使用”（R11）：本机偏好，只存工具 key。 */
+export function loadRecentApps(storage: PreferenceStorage | null = defaultStorage()): string[] {
+  try {
+    const raw = storage?.getItem(RECENT_APPS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentApps(keys: string[], storage: PreferenceStorage | null = defaultStorage()): void {
+  try {
+    storage?.setItem(RECENT_APPS_KEY, JSON.stringify(keys));
+  } catch {
+    // storage unavailable: keep in memory only
   }
 }

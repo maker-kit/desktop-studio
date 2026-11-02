@@ -49,9 +49,9 @@
 - [x] 4.8 R8：NodeBar 节点 X/Y 输入（`moveNode` → `ReplaceGeometryCommand`）；“退出”→“完成编辑”；单测。
 
 ### 2D 抽屉与应用中心
-- [ ] 5.1 R11：`ui/Drawer` 通用抽屉组件。
-- [ ] 5.2 R11：`appRegistry.ts` + `AppCenter`；Toolrail 加 `apps` 一级入口；阵列/测距迁入，`SelectionInspector` 删对应按钮；未实现项置灰；悬停说明卡；最近使用（`preference.ts`）。
-- [ ] 5.3 R6：`core/materialTest.ts` + `MaterialTestDialog`；参数区按钮与应用中心卡片同入口；标签对象 `output:false`（依 3.1）、速度标签 mm/s（依 2.1）；单测份数/参数/一步撤销。
+- [x] 5.1 R11：`ui/Drawer` 通用抽屉组件。
+- [x] 5.2 R11：`appRegistry.ts` + `AppCenter`；Toolrail 加 `apps` 一级入口；阵列/测距迁入，`SelectionInspector` 删对应按钮；未实现项置灰；悬停说明卡；最近使用（`preference.ts`）。
+- [x] 5.3 R6：`core/materialTest.ts` + `MaterialTestDialog`；参数区按钮与应用中心卡片同入口；标签对象 `output:false`（依 3.1）、速度标签 mm/s（依 2.1）；单测份数/参数/一步撤销。
 
 ### 2E 位图对象与图像调节（依 4.6、5.1、0.2；L）
 - [ ] 5.4 R9a：`SceneView.assets?`；`PixiRenderer` 绘制源位图 Texture（hash 缓存）。

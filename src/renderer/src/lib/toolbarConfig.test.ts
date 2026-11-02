@@ -59,7 +59,7 @@ describe('TOOL_GROUPS structure', () => {
   });
 
   it('footer holds process + fit only', () => {
-    expect(TOOLBAR_FOOTER.map((item) => item.key)).toEqual(['process', 'fit']);
+    expect(TOOLBAR_FOOTER.map((item) => item.key)).toEqual(['apps', 'process', 'fit']);
   });
 });
 

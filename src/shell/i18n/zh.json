@@ -399,5 +399,47 @@
     "align-bottom": "底对齐",
     "distribute-x": "水平分布",
     "distribute-y": "垂直分布"
+  },
+  "apps": {
+    "title": "应用中心",
+    "search": "搜索应用",
+    "recent": "最近使用",
+    "group": {
+      "efficiency": "效率工具",
+      "generator": "生成器"
+    },
+    "squareArray": "方形阵列",
+    "squareArrayDesc": "选中对象按行、列、间距复制。",
+    "radialArray": "环形阵列",
+    "radialArrayDesc": "选中对象绕中心按数量、半径环形复制。",
+    "measure": "测距",
+    "measureDesc": "在画布上点两点测量距离，只读。",
+    "materialTest": "材料测试阵列",
+    "materialTestDesc": "生成功率 × 速度测试网格，找出合适的加工参数。",
+    "snapFit": "调整卡扣",
+    "snapFitDesc": "批量把卡扣与互卡结构改到目标厚度。",
+    "nesting": "智能排料",
+    "nestingDesc": "自动排布图形以提高材料利用率。",
+    "batchFill": "批量填充",
+    "batchFillDesc": "批量把图形填入目标区域。",
+    "variable": "变量设计",
+    "variableDesc": "用变量批量生成不同内容的对象。",
+    "barcode": "条码",
+    "barcodeDesc": "生成二维码 / 一维码。"
+  },
+  "materialTest": {
+    "open": "点击进行网格测试",
+    "powerMin": "功率起 (%)",
+    "powerMax": "功率止 (%)",
+    "cols": "列数",
+    "speedMin": "速度起 (mm/s)",
+    "speedMax": "速度止 (mm/s)",
+    "rows": "行数",
+    "cellSize": "单格尺寸 (mm)",
+    "gap": "间距 (mm)",
+    "insert": "插入网格",
+    "inserted": "已插入 {{count}} 格测试网格",
+    "outside": "测试网格超出画布，导出前会提示越界",
+    "noLabels": "没有可用字体，只插入了方块（无参数标签）"
   }
 }

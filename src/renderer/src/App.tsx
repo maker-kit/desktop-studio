@@ -13,7 +13,9 @@ import { changeLanguage, currentLanguage, t } from '../../shell/i18n';
 import { syncNativeMenu } from '../../shell/nativeMenu';
 import { getResolvedTheme, getThemeChoice, setThemeChoice } from '../../shell/theme';
 import { saveLanguage, type ThemeChoice } from '../../shell/preference';
-import { ArrayDialog } from './components/ArrayDialog';
+import { AppCenter } from './components/AppCenter';
+import { ArrayDialog, type ArrayKind } from './components/ArrayDialog';
+import { MaterialTestDialog } from './components/MaterialTestDialog';
 import { ProcessModeDialog } from './components/ProcessModeDialog';
 import { ImageAdjustPanel } from './components/ImageAdjustPanel';
 import { PreflightConfirm } from './components/PreflightConfirm';
@@ -33,6 +35,7 @@ import { useEditorActions } from './hooks/useEditorActions';
 import { useLaserEditor } from './hooks/useLaserEditor';
 import { useContextMenu } from './hooks/useContextMenu';
 import { useImageAdjust } from './hooks/useImageAdjust';
+import { useMaterialTest } from './hooks/useMaterialTest';
 import { useMeasure } from './hooks/useMeasure';
 import { useNodeEdit } from './hooks/useNodeEdit';
 import { usePreflightConfirm } from './hooks/usePreflightConfirm';
@@ -82,7 +85,9 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   const jobRef = useRef<LaserJob | null>(null);
   const geometryReady = useRef<Promise<void> | null>(null);
 
-  const [arrayOpen, setArrayOpen] = useState(false);
+  const [arrayOpen, setArrayOpen] = useState<ArrayKind | null>(null);
+  const [appsOpen, setAppsOpen] = useState(false);
+  const [materialTestOpen, setMaterialTestOpen] = useState(false);
   const [processOpen, setProcessOpen] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<Tool>('select');
@@ -142,6 +147,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   }, [renderer, store, syncZoom]);
 
   const editor = useEditorActions({ store, selectionRef, setSelection, ensureGeometry, show });
+  const insertMaterialTest = useMaterialTest({ store, setSelection, show });
   const imageAdjust = useImageAdjust({
     store,
     renderer,
@@ -262,9 +268,13 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     else if (action === 'distribute-x' || action === 'distribute-y') arrange(action);
     else if (action === 'flip-horizontal') flipSelection('horizontal');
     else if (action === 'flip-vertical') flipSelection('vertical');
-    else if (action === 'array-open') {
+    else if (action === 'array-open' || action === 'array-radial-open') {
       if (selectionRef.current.length === 0) show(t('toast.arrayNeedsSelection'), 'error');
-      else setArrayOpen(true);
+      else setArrayOpen(action === 'array-open' ? 'square' : 'radial');
+    } else if (action === 'material-test-open') {
+      setMaterialTestOpen(true);
+    } else if (action === 'apps-open') {
+      setAppsOpen(true);
     } else if (action === 'measure-toggle') {
       measure.toggle();
       show(measure.active ? t('toast.measureOff') : t('toast.measureOn'), 'ok');
@@ -296,13 +306,13 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
 
   const applySquareArray = useCallback((params: Parameters<typeof squareArray>[0]) => {
     const count = squareArray(params);
-    setArrayOpen(false);
+    setArrayOpen(null);
     if (count > 0) show(t('toast.arrayAdded', { count }), 'ok');
   }, [show, squareArray]);
 
   const applyRadialArray = useCallback((params: Parameters<typeof radialArray>[0]) => {
     const count = radialArray(params);
-    setArrayOpen(false);
+    setArrayOpen(null);
     if (count > 0) show(t('toast.arrayAdded', { count }), 'ok');
   }, [radialArray, show]);
 
@@ -511,6 +521,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
             onImport={() => void io.openFile()}
             onSample={addSample}
             onProcessMode={() => setProcessOpen(true)}
+            onApps={() => setAppsOpen((open) => !open)}
             onImageAdjust={() => setImageOpen(true)}
             onComingSoon={() => show(t('toolbar.comingSoon'), 'ok')}
             onFit={() => {
@@ -527,6 +538,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
             toast={toast}
             onReady={handleReady}
             onContextMenu={contextMenu.onContextMenu}
+            drawer={appsOpen ? <AppCenter onClose={() => setAppsOpen(false)} onRun={runAction} /> : null}
             contextBar={(
               <ContextToolbar
                 objects={objects}
@@ -608,9 +620,19 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
           onConfirm={confirmText}
         />
       ) : null}
+      {materialTestOpen ? (
+        <MaterialTestDialog
+          onCancel={() => setMaterialTestOpen(false)}
+          onApply={(params) => {
+            setMaterialTestOpen(false);
+            void insertMaterialTest(params);
+          }}
+        />
+      ) : null}
       {arrayOpen ? (
         <ArrayDialog
-          onCancel={() => setArrayOpen(false)}
+          initialKind={arrayOpen}
+          onCancel={() => setArrayOpen(null)}
           onApplySquare={applySquareArray}
           onApplyRadial={applyRadialArray}
         />

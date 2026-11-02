@@ -86,12 +86,14 @@ export const TOOL_GROUPS: ToolGroup[] = [
 
 /** 底部独立操作（不进大类二级）：加工 / 适应视图。 */
 export interface ToolbarFooterItem {
-  key: 'process' | 'fit';
+  key: 'apps' | 'process' | 'fit';
   icon: string;
   label: string;
 }
 
 export const TOOLBAR_FOOTER: ToolbarFooterItem[] = [
+  // 应用中心（v11 R11）：低频工具的统一入口，打开左侧抽屉。
+  { key: 'apps', icon: 'cube', label: 'apps.title' },
   { key: 'process', icon: 'play', label: 'rail.process' },
   { key: 'fit', icon: 'fit', label: 'rail.fit' },
 ];

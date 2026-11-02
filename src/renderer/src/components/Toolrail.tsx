@@ -19,12 +19,13 @@ interface ToolrailProps {
   onImageAdjust: () => void;
   onSample: () => void;
   onProcessMode: () => void;
+  onApps: () => void;
   onFit: () => void;
   onComingSoon: () => void;
 }
 
 export function Toolrail(props: ToolrailProps) {
-  const { activeTool, onTool, onImport, onImageAdjust, onSample, onProcessMode, onFit, onComingSoon } = props;
+  const { activeTool, onTool, onImport, onImageAdjust, onSample, onProcessMode, onApps, onFit, onComingSoon } = props;
   const [flyout, setFlyout] = useState<{
     group: ToolGroup;
     rect: { top: number; right: number; left: number; width: number };
@@ -63,8 +64,9 @@ export function Toolrail(props: ToolrailProps) {
     });
   };
 
-  const footerAction = (key: 'process' | 'fit') => {
-    if (key === 'process') onProcessMode();
+  const footerAction = (key: 'apps' | 'process' | 'fit') => {
+    if (key === 'apps') onApps();
+    else if (key === 'process') onProcessMode();
     else onFit();
   };
 

@@ -11,6 +11,8 @@ interface LaserPanelProps {
   scope: LaserScope;
   attr: LaserAttr;
   onApply: (attr: LaserAttr) => void;
+  /** 打开材料测试网格（R6）。 */
+  onGridTest?: () => void;
 }
 
 interface Draft {
@@ -94,7 +96,7 @@ function sameLaser(a: LaserAttr, b: LaserAttr): boolean {
     && (a.rasterLineInterval ?? 0.1) === (b.rasterLineInterval ?? 0.1);
 }
 
-export function LaserPanel({ scope, attr, onApply }: LaserPanelProps) {
+export function LaserPanel({ scope, attr, onApply, onGridTest }: LaserPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(attr));
   const sig = signature(attr);
   useEffect(() => {
@@ -155,6 +157,11 @@ export function LaserPanel({ scope, attr, onApply }: LaserPanelProps) {
           label={t('laser.depth25')}
           onChange={(checked) => commit(draft, checked ? 'depth' : 'engrave')}
         />
+      ) : null}
+      {onGridTest ? (
+        <Button variant="secondary" block data-testid="grid-test" onClick={onGridTest}>
+          {t('materialTest.open')}
+        </Button>
       ) : null}
       <div className="field-grid two">
         {field(t('laser.power'), 'power')}

@@ -24,6 +24,8 @@ interface StageProps {
   onContextMenu?: (event: MouseEvent) => void;
   /** 画布上方的对象上下文栏（R7）；节点模式时由 NodeBar 取代。 */
   contextBar?: ReactNode;
+  /** 左侧覆盖式抽屉（应用中心等）。 */
+  drawer?: ReactNode;
 }
 
 export function Stage(props: StageProps) {
@@ -49,6 +51,7 @@ export function Stage(props: StageProps) {
         onZoomOut={props.onZoomOut}
         onFit={props.onFit}
       />
+      {props.drawer}
       {props.node.active ? null : props.contextBar}
       <NodeBar node={props.node} />
       <Toast toast={props.toast} />

@@ -399,5 +399,47 @@
     "align-bottom": "Align bottom",
     "distribute-x": "Distribute horizontally",
     "distribute-y": "Distribute vertically"
+  },
+  "apps": {
+    "title": "App center",
+    "search": "Search apps",
+    "recent": "Recent",
+    "group": {
+      "efficiency": "Efficiency",
+      "generator": "Generators"
+    },
+    "squareArray": "Grid array",
+    "squareArrayDesc": "Copy the selection in rows and columns.",
+    "radialArray": "Radial array",
+    "radialArrayDesc": "Copy the selection around a center.",
+    "measure": "Measure",
+    "measureDesc": "Click two points to measure a distance (read-only).",
+    "materialTest": "Material test grid",
+    "materialTestDesc": "Generate a power × speed grid to find good settings.",
+    "snapFit": "Adjust snap fits",
+    "snapFitDesc": "Resize tabs and slots to a target thickness.",
+    "nesting": "Nesting",
+    "nestingDesc": "Arrange shapes to save material.",
+    "batchFill": "Batch fill",
+    "batchFillDesc": "Fill shapes into a target area.",
+    "variable": "Variable design",
+    "variableDesc": "Generate objects from variables.",
+    "barcode": "Barcode",
+    "barcodeDesc": "Generate QR and 1D codes."
+  },
+  "materialTest": {
+    "open": "Run a grid test",
+    "powerMin": "Power from (%)",
+    "powerMax": "Power to (%)",
+    "cols": "Columns",
+    "speedMin": "Speed from (mm/s)",
+    "speedMax": "Speed to (mm/s)",
+    "rows": "Rows",
+    "cellSize": "Cell size (mm)",
+    "gap": "Gap (mm)",
+    "insert": "Insert grid",
+    "inserted": "Inserted a {{count}}-cell test grid",
+    "outside": "The test grid extends beyond the canvas; export will warn",
+    "noLabels": "No usable font; inserted cells without labels"
   }
 }
