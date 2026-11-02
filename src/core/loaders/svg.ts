@@ -208,7 +208,8 @@ function arcPoints(start: Point, rx: number, ry: number, rotation: number, large
   return result;
 }
 
-export function parseSvg(text: string, sourceName = 'SVG'): SceneFragment {
+/** SVG 内的图形，坐标为 SVG 用户单位（已应用 viewBox 与各级 transform），不做画布适配。 */
+export function svgGeometries(text: string): Array<{ geometry: Geometry2D; name: string }> {
   const root = corePlatform().parseSvg(text);
   if (!root || root.tag !== 'svg') throw new CavoError('errors.notSvg');
   const viewBox = parseViewBox(attr(root, 'viewBox'));
@@ -219,6 +220,11 @@ export function parseSvg(text: string, sourceName = 'SVG'): SceneFragment {
     : IDENTITY;
   const geometries: Array<{ geometry: Geometry2D; name: string }> = [];
   walkSvg(root, rootMatrix, geometries);
+  return geometries;
+}
+
+export function parseSvg(text: string, sourceName = 'SVG'): SceneFragment {
+  const geometries = svgGeometries(text);
   if (geometries.length === 0) throw new CavoError('errors.svgNoShapes');
   const allBounds = unionBounds(geometries.map((entry) => geometryBounds(entry.geometry)));
   const maxDimension = Math.max(allBounds.width, allBounds.height, 1);

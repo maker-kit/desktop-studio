@@ -36,6 +36,10 @@ interface CavoTestHook {
   selectionWidth(): number;
   /** 单选对象某角手柄的浏览器 client 坐标（无单选为 null）。供 e2e 定位手柄拖拽。 */
   selectionHandleClient(corner: 'tl' | 'tr' | 'bl' | 'br'): { x: number; y: number } | null;
+  /** 画布上已画出像素的位图对象数（R9a）。 */
+  bitmapCount(): number;
+  /** 单选对象的图像调节参数（R9b）；无则 null。 */
+  selectionImageAdjust(): Record<string, unknown> | null;
 }
 
 interface Window {

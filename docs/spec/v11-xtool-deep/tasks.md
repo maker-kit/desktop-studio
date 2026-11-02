@@ -54,12 +54,12 @@
 - [x] 5.3 R6：`core/materialTest.ts` + `MaterialTestDialog`；参数区按钮与应用中心卡片同入口；标签对象 `output:false`（依 3.1）、速度标签 mm/s（依 2.1）；单测份数/参数/一步撤销。
 
 ### 2E 位图对象与图像调节（依 4.6、5.1、0.2；L）
-- [ ] 5.4 R9a：`SceneView.assets?`；`PixiRenderer` 绘制源位图 Texture（hash 缓存）。
-- [ ] 5.5 R9b/R9c：`SceneObject.imageAdjust?` + `SetImageAdjustCommand`；`ImageAdjustPanel` 改为 Drawer 面板绑定选中对象；拖动节流走 Worker 实时更新 Texture，松手一次提交。
-- [ ] 5.6 D2 落地：导入分支（保留位图 / 维持描摹）+ “描摹”显式动作；同步更新受影响 E2E。
-- [ ] 5.7 R9d：`applyImageAdjust` 增清晰度/饱和度/色温/色调/不透明度；逐项单测。
-- [ ] 5.8 R9e：`extractCamUnitsWithRaster` 应用对象调节参数；单测反色后灰度取反。
-- [ ] 5.9 R9f：`ditherJarvis` + `LaserAttr.ditherMode`；参数区“图像模式”；单测二值输出。
+- [x] 5.4 R9a：`SceneView.assets?`；`PixiRenderer` 绘制源位图 Texture（hash 缓存）。
+- [x] 5.5 R9b/R9c：`SceneObject.imageAdjust?` + `SetImageAdjustCommand`；`ImageAdjustPanel` 改为 Drawer 面板绑定选中对象；拖动节流走 Worker 实时更新 Texture，松手一次提交。
+- [x] 5.6 D2 落地：导入分支（保留位图 / 维持描摹）+ “描摹”显式动作；同步更新受影响 E2E。
+- [x] 5.7 R9d：`applyImageAdjust` 增清晰度/饱和度/色温/色调/不透明度；逐项单测。
+- [x] 5.8 R9e：`extractCamUnitsWithRaster` 应用对象调节参数；单测反色后灰度取反。
+- [x] 5.9 R9f：`ditherJarvis` + `LaserAttr.ditherMode`；参数区“图像模式”；单测二值输出。
 
 ### 2F 外壳（单人串行）
 - [x] 6.1 C3（关窗原生三选框无法在 E2E 驱动，E2E 下跳过；回首页/打开工程的三选框已 E2E 覆盖）：`currentPath` + 直写保存 + 另存为；`SceneStore.isDirty()`；标题脏标记；main 关窗三选框；E2E 三种选择。

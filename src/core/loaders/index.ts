@@ -2,11 +2,11 @@ import type { AssetRef, ImportFormat, ProjectState, SceneFragment } from '../typ
 import { getAsset } from '../assets';
 import { parseSvg } from './svg';
 import { parseDxf } from './dxf';
-import { parseBitmap } from './bitmap';
+import { parseBitmap, traceBitmapObject } from './bitmap';
 import { formatFromName } from './common';
 import { CavoError } from '../errors';
 
-export { parseSvg, parseDxf, parseBitmap, formatFromName };
+export { parseSvg, parseDxf, parseBitmap, traceBitmapObject, formatFromName };
 export { textToFragment, availableFontPaths } from './text';
 
 export interface IProjectLoader {
@@ -29,7 +29,7 @@ const plugins: IProjectLoader[] = [
   {
     format: 'bitmap',
     canImport: (asset) => formatFromName(asset.name) === 'bitmap',
-    import: async (project, asset) => parseBitmap(requireAsset(project, asset).bytes, asset.mime, asset.name),
+    import: async (project, asset) => parseBitmap(requireAsset(project, asset).bytes, asset.mime, asset.name, asset.id, project.scene.canvas),
   },
 ];
 

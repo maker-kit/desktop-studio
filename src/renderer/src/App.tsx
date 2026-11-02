@@ -14,6 +14,8 @@ import { syncNativeMenu } from '../../shell/nativeMenu';
 import { getResolvedTheme, getThemeChoice, setThemeChoice } from '../../shell/theme';
 import { saveLanguage, type ThemeChoice } from '../../shell/preference';
 import { AppCenter } from './components/AppCenter';
+import { ImageAdjustDrawer } from './components/ImageAdjustDrawer';
+import { SetImageAdjustCommand } from '../../core/jobCommands';
 import type { ArrayKind } from './components/ArrayDialog';
 import { EditorDialogs } from './components/EditorDialogs';
 import { ContextMenu } from './components/ui';
@@ -29,7 +31,8 @@ import { useCanvasInteraction } from './hooks/useCanvasInteraction';
 import { useEditorActions } from './hooks/useEditorActions';
 import { useLaserEditor } from './hooks/useLaserEditor';
 import { useContextMenu } from './hooks/useContextMenu';
-import { useImageAdjust } from './hooks/useImageAdjust';
+import { useBitmapLayer } from './hooks/useBitmapLayer';
+import { useTraceBitmap } from './hooks/useTraceBitmap';
 import { useDocumentLifecycle } from './hooks/useDocumentLifecycle';
 import { useLineTool } from './hooks/useLineTool';
 import { useMaterialTest } from './hooks/useMaterialTest';
@@ -83,10 +86,10 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   const geometryReady = useRef<Promise<void> | null>(null);
 
   const [arrayOpen, setArrayOpen] = useState<ArrayKind | null>(null);
-  const [appsOpen, setAppsOpen] = useState(false);
+  // 左侧抽屉同一时间只开一个：应用中心 / 图像调节。
+  const [drawer, setDrawer] = useState<'apps' | 'image' | null>(null);
   const [materialTestOpen, setMaterialTestOpen] = useState(false);
   const [processOpen, setProcessOpen] = useState(false);
-  const [imageOpen, setImageOpen] = useState(false);
   const [activeTool, setActiveTool] = useState<Tool>('select');
 
   const { toast, show, showError } = useToast();
@@ -152,15 +155,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     setSelection,
     onDone: () => setActiveTool('select'),
   });
-  const imageAdjust = useImageAdjust({
-    store,
-    renderer,
-    version,
-    setSelection,
-    onViewChange: syncZoom,
-    show,
-    showError,
-  });
+  const bitmapLayer = useBitmapLayer({ store, renderer, version });
+  const traceBitmap = useTraceBitmap({ store, layer: bitmapLayer, selectionRef, setSelection, show, showError });
   const textObjects = useTextObjects({
     store,
     selectionRef,
@@ -282,14 +278,16 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     } else if (action === 'material-test-open') {
       setMaterialTestOpen(true);
     } else if (action === 'apps-open') {
-      setAppsOpen(true);
+      setDrawer('apps');
     } else if (action === 'measure-toggle') {
       measure.toggle();
       show(measure.active ? t('toast.measureOff') : t('toast.measureOn'), 'ok');
     } else if (action === 'process-open') {
       setProcessOpen(true);
     } else if (action === 'image-open') {
-      setImageOpen(true);
+      setDrawer('image');
+    } else if (action === 'image-trace') {
+      await traceBitmap();
     }
   }, [
     addCircle,
@@ -310,6 +308,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     store,
     syncZoom,
     togglePreview,
+    traceBitmap,
   ]);
 
   const applySquareArray = useCallback((params: Parameters<typeof squareArray>[0]) => {
@@ -434,6 +433,12 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
         const object = store.scene.objects.get(ids[0]);
         return object ? renderer.objectWorldBounds(object).width : 0;
       },
+      bitmapCount: () => renderer.bitmapCount(),
+      selectionImageAdjust: () => {
+        const ids = selectionRef.current;
+        const object = ids.length === 1 ? store.scene.objects.get(ids[0]) : undefined;
+        return object?.imageAdjust ? { ...object.imageAdjust } : null;
+      },
       selectionHandleClient: (corner) => {
         const ids = selectionRef.current;
         if (ids.length !== 1) return null;
@@ -500,8 +505,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
             onImport={() => void io.openFile()}
             onSample={addSample}
             onProcessMode={() => setProcessOpen(true)}
-            onApps={() => setAppsOpen((open) => !open)}
-            onImageAdjust={() => setImageOpen(true)}
+            onApps={() => setDrawer((open) => (open === 'apps' ? null : 'apps'))}
+            onImageAdjust={() => setDrawer('image')}
             onComingSoon={() => show(t('toolbar.comingSoon'), 'ok')}
             onFit={() => {
               renderer.fit();
@@ -517,7 +522,17 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
             toast={toast}
             onReady={handleReady}
             onContextMenu={contextMenu.onContextMenu}
-            drawer={appsOpen ? <AppCenter onClose={() => setAppsOpen(false)} onRun={runAction} /> : null}
+            drawer={drawer === 'apps' ? (
+              <AppCenter onClose={() => setDrawer(null)} onRun={runAction} />
+            ) : drawer === 'image' ? (
+              <ImageAdjustDrawer
+                object={objects.length === 1 && objects[0].sourceAssetId ? objects[0] : null}
+                onPreview={bitmapLayer.preview}
+                onCancelPreview={bitmapLayer.resetPreview}
+                onCommit={(id, ops) => store.execute(new SetImageAdjustCommand(id, ops))}
+                onClose={() => setDrawer(null)}
+              />
+            ) : null}
             contextBar={(
               <ContextToolbar
                 objects={objects}
@@ -608,9 +623,6 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
         onApplyBatch={applyBatchProcess}
         unsaved={unsaved}
         preflightConfirm={preflightConfirm}
-        imageOpen={imageOpen}
-        imageAdjust={imageAdjust}
-        onCloseImage={() => setImageOpen(false)}
       />
       <ContextMenu
         open={contextMenu.open}

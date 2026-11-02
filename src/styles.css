@@ -619,3 +619,9 @@ button { color: inherit; }
   text-align: left;
 }
 .app-card:hover .app-card__desc, .app-card:focus-visible .app-card__desc { display: block; }
+
+/* v11 · 图像调节 */
+.image-slider-label { display: flex; justify-content: space-between; }
+.image-slider-label strong { color: var(--soft); font-weight: 500; font-variant-numeric: tabular-nums; }
+.image-note { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.ui-drawer .ui-switch-row { margin-bottom: 8px; }

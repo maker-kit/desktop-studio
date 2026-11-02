@@ -17,7 +17,7 @@ async function handle(request: WorkerRequest): Promise<WorkerResponse> {
     // 图像调节是纯 RGBA 数组运算，不需几何引擎，先短路（避免无谓 init）。
     if (task.type === 'imageAdjust') {
       const { rgba, width, height, ops } = task.payload;
-      const result = applyImageAdjust(rgba, ops);
+      const result = applyImageAdjust(rgba, ops, width);
       return { id, ok: true, result: { rgba: result, width, height } };
     }
     await ensureGeom();

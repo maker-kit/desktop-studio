@@ -132,7 +132,9 @@
     "scanUni": "单向",
     "airAssist": "气泵",
     "resume": "断点续雕",
-    "density": "雕刻密度（行距 mm）"
+    "density": "雕刻密度（行距 mm）",
+    "imageMode": "图像模式",
+    "imageModeGray": "灰度（变功率）"
   },
   "selection": {
     "title": "选择",
@@ -212,15 +214,20 @@
   },
   "image": {
     "title": "图像调节",
-    "source": "源图像",
     "invert": "反色",
     "grayscale": "灰度",
     "brightness": "亮度",
     "contrast": "对比度",
     "reset": "重置",
-    "apply": "应用并重描摹",
-    "applying": "处理中…",
-    "noAssets": "尚未导入位图，请先导入 PNG/JPG。"
+    "sharpness": "清晰度",
+    "saturation": "饱和度",
+    "temperature": "色温",
+    "tint": "色调",
+    "opacity": "不透明度",
+    "needsBitmap": "请先选中一张位图",
+    "notReady": "位图还在加载，请稍后再试",
+    "traced": "已描摹出 {{count}} 个矢量对象",
+    "note": "调节只影响画布显示与图像雕刻取灰度，原图保留，可随时重置。"
   },
   "status": {
     "objectsOne": "{{count}} 个对象",
@@ -252,9 +259,7 @@
     "measureOn": "已开启测距 — 点两点测量",
     "measureOff": "已关闭测距",
     "processNeedsSelection": "批量模式请至少选中一个图形",
-    "batchReady": "批量阵列就绪 — 新增 {{count}} 份副本",
-    "imageNeedsAsset": "请先导入位图",
-    "imageAdjusted": "图像已调整并重描摹"
+    "batchReady": "批量阵列就绪 — 新增 {{count}} 份副本"
   },
   "names": {
     "rectangle": "矩形",

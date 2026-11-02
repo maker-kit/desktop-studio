@@ -21,17 +21,46 @@ export interface RasterMap {
 }
 
 /**
- * RGBA → 单通道灰度（亮度加权，与 imageOps 一致）。
- * 透明像素(alpha=0)视为白(255=不加工)，避免透明底被当黑烧穿。
+ * RGBA → 单通道灰度（亮度加权，与 imageOps 一致），按 alpha 合成到白底：
+ * 全透明 = 白（不加工），半透明按比例变浅（不透明度调节会让雕刻变浅，R9d）。
  */
 export function rgbaToGray(rgba: Uint8Array | Uint8ClampedArray, width: number, height: number): Uint8Array {
   const gray = new Uint8Array(width * height);
   for (let i = 0, p = 0; p < width * height; i += 4, p += 1) {
-    const a = rgba[i + 3];
-    if (a === 0) { gray[p] = 255; continue; }
-    gray[p] = Math.round(0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2]);
+    const a = rgba[i + 3] / 255;
+    const luminance = 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
+    gray[p] = Math.round(luminance * a + 255 * (1 - a));
   }
   return gray;
+}
+
+/**
+ * Jarvis-Judice-Ninke 误差扩散（R9f）：灰度 → 只有 0/255 两级。
+ * 激光只能开/关时，用点的疏密表现灰度。
+ */
+export function ditherJarvis(gray: Uint8Array, width: number, height: number): Uint8Array {
+  const buffer = Float32Array.from(gray);
+  const out = new Uint8Array(gray.length);
+  const kernel: Array<[number, number, number]> = [
+    [1, 0, 7], [2, 0, 5],
+    [-2, 1, 3], [-1, 1, 5], [0, 1, 7], [1, 1, 5], [2, 1, 3],
+    [-2, 2, 1], [-1, 2, 3], [0, 2, 5], [1, 2, 3], [2, 2, 1],
+  ];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x;
+      const value = buffer[index] < 128 ? 0 : 255;
+      out[index] = value;
+      const error = buffer[index] - value;
+      for (const [dx, dy, weight] of kernel) {
+        const xx = x + dx;
+        const yy = y + dy;
+        if (xx < 0 || xx >= width || yy >= height) continue;
+        buffer[yy * width + xx] += (error * weight) / 48;
+      }
+    }
+  }
+  return out;
 }
 
 export const DEFAULT_RASTER_MAP: RasterMap = {

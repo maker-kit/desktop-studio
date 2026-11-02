@@ -1,3 +1,5 @@
+import type { ImageAdjustOps } from './imageOps';
+
 export type Id = string;
 
 export interface Point {
@@ -72,7 +74,11 @@ export interface LaserAttr {
   rasterGamma?: number;
   /** 真 2.5D：≥此灰度视为白、跳过（0–255）。默认 250。 */
   rasterWhite?: number;
+  /** 图像模式（R9f）：灰度变功率（缺省）或 Jarvis 抖动（0/满功率两级）。 */
+  ditherMode?: DitherMode;
 }
+
+export type DitherMode = 'grayscale' | 'jarvis';
 
 export interface Layer {
   id: Id;
@@ -101,6 +107,8 @@ export interface SceneObject {
   sourceAssetId?: Id;
   /** 是否参与加工（R4 “执行”开关）。缺省视为 true；false = 留在画布作参考、不出路径。 */
   output?: boolean;
+  /** 位图对象的图像调节参数（R9b）。只作用于显示与 CAM 取灰度，源资产不改。 */
+  imageAdjust?: ImageAdjustOps;
 }
 
 /** 工程级材料上下文（R5）。缺省 = 未知材料。厚度只存储与显示，不参与换算。 */

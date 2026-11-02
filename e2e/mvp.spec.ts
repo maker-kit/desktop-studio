@@ -31,14 +31,29 @@ test('imports an SVG onto the canvas', async () => {
   await expect(page.getByTestId('status-objects')).toContainText('2');
 });
 
-test('traces a bitmap into vector objects (VTracer via main process)', async () => {
+test('imports a bitmap as one image object, draws its pixels, adjusts it and traces it explicitly', async () => {
   launched = await launchApp();
   const { page } = launched;
+  const hook = <T,>(fn: string) => page.evaluate((name) => (window as any).__cavoTest[name](), fn) as Promise<T>;
 
-  // 导入一张带黑色方块的 BMP：走 cavoNative.traceBitmap → 主进程 VTracer → SVG → 落画布。
+  // D2：导入后保留为一个位图对象（不再自动描摹），画布上画出像素。
   await importBitmap(page);
-  // 描摹应产出至少一个矢量对象（黑色方块的轮廓）。
-  await expect.poll(async () => (await launched!.state()).objects).toBeGreaterThanOrEqual(1);
+  await expect.poll(async () => (await launched!.state()).objects).toBe(1);
+  await expect.poll(() => hook<number>('bitmapCount')).toBe(1);
+  await expect(page.getByTestId('context-bar')).toHaveAttribute('data-kind', 'bitmap');
+
+  // R9b：调节绑定选中对象，可撤销。
+  await page.getByTestId('ctx-adjust').click();
+  await page.getByTestId('image-invert').click();
+  await expect.poll(() => hook<Record<string, unknown> | null>('selectionImageAdjust')).toEqual({ invert: true });
+  await page.getByTestId('image-reset').click();
+  await expect.poll(() => hook<Record<string, unknown> | null>('selectionImageAdjust')).toBeNull();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => hook<Record<string, unknown> | null>('selectionImageAdjust')).toEqual({ invert: true });
+
+  // 描摹是显式动作：经主进程 VTracer 产出矢量，叠在原位。
+  await page.getByTestId('ctx-trace').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBeGreaterThanOrEqual(2);
 });
 
 test('duplicates the selection, then undoes and redoes it', async () => {

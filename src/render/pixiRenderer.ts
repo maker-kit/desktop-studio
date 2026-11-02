@@ -1,4 +1,4 @@
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { Geometry2D, LaserJob, Point, Rect, SceneObject, SceneState, Transform } from '../core/types';
 import { geometryBounds, pointInPolygon, transformGeometry } from '../core/geometry';
 import type { IRenderer, SceneView } from './types';
@@ -11,9 +11,18 @@ interface ViewportState {
   offsetY: number;
 }
 
+/** 位图对象的像素源（R9a）：由 UI 层解码（并应用图像调节）后交给渲染器，渲染器只负责画。 */
+export interface BitmapSource {
+  image: CanvasImageSource;
+  /** 内容标识（资产 + 调节参数）；变了才重建纹理。 */
+  key: string;
+}
+
 interface ObjectEntry {
   container: Container;
   graphic: Graphics;
+  /** 位图像素层（在轮廓之下）；按对象缩放/旋转摆放。 */
+  bitmap?: { holder: Container; sprite: Sprite; key: string };
   /** 烘焙进 graphic 的几何/变换快照；用于判断是否需要重建。 */
   geometry: Geometry2D;
   rotation: number;
@@ -25,6 +34,7 @@ interface ObjectEntry {
 
 export class PixiRenderer implements IRenderer {
   readonly app = new Application();
+  private bitmaps = new Map<string, BitmapSource>();
   private world = new Container();
   private plate = new Graphics();
   private grid = new Graphics();
@@ -166,6 +176,49 @@ export class PixiRenderer implements IRenderer {
     }
   }
 
+  /** 设置/清除某对象的位图像素（R9a）。图像调节的实时预览也走这里。 */
+  setBitmap(id: string, source: BitmapSource | null): void {
+    if (source) this.bitmaps.set(id, source);
+    else this.bitmaps.delete(id);
+    const entry = this.entries.get(id);
+    const object = this.scene?.objects.get(id);
+    if (entry && object) this.syncBitmap(entry, object, object.transform);
+  }
+
+  /** 已画出像素的位图对象数（E2E 断言用）。 */
+  bitmapCount(): number {
+    let count = 0;
+    for (const entry of this.entries.values()) if (entry.bitmap) count += 1;
+    return count;
+  }
+
+  private syncBitmap(entry: ObjectEntry, object: SceneObject, transform: Transform): void {
+    const source = this.bitmaps.get(object.id);
+    if (!source) {
+      if (entry.bitmap) {
+        entry.bitmap.holder.destroy({ children: true, texture: true, textureSource: true });
+        entry.bitmap = undefined;
+      }
+      return;
+    }
+    if (!entry.bitmap || entry.bitmap.key !== source.key) {
+      entry.bitmap?.holder.destroy({ children: true, texture: true, textureSource: true });
+      const holder = new Container();
+      const sprite = new Sprite(Texture.from(source.image as any));
+      holder.addChild(sprite);
+      entry.container.addChildAt(holder, 0);
+      entry.bitmap = { holder, sprite, key: source.key };
+    }
+    // 几何是图片外框（局部 mm，从 0,0 起）；容器的缩放→旋转顺序与 transformPoint 一致。
+    const local = geometryBounds(object.geometry);
+    const { holder, sprite } = entry.bitmap;
+    sprite.position.set(local.x, local.y);
+    sprite.width = local.width;
+    sprite.height = local.height;
+    holder.scale.set(transform.scaleX, transform.scaleY);
+    holder.rotation = (transform.rotation * Math.PI) / 180;
+  }
+
   /** 交互预览：只重建被缩放的单个对象（旋转/缩放无法用容器平移表达）。 */
   previewTransform(id: string, transform: Transform): void {
     if (!this.scene) return;
@@ -174,7 +227,8 @@ export class PixiRenderer implements IRenderer {
     if (!entry || !object) return;
     const geometry = transformGeometry(object.geometry, { ...transform, x: 0, y: 0 });
     entry.graphic.clear();
-    drawGeometry(entry.graphic, geometry, entry.selected, this.palette);
+    drawGeometry(entry.graphic, geometry, entry.selected, this.palette, !this.bitmaps.has(id));
+    this.syncBitmap(entry, object, transform);
     if (entry.selected) this.drawSelection(entry.graphic, geometryBounds(geometry));
     entry.container.position.set(transform.x, transform.y);
     this.previewRebuilt.add(id);
@@ -353,8 +407,10 @@ export class PixiRenderer implements IRenderer {
     for (const [id, entry] of this.entries) {
       if (seen.has(id)) continue;
       entry.container.removeFromParent();
+      entry.bitmap?.holder.destroy({ children: true, texture: true, textureSource: true });
       entry.container.destroy({ children: true });
       this.entries.delete(id);
+      this.bitmaps.delete(id);
       this.previewMoved.delete(id);
       this.previewRebuilt.delete(id);
     }
@@ -386,8 +442,9 @@ export class PixiRenderer implements IRenderer {
       scaleY: object.transform.scaleY,
     });
     entry.graphic.clear();
-    drawGeometry(entry.graphic, geometry, selected, this.palette);
+    drawGeometry(entry.graphic, geometry, selected, this.palette, !this.bitmaps.has(object.id));
     if (selected) this.drawSelection(entry.graphic, geometryBounds(geometry));
+    this.syncBitmap(entry, object, object.transform);
     entry.container.position.set(object.transform.x, object.transform.y);
     entry.geometry = object.geometry;
     entry.rotation = object.transform.rotation;
@@ -468,8 +525,11 @@ export class PixiRenderer implements IRenderer {
   }
 }
 
-function drawGeometry(graphics: any, geometry: Geometry2D, selected: boolean, palette: CanvasPalette): void {
-  const fill = selected ? { color: palette.shapeFillSelected, alpha: 0.22 } : { color: palette.shapeFill, alpha: 0.12 };
+function drawGeometry(graphics: any, geometry: Geometry2D, selected: boolean, palette: CanvasPalette, filled = true): void {
+  // 位图对象不铺底色，避免罩在像素上。
+  const fill = !filled
+    ? { color: palette.shapeFill, alpha: 0 }
+    : selected ? { color: palette.shapeFillSelected, alpha: 0.22 } : { color: palette.shapeFill, alpha: 0.12 };
   const stroke = selected ? palette.shapeStrokeSelected : palette.shapeStroke;
   const drawNode = (node: any) => {
     if (node.contour.length > 2) {

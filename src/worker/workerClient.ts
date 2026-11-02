@@ -59,7 +59,7 @@ class ComputeClient {
     if (task.type === 'cam') return generateLaserJobFromUnits(task.payload.units);
     if (task.type === 'imageAdjust') {
       const { rgba, width, height, ops } = task.payload;
-      return { rgba: applyImageAdjust(rgba, ops), width, height };
+      return { rgba: applyImageAdjust(rgba, ops, width), width, height };
     }
     await initGeometryOps(loadClipperBinary());
     if (task.type === 'boolean') return booleanGeometries(task.payload.geometries, task.payload.op);

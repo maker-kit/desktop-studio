@@ -132,7 +132,9 @@
     "scanUni": "Unidirectional",
     "airAssist": "Air assist",
     "resume": "Resume after break",
-    "density": "Density (line spacing mm)"
+    "density": "Density (line spacing mm)",
+    "imageMode": "Image mode",
+    "imageModeGray": "Grayscale (variable power)"
   },
   "selection": {
     "title": "Selection",
@@ -212,15 +214,20 @@
   },
   "image": {
     "title": "Image adjust",
-    "source": "Source image",
     "invert": "Invert",
     "grayscale": "Grayscale",
     "brightness": "Brightness",
     "contrast": "Contrast",
     "reset": "Reset",
-    "apply": "Apply & retrace",
-    "applying": "Working…",
-    "noAssets": "No bitmap imported yet. Import a PNG/JPG first."
+    "sharpness": "Sharpness",
+    "saturation": "Saturation",
+    "temperature": "Temperature",
+    "tint": "Tint",
+    "opacity": "Opacity",
+    "needsBitmap": "Select a bitmap first",
+    "notReady": "The bitmap is still loading; try again shortly",
+    "traced": "Traced {{count}} vector objects",
+    "note": "Adjustments affect the canvas and image engraving only; the original is kept and can be reset."
   },
   "status": {
     "objectsOne": "{{count}} object",
@@ -252,9 +259,7 @@
     "measureOn": "Measure on — click two points",
     "measureOff": "Measure off",
     "processNeedsSelection": "Select at least one shape for batch mode",
-    "batchReady": "Batch array ready — {{count}} copies added",
-    "imageNeedsAsset": "Import a bitmap first",
-    "imageAdjusted": "Image adjusted and retraced"
+    "batchReady": "Batch array ready — {{count}} copies added"
   },
   "names": {
     "rectangle": "Rectangle",

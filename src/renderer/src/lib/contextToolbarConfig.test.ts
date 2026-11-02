@@ -21,6 +21,6 @@ describe('context toolbar config (R7)', () => {
     expect(itemsFor('multi').map((item) => item.key)).toContain('weld');
     const bitmap = itemsFor('bitmap');
     expect(bitmap.find((item) => item.key === 'adjust')?.disabled).toBeUndefined();
-    expect(bitmap.filter((item) => item.disabled).map((item) => item.key)).toEqual(['cutout', 'crop', 'mask', 'trace', 'ai']);
+    expect(bitmap.filter((item) => item.disabled).map((item) => item.key)).toEqual(['cutout', 'crop', 'mask', 'ai']);
   });
 });

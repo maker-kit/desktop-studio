@@ -1,4 +1,5 @@
 import type { CanvasMaterial, Command, ProjectState } from './types';
+import { isIdentityAdjust, type ImageAdjustOps } from './imageOps';
 import { DEFAULT_LASER } from './types';
 import { MutateCommand } from './commands';
 import { applyMaterial, materialById, UNKNOWN_MATERIAL_ID } from './material';
@@ -48,6 +49,28 @@ export class SetCanvasMaterialCommand implements Command {
         if (hasExplicitLaser(project, object)) continue;
         object.laser = applyMaterial({ ...DEFAULT_LASER }, preset, DEFAULT_LASER.mode);
       }
+    });
+  }
+
+  apply(project: ProjectState): void {
+    this.inner.apply(project);
+  }
+
+  invert(): Command {
+    return this.inner.invert();
+  }
+}
+
+/** 设定位图对象的图像调节（R9b）；全缺省即删除字段。源资产不改。 */
+export class SetImageAdjustCommand implements Command {
+  private inner: Command;
+
+  constructor(id: string, ops: ImageAdjustOps) {
+    this.inner = new MutateCommand('Adjust image', (project) => {
+      const object = project.scene.objects.get(id);
+      if (!object) return;
+      if (isIdentityAdjust(ops)) delete object.imageAdjust;
+      else object.imageAdjust = { ...ops };
     });
   }
 

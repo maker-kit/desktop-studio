@@ -175,10 +175,6 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
       }
       const asset = addAsset(store.project, file.name, file.data, mimeForName(file.name), file.path);
       const fragment = await loadImportFile(store.project, asset);
-      // 位图对象回填源资产 id——真 2.5D 栅格雕刻据此回取原始灰度。
-      if (formatFromName(file.name) === 'bitmap') {
-        for (const object of fragment.objects) object.sourceAssetId = asset.id;
-      }
       store.execute(new ImportCommand(fragment.objects, asset, `Import ${file.name}`));
       const ids = fragment.objects.map((object) => object.id);
       setSelection(ids);

@@ -1,13 +1,11 @@
 import type { SceneState } from '../../../core/types';
 import type { MaterialTestParams } from '../../../core/materialTest';
 import type { RadialArrayParams, SquareArrayParams } from '../../../core/arrayUtils';
-import type { ImageAdjustApi } from '../hooks/useImageAdjust';
 import type { PreflightConfirmApi } from '../hooks/usePreflightConfirm';
 import type { TextDialogApi } from '../hooks/useTextDialog';
 import type { UnsavedPromptApi } from '../hooks/useUnsavedPrompt';
 import type { TextDialogValue } from '../ui-types';
 import { ArrayDialog, type ArrayKind } from './ArrayDialog';
-import { ImageAdjustPanel } from './ImageAdjustPanel';
 import { MaterialTestDialog } from './MaterialTestDialog';
 import { PreflightConfirm } from './PreflightConfirm';
 import { ProcessModeDialog } from './ProcessModeDialog';
@@ -31,9 +29,6 @@ interface EditorDialogsProps {
   onApplyBatch: (params: SquareArrayParams) => void;
   unsaved: UnsavedPromptApi;
   preflightConfirm: PreflightConfirmApi;
-  imageOpen: boolean;
-  imageAdjust: ImageAdjustApi;
-  onCloseImage: () => void;
 }
 
 // 编辑器的模态层：只负责“哪个对话框此刻打开”，不含业务逻辑。
@@ -72,7 +67,6 @@ export function EditorDialogs(props: EditorDialogsProps) {
       {props.preflightConfirm.issues ? (
         <PreflightConfirm scene={props.scene} issues={props.preflightConfirm.issues} onResolve={props.preflightConfirm.resolve} />
       ) : null}
-      {props.imageOpen ? <ImageAdjustPanel api={props.imageAdjust} onClose={props.onCloseImage} /> : null}
     </>
   );
 }

@@ -39,7 +39,7 @@ export const CONTEXT_ITEMS: ContextItem[] = [
   { key: 'cutout', label: 'ctxbar.cutout', action: 'image-cutout', kinds: ['bitmap'], disabled: true },
   { key: 'crop', label: 'ctxbar.crop', action: 'image-crop', kinds: ['bitmap'], disabled: true },
   { key: 'mask', label: 'ctxbar.mask', action: 'image-mask', kinds: ['bitmap'], disabled: true },
-  { key: 'trace', label: 'ctxbar.trace', action: 'image-trace', kinds: ['bitmap'], disabled: true },
+  { key: 'trace', label: 'ctxbar.trace', action: 'image-trace', kinds: ['bitmap'] },
   { key: 'ai', label: 'ctxbar.ai', action: 'image-ai', kinds: ['bitmap'], disabled: true },
 ];
 

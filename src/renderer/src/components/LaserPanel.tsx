@@ -96,7 +96,8 @@ function sameLaser(a: LaserAttr, b: LaserAttr): boolean {
     && (a.airAssist ?? true) === (b.airAssist ?? true)
     && (a.resumeFromBreak ?? false) === (b.resumeFromBreak ?? false)
     && (a.scanMode ?? 'bi') === (b.scanMode ?? 'bi')
-    && a.rasterLineInterval === b.rasterLineInterval;
+    && a.rasterLineInterval === b.rasterLineInterval
+    && a.ditherMode === b.ditherMode;
 }
 
 export function LaserPanel({ scope, attr, onApply, onGridTest }: LaserPanelProps) {
@@ -202,6 +203,20 @@ export function LaserPanel({ scope, attr, onApply, onGridTest }: LaserPanelProps
       {mode === 'engrave-line' ? field(t('laser.grayPower'), 'grayscale', 5) : null}
       {mode === 'raster' ? (
         <>
+          <label className="field">
+            <span>{t('laser.imageMode')}</span>
+            <Select
+              data-testid="laser-image-mode"
+              value={attr.ditherMode ?? 'grayscale'}
+              onChange={(event) => onApply({
+                ...build(draft, attr, mode),
+                ditherMode: event.target.value === 'jarvis' ? 'jarvis' : undefined,
+              })}
+            >
+              <option value="grayscale">{t('laser.imageModeGray')}</option>
+              <option value="jarvis">Jarvis</option>
+            </Select>
+          </label>
           {field(t('laser.density'), 'rasterLineInterval', 0.05)}
           <label className="field">
             <span>{t('laser.scanMode')}</span>

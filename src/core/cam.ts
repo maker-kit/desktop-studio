@@ -3,7 +3,8 @@ import { flattenClosed, geometryBounds, transformGeometry } from './geometry';
 import { resolvedLaser } from './commands';
 import { offsetGeometry } from './geometryOps';
 import { corePlatform } from './platform';
-import { rasterScan, rgbaToGray, DEFAULT_RASTER_MAP, type RasterSource } from './raster';
+import { ditherJarvis, rasterScan, rgbaToGray, DEFAULT_RASTER_MAP, type RasterSource } from './raster';
+import { applyImageAdjust, isIdentityAdjust } from './imageOps';
 import { clampPower, lineInterval } from './laserLimits';
 import { isOutputObject } from './preflight';
 
@@ -138,7 +139,12 @@ export async function extractCamUnitsWithRaster(project: ProjectState): Promise<
     const asset = assetId ? project.assets.get(assetId) : undefined;
     if (!asset) continue; // 无源位图，buildPass 会跳过该 unit
     const image = await corePlatform().decodeImage(asset.bytes, asset.mime);
-    const gray = rgbaToGray(image.rgba, image.width, image.height);
+    // R9e：取灰度前应用对象的图像调节，保证加工与画布所见一致。
+    const rgba = isIdentityAdjust(object?.imageAdjust)
+      ? image.rgba
+      : applyImageAdjust(image.rgba, object!.imageAdjust!, image.width);
+    const luminance = rgbaToGray(rgba, image.width, image.height);
+    const gray = unit.laser.ditherMode === 'jarvis' ? ditherJarvis(luminance, image.width, image.height) : luminance;
     unit.raster = {
       width: image.width,
       height: image.height,
