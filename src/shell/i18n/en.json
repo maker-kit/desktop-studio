@@ -110,7 +110,7 @@
     "engrave": "Engrave",
     "depth25": "2.5D depth",
     "power": "Power",
-    "speed": "Speed (mm/min)",
+    "speed": "Speed (mm/s)",
     "repeat": "Repeat",
     "depth": "Depth",
     "grayPower": "Gray power %",
@@ -335,5 +335,17 @@
   "text": {
     "edit": "Edit text",
     "meta": "Text"
+  },
+  "preflight": {
+    "overview": "Parameter overview",
+    "objects": "{{count}} objects",
+    "adjust": "Adjust parameters",
+    "title": "Check before exporting",
+    "proceed": "Export anyway",
+    "implicit": "{{count}} objects have no processing parameters ({{names}}) and will use the defaults: {{mode}}, {{power}}% power",
+    "outOfBounds": "{{count}} objects extend beyond the canvas ({{names}})",
+    "powerClamped": "{{count}} objects have power outside 0–100% ({{names}}); output uses the nearest valid value",
+    "nothing": "Nothing to process (all layers may be hidden)",
+    "exportCancelled": "Export cancelled"
   }
 }

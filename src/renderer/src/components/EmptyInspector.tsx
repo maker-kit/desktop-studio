@@ -1,8 +1,10 @@
 import type { LaserAttr, SceneState } from '../../../core/types';
+import type { PreflightReport } from '../../../core/preflight';
 import { t } from '../../../shell/i18n';
 import { Icon } from '../lib/icons';
 import { LayerList } from './LayerList';
 import { LaserPanel } from './LaserPanel';
+import { ParamOverview } from './ParamOverview';
 import { Button, Select } from './ui';
 
 export interface EmptyInspectorProps {
@@ -15,12 +17,15 @@ export interface EmptyInspectorProps {
   onApplyLaser: (attr: LaserAttr) => void;
   onToggleLayer: (id: string) => void;
   onAction: (action: string) => void;
+  preflight: PreflightReport;
+  onSelectObjects: (ids: string[]) => void;
 }
 
 export function EmptyInspector(props: EmptyInspectorProps) {
   const { scene, layer } = props;
   return (
     <>
+      <ParamOverview scene={scene} report={props.preflight} onSelect={props.onSelectObjects} />
       <div className="empty-state">
         <div className="empty-orb"><Icon name="spark" /></div>
         <h3>{t('empty.title')}</h3>

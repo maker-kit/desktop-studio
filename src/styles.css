@@ -456,3 +456,29 @@ button { color: inherit; }
   .titlebar .btn__label { display: none; }
   .titlebar-actions .ui-select { width: 84px; }
 }
+
+/* v11 · 参数总览与导出确认 */
+.overview-row {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.overview-row:hover { background: var(--fill-weak-hover); }
+.overview-row.is-warning { border-color: var(--danger); }
+.overview-head { display: flex; justify-content: space-between; gap: 8px; }
+.overview-count { color: var(--muted); font-size: 12px; }
+.overview-warn { color: var(--danger); font-size: 12px; }
+.overview-values { display: flex; gap: 12px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.overview-note { margin: 4px 0 0; font-size: 12px; }
+.overview-note.is-warning { color: var(--danger); }
+.preflight-list { margin: 0 0 12px; padding-left: 18px; line-height: 1.6; }

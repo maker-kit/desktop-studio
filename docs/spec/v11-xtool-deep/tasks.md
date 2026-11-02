@@ -5,30 +5,30 @@
 > 不改 v3/v5 文档；v5 已落地（requirements §0.2）。
 
 ## 阶段 0：开工前裁决（阻塞对应任务）
-- [ ] 0.1 D1 速度显示单位 → 阻塞 2.1
+- [x] 0.1 D1 速度显示单位 → 阻塞 2.1（2026-11-02 用户裁决：按推荐，显示 mm/s、存储 mm/min）
 - [ ] 0.2 D2 位图导入默认行为 → 阻塞 5.6
 - [ ] 0.3 D3 雕刻密度字段复用 → 阻塞 3.3
 - [ ] 0.4 D4 二维码依赖选型（准则八）→ 阻塞 6.4
-- [ ] 0.5 D5 越界判定基准 → 阻塞 1.3
+- [x] 0.5 D5 越界判定基准 → 阻塞 1.3（2026-11-02 用户裁决：按推荐，以画布为准）
 - [ ] 0.6 R23 多画布是否立项（单独架构裁决，不阻塞其余任务）
 
 ## 阶段 1：P0 加工安全链
 ### 1A CAM 防御（`src/core/cam.ts`，单人串行）
-- [ ] 1.1 R2：功率 clamp 函数（UI 与 CAM 共用一处定义）；`buildPass` 入口 clamp；单测“power 150 → 所有 S ≤ S_MAX”。
-- [ ] 1.2 R2：`LaserPanel.build()` 功率上限 100；单测/E2E“输入 150 回显 100”。
-- [ ] 1.3 C2：`orderUnits`（非切割在前、切割内按包含关系内先外后）接入 `generateLaserJobFromUnits`；单测三层嵌套 + 插入顺序打乱。
+- [x] 1.1 R2：功率 clamp 函数（UI 与 CAM 共用一处定义）；`buildPass` 入口 clamp；单测“power 150 → 所有 S ≤ S_MAX”。
+- [x] 1.2 R2：`LaserPanel.build()` 功率上限 100；单测/E2E“输入 150 回显 100”。
+- [x] 1.3 C2：`orderUnits`（非切割在前、切割内按包含关系内先外后）接入 `generateLaserJobFromUnits`；单测三层嵌套 + 插入顺序打乱。
 
 ### 1B 预检核（`src/core/preflight.ts` 新文件，可与 1A 并行）
-- [ ] 1.4 R1：`isOutputObject`、`preflight()` 分组（key = mode|power|speed|repeat）+ `implicit-params`。
-- [ ] 1.5 C1：`out-of-bounds`（依 0.5）；`power-clamped`（依 1.1 的 clamp 函数）。
-- [ ] 1.6 单测：无 laser 对象报警、全显式无报警、同参数同组、越界三种情形、隐藏图层不计入。
+- [x] 1.4 R1：`isOutputObject`、`preflight()` 分组（key = mode|power|speed|repeat）+ `implicit-params`。
+- [x] 1.5 C1：`out-of-bounds`（依 0.5）；`power-clamped`（依 1.1 的 clamp 函数）。
+- [x] 1.6 单测：无 laser 对象报警、全显式无报警、同参数同组、越界三种情形、隐藏图层不计入。
 
 ### 1C 单位换算（`src/renderer/src/lib/units.ts`，可与 1A/1B 并行）
-- [ ] 2.1 R3：`speedToDisplay`/`speedFromDisplay`；`LaserPanel` 速度字段与 i18n 改 mm/s；单测“输入 16 → 存 960”；E2E“导出含 F960”。
+- [x] 2.1 R3：`speedToDisplay`/`speedFromDisplay`；`LaserPanel` 速度字段与 i18n 改 mm/s；单测“输入 16 → 存 960”；E2E“导出含 F960”。
 
 ### 1D 预检 UI（依 1.4–1.6、2.1）
-- [ ] 2.2 R1：`ParamOverview` 挂 `EmptyInspector` 顶部；点行选中组内对象。
-- [ ] 2.3 R1：`PreflightConfirm` 导出闸门接入 `useProjectIO.exportGcode`；E2E“有未设参对象 → 确认框 → 取消不落盘”。
+- [x] 2.2 R1：`ParamOverview` 挂 `EmptyInspector` 顶部；点行选中组内对象。
+- [x] 2.3 R1：`PreflightConfirm` 导出闸门接入 `useProjectIO.exportGcode`；E2E“有未设参对象 → 确认框 → 取消不落盘”。
 
 ## 阶段 2：P1 工作流
 ### 2A CAM 续（`cam.ts` 与 1A 同一人，依 1A 完成）

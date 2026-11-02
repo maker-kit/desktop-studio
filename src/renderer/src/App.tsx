@@ -6,6 +6,7 @@ import { loadClipperBinary } from '../../clipperBinary';
 import { extractCamUnitsWithRaster } from '../../core/cam';
 import { runCam } from '../../worker/workerClient';
 import { UNKNOWN_MATERIAL_ID } from '../../core/material';
+import { preflight } from '../../core/preflight';
 import { availableFontPaths } from '../../core/loaders';
 import { PixiRenderer } from '../../render/pixiRenderer';
 import { changeLanguage, currentLanguage, t } from '../../shell/i18n';
@@ -15,6 +16,7 @@ import { saveLanguage, type ThemeChoice } from '../../shell/preference';
 import { ArrayDialog } from './components/ArrayDialog';
 import { ProcessModeDialog } from './components/ProcessModeDialog';
 import { ImageAdjustPanel } from './components/ImageAdjustPanel';
+import { PreflightConfirm } from './components/PreflightConfirm';
 import { ContextMenu } from './components/ui';
 import { Inspector } from './components/Inspector';
 import { Stage } from './components/Stage';
@@ -29,6 +31,7 @@ import { useContextMenu } from './hooks/useContextMenu';
 import { useImageAdjust } from './hooks/useImageAdjust';
 import { useMeasure } from './hooks/useMeasure';
 import { useNodeEdit } from './hooks/useNodeEdit';
+import { usePreflightConfirm } from './hooks/usePreflightConfirm';
 import { useProjectIO } from './hooks/useProjectIO';
 import { useScene } from './hooks/useScene';
 import { useShortcuts } from './hooks/useShortcuts';
@@ -76,6 +79,7 @@ export function App() {
 
   const { toast, show, showError } = useToast();
   const textDialog = useTextDialog();
+  const preflightConfirm = usePreflightConfirm();
   const node = useNodeEdit({ store, renderer, scene, selection, show });
   const measure = useMeasure({ renderer });
   const laser = useLaserEditor({
@@ -120,6 +124,7 @@ export function App() {
     onViewChange: syncZoom,
     show,
     showError,
+    confirmExport: preflightConfirm.confirm,
   });
 
   const handleReady = useCallback(() => {
@@ -429,6 +434,9 @@ export function App() {
   }, [syncZoom]);
 
   const objects = selectedObjects(scene, selection);
+  // version 变化即场景变化；预检只读包围盒与参数，主线程同步算。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const preflightReport = useMemo(() => preflight(store.project), [store, version]);
   const inspectorTitle = objects.length === 0
     ? t('stage.nothingSelected')
     : objects.length === 1
@@ -507,6 +515,8 @@ export function App() {
               onApplyLaser: (attr) => laser.applyLaser('layer', attr),
               onToggleLayer: toggleLayer,
               onAction: runAction,
+              preflight: preflightReport,
+              onSelectObjects: setSelection,
             } : null}
             selection={objects.length > 0 ? {
               scene,
@@ -553,6 +563,9 @@ export function App() {
           onPlanar={() => setProcessOpen(false)}
           onBatch={applyBatchProcess}
         />
+      ) : null}
+      {preflightConfirm.issues ? (
+        <PreflightConfirm scene={scene} issues={preflightConfirm.issues} onResolve={preflightConfirm.resolve} />
       ) : null}
       {imageOpen ? (
         <ImageAdjustPanel api={imageAdjust} onClose={() => setImageOpen(false)} />

@@ -1,6 +1,7 @@
-import type { LaserAttr, LaserMode, SceneObject, SceneState } from '../../../core/types';
+import type { LaserAttr, SceneObject, SceneState } from '../../../core/types';
 import { t } from '../../../shell/i18n';
 import { Icon } from '../lib/icons';
+import { modeLabel } from '../lib/laserLabels';
 import { CommitNumberInput, CommitTextInput } from './CommitInput';
 import { LaserPanel } from './LaserPanel';
 import { Button, Select } from './ui';
@@ -18,14 +19,6 @@ export interface SelectionInspectorProps {
   onName: (id: string, name: string) => void;
   onLayerId: (id: string, layerId: string) => void;
   onTransform: (id: string, field: TransformField, value: number) => void;
-}
-
-function modeLabel(mode: LaserMode): string {
-  if (mode === 'cut') return t('laser.tabCut');
-  if (mode === 'engrave-line') return t('laser.tabLine');
-  if (mode === 'raster') return t('laser.tabRaster');
-  if (mode === 'depth') return t('laser.depth25');
-  return t('laser.tabFill');
 }
 
 export function SelectionInspector(props: SelectionInspectorProps) {

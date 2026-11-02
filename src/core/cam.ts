@@ -5,6 +5,7 @@ import { offsetGeometry } from './geometryOps';
 import { corePlatform } from './platform';
 import { rasterScan, rgbaToGray, DEFAULT_RASTER_MAP, type RasterSource } from './raster';
 import { clampPower } from './laserLimits';
+import { isOutputObject } from './preflight';
 
 /**
  * G-code 主轴/激光 S 量程上限（power 100% → S_MAX）。
@@ -113,8 +114,7 @@ export function buildPass(unit: CamUnit, order: number): LaserPass | null {
 export function extractCamUnits(project: ProjectState): CamUnit[] {
   const units: CamUnit[] = [];
   for (const object of project.scene.objects.values()) {
-    const layer = project.scene.layers.find((item) => item.id === object.layerId);
-    if (!layer?.visible) continue;
+    if (!isOutputObject(project, object)) continue;
     units.push({
       worldGeometry: transformGeometry(object.geometry, object.transform),
       laser: resolvedLaser(project, object),

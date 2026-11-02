@@ -66,6 +66,9 @@ test('exports G-code', async () => {
 
   await importSvg(page);
   await page.getByTestId('toolbar-export').click();
+  // 导入的 SVG 未设加工参数：导出前检查弹框，确认后才落盘（v11 R1）。
+  await expect(page.getByTestId('preflight-proceed')).toBeVisible();
+  await page.getByTestId('preflight-proceed').click();
 
   await expect.poll(() => readdirSync(outputDir).filter((name) => name.endsWith('.gcode')).length).toBe(1);
   const file = readdirSync(outputDir).find((name) => name.endsWith('.gcode'))!;
@@ -74,6 +77,40 @@ test('exports G-code', async () => {
   expect(gcode).toContain('G1');
   expect(gcode).toContain('M5');
   expect(gcode.length).toBeGreaterThan(50);
+});
+
+test('preflight lists unset parameters and cancelling writes no file', async () => {
+  launched = await launchApp();
+  const { page, outputDir } = launched;
+
+  await importSvg(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('param-overview')).toBeVisible();
+  await expect(page.getByTestId('overview-row').first()).toContainText('Adjust parameters');
+
+  await page.getByTestId('toolbar-export').click();
+  await expect(page.getByTestId('preflight-confirm')).toContainText('no processing parameters');
+  await page.getByTestId('preflight-cancel').click();
+  await expect(page.getByTestId('preflight-confirm')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(readdirSync(outputDir).filter((name) => name.endsWith('.gcode'))).toHaveLength(0);
+});
+
+test('speed is shown in mm/s and stored as mm/min in the exported G-code', async () => {
+  launched = await launchApp();
+  const { page, outputDir } = launched;
+
+  await importSvg(page);
+  // 取消选择 → 右侧是图层激光面板；在图层上设速度 16 mm/s，对象继承图层参数（显式设参，不再弹预检）。
+  await page.keyboard.press('Escape');
+  const speed = page.locator('.laser-panel .field', { hasText: 'Speed (mm/s)' }).locator('input');
+  await speed.fill('16');
+  await speed.press('Enter');
+  await page.getByTestId('toolbar-export').click();
+
+  await expect.poll(() => readdirSync(outputDir).filter((name) => name.endsWith('.gcode')).length).toBe(1);
+  const file = readdirSync(outputDir).find((name) => name.endsWith('.gcode'))!;
+  expect(readFileSync(join(outputDir, file), 'utf8')).toContain('F960');
 });
 
 test('saves a .cavo project and restores it', async () => {

@@ -7,6 +7,7 @@ import { extractCamUnitsWithRaster, laserJobToGcode } from '../../../core/cam';
 import { runCam } from '../../../worker/workerClient';
 import { formatFromName, loadImportFile, mimeForName } from '../../../core/loaders';
 import { downloadBytes, loadCavo, saveCavo } from '../../../core/project';
+import { preflight, type PreflightIssue } from '../../../core/preflight';
 import { t } from '../../../shell/i18n';
 import type { PixiRenderer } from '../../../render/pixiRenderer';
 import type { ImportInput, ToastKind } from '../ui-types';
@@ -22,6 +23,8 @@ interface ProjectIOArgs {
   onViewChange: () => void;
   show: (text: string, kind: ToastKind) => void;
   showError: (error: unknown) => void;
+  /** 导出闸门：有预检问题时由用户决定是否继续。 */
+  confirmExport: (issues: PreflightIssue[]) => Promise<boolean>;
 }
 
 export interface ProjectIOApi {
@@ -44,6 +47,7 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
     onViewChange,
     show,
     showError,
+    confirmExport,
   } = args;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingRef = useRef<((file: ImportInput | null) => void) | null>(null);
@@ -144,12 +148,16 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
       show(t('toast.nothingToExport'), 'error');
       return;
     }
+    if (!(await confirmExport(preflight(store.project).issues))) {
+      show(t('preflight.exportCancelled'), 'ok');
+      return;
+    }
     const job = await runCam(await extractCamUnitsWithRaster(store.project));
     const gcode = laserJobToGcode(job);
     const bytes = new TextEncoder().encode(gcode);
     const saved = await saveBytes('cavo-job.gcode', bytes, 'text/plain');
     if (saved) show(t('toast.exported', { count: job.passes.length }), 'ok');
-  }, [saveBytes, show, store]);
+  }, [confirmExport, saveBytes, show, store]);
 
   return { fileInputRef, handleFileChange, openFile, saveProject, exportGcode };
 }

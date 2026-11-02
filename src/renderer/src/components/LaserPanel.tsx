@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { LaserAttr, LaserMode } from '../../../core/types';
 import { MATERIAL_PRESETS } from '../../../core/material';
 import { clampPower } from '../../../core/laserLimits';
+import { speedFromDisplay, speedToDisplay } from '../lib/units';
 import { t } from '../../../shell/i18n';
 import { formatNumber } from '../lib/format';
 import type { LaserScope } from '../ui-types';
@@ -35,7 +36,7 @@ type NumericKey = 'power' | 'speed' | 'repeat' | 'depth' | 'grayscale' | 'kerf' 
 function toDraft(attr: LaserAttr): Draft {
   return {
     power: formatNumber(attr.power),
-    speed: formatNumber(attr.speed),
+    speed: formatNumber(speedToDisplay(attr.speed)),
     repeat: formatNumber(attr.repeat),
     depth: formatNumber(attr.depth ?? 0),
     grayscale: formatNumber(attr.grayscale ?? 100),
@@ -63,7 +64,10 @@ function build(draft: Draft, attr: LaserAttr, mode: LaserMode): LaserAttr {
     ...attr,
     mode,
     power: clampPower(read(draft.power, attr.power)),
-    speed: Math.max(1, read(draft.speed, attr.speed)),
+    // 未改动的显示值保持原存储值，避免 mm/s 取整把 2500 悄悄改成 2502。
+    speed: draft.speed === formatNumber(speedToDisplay(attr.speed))
+      ? attr.speed
+      : Math.max(1, speedFromDisplay(read(draft.speed, speedToDisplay(attr.speed)))),
     repeat: Math.max(1, Math.round(read(draft.repeat, attr.repeat))),
     depth: Math.max(0, read(draft.depth, attr.depth ?? 0)),
     grayscale: Math.min(100, Math.max(0, read(draft.grayscale, attr.grayscale ?? 100))),
@@ -165,7 +169,7 @@ export function LaserPanel({ scope, attr, materialId, onApply, onMaterial }: Las
       </label>
       <div className="field-grid two">
         {field(t('laser.power'), 'power')}
-        {field(t('laser.speed'), 'speed', 10)}
+        {field(t('laser.speed'), 'speed', 1)}
       </div>
       <div className="field-grid two">
         {field(t('laser.repeat'), 'repeat')}

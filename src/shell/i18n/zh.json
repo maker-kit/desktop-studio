@@ -110,7 +110,7 @@
     "engrave": "雕刻",
     "depth25": "2.5D 深度",
     "power": "功率",
-    "speed": "速度 (mm/min)",
+    "speed": "速度 (mm/s)",
     "repeat": "重复",
     "depth": "深度",
     "grayPower": "灰度功率 %",
@@ -335,5 +335,17 @@
   "text": {
     "edit": "编辑文字",
     "meta": "文字"
+  },
+  "preflight": {
+    "overview": "参数总览",
+    "objects": "{{count}} 个对象",
+    "adjust": "请调整参数",
+    "title": "导出前请确认",
+    "proceed": "仍然导出",
+    "implicit": "{{count}} 个对象未设置加工参数（{{names}}），将按默认参数加工：{{mode}}、功率 {{power}}%",
+    "outOfBounds": "{{count}} 个对象超出画布范围（{{names}}）",
+    "powerClamped": "{{count}} 个对象功率超出 0–100%（{{names}}），已按范围内的值输出",
+    "nothing": "没有可加工的对象（图层可能都已隐藏）",
+    "exportCancelled": "已取消导出"
   }
 }
