@@ -131,7 +131,8 @@
     "scanBi": "Bidirectional",
     "scanUni": "Unidirectional",
     "airAssist": "Air assist",
-    "resume": "Resume after break"
+    "resume": "Resume after break",
+    "density": "Density (line spacing mm)"
   },
   "selection": {
     "title": "Selection",

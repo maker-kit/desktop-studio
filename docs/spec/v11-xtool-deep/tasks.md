@@ -6,8 +6,8 @@
 
 ## 阶段 0：开工前裁决（阻塞对应任务）
 - [x] 0.1 D1 速度显示单位 → 阻塞 2.1（2026-11-02 用户裁决：按推荐，显示 mm/s、存储 mm/min）
-- [ ] 0.2 D2 位图导入默认行为 → 阻塞 5.6
-- [ ] 0.3 D3 雕刻密度字段复用 → 阻塞 3.3
+- [x] 0.2 D2 位图导入默认行为 → 阻塞 5.6（2026-11-02 用户裁决：按推荐，保留位图、描摹显式）
+- [x] 0.3 D3 雕刻密度字段复用 → 阻塞 3.3（2026-11-02 用户裁决：按推荐，复用 rasterLineInterval）
 - [ ] 0.4 D4 二维码依赖选型（准则八）→ 阻塞 6.4
 - [x] 0.5 D5 越界判定基准 → 阻塞 1.3（2026-11-02 用户裁决：按推荐，以画布为准）
 - [ ] 0.6 R23 多画布是否立项（单独架构裁决，不阻塞其余任务）
@@ -34,7 +34,7 @@
 ### 2A CAM 续（`cam.ts` 与 1A 同一人，依 1A 完成）
 - [x] 3.1 R4：`SceneObject.output?` + `SetObjectOutputCommand`；`extractCamUnits` 改用 `isOutputObject`；渲染降 alpha；参数面板“执行”开关；单测 + 往返。
 - [x] 3.2 R4：`preflight` 不计 `output === false`（单测）。
-- [ ] 3.3 R10：填充行距读 `rasterLineInterval`（依 0.3），缺省行为不变；`LaserPanel` 填充分支显示“雕刻密度（行距 mm）”；单测行距减半→行数约翻倍。
+- [x] 3.3 R10：填充行距读 `rasterLineInterval`（依 0.3），缺省行为不变；`LaserPanel` 填充分支显示“雕刻密度（行距 mm）”；单测行距减半→行数约翻倍。
 
 ### 2B 工程上下文区（右侧面板，单人串行）
 - [x] 4.1 R5：`CanvasState.material?` + `SetCanvasMaterialCommand`（合并对 implicit 对象的填参，一步撤销）。

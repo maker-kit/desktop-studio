@@ -106,3 +106,17 @@ describe('C2 processing order', () => {
     expect(width(paths[1])).toBeCloseTo(100);
   });
 });
+
+describe('R10 engraving density (D3)', () => {
+  it('keeps the historical spacing when unset and follows rasterLineInterval when set', async () => {
+    const { lineInterval } = await import('./laserLimits');
+    expect(lineInterval({ mode: 'engrave' })).toBe(0.6);
+    expect(lineInterval({ mode: 'depth' })).toBe(1.0);
+    expect(lineInterval({ mode: 'raster' })).toBe(0.1);
+    const lines = (interval?: number) =>
+      generateLaserJob(project(rect(0, 0, 30, { mode: 'engrave', rasterLineInterval: interval }, 'f'))).passes[0].paths.length;
+    const base = lines(undefined);
+    expect(lines(0.6)).toBe(base);
+    expect(lines(0.3) / base).toBeCloseTo(2, 0);
+  });
+});

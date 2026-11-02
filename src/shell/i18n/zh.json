@@ -131,7 +131,8 @@
     "scanBi": "双向",
     "scanUni": "单向",
     "airAssist": "气泵",
-    "resume": "断点续雕"
+    "resume": "断点续雕",
+    "density": "雕刻密度（行距 mm）"
   },
   "selection": {
     "title": "选择",

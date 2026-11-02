@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LaserAttr, LaserMode } from '../../../core/types';
-import { clampPower } from '../../../core/laserLimits';
+import { clampPower, lineInterval } from '../../../core/laserLimits';
 import { speedFromDisplay, speedToDisplay } from '../lib/units';
 import { t } from '../../../shell/i18n';
 import { formatNumber } from '../lib/format';
@@ -45,7 +45,7 @@ function toDraft(attr: LaserAttr): Draft {
     airAssist: attr.airAssist ?? true,
     resumeFromBreak: attr.resumeFromBreak ?? false,
     scanMode: attr.scanMode ?? 'bi',
-    rasterLineInterval: formatNumber(attr.rasterLineInterval ?? 0.1),
+    rasterLineInterval: formatNumber(lineInterval(attr)),
   };
 }
 
@@ -76,7 +76,10 @@ function build(draft: Draft, attr: LaserAttr, mode: LaserMode): LaserAttr {
     airAssist: draft.airAssist,
     resumeFromBreak: draft.resumeFromBreak,
     scanMode: draft.scanMode,
-    rasterLineInterval: Math.max(0.01, read(draft.rasterLineInterval, attr.rasterLineInterval ?? 0.1)),
+    // 未改动的默认值保持未设置：换模式时跟随该模式的默认行距（旧工程行为不变）。
+    rasterLineInterval: draft.rasterLineInterval === formatNumber(lineInterval(attr))
+      ? attr.rasterLineInterval
+      : Math.max(0.05, read(draft.rasterLineInterval, lineInterval(attr))),
   };
 }
 
@@ -93,7 +96,7 @@ function sameLaser(a: LaserAttr, b: LaserAttr): boolean {
     && (a.airAssist ?? true) === (b.airAssist ?? true)
     && (a.resumeFromBreak ?? false) === (b.resumeFromBreak ?? false)
     && (a.scanMode ?? 'bi') === (b.scanMode ?? 'bi')
-    && (a.rasterLineInterval ?? 0.1) === (b.rasterLineInterval ?? 0.1);
+    && a.rasterLineInterval === b.rasterLineInterval;
 }
 
 export function LaserPanel({ scope, attr, onApply, onGridTest }: LaserPanelProps) {
@@ -183,6 +186,7 @@ export function LaserPanel({ scope, attr, onApply, onGridTest }: LaserPanelProps
             {field(t('laser.depth'), 'depth', 0.1)}
             {field(t('laser.grayPower'), 'grayscale', 5)}
           </div>
+          {field(t('laser.density'), 'rasterLineInterval', 0.05)}
           <label className="field">
             <span>{t('laser.scanMode')}</span>
             <Select
@@ -198,7 +202,7 @@ export function LaserPanel({ scope, attr, onApply, onGridTest }: LaserPanelProps
       {mode === 'engrave-line' ? field(t('laser.grayPower'), 'grayscale', 5) : null}
       {mode === 'raster' ? (
         <>
-          {field(t('laser.rasterLineInterval'), 'rasterLineInterval', 0.05)}
+          {field(t('laser.density'), 'rasterLineInterval', 0.05)}
           <label className="field">
             <span>{t('laser.scanMode')}</span>
             <Select

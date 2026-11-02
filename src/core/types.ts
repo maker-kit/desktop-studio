@@ -66,7 +66,7 @@ export interface LaserAttr {
   /** Overcut in mm past the start point (cut). */
   overcut?: number;
   resumeFromBreak?: boolean;
-  /** 真 2.5D 栅格雕刻：扫描行间距 mm（≈DPI）。默认 0.1。 */
+  /** 雕刻密度：扫描行间距 mm。填充雕刻与图像雕刻共用（D3）；缺省值见 laserLimits.lineInterval。 */
   rasterLineInterval?: number;
   /** 真 2.5D：灰度→功率曲线弯曲度，1=线性。可配（材料响应不同）。 */
   rasterGamma?: number;

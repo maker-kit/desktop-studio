@@ -4,7 +4,7 @@ import { resolvedLaser } from './commands';
 import { offsetGeometry } from './geometryOps';
 import { corePlatform } from './platform';
 import { rasterScan, rgbaToGray, DEFAULT_RASTER_MAP, type RasterSource } from './raster';
-import { clampPower } from './laserLimits';
+import { clampPower, lineInterval } from './laserLimits';
 import { isOutputObject } from './preflight';
 
 /**
@@ -53,7 +53,7 @@ export function buildPass(unit: CamUnit, order: number): LaserPass | null {
       gamma: laser.rasterGamma ?? DEFAULT_RASTER_MAP.gamma,
       white: laser.rasterWhite ?? DEFAULT_RASTER_MAP.white,
     };
-    const rows = rasterScan(unit.raster, map, laser.rasterLineInterval ?? 0.1, laser.scanMode ?? 'bi');
+    const rows = rasterScan(unit.raster, map, lineInterval(laser), laser.scanMode ?? 'bi');
     if (rows.length === 0) return null;
     return {
       mode: 'raster',
@@ -83,7 +83,7 @@ export function buildPass(unit: CamUnit, order: number): LaserPass | null {
       paths.push(...outline.open.map((path) => path.map((point) => ({ ...point }))));
     }
   } else {
-    paths = hatchGeometry(worldGeometry, laser.mode === 'depth' ? 1.0 : 0.6);
+    paths = hatchGeometry(worldGeometry, lineInterval(laser));
   }
   paths = laser.mode === 'cut'
     ? orderCutPaths(paths)
@@ -257,7 +257,7 @@ function hatchGeometry(geometry: ReturnType<typeof transformGeometry>, spacing: 
   if (contours.length === 0) return [];
   const bounds = geometryBounds(geometry);
   const paths: Point[][] = [];
-  const safeSpacing = Math.max(0.2, spacing);
+  const safeSpacing = Math.max(0.05, spacing);
   for (let y = bounds.y + safeSpacing / 2; y < bounds.y + bounds.height; y += safeSpacing) {
     const intersections: number[] = [];
     for (const contour of contours) {
