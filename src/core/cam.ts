@@ -4,6 +4,7 @@ import { resolvedLaser } from './commands';
 import { offsetGeometry } from './geometryOps';
 import { corePlatform } from './platform';
 import { rasterScan, rgbaToGray, DEFAULT_RASTER_MAP, type RasterSource } from './raster';
+import { clampPower } from './laserLimits';
 
 /**
  * G-code 主轴/激光 S 量程上限（power 100% → S_MAX）。
@@ -38,7 +39,9 @@ export interface CamUnit {
  * 返回 null 表示该对象无可加工路径（跳过）。
  */
 export function buildPass(unit: CamUnit, order: number): LaserPass | null {
-  const { worldGeometry, laser } = unit;
+  const { worldGeometry } = unit;
+  // 防御外部数据（.cavo、未经 UI 的 Command）：功率一律压回 0–100。
+  const laser = { ...unit.laser, power: clampPower(unit.laser.power) };
 
   // 真 2.5D：逐像素灰度→功率调制。需栅格源，缺则跳过（无可加工数据）。
   if (laser.mode === 'raster') {
@@ -81,7 +84,9 @@ export function buildPass(unit: CamUnit, order: number): LaserPass | null {
   } else {
     paths = hatchGeometry(worldGeometry, laser.mode === 'depth' ? 1.0 : 0.6);
   }
-  paths = sortPaths(paths, laser.scanMode !== 'uni');
+  paths = laser.mode === 'cut'
+    ? orderCutPaths(paths)
+    : sortPaths(paths, laser.scanMode !== 'uni');
   if (paths.length === 0) return null;
   const repeat = laser.mode === 'depth'
     ? Math.max(laser.repeat, Math.ceil(Math.max(0, laser.depth ?? 0) / 0.1))
@@ -144,11 +149,31 @@ export async function extractCamUnitsWithRaster(project: ProjectState): Promise<
   return units;
 }
 
+/**
+ * 加工顺序（C2）：先雕后切，切割内先内后外。
+ * 外轮廓先切断，零件会掉落或移位，之后的雕刻/内孔就会错位，造成废件。
+ * - 非切割单元在前，切割单元在后；同类内保持插入顺序（稳定排序）。
+ * - 切割单元按包含深度降序：被越多切割单元包围盒包含者越先切。
+ */
+export function orderUnits(units: CamUnit[]): CamUnit[] {
+  const engrave = units.filter((unit) => unit.laser.mode !== 'cut');
+  const cuts = units.filter((unit) => unit.laser.mode === 'cut');
+  const bounds = cuts.map((unit) => geometryBounds(unit.worldGeometry));
+  const depth = bounds.map((inner, index) =>
+    bounds.filter((outer, other) => other !== index && containsRect(outer, inner)).length,
+  );
+  const orderedCuts = cuts
+    .map((unit, index) => ({ unit, index, depth: depth[index] }))
+    .sort((a, b) => b.depth - a.depth || a.index - b.index)
+    .map((entry) => entry.unit);
+  return [...engrave, ...orderedCuts];
+}
+
 /** 由纯数据单元生成 LaserJob（Worker 与主线程共用）。 */
 export function generateLaserJobFromUnits(units: CamUnit[]): LaserJob {
   const passes: LaserPass[] = [];
   let order = 0;
-  for (const unit of units) {
+  for (const unit of orderUnits(units)) {
     const pass = buildPass(unit, order);
     if (pass) {
       passes.push(pass);
@@ -291,6 +316,36 @@ function sortPaths(paths: Point[][], allowFlip = true): Point[][] {
     cursor = next[next.length - 1];
   }
   return result;
+}
+
+type Bounds = { x: number; y: number; width: number; height: number };
+
+/** outer 的包围盒严格大于且完全覆盖 inner。 */
+function containsRect(outer: Bounds, inner: Bounds): boolean {
+  const eps = 1e-6;
+  return outer.width * outer.height > inner.width * inner.height + eps
+    && outer.x <= inner.x + eps
+    && outer.y <= inner.y + eps
+    && outer.x + outer.width >= inner.x + inner.width - eps
+    && outer.y + outer.height >= inner.y + inner.height - eps;
+}
+
+function pathBounds(path: Point[]): Bounds {
+  const xs = path.map((point) => point.x);
+  const ys = path.map((point) => point.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
+}
+
+/** 同一切割 pass 内：先切被包含的轮廓（内孔），再切外轮廓；同深度内按最近邻排序。 */
+function orderCutPaths(paths: Point[][]): Point[][] {
+  const bounds = paths.map(pathBounds);
+  const depth = bounds.map((inner, index) =>
+    bounds.filter((outer, other) => other !== index && containsRect(outer, inner)).length,
+  );
+  const levels = [...new Set(depth)].sort((a, b) => b - a);
+  return levels.flatMap((level) => sortPaths(paths.filter((_path, index) => depth[index] === level)));
 }
 
 function distanceBetween(a: Point, b: Point): number {

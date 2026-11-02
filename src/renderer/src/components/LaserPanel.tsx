@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { LaserAttr, LaserMode } from '../../../core/types';
 import { MATERIAL_PRESETS } from '../../../core/material';
+import { clampPower } from '../../../core/laserLimits';
 import { t } from '../../../shell/i18n';
 import { formatNumber } from '../lib/format';
 import type { LaserScope } from '../ui-types';
@@ -61,7 +62,7 @@ function build(draft: Draft, attr: LaserAttr, mode: LaserMode): LaserAttr {
   return {
     ...attr,
     mode,
-    power: Math.max(0, read(draft.power, attr.power)),
+    power: clampPower(read(draft.power, attr.power)),
     speed: Math.max(1, read(draft.speed, attr.speed)),
     repeat: Math.max(1, Math.round(read(draft.repeat, attr.repeat))),
     depth: Math.max(0, read(draft.depth, attr.depth ?? 0)),

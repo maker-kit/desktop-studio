@@ -8,6 +8,7 @@ export * from './geometry';
 export * from './geometryOps';
 export * from './cam';
 export * from './material';
+export * from './laserLimits';
 export * from './nodeOps';
 export * from './imageOps';
 export * from './raster';
