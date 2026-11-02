@@ -2,11 +2,9 @@ import type { LaserAttr, SceneObject, SceneState } from '../../../core/types';
 import { t } from '../../../shell/i18n';
 import { Icon } from '../lib/icons';
 import { modeLabel } from '../lib/laserLabels';
-import { CommitNumberInput, CommitTextInput } from './CommitInput';
+import { CommitTextInput } from './CommitInput';
 import { LaserPanel } from './LaserPanel';
 import { Button, Select, Switch } from './ui';
-
-type TransformField = 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation';
 
 export interface SelectionInspectorProps {
   scene: SceneState;
@@ -17,7 +15,6 @@ export interface SelectionInspectorProps {
   onAction: (action: string) => void;
   onName: (id: string, name: string) => void;
   onLayerId: (id: string, layerId: string) => void;
-  onTransform: (id: string, field: TransformField, value: number) => void;
 }
 
 export function SelectionInspector(props: SelectionInspectorProps) {
@@ -54,40 +51,15 @@ export function SelectionInspector(props: SelectionInspectorProps) {
                 <strong>{first.text.content.replace(/\n/g, ' / ')} · {first.text.size}mm</strong>
               </div>
             ) : null}
-            <div className="field-grid two">
-              <label className="field">
-                <span>X</span>
-                <CommitNumberInput value={first.transform.x} dataTransform="x" onCommit={(value) => props.onTransform(first.id, 'x', value)} />
-              </label>
-              <label className="field">
-                <span>Y</span>
-                <CommitNumberInput value={first.transform.y} dataTransform="y" onCommit={(value) => props.onTransform(first.id, 'y', value)} />
-              </label>
-            </div>
-            <div className="field-grid two">
-              <label className="field">
-                <span>{t('selection.scaleX')}</span>
-                <CommitNumberInput value={first.transform.scaleX} step={0.1} dataTransform="scaleX" onCommit={(value) => props.onTransform(first.id, 'scaleX', value)} />
-              </label>
-              <label className="field">
-                <span>{t('selection.scaleY')}</span>
-                <CommitNumberInput value={first.transform.scaleY} step={0.1} dataTransform="scaleY" onCommit={(value) => props.onTransform(first.id, 'scaleY', value)} />
-              </label>
-            </div>
-            <div className="field-grid two">
-              <label className="field">
-                <span>{t('selection.rotation')}</span>
-                <CommitNumberInput value={first.transform.rotation} dataTransform="rotation" onCommit={(value) => props.onTransform(first.id, 'rotation', value)} />
-              </label>
-              <label className="field">
-                <span>{t('layers.layer')}</span>
-                <Select data-field="layerId" value={first.layerId} onChange={(event) => props.onLayerId(first.id, event.target.value)}>
-                  {scene.layers.map((layer) => (
-                    <option key={layer.id} value={layer.id}>{layer.name}</option>
-                  ))}
-                </Select>
-              </label>
-            </div>
+            {/* 位置/尺寸/旋转已迁到画布上方的上下文栏（R7），这里不再保留第二套入口。 */}
+            <label className="field">
+              <span>{t('layers.layer')}</span>
+              <Select data-field="layerId" value={first.layerId} onChange={(event) => props.onLayerId(first.id, event.target.value)}>
+                {scene.layers.map((layer) => (
+                  <option key={layer.id} value={layer.id}>{layer.name}</option>
+                ))}
+              </Select>
+            </label>
           </div>
           <div className="section">
             <div className="section-title">

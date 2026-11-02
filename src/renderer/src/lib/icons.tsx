@@ -24,6 +24,7 @@ const ICONS: Record<string, ReactNode> = {
   play: <path d="M8 5l11 7-11 7V5z" />,
   code: <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" />,
   fit: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4v-9z" />,
   image: (
     <>

@@ -331,8 +331,10 @@
     "alignBottom": "Bottom",
     "simplify": "Simplify",
     "tolerance": "Tolerance",
-    "exit": "Exit",
-    "enter": "Edit nodes"
+    "exit": "Done",
+    "enter": "Edit nodes",
+    "x": "Node X (mm)",
+    "y": "Node Y (mm)"
   },
   "text": {
     "edit": "Edit text",
@@ -372,5 +374,30 @@
     "detail": "Your changes will be lost if you don't save them.",
     "discard": "Don't Save",
     "marker": "Unsaved changes"
+  },
+  "ctxbar": {
+    "flipH": "Flip H",
+    "flipV": "Flip V",
+    "editText": "Edit text",
+    "nodes": "Edit nodes",
+    "weld": "Weld",
+    "adjust": "Adjust",
+    "cutout": "Cutout",
+    "crop": "Crop",
+    "mask": "Mask",
+    "trace": "Trace",
+    "ai": "AI edit",
+    "notYet": "Not available yet",
+    "lockRatio": "Lock aspect ratio",
+    "align": "Align",
+    "distribute": "Distribute",
+    "align-left": "Align left",
+    "align-center-x": "Center horizontally",
+    "align-right": "Align right",
+    "align-top": "Align top",
+    "align-center-y": "Center vertically",
+    "align-bottom": "Align bottom",
+    "distribute-x": "Distribute horizontally",
+    "distribute-y": "Distribute vertically"
   }
 }

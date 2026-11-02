@@ -40,6 +40,10 @@ export interface NodeEditApi {
   pointerMove: (event: PointerEvent) => boolean;
   pointerUp: () => boolean;
   action: (action: string) => void;
+  /** 当前选中节点的世界坐标（mm）；未选节点为 null（R8）。 */
+  selectedPoint: Point | null;
+  /** 把当前选中节点移到世界坐标（一次撤销）。 */
+  moveSelectedTo: (world: Point) => void;
 }
 
 export function useNodeEdit(args: NodeEditArgs): NodeEditApi {
@@ -47,6 +51,7 @@ export function useNodeEdit(args: NodeEditArgs): NodeEditApi {
   const nodeRef = useRef<NodeEditState | null>(null);
   const [active, setActive] = useState(false);
   const [tolerance, setTolerance] = useState(0.5);
+  const [selectedPoint, setSelectedPoint] = useState<Point | null>(null);
   const sceneRef = useRef(scene);
   sceneRef.current = scene;
   const selectionRef = useRef(selection);
@@ -73,11 +78,13 @@ export function useNodeEdit(args: NodeEditArgs): NodeEditApi {
     const state = nodeRef.current;
     if (!state) {
       renderer.setNodeEdit(null);
+      setSelectedPoint(null);
       return;
     }
     const object = sceneRef.current.objects.get(state.objectId);
     if (!object) {
       renderer.setNodeEdit(null);
+      setSelectedPoint(null);
       return;
     }
     const entries = entriesFor(state);
@@ -87,16 +94,18 @@ export function useNodeEdit(args: NodeEditArgs): NodeEditApi {
     const marked = state.marked
       .map((locator) => entries.findIndex((entry) => sameLocator(entry.locator, locator)))
       .filter((index) => index >= 0);
-    renderer.setNodeEdit({
-      points: entries.map((entry) => transformPoint(entry.point, object.transform)),
-      selected,
-      marked,
-    });
+    const points = entries.map((entry) => transformPoint(entry.point, object.transform));
+    renderer.setNodeEdit({ points, selected, marked });
+    const point = selected >= 0 ? points[selected] : null;
+    setSelectedPoint((current) =>
+      current && point && current.x === point.x && current.y === point.y ? current : point,
+    );
   }, [entriesFor, renderer]);
 
   const exit = useCallback(() => {
     nodeRef.current = null;
     setActive(false);
+    setSelectedPoint(null);
     renderer.setNodeEdit(null);
   }, [renderer]);
 
@@ -273,7 +282,17 @@ export function useNodeEdit(args: NodeEditArgs): NodeEditApi {
     sync();
   }, [commitGeometry, exit, show, sync, tolerance]);
 
+  const moveSelectedTo = useCallback((world: Point) => {
+    const state = nodeRef.current;
+    if (!state?.locator) return;
+    const object = sceneRef.current.objects.get(state.objectId);
+    if (!object) return;
+    commitGeometry(moveNode(state.geometry, state.locator, inverseTransformPoint(world, object.transform)), 'Move node');
+  }, [commitGeometry]);
+
   return {
+    selectedPoint,
+    moveSelectedTo,
     active,
     tolerance,
     setTolerance,

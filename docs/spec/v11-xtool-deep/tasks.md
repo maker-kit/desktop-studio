@@ -42,11 +42,11 @@
 - [x] 4.3 R14：`JobActions`（预览/加工）常驻右侧底部 + 设备状态“未连接”；未连接“加工”= 导出（走 2.3 闸门）；`Titlebar` 删预览/导出。
 
 ### 2C 画布上下文（单人串行）
-- [ ] 4.4 R7：`ContextToolbar`（配置表驱动）；X/Y/W/H/锁/角度走 `TransformObjectsCommand`；排列/对齐复用 `ArrangeCommand`。
-- [ ] 4.5 R7：`mirrorGeometry` + 翻转（`ReplaceGeometryCommand`）；单测两次翻转还原。
-- [ ] 4.6 R7：文字分支（字号/行距/字体/焊接/变形/偏移入口，续接 v5 R3）；位图分支（R9 入口，未实现项置灰）。
-- [ ] 4.7 R7：`SelectionInspector` 删去已迁出的变换字段。
-- [ ] 4.8 R8：NodeBar 节点 X/Y 输入（`moveNode` → `ReplaceGeometryCommand`）；“退出”→“完成编辑”；单测。
+- [x] 4.4 R7：`ContextToolbar`（配置表驱动）；X/Y/W/H/锁/角度走 `TransformObjectsCommand`；排列/对齐复用 `ArrangeCommand`。
+- [x] 4.5 R7：`mirrorGeometry` + 翻转（`ReplaceGeometryCommand`）；单测两次翻转还原。
+- [x] 4.6 R7：文字分支（字号/行距/字体/焊接/变形/偏移入口，续接 v5 R3）；位图分支（R9 入口，未实现项置灰）。
+- [x] 4.7 R7：`SelectionInspector` 删去已迁出的变换字段。
+- [x] 4.8 R8：NodeBar 节点 X/Y 输入（`moveNode` → `ReplaceGeometryCommand`）；“退出”→“完成编辑”；单测。
 
 ### 2D 抽屉与应用中心
 - [ ] 5.1 R11：`ui/Drawer` 通用抽屉组件。

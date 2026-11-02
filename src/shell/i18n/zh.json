@@ -331,8 +331,10 @@
     "alignBottom": "底",
     "simplify": "简化",
     "tolerance": "容差",
-    "exit": "退出",
-    "enter": "编辑节点"
+    "exit": "完成编辑",
+    "enter": "编辑节点",
+    "x": "节点 X (mm)",
+    "y": "节点 Y (mm)"
   },
   "text": {
     "edit": "编辑文字",
@@ -372,5 +374,30 @@
     "detail": "不保存的话，这些修改会丢失。",
     "discard": "不保存",
     "marker": "有未保存的修改"
+  },
+  "ctxbar": {
+    "flipH": "水平翻转",
+    "flipV": "垂直翻转",
+    "editText": "编辑文字",
+    "nodes": "编辑节点",
+    "weld": "焊接",
+    "adjust": "调整",
+    "cutout": "抠图",
+    "crop": "裁剪",
+    "mask": "蒙版",
+    "trace": "描摹",
+    "ai": "AI 编辑",
+    "notYet": "暂未支持",
+    "lockRatio": "锁定宽高比",
+    "align": "对齐",
+    "distribute": "分布",
+    "align-left": "左对齐",
+    "align-center-x": "水平居中",
+    "align-right": "右对齐",
+    "align-top": "顶对齐",
+    "align-center-y": "垂直居中",
+    "align-bottom": "底对齐",
+    "distribute-x": "水平分布",
+    "distribute-y": "垂直分布"
   }
 }

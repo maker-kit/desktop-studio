@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LaserJob } from '../../core/types';
+import type { ArrangeMode } from '../../core/commands';
 import { SceneStore } from '../../core/store';
 import { initGeometryOps } from '../../core/geometryOps';
 import { loadClipperBinary } from '../../clipperBinary';
@@ -17,6 +18,7 @@ import { ProcessModeDialog } from './components/ProcessModeDialog';
 import { ImageAdjustPanel } from './components/ImageAdjustPanel';
 import { PreflightConfirm } from './components/PreflightConfirm';
 import { ContextMenu } from './components/ui';
+import { ContextToolbar } from './components/ContextToolbar';
 import { Inspector } from './components/Inspector';
 import { JobActions } from './components/JobActions';
 import { JobContextBar } from './components/JobContextBar';
@@ -171,6 +173,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     renameObject,
     moveToLayer,
     transformObject,
+    setSelectionBox,
+    flipSelection,
   } = editor;
   const { addText, editTextObject } = textObjects;
 
@@ -254,10 +258,10 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     else if (action === 'boolean-intersect') await booleanSelection('intersect');
     else if (action === 'boolean-difference') await booleanSelection('difference');
     else if (action === 'duplicate') arrange('duplicate');
-    else if (action === 'align-left') arrange('left');
-    else if (action === 'align-center-x') arrange('center-x');
-    else if (action === 'align-top') arrange('top');
-    else if (action === 'distribute-x') arrange('distribute-x');
+    else if (action.startsWith('align-')) arrange(action.slice('align-'.length) as ArrangeMode);
+    else if (action === 'distribute-x' || action === 'distribute-y') arrange(action);
+    else if (action === 'flip-horizontal') flipSelection('horizontal');
+    else if (action === 'flip-vertical') flipSelection('vertical');
     else if (action === 'array-open') {
       if (selectionRef.current.length === 0) show(t('toast.arrayNeedsSelection'), 'error');
       else setArrayOpen(true);
@@ -277,6 +281,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     booleanSelection,
     deleteSelection,
     editTextObject,
+    flipSelection,
     io,
     node,
     measure,
@@ -522,6 +527,14 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
             toast={toast}
             onReady={handleReady}
             onContextMenu={contextMenu.onContextMenu}
+            contextBar={(
+              <ContextToolbar
+                objects={objects}
+                onBox={setSelectionBox}
+                onRotation={(id, degrees) => transformObject(id, 'rotation', degrees)}
+                onAction={runAction}
+              />
+            )}
             onFit={() => {
               renderer.fit();
               syncZoom();
@@ -558,7 +571,6 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
               onAction: runAction,
               onName: renameObject,
               onLayerId: moveToLayer,
-              onTransform: transformObject,
             } : null}
             context={(
               <JobContextBar

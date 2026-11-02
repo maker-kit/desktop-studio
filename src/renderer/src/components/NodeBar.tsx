@@ -1,11 +1,36 @@
 import { t } from '../../../shell/i18n';
 import type { NodeEditApi } from '../hooks/useNodeEdit';
+import { CommitNumberInput } from './CommitInput';
 import { Button, NumberInput } from './ui';
 
 export function NodeBar({ node }: { node: NodeEditApi }) {
   return (
     <div id="node-bar" className="node-bar" hidden={!node.active} data-testid="node-bar">
       <span className="node-bar-title">{t('nodes.title')}</span>
+      <label className="node-bar-field">
+        <span>X</span>
+        <CommitNumberInput
+          size="sm"
+          step={0.1}
+          testId="node-x"
+          label={t('nodes.x')}
+          disabled={!node.selectedPoint}
+          value={node.selectedPoint?.x ?? 0}
+          onCommit={(x) => node.selectedPoint && node.moveSelectedTo({ x, y: node.selectedPoint.y })}
+        />
+      </label>
+      <label className="node-bar-field">
+        <span>Y</span>
+        <CommitNumberInput
+          size="sm"
+          step={0.1}
+          testId="node-y"
+          label={t('nodes.y')}
+          disabled={!node.selectedPoint}
+          value={node.selectedPoint?.y ?? 0}
+          onCommit={(y) => node.selectedPoint && node.moveSelectedTo({ x: node.selectedPoint.x, y })}
+        />
+      </label>
       <Button variant="ghost" size="sm" data-testid="node-insert" onClick={() => node.action('node-insert')}>
         {t('nodes.insert')}
       </Button>

@@ -11,6 +11,7 @@ export * from './material';
 export * from './laserLimits';
 export * from './preflight';
 export * from './jobCommands';
+export * from './boxTransform';
 export * from './nodeOps';
 export * from './imageOps';
 export * from './raster';

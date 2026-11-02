@@ -179,6 +179,31 @@ test('going home with unsaved changes asks first; cancel stays, discard leaves',
   await expect(page.getByTestId('home')).toBeVisible();
 });
 
+test('the context bar edits size in mm with a locked ratio and flips the selection', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await page.keyboard.press('r');
+  await expect(page.getByTestId('context-bar')).toHaveAttribute('data-kind', 'path');
+  const width = () => page.evaluate(() => (window as any).__cavoTest.selectionWidth() as number);
+  const before = await width();
+  expect(before).toBeGreaterThan(0);
+
+  await page.getByTestId('ctx-w').fill(String(before * 2));
+  await page.getByTestId('ctx-w').press('Enter');
+  await expect.poll(width).toBeCloseTo(before * 2, 1);
+  const height = Number(await page.getByTestId('ctx-h').inputValue());
+  expect(height).toBeGreaterThan(0);
+
+  await page.getByTestId('ctx-flip-h').click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(width).toBeCloseTo(before, 1);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('context-bar')).toHaveCount(0);
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

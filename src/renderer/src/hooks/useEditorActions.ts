@@ -8,9 +8,13 @@ import {
   DeleteObjectsCommand,
   MutateCommand,
   OffsetCommand,
+  ReplaceGeometryCommand,
   TransformObjectsCommand,
+  TranslateObjectsCommand,
   createObject,
 } from '../../../core/commands';
+import { fitTransformToBox, mirrorGeometry, worldBounds, type BoxTarget } from '../../../core/boxTransform';
+import { unionBounds } from '../../../core/geometry';
 import { geometryFromCircle, geometryFromRect, transformGeometry } from '../../../core/geometry';
 import {
   radialArrayCopies,
@@ -168,6 +172,30 @@ export function useEditorActions(args: EditorActionsArgs) {
     store.execute(new TransformObjectsCommand([id], { [field]: value }));
   }, [store]);
 
+  /**
+   * 上下文栏的 X/Y/W/H（mm，世界包围盒）。单选：位置与尺寸；多选：整体平移到目标位置。
+   */
+  const setSelectionBox = useCallback((target: BoxTarget) => {
+    const sources = selectedSources();
+    if (sources.length === 0) return;
+    if (sources.length === 1) {
+      store.execute(new TransformObjectsCommand([sources[0].id], fitTransformToBox(sources[0], target)));
+      return;
+    }
+    const bounds = unionBounds(sources.map(worldBounds));
+    const dx = target.x === undefined ? 0 : target.x - bounds.x;
+    const dy = target.y === undefined ? 0 : target.y - bounds.y;
+    if (dx === 0 && dy === 0) return;
+    store.execute(new TranslateObjectsCommand(sources.map((object) => object.id), dx, dy));
+  }, [selectedSources, store]);
+
+  const flipSelection = useCallback((axis: 'horizontal' | 'vertical') => {
+    const sources = selectedSources();
+    if (sources.length === 0) return;
+    const geometries = new Map(sources.map((object) => [object.id, mirrorGeometry(object.geometry, axis)]));
+    store.execute(new ReplaceGeometryCommand([...geometries.keys()], geometries, axis === 'horizontal' ? 'Flip horizontal' : 'Flip vertical'));
+  }, [selectedSources, store]);
+
   return {
     addRectangle,
     addCircle,
@@ -182,5 +210,7 @@ export function useEditorActions(args: EditorActionsArgs) {
     renameObject,
     moveToLayer,
     transformObject,
+    setSelectionBox,
+    flipSelection,
   };
 }

@@ -1,4 +1,4 @@
-import type { MouseEvent, RefObject } from 'react';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
 import type { SceneState } from '../../../core/types';
 import type { PixiRenderer } from '../../../render/pixiRenderer';
 import { t } from '../../../shell/i18n';
@@ -22,6 +22,8 @@ interface StageProps {
   onZoomIn: () => void;
   onZoomOut: () => void;
   onContextMenu?: (event: MouseEvent) => void;
+  /** 画布上方的对象上下文栏（R7）；节点模式时由 NodeBar 取代。 */
+  contextBar?: ReactNode;
 }
 
 export function Stage(props: StageProps) {
@@ -47,6 +49,7 @@ export function Stage(props: StageProps) {
         onZoomOut={props.onZoomOut}
         onFit={props.onFit}
       />
+      {props.node.active ? null : props.contextBar}
       <NodeBar node={props.node} />
       <Toast toast={props.toast} />
     </main>

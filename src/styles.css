@@ -544,3 +544,25 @@ button { color: inherit; }
 .home-recent__item:hover { background: var(--fill-weak-hover); }
 .home-recent__item span { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .home-recent__item.is-missing { opacity: 0.55; }
+
+/* v11 · 对象上下文栏 */
+.context-bar {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 32px);
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+}
+.context-bar__group { display: flex; align-items: center; gap: 6px; }
+.context-bar__group + .context-bar__group { padding-left: 10px; border-left: 1px solid var(--line); }
+.context-field { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.context-field .ui-input { width: 68px; }

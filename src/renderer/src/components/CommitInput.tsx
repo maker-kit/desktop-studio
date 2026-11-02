@@ -36,9 +36,13 @@ interface NumberCommitProps {
   onCommit: (value: number) => void;
   step?: number;
   dataTransform?: string;
+  disabled?: boolean;
+  size?: 'sm' | 'md';
+  testId?: string;
+  label?: string;
 }
 
-export function CommitNumberInput({ value, onCommit, step = 1, dataTransform }: NumberCommitProps) {
+export function CommitNumberInput({ value, onCommit, step = 1, dataTransform, disabled, size, testId, label }: NumberCommitProps) {
   const [draft, setDraft] = useState(formatNumber(value));
   useEffect(() => setDraft(formatNumber(value)), [value]);
   const commit = () => {
@@ -47,12 +51,17 @@ export function CommitNumberInput({ value, onCommit, step = 1, dataTransform }: 
       setDraft(formatNumber(value));
       return;
     }
-    if (parsed === value) return;
+    // 未改动的显示值不提交：显示保留 2 位小数，按数值比较会把 98.654 误改成 98.65。
+    if (draft === formatNumber(value) || parsed === value) return;
     onCommit(parsed);
   };
   return (
     <NumberInput
       step={step}
+      size={size}
+      disabled={disabled}
+      aria-label={label}
+      data-testid={testId}
       data-transform={dataTransform}
       value={draft}
       onValueChange={setDraft}
