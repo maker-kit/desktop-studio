@@ -2,21 +2,15 @@ import type { SceneState } from '../../../core/types';
 import type { MaterialTestParams } from '../../../core/materialTest';
 import type { RadialArrayParams, SquareArrayParams } from '../../../core/arrayUtils';
 import type { PreflightConfirmApi } from '../hooks/usePreflightConfirm';
-import type { TextDialogApi } from '../hooks/useTextDialog';
 import type { UnsavedPromptApi } from '../hooks/useUnsavedPrompt';
-import type { TextDialogValue } from '../ui-types';
 import { ArrayDialog, type ArrayKind } from './ArrayDialog';
 import { MaterialTestDialog } from './MaterialTestDialog';
 import { PreflightConfirm } from './PreflightConfirm';
 import { ProcessModeDialog } from './ProcessModeDialog';
-import { TextDialog } from './TextDialog';
 import { UnsavedDialog } from './UnsavedDialog';
 
 interface EditorDialogsProps {
   scene: SceneState;
-  fontPaths: string[];
-  textDialog: TextDialogApi;
-  onConfirmText: (value: TextDialogValue) => void;
   materialTestOpen: boolean;
   onCloseMaterialTest: () => void;
   onInsertMaterialTest: (params: MaterialTestParams) => void;
@@ -35,14 +29,6 @@ interface EditorDialogsProps {
 export function EditorDialogs(props: EditorDialogsProps) {
   return (
     <>
-      {props.textDialog.initial ? (
-        <TextDialog
-          initial={props.textDialog.initial}
-          fontPaths={props.fontPaths}
-          onCancel={() => props.textDialog.close(null)}
-          onConfirm={props.onConfirmText}
-        />
-      ) : null}
       {props.materialTestOpen ? (
         <MaterialTestDialog
           onCancel={props.onCloseMaterialTest}

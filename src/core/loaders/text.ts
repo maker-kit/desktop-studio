@@ -75,7 +75,13 @@ export async function textGeometry(text: string, size = 32, fontPath?: string, l
 }
 
 async function loadFontForText(text: string, explicitPath?: string): Promise<{ font: any; path: string }> {
-  if (explicitPath) return loadFont(explicitPath);
+  // 指定字体缺字时（例如英文字体里改成中文）自动换一个能显示的字体，而不是画出缺字。
+  if (explicitPath) {
+    const chosen = await loadFont(explicitPath);
+    if (fontSupports(chosen.font, text)) return chosen;
+    const fallback = await loadFontForText(text).catch(() => null);
+    return fallback && fontSupports(fallback.font, text) ? fallback : chosen;
+  }
   const paths = await availableFontPaths();
   let first: { font: any; path: string } | null = null;
   for (const candidate of paths) {

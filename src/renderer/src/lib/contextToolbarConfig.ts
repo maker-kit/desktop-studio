@@ -10,6 +10,8 @@ export interface ContextItem {
   /** i18n key。 */
   label: string;
   action: string;
+  /** 有图标的项显示为图标按钮（悬停显示名称），省出工具栏宽度。 */
+  icon?: string;
   kinds: SelectionKind[];
   /** 未实现：显示但置灰（与工具栏占位口径一致）。 */
   disabled?: boolean;
@@ -28,13 +30,13 @@ export function selectionKind(objects: SceneObject[]): SelectionKind {
 const ALL: SelectionKind[] = ['path', 'text', 'bitmap', 'multi'];
 
 export const CONTEXT_ITEMS: ContextItem[] = [
-  { key: 'flip-h', label: 'ctxbar.flipH', action: 'flip-horizontal', kinds: ALL },
-  { key: 'flip-v', label: 'ctxbar.flipV', action: 'flip-vertical', kinds: ALL },
-  { key: 'edit-text', label: 'ctxbar.editText', action: 'edit-text', kinds: ['text'] },
-  { key: 'nodes', label: 'ctxbar.nodes', action: 'toggle-node-edit', kinds: ['path'] },
+  { key: 'flip-h', label: 'ctxbar.flipH', action: 'flip-horizontal', icon: 'flipH', kinds: ALL },
+  { key: 'flip-v', label: 'ctxbar.flipV', action: 'flip-vertical', icon: 'flipV', kinds: ALL },
+  { key: 'edit-text', label: 'ctxbar.editText', action: 'edit-text', icon: 'pen', kinds: ['text'] },
+  { key: 'nodes', label: 'ctxbar.nodes', action: 'toggle-node-edit', icon: 'nodes', kinds: ['path'] },
   { key: 'weld', label: 'ctxbar.weld', action: 'boolean-union', kinds: ['multi'], minSelection: 2 },
-  { key: 'offset-out', label: 'selection.offsetOut', action: 'offset-out', kinds: ['path', 'text', 'multi'] },
-  { key: 'offset-in', label: 'selection.offsetIn', action: 'offset-in', kinds: ['path', 'text', 'multi'] },
+  { key: 'offset-out', label: 'selection.offsetOut', action: 'offset-out', icon: 'offsetOut', kinds: ['path', 'multi'] },
+  { key: 'offset-in', label: 'selection.offsetIn', action: 'offset-in', icon: 'offsetIn', kinds: ['path', 'multi'] },
   { key: 'adjust', label: 'ctxbar.adjust', action: 'image-open', kinds: ['bitmap'] },
   { key: 'cutout', label: 'ctxbar.cutout', action: 'image-cutout', kinds: ['bitmap'], disabled: true },
   { key: 'crop', label: 'ctxbar.crop', action: 'image-crop', kinds: ['bitmap'], disabled: true },

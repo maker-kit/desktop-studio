@@ -24,6 +24,12 @@ const ICONS: Record<string, ReactNode> = {
   play: <path d="M8 5l11 7-11 7V5z" />,
   code: <path d="M8 6l-4 6 4 6M16 6l4 6-4 6" />,
   fit: <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />,
+  flipH: <path d="M12 3v18M9 7l-5 5 5 5V7zM15 7l5 5-5 5V7z" />,
+  flipV: <path d="M3 12h18M7 9l5-5 5 5H7zM7 15l5 5 5-5H7z" />,
+  offsetOut: <path d="M8 8h8v8H8zM4 4h16v16H4z" strokeDasharray="2 2" />,
+  offsetIn: <path d="M4 4h16v16H4zM9 9h6v6H9z" strokeDasharray="2 2" />,
+  nodes: <path d="M5 19L12 5l7 14M4 18h2v2H4zM11 4h2v2h-2zM18 18h2v2h-2z" />,
+  pen: <path d="M4 20l4-1 11-11-3-3L5 16l-1 4zM14 6l3 3" />,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4v-9z" />,
   image: (

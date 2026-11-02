@@ -12,20 +12,6 @@ export interface ToastMessage {
   kind: ToastKind;
 }
 
-export interface TextDialogValue {
-  content: string;
-  size: number;
-  lineHeight: number;
-  fontPath?: string;
-}
-
-export interface TextDialogInitial {
-  content: string;
-  size: number;
-  lineHeight?: number;
-  fontPath?: string;
-}
-
 export interface NodeEditState {
   objectId: string;
   geometry: Geometry2D;

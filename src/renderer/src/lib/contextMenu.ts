@@ -20,6 +20,8 @@ export interface ContextActions {
   offsetSelection: (delta: number) => void | Promise<void>;
   arrange: (mode: ArrangeMode) => void;
   deleteSelection: () => void;
+  /** 原地编辑文字（只在选中单个文字对象时出现）。 */
+  editText?: () => void;
 }
 
 /**
@@ -28,13 +30,18 @@ export interface ContextActions {
  * - 分布（水平/垂直）：选中 < 3 置灰。
  * - 外扩/内缩/复制/删除：选中 < 1 置灰。
  */
-export function buildContextItems(selectionCount: number, actions: ContextActions): ContextMenuItem[] {
+export function buildContextItems(selectionCount: number, actions: ContextActions, canEditText = false): ContextMenuItem[] {
   const n = selectionCount;
   const multi = n >= 2;
   const some = n >= 1;
   const distributable = n >= 3;
 
+  const textItems: ContextMenuItem[] = canEditText && actions.editText
+    ? [{ key: 'edit-text', group: 'edit', label: t('ctx.editText'), disabled: false, run: actions.editText }]
+    : [];
+
   return [
+    ...textItems,
     { key: 'union', group: 'edit', label: t('ctx.union'), disabled: !multi, run: () => actions.booleanSelection('union') },
     { key: 'intersect', group: 'edit', label: t('ctx.intersect'), disabled: !multi, run: () => actions.booleanSelection('intersect') },
     { key: 'difference', group: 'edit', label: t('ctx.difference'), disabled: !multi, run: () => actions.booleanSelection('difference') },

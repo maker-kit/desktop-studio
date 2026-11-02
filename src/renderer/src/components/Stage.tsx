@@ -44,9 +44,12 @@ export function Stage(props: StageProps) {
           )}
         </div>
         <div className="stage-meta">
-          <span id="preview-badge" className={`pill${props.previewActive ? ' active' : ''}`}>
-            {props.previewActive ? t('status.laserPreview') : props.scene.canvas.mode}
-          </span>
+          {/* 选中对象时让位给工具栏；预览中始终显示 */}
+          {!tools || props.previewActive ? (
+            <span id="preview-badge" className={`pill${props.previewActive ? ' active' : ''}`}>
+              {props.previewActive ? t('status.laserPreview') : props.scene.canvas.mode}
+            </span>
+          ) : null}
           <span className="muted" id="stage-size">{sizeLabel}</span>
           <ZoomControls onZoomIn={props.onZoomIn} onZoomOut={props.onZoomOut} onFit={props.onFit} />
         </div>

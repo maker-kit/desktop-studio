@@ -530,7 +530,7 @@ button { color: inherit; }
 .context-bar__group { display: flex; align-items: center; gap: 6px; }
 .context-bar__group + .context-bar__group { padding-left: 8px; border-left: 1px solid var(--line); }
 .context-field { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
-.context-field .ui-input { width: 58px; }
+.context-field .ui-input { width: 54px; }
 
 /* v11 · 抽屉与应用中心 */
 .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }
@@ -590,3 +590,28 @@ button { color: inherit; }
 .image-slider-label strong { color: var(--soft); font-weight: 500; font-variant-numeric: tabular-nums; }
 .image-note { margin: 10px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .ui-drawer .ui-switch-row { margin-bottom: 8px; }
+
+/* 原地编辑文字（贴在文字对象上） */
+.text-edit-overlay {
+  position: fixed;
+  z-index: 20;
+  padding: 4px 6px;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: var(--panel-raised);
+  color: var(--text);
+  font: 16px/1.3 inherit;
+  resize: none;
+  outline: none;
+  box-shadow: var(--shadow-sm);
+}
+
+/* 画布上方工具栏：数字框去掉上下箭头，把宽度留给数值 */
+.stage-tools input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.stage-tools input[type='number']::-webkit-inner-spin-button,
+.stage-tools input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.context-font { flex: 0 0 auto; width: 112px; }
+.context-font select { width: 100%; }
+/* 工具栏控件不被压缩：放不下就整体横向滑动，而不是把下拉框压成 35px */
+.context-bar > *, .context-bar__group > *, .node-bar > * { flex-shrink: 0; }
+.stage-tools .ui-input { padding-left: 5px; padding-right: 5px; font-variant-numeric: tabular-nums; }

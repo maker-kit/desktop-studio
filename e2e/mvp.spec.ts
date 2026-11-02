@@ -292,6 +292,48 @@ test('dragging an object lands where it was released without snapping back first
   expect(result.after.rendered.x).toBeCloseTo(result.during.rendered.x, 5);
 });
 
+test('text: T places default text and edits in place; double-click and right-click re-edit it', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+  const title = page.getByTestId('inspector-title');
+
+  // 不弹窗：直接生成默认文字并进入原地编辑。
+  await page.keyboard.press('t');
+  const editor = page.getByTestId('text-edit');
+  await expect(editor).toBeVisible();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(1);
+  await editor.fill('Hello');
+  await editor.press('Enter');
+  await expect(editor).toHaveCount(0);
+  await expect(title).toHaveText('Hello');
+  await expect(page.getByTestId('ctx-text-style')).toBeVisible();
+
+  // 双击重新编辑；Esc 取消不改内容。
+  const box = (await page.getByTestId('viewport').boundingBox())!;
+  const center = await page.evaluate(() => {
+    const hook = (window as any).__cavoTest;
+    const a = hook.selectionHandleClient('tl');
+    const b = hook.selectionHandleClient('br');
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  });
+  expect(center.x).toBeGreaterThan(box.x);
+  await page.mouse.dblclick(center.x, center.y);
+  await expect(editor).toHaveValue('Hello');
+  await editor.press('Escape');
+  await expect(editor).toHaveCount(0);
+  await expect(title).toHaveText('Hello');
+
+  // 右键菜单“编辑文字”。
+  await page.mouse.click(center.x, center.y, { button: 'right' });
+  await page.getByTestId('context-menu').getByTestId('ctx-edit-text').click();
+  await editor.fill('World');
+  await editor.press('Enter');
+  await expect(title).toHaveText('World');
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(title).toHaveText('Hello');
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

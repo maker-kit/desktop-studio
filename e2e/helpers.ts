@@ -122,12 +122,19 @@ export async function importSvg(page: Page, name = 'shapes.svg'): Promise<void> 
   <rect x="10" y="10" width="60" height="40"/>
   <circle cx="80" cy="70" r="25"/>
 </svg>`;
+  const before = await objectCount(page);
   await openImport(page);
   await page.setInputFiles('#browser-file', {
     name,
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(svg),
   });
+  // 导入是异步的：等对象真正落进画布再返回，避免后续按键（如 Esc 取消选择）抢在导入完成之前。
+  await expect.poll(() => objectCount(page)).toBeGreaterThan(before);
+}
+
+function objectCount(page: Page): Promise<number> {
+  return page.evaluate(() => (window as any).__cavoTest.objectCount() as number);
 }
 
 /** V7：导入入口在「图片」大类的二级浮层里。先点一级图片，再点浮层内的导入项。 */
@@ -165,12 +172,14 @@ export function makeBmp(size = 16): Buffer {
 }
 
 export async function importBitmap(page: Page, name = 'mark.bmp'): Promise<void> {
+  const before = await objectCount(page);
   await openImport(page);
   await page.setInputFiles('#browser-file', {
     name,
     mimeType: 'image/bmp',
     buffer: makeBmp(),
   });
+  await expect.poll(() => objectCount(page)).toBeGreaterThan(before);
 }
 
 export async function expectObjectCount(launched: LaunchedApp, count: number): Promise<void> {

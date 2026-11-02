@@ -99,3 +99,14 @@ describe('buildContextItems run wiring', () => {
     expect(actions.deleteSelection).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('buildContextItems text editing', () => {
+  it('offers "edit text" only for a single text selection and wires it', () => {
+    const actions = { ...mockActions(), editText: vi.fn() };
+    expect(buildContextItems(1, actions).some((item) => item.key === 'edit-text')).toBe(false);
+    const items = buildContextItems(1, actions, true);
+    expect(items[0].key).toBe('edit-text');
+    items[0].run();
+    expect(actions.editText).toHaveBeenCalled();
+  });
+});

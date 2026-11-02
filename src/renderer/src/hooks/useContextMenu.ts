@@ -5,6 +5,8 @@ import { buildContextItems, type ContextActions, type ContextMenuItem } from '..
 interface ContextMenuArgs {
   renderer: PixiRenderer;
   selectionCount: number;
+  /** 选中的是单个文字对象：菜单加“编辑文字”。 */
+  canEditText?: boolean;
   selectionRef: { current: string[] };
   setSelection: (ids: string[]) => void;
   actions: ContextActions;
@@ -27,7 +29,7 @@ interface MenuState {
 }
 
 export function useContextMenu(args: ContextMenuArgs): ContextMenuApi {
-  const { renderer, selectionCount, selectionRef, setSelection, actions } = args;
+  const { renderer, selectionCount, canEditText = false, selectionRef, setSelection, actions } = args;
   const [state, setState] = useState<MenuState>({ open: false, x: 0, y: 0 });
 
   const close = useCallback(() => {
@@ -59,7 +61,7 @@ export function useContextMenu(args: ContextMenuArgs): ContextMenuApi {
   }, [state.open, close]);
 
   // items 随选区数量实时重算（置灰感知）。
-  const items = useMemo(() => buildContextItems(selectionCount, actions), [selectionCount, actions]);
+  const items = useMemo(() => buildContextItems(selectionCount, actions, canEditText), [selectionCount, actions, canEditText]);
 
   return { open: state.open, x: state.x, y: state.y, items, close, onContextMenu };
 }

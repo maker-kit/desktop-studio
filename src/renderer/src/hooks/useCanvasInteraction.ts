@@ -31,6 +31,8 @@ interface CanvasInteractionArgs {
   node: NodeEditApi;
   measure: MeasureApi;
   lineTool: LineToolApi;
+  /** 双击对象（文字对象据此进入原地编辑）。 */
+  onDoubleClickObject?: (id: string) => void;
   spaceRef: MutableRefObject<boolean>;
   onViewChange: () => void;
 }
@@ -192,12 +194,20 @@ export function useCanvasInteraction(
     host.addEventListener('pointerup', onPointerUp);
     host.addEventListener('pointercancel', onPointerUp);
     host.addEventListener('wheel', onWheel, { passive: false });
+    const onDoubleClick = (event: MouseEvent) => {
+      const current = argsRef.current;
+      if (current.node.active) return;
+      const hit = current.renderer.hitTest(current.renderer.clientToWorld(event.clientX, event.clientY));
+      if (hit) current.onDoubleClickObject?.(hit.id);
+    };
+    host.addEventListener('dblclick', onDoubleClick);
     return () => {
       host.removeEventListener('pointerdown', onPointerDown);
       host.removeEventListener('pointermove', onPointerMove);
       host.removeEventListener('pointerup', onPointerUp);
       host.removeEventListener('pointercancel', onPointerUp);
       host.removeEventListener('wheel', onWheel);
+      host.removeEventListener('dblclick', onDoubleClick);
     };
   }, [hostRef]);
 }

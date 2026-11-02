@@ -181,7 +181,8 @@
     "distributeX": "水平分布",
     "distributeY": "垂直分布",
     "delete": "删除",
-    "menuAria": "右键菜单"
+    "menuAria": "右键菜单",
+    "editText": "编辑文字"
   },
   "array": {
     "title": "阵列",
@@ -347,7 +348,12 @@
   },
   "text": {
     "edit": "编辑文字",
-    "meta": "文字"
+    "meta": "文字",
+    "default": "文字",
+    "editInline": "编辑文字内容",
+    "font": "字体",
+    "size": "字号",
+    "lineHeight": "行距"
   },
   "preflight": {
     "overview": "参数总览",

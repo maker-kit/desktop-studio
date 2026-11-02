@@ -42,12 +42,12 @@ import { usePreflightConfirm } from './hooks/usePreflightConfirm';
 import { useProjectIO } from './hooks/useProjectIO';
 import { useScene } from './hooks/useScene';
 import { useShortcuts } from './hooks/useShortcuts';
-import { useTextDialog } from './hooks/useTextDialog';
 import { useUnsavedPrompt } from './hooks/useUnsavedPrompt';
-import { useTextObjects } from './hooks/useTextObjects';
+import { useTextEditing } from './hooks/useTextEditing';
+import { TextEditOverlay } from './components/TextEditOverlay';
 import { useToast } from './hooks/useToast';
 import { selectedObjects } from './lib/scene';
-import type { TextDialogValue, Tool } from './ui-types';
+import type { Tool } from './ui-types';
 
 export interface AppProps {
   /** 从首页进入时要打开的工程路径（最近打开）。 */
@@ -93,7 +93,6 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   const [activeTool, setActiveTool] = useState<Tool>('select');
 
   const { toast, show, showError } = useToast();
-  const textDialog = useTextDialog();
   const preflightConfirm = usePreflightConfirm();
   const unsaved = useUnsavedPrompt();
   const node = useNodeEdit({ store, renderer, scene, selection, show });
@@ -157,14 +156,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   });
   const bitmapLayer = useBitmapLayer({ store, renderer, version });
   const traceBitmap = useTraceBitmap({ store, layer: bitmapLayer, selectionRef, setSelection, show, showError });
-  const textObjects = useTextObjects({
-    store,
-    selectionRef,
-    setSelection,
-    promptText: textDialog.promptText,
-    show,
-    showError,
-  });
+  const textEditing = useTextEditing({ store, selectionRef, setSelection, show, showError });
   const {
     addRectangle,
     addCircle,
@@ -184,18 +176,20 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     setSelectionBox,
     flipSelection,
   } = editor;
-  const { addText, editTextObject } = textObjects;
+  const { addText, startEdit: editTextObject } = textEditing;
 
   const contextActions = useMemo(() => ({
     booleanSelection,
     offsetSelection,
     arrange,
     deleteSelection,
-  }), [arrange, booleanSelection, deleteSelection, offsetSelection]);
+    editText: () => editTextObject(),
+  }), [arrange, booleanSelection, deleteSelection, editTextObject, offsetSelection]);
 
   const contextMenu = useContextMenu({
     renderer,
     selectionCount: selection.length,
+    canEditText: selection.length === 1 && Boolean(scene.objects.get(selection[0])?.text),
     selectionRef,
     setSelection,
     actions: contextActions,
@@ -260,7 +254,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     else if (action === 'add-circle') addCircle();
     else if (action === 'sample') addSample();
     else if (action === 'delete') deleteSelection();
-    else if (action === 'edit-text') await editTextObject();
+    else if (action === 'edit-text') editTextObject();
     else if (action === 'toggle-node-edit') node.toggle();
     else if (action === 'offset-out') await offsetSelection(1);
     else if (action === 'offset-in') await offsetSelection(-1);
@@ -353,12 +347,13 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     node,
     measure,
     lineTool,
+    onDoubleClickObject: (id) => editTextObject(id),
     spaceRef,
     onViewChange: syncZoom,
   });
 
   useShortcuts({
-    dialogOpen: textDialog.initial !== null,
+    dialogOpen: textEditing.editing !== null,
     spaceRef,
     store,
     renderer,
@@ -483,7 +478,6 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   const runAction = useCallback((action: string) => {
     void handleAction(action);
   }, [handleAction]);
-  const confirmText = useCallback((value: TextDialogValue) => textDialog.close(value), [textDialog]);
 
   return (
     <>
@@ -542,6 +536,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
             contextBar={(
               <ContextToolbar
                 objects={objects}
+                fontPaths={fontPaths}
+                onTextStyle={(id, patch) => void textEditing.setStyle(id, patch)}
                 onBox={setSelectionBox}
                 onRotation={(id, degrees) => transformObject(id, 'rotation', degrees)}
                 onAction={runAction}
@@ -612,11 +608,18 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
         accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,.bmp,.cavo"
         onChange={io.handleFileChange}
       />
+      {textEditing.editing ? (
+        <TextEditOverlay
+          key={textEditing.editing.id}
+          editing={textEditing.editing}
+          scene={scene}
+          renderer={renderer}
+          onCommit={(content) => void textEditing.commit(content)}
+          onCancel={textEditing.cancel}
+        />
+      ) : null}
       <EditorDialogs
         scene={scene}
-        fontPaths={fontPaths}
-        textDialog={textDialog}
-        onConfirmText={confirmText}
         materialTestOpen={materialTestOpen}
         onCloseMaterialTest={() => setMaterialTestOpen(false)}
         onInsertMaterialTest={(params) => void insertMaterialTest(params)}

@@ -181,7 +181,8 @@
     "distributeX": "Distribute X",
     "distributeY": "Distribute Y",
     "delete": "Delete",
-    "menuAria": "Context menu"
+    "menuAria": "Context menu",
+    "editText": "Edit text"
   },
   "array": {
     "title": "Array",
@@ -347,7 +348,12 @@
   },
   "text": {
     "edit": "Edit text",
-    "meta": "Text"
+    "meta": "Text",
+    "default": "Text",
+    "editInline": "Edit text content",
+    "font": "Font",
+    "size": "Size",
+    "lineHeight": "Line"
   },
   "preflight": {
     "overview": "Parameter overview",
