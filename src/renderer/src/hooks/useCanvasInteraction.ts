@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
-import type { Point, Rect, SceneState, Transform } from '../../../core/types';
+import type { Point, Rect, Transform } from '../../../core/types';
 import { TransformObjectsCommand, TranslateObjectsCommand } from '../../../core/commands';
 import type { SceneStore } from '../../../core/store';
 import type { PixiRenderer } from '../../../render/pixiRenderer';
@@ -10,7 +10,6 @@ import type { MeasureApi } from './useMeasure';
 interface DragState {
   ids: string[];
   start: Point;
-  originals: Map<string, { x: number; y: number }>;
   moved: boolean;
 }
 
@@ -94,12 +93,7 @@ export function useCanvasInteraction(
         ids = [...current.selectionRef.current];
       }
       current.setSelection(ids);
-      const originals = new Map<string, { x: number; y: number }>();
-      for (const id of ids) {
-        const object = current.store.scene.objects.get(id);
-        if (object) originals.set(id, { x: object.transform.x, y: object.transform.y });
-      }
-      drag = { ids, start: point, originals, moved: false };
+      drag = { ids, start: point, moved: false };
       host.setPointerCapture(event.pointerId);
     };
 
@@ -118,9 +112,7 @@ export function useCanvasInteraction(
           shift: event.shiftKey,
         });
         resize.moved = true;
-        const preview: SceneState = { ...current.store.scene, objects: new Map(current.store.scene.objects) };
-        preview.objects.set(resize.id, { ...object, transform: { ...object.transform, ...next } });
-        current.renderer.setScene(preview);
+        current.renderer.previewTransform(resize.id, { ...resize.transform, ...next });
         return;
       }
       if (pan) {
@@ -135,18 +127,7 @@ export function useCanvasInteraction(
       const dx = point.x - drag.start.x;
       const dy = point.y - drag.start.y;
       if (Math.abs(dx) + Math.abs(dy) > 0.01) drag.moved = true;
-      const preview: SceneState = { ...current.store.scene, objects: new Map(current.store.scene.objects) };
-      for (const id of drag.ids) {
-        const object = current.store.scene.objects.get(id);
-        const original = drag.originals.get(id);
-        if (object && original) {
-          preview.objects.set(id, {
-            ...object,
-            transform: { ...object.transform, x: original.x + dx, y: original.y + dy },
-          });
-        }
-      }
-      current.renderer.setScene(preview);
+      current.renderer.previewTranslate(drag.ids, dx, dy);
     };
 
     const onPointerUp = (event: PointerEvent) => {
@@ -165,9 +146,10 @@ export function useCanvasInteraction(
             worldBounds: finished.worldBounds,
             shift: event.shiftKey,
           });
+          current.renderer.clearPreview();
           current.store.execute(new TransformObjectsCommand([finished.id], next));
         } else {
-          current.renderer.setScene(current.store.scene);
+          current.renderer.clearPreview();
         }
         return;
       }
@@ -181,10 +163,9 @@ export function useCanvasInteraction(
       const dy = point.y - drag.start.y;
       const finished = drag;
       drag = null;
+      current.renderer.clearPreview();
       if (finished.moved && (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01)) {
         current.store.execute(new TranslateObjectsCommand(finished.ids, dx, dy));
-      } else {
-        current.renderer.setScene(current.store.scene);
       }
     };
 

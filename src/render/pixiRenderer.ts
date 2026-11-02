@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from 'pixi.js';
-import type { Geometry2D, LaserJob, Point, Rect, SceneObject, SceneState } from '../core/types';
+import type { Geometry2D, LaserJob, Point, Rect, SceneObject, SceneState, Transform } from '../core/types';
 import { geometryBounds, pointInPolygon, transformGeometry } from '../core/geometry';
 import type { IRenderer, SceneView } from './types';
 import { documentVarReader, readCanvasPalette, type CanvasPalette, type CanvasTheme } from './palette';
@@ -9,6 +9,18 @@ interface ViewportState {
   zoom: number;
   offsetX: number;
   offsetY: number;
+}
+
+interface ObjectEntry {
+  container: Container;
+  graphic: Graphics;
+  /** 烘焙进 graphic 的几何/变换快照；用于判断是否需要重建。 */
+  geometry: Geometry2D;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  selected: boolean;
+  paletteVersion: number;
 }
 
 export class PixiRenderer implements IRenderer {
@@ -26,6 +38,13 @@ export class PixiRenderer implements IRenderer {
   private stopResize: (() => void) | null = null;
   private nodeEdit: { points: Point[]; selected: number; marked?: number[] } | null = null;
   private measure: { from: Point; to: Point } | null = null;
+  private entries = new Map<string, ObjectEntry>();
+  private paletteVersion = 0;
+  private plateWidth = -1;
+  private plateHeight = -1;
+  private platePaletteVersion = -1;
+  private previewMoved = new Set<string>();
+  private previewRebuilt = new Set<string>();
 
   async init(host: HTMLElement): Promise<void> {
     await this.app.init({
@@ -57,18 +76,21 @@ export class PixiRenderer implements IRenderer {
   setTheme(theme: CanvasTheme): void {
     this.palette = readCanvasPalette(documentVarReader(), theme);
     if (this.app.renderer) this.app.renderer.background.color = this.palette.appBackground;
-    this.draw();
+    this.paletteVersion += 1;
+    this.drawPlateAndGrid();
+    this.syncScene();
+    this.drawOverlay();
   }
 
   setScene(scene: SceneState): void {
     this.scene = scene;
-    this.draw();
+    this.syncScene();
   }
 
   render(view: SceneView): void {
     this.scene = view.scene;
     this.selection = new Set(view.selection);
-    this.draw();
+    this.syncScene();
   }
 
   previewLaserJob(job: LaserJob | null): void {
@@ -77,12 +99,12 @@ export class PixiRenderer implements IRenderer {
 
   setSelection(ids: string[]): void {
     this.selection = new Set(ids);
-    this.draw();
+    this.syncScene();
   }
 
   setPreview(job: LaserJob | null): void {
     this.preview = job;
-    this.draw();
+    this.drawOverlay();
   }
 
   fit(): void {
@@ -97,7 +119,9 @@ export class PixiRenderer implements IRenderer {
       offsetY: (screenHeight - canvas.height * zoom) / 2,
     };
     this.applyView();
-    this.draw();
+    this.drawPlateAndGrid();
+    this.refreshSelected();
+    this.drawOverlay();
   }
 
   zoomBy(factor: number, anchor?: Point): void {
@@ -109,25 +133,67 @@ export class PixiRenderer implements IRenderer {
     this.view.offsetX = screenAnchor.x - worldAnchor.x * nextZoom;
     this.view.offsetY = screenAnchor.y - worldAnchor.y * nextZoom;
     this.applyView();
-    this.draw();
+    this.refreshSelected();
+    this.drawOverlay();
   }
 
   panBy(deltaX: number, deltaY: number): void {
     this.view.offsetX += deltaX;
     this.view.offsetY += deltaY;
     this.applyView();
-    this.draw();
   }
 
   setNodeEdit(state: { points: Point[]; selected: number; marked?: number[] } | null): void {
     this.nodeEdit = state;
-    this.draw();
+    this.drawOverlay();
   }
 
   /** 测距辅助层：画两点连线（只读，不入场景）。null 清除。 */
   setMeasure(state: { from: Point; to: Point } | null): void {
     this.measure = state;
-    this.draw();
+    this.drawOverlay();
+  }
+
+  /** 交互预览：只平移受影响对象的容器，不重建任何 Graphics。 */
+  previewTranslate(ids: string[], dx: number, dy: number): void {
+    if (!this.scene) return;
+    for (const id of ids) {
+      const entry = this.entries.get(id);
+      const object = this.scene.objects.get(id);
+      if (!entry || !object) continue;
+      entry.container.position.set(object.transform.x + dx, object.transform.y + dy);
+      this.previewMoved.add(id);
+    }
+  }
+
+  /** 交互预览：只重建被缩放的单个对象（旋转/缩放无法用容器平移表达）。 */
+  previewTransform(id: string, transform: Transform): void {
+    if (!this.scene) return;
+    const entry = this.entries.get(id);
+    const object = this.scene.objects.get(id);
+    if (!entry || !object) return;
+    const geometry = transformGeometry(object.geometry, { ...transform, x: 0, y: 0 });
+    entry.graphic.clear();
+    drawGeometry(entry.graphic, geometry, entry.selected, this.palette);
+    if (entry.selected) this.drawSelection(entry.graphic, geometryBounds(geometry));
+    entry.container.position.set(transform.x, transform.y);
+    this.previewRebuilt.add(id);
+  }
+
+  /** 结束交互预览，回到 store 里的真实状态。 */
+  clearPreview(): void {
+    for (const id of this.previewRebuilt) {
+      const entry = this.entries.get(id);
+      const object = this.scene?.objects.get(id);
+      if (entry && object) this.rebuildEntry(entry, object, this.selection.has(id));
+    }
+    for (const id of this.previewMoved) {
+      const entry = this.entries.get(id);
+      const object = this.scene?.objects.get(id);
+      if (entry && object) entry.container.position.set(object.transform.x, object.transform.y);
+    }
+    this.previewRebuilt.clear();
+    this.previewMoved.clear();
   }
 
   worldToScreen(point: Point): Point {
@@ -219,9 +285,20 @@ export class PixiRenderer implements IRenderer {
     this.world.scale.set(this.view.zoom);
   }
 
-  private draw(): void {
-    if (!this.scene) return;
-    const canvas = this.scene.canvas;
+  /** 底板与网格只随画布尺寸/主题变化重画，平移缩放不再触碰。 */
+  private drawPlateAndGrid(): void {
+    const scene = this.scene;
+    if (!scene) return;
+    const canvas = scene.canvas;
+    if (
+      this.plateWidth === canvas.width
+      && this.plateHeight === canvas.height
+      && this.platePaletteVersion === this.paletteVersion
+    ) return;
+    this.plateWidth = canvas.width;
+    this.plateHeight = canvas.height;
+    this.platePaletteVersion = this.paletteVersion;
+
     this.plate.clear();
     this.plate.rect(0, 0, canvas.width, canvas.height).fill({ color: this.palette.plate }).stroke({ color: this.palette.plateStroke, width: 1 });
 
@@ -234,19 +311,101 @@ export class PixiRenderer implements IRenderer {
       const major = y % 50 === 0;
       this.grid.moveTo(0, y).lineTo(canvas.width, y).stroke({ color: major ? this.palette.gridMajor : this.palette.gridMinor, width: major ? 1 : 0.6 });
     }
+  }
 
-    this.content.removeChildren().forEach((child) => child.destroy());
-    for (const object of this.scene.objects.values()) {
-      const layer = this.scene.layers.find((item) => item.id === object.layerId);
-      if (!layer?.visible) continue;
+  /** 场景差分：只增删/重建发生变化的单个对象，平移只改容器位置。 */
+  private syncScene(): void {
+    const scene = this.scene;
+    if (!scene) return;
+    this.drawPlateAndGrid();
+
+    const layerVisible = new Map<string, boolean>();
+    for (const layer of scene.layers) layerVisible.set(layer.id, layer.visible);
+
+    const seen = new Set<string>();
+    let index = 0;
+    for (const object of scene.objects.values()) {
+      seen.add(object.id);
       const selected = this.selection.has(object.id);
-      const geometry = transformGeometry(object.geometry, object.transform);
-      const graphics = new Graphics();
-      drawGeometry(graphics, geometry, selected, this.palette);
-      this.content.addChild(graphics);
-      if (selected) this.drawSelection(graphics, object);
+      let entry = this.entries.get(object.id);
+      if (!entry) {
+        entry = this.createEntry();
+        this.entries.set(object.id, entry);
+        if (index < this.content.children.length) this.content.addChildAt(entry.container, index);
+        else this.content.addChild(entry.container);
+        this.rebuildEntry(entry, object, selected);
+      } else if (
+        entry.geometry !== object.geometry
+        || entry.rotation !== object.transform.rotation
+        || entry.scaleX !== object.transform.scaleX
+        || entry.scaleY !== object.transform.scaleY
+        || entry.selected !== selected
+        || entry.paletteVersion !== this.paletteVersion
+      ) {
+        this.rebuildEntry(entry, object, selected);
+      }
+      entry.container.visible = Boolean(layerVisible.get(object.layerId));
+      index += 1;
     }
 
+    for (const [id, entry] of this.entries) {
+      if (seen.has(id)) continue;
+      entry.container.removeFromParent();
+      entry.container.destroy({ children: true });
+      this.entries.delete(id);
+      this.previewMoved.delete(id);
+      this.previewRebuilt.delete(id);
+    }
+  }
+
+  private createEntry(): ObjectEntry {
+    const container = new Container();
+    const graphic = new Graphics();
+    container.addChild(graphic);
+    return {
+      container,
+      graphic,
+      geometry: { closed: [], open: [], unit: 'mm', origin: { x: 0, y: 0 } },
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      selected: false,
+      paletteVersion: -1,
+    };
+  }
+
+  /** 平移烘焙进 container.position，旋转/缩放烘焙进图形坐标，与旧全量渲染一致。 */
+  private rebuildEntry(entry: ObjectEntry, object: SceneObject, selected: boolean): void {
+    const geometry = transformGeometry(object.geometry, {
+      x: 0,
+      y: 0,
+      rotation: object.transform.rotation,
+      scaleX: object.transform.scaleX,
+      scaleY: object.transform.scaleY,
+    });
+    entry.graphic.clear();
+    drawGeometry(entry.graphic, geometry, selected, this.palette);
+    if (selected) this.drawSelection(entry.graphic, geometryBounds(geometry));
+    entry.container.position.set(object.transform.x, object.transform.y);
+    entry.geometry = object.geometry;
+    entry.rotation = object.transform.rotation;
+    entry.scaleX = object.transform.scaleX;
+    entry.scaleY = object.transform.scaleY;
+    entry.selected = selected;
+    entry.paletteVersion = this.paletteVersion;
+  }
+
+  /** 缩放只影响选中框线宽，重画选中对象即可。 */
+  private refreshSelected(): void {
+    if (!this.scene) return;
+    for (const id of this.selection) {
+      const entry = this.entries.get(id);
+      const object = this.scene.objects.get(id);
+      if (entry && object) this.rebuildEntry(entry, object, true);
+    }
+  }
+
+  private drawOverlay(): void {
     this.overlay.clear();
     if (this.nodeEdit) {
       const size = 7 / this.view.zoom;
@@ -291,8 +450,7 @@ export class PixiRenderer implements IRenderer {
     }
   }
 
-  private drawSelection(graphics: any, object: SceneObject): void {
-    const bounds = this.objectWorldBounds(object);
+  private drawSelection(graphics: any, bounds: Rect): void {
     const pad = 2 / this.view.zoom;
     graphics.rect(bounds.x - pad, bounds.y - pad, bounds.width + pad * 2, bounds.height + pad * 2)
       .stroke({ color: this.palette.selection, width: 1.2 / this.view.zoom });
