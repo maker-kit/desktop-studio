@@ -347,5 +347,13 @@
     "powerClamped": "{{count}} 个对象功率超出 0–100%（{{names}}），已按范围内的值输出",
     "nothing": "没有可加工的对象（图层可能都已隐藏）",
     "exportCancelled": "已取消导出"
+  },
+  "job": {
+    "mode": "模式",
+    "thickness": "厚度 (mm)",
+    "disconnected": "未连接设备",
+    "process": "加工",
+    "exportHint": "未连接设备，将导出 G-code",
+    "output": "执行（参与加工）"
   }
 }

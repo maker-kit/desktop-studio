@@ -99,6 +99,14 @@ export interface SceneObject {
   text?: TextMeta;
   /** 源位图资产 id（位图导入时回填）；真 2.5D 栅格雕刻据此回取原始灰度。向后兼容。 */
   sourceAssetId?: Id;
+  /** 是否参与加工（R4 “执行”开关）。缺省视为 true；false = 留在画布作参考、不出路径。 */
+  output?: boolean;
+}
+
+/** 工程级材料上下文（R5）。缺省 = 未知材料。厚度只存储与显示，不参与换算。 */
+export interface CanvasMaterial {
+  id: string;
+  thickness?: number;
 }
 
 export interface CanvasState {
@@ -107,6 +115,7 @@ export interface CanvasState {
   unit: 'mm';
   mode: '2D' | '2.5D';
   background: string;
+  material?: CanvasMaterial;
 }
 
 export interface SceneState {

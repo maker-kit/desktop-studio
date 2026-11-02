@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { LaserAttr, LaserMode } from '../../../core/types';
-import { MATERIAL_PRESETS } from '../../../core/material';
 import { clampPower } from '../../../core/laserLimits';
 import { speedFromDisplay, speedToDisplay } from '../lib/units';
 import { t } from '../../../shell/i18n';
@@ -11,9 +10,7 @@ import { Button, NumberInput, Select, Switch, Tabs } from './ui';
 interface LaserPanelProps {
   scope: LaserScope;
   attr: LaserAttr;
-  materialId: string;
   onApply: (attr: LaserAttr) => void;
-  onMaterial: (id: string) => void;
 }
 
 interface Draft {
@@ -97,7 +94,7 @@ function sameLaser(a: LaserAttr, b: LaserAttr): boolean {
     && (a.rasterLineInterval ?? 0.1) === (b.rasterLineInterval ?? 0.1);
 }
 
-export function LaserPanel({ scope, attr, materialId, onApply, onMaterial }: LaserPanelProps) {
+export function LaserPanel({ scope, attr, onApply }: LaserPanelProps) {
   const [draft, setDraft] = useState<Draft>(() => toDraft(attr));
   const sig = signature(attr);
   useEffect(() => {
@@ -159,14 +156,6 @@ export function LaserPanel({ scope, attr, materialId, onApply, onMaterial }: Las
           onChange={(checked) => commit(draft, checked ? 'depth' : 'engrave')}
         />
       ) : null}
-      <label className="field">
-        <span>{t('material.label')}</span>
-        <Select value={materialId} onChange={(event) => onMaterial(event.target.value)}>
-          {MATERIAL_PRESETS.map((preset) => (
-            <option key={preset.id} value={preset.id}>{t(preset.name)}</option>
-          ))}
-        </Select>
-      </label>
       <div className="field-grid two">
         {field(t('laser.power'), 'power')}
         {field(t('laser.speed'), 'speed', 1)}

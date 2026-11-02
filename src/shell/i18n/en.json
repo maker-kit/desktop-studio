@@ -347,5 +347,13 @@
     "powerClamped": "{{count}} objects have power outside 0–100% ({{names}}); output uses the nearest valid value",
     "nothing": "Nothing to process (all layers may be hidden)",
     "exportCancelled": "Export cancelled"
+  },
+  "job": {
+    "mode": "Mode",
+    "thickness": "Thickness (mm)",
+    "disconnected": "No device connected",
+    "process": "Process",
+    "exportHint": "No device connected; G-code will be exported",
+    "output": "Output (include in job)"
   }
 }

@@ -5,7 +5,6 @@ import { initGeometryOps } from '../../core/geometryOps';
 import { loadClipperBinary } from '../../clipperBinary';
 import { extractCamUnitsWithRaster } from '../../core/cam';
 import { runCam } from '../../worker/workerClient';
-import { UNKNOWN_MATERIAL_ID } from '../../core/material';
 import { preflight } from '../../core/preflight';
 import { availableFontPaths } from '../../core/loaders';
 import { PixiRenderer } from '../../render/pixiRenderer';
@@ -19,6 +18,8 @@ import { ImageAdjustPanel } from './components/ImageAdjustPanel';
 import { PreflightConfirm } from './components/PreflightConfirm';
 import { ContextMenu } from './components/ui';
 import { Inspector } from './components/Inspector';
+import { JobActions } from './components/JobActions';
+import { JobContextBar } from './components/JobContextBar';
 import { Stage } from './components/Stage';
 import { Statusbar } from './components/Statusbar';
 import { TextDialog } from './components/TextDialog';
@@ -39,7 +40,7 @@ import { useTextDialog } from './hooks/useTextDialog';
 import { useTextObjects } from './hooks/useTextObjects';
 import { useToast } from './hooks/useToast';
 import { selectedObjects } from './lib/scene';
-import type { MaterialChoice, TextDialogValue, Tool } from './ui-types';
+import type { TextDialogValue, Tool } from './ui-types';
 
 export function App() {
   const storeRef = useRef<SceneStore | null>(null);
@@ -56,10 +57,6 @@ export function App() {
   const [documentName, setDocumentName] = useState<string | null>(null);
   const [previewActive, setPreviewActiveState] = useState(false);
   const previewRef = useRef(false);
-  const [materialChoice, setMaterialChoice] = useState<MaterialChoice>({
-    object: UNKNOWN_MATERIAL_ID,
-    layer: UNKNOWN_MATERIAL_ID,
-  });
   const [layerTargetId, setLayerTargetId] = useState('layer_1');
   const [language, setLanguage] = useState(currentLanguage());
   const [themeChoice, setThemeChoiceState] = useState<ThemeChoice>(getThemeChoice());
@@ -87,8 +84,6 @@ export function App() {
     scene,
     selection,
     layerTargetId,
-    materialChoice,
-    setMaterialChoice,
     show,
   });
 
@@ -97,9 +92,6 @@ export function App() {
   const setSelection = useCallback((ids: string[]) => {
     selectionRef.current = ids;
     setSelectionState(ids);
-    setMaterialChoice((current) => (
-      current.object === UNKNOWN_MATERIAL_ID ? current : { ...current, object: UNKNOWN_MATERIAL_ID }
-    ));
     renderer.setSelection(ids);
   }, [renderer]);
 
@@ -219,12 +211,7 @@ export function App() {
     else if (tool === 'text') void addText();
   }, [addCircle, addRectangle, addText]);
 
-  const changeLayerTarget = useCallback((id: string) => {
-    setLayerTargetId(id);
-    setMaterialChoice((current) => (
-      current.layer === UNKNOWN_MATERIAL_ID ? current : { ...current, layer: UNKNOWN_MATERIAL_ID }
-    ));
-  }, []);
+  const changeLayerTarget = useCallback((id: string) => setLayerTargetId(id), []);
 
   const handleAction = useCallback(async (action: string) => {
     if (action === 'open' || action === 'import') await io.openFile();
@@ -454,15 +441,12 @@ export function App() {
           documentName={documentName}
           language={language}
           themeChoice={themeChoice}
-          previewActive={previewActive}
           canUndo={store.canUndo()}
           canRedo={store.canRedo()}
           onOpen={() => void io.openFile()}
           onSave={() => void io.saveProject()}
           onUndo={() => store.undo()}
           onRedo={() => store.redo()}
-          onPreview={togglePreview}
-          onExport={() => void io.exportGcode()}
           onLanguage={(value) => void changeLang(value)}
           onTheme={changeTheme}
         />
@@ -509,9 +493,7 @@ export function App() {
               scene,
               layer: laser.layer,
               layerLaser: laser.layerLaser,
-              materialId: materialChoice.layer,
               onLayerTarget: changeLayerTarget,
-              onMaterial: (id) => laser.chooseMaterial('layer', id),
               onApplyLaser: (attr) => laser.applyLaser('layer', attr),
               onToggleLayer: toggleLayer,
               onAction: runAction,
@@ -522,14 +504,29 @@ export function App() {
               scene,
               objects,
               objectLaser: laser.objectLaser,
-              materialId: materialChoice.object,
               onApplyLaser: (attr) => laser.applyLaser('object', attr),
-              onMaterial: (id) => laser.chooseMaterial('object', id),
+              onOutput: laser.setOutput,
               onAction: runAction,
               onName: renameObject,
               onLayerId: moveToLayer,
               onTransform: transformObject,
             } : null}
+            context={(
+              <JobContextBar
+                materialId={laser.materialId}
+                thickness={laser.thickness}
+                onMaterial={laser.chooseMaterial}
+                onThickness={laser.setThickness}
+                onProcessMode={() => setProcessOpen(true)}
+              />
+            )}
+            actions={(
+              <JobActions
+                previewActive={previewActive}
+                onPreview={togglePreview}
+                onProcess={() => void io.exportGcode()}
+              />
+            )}
           />
         </div>
         <Statusbar objectCount={scene.objects.size} selectionCount={selection.length} zoom={zoom} measureDistance={measure.distance} />

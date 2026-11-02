@@ -7,15 +7,12 @@ interface TitlebarProps {
   documentName: string | null;
   language: string;
   themeChoice: ThemeChoice;
-  previewActive: boolean;
   canUndo: boolean;
   canRedo: boolean;
   onOpen: () => void;
   onSave: () => void;
   onUndo: () => void;
   onRedo: () => void;
-  onPreview: () => void;
-  onExport: () => void;
   onLanguage: (language: string) => void;
   onTheme: (theme: ThemeChoice) => void;
 }
@@ -57,25 +54,6 @@ export function Titlebar(props: TitlebarProps) {
           icon={<Icon name="redo" />}
         />
         <span className="tb-divider" />
-        <Button
-          variant="ghost"
-          active={props.previewActive}
-          data-testid="toolbar-preview"
-          title={t('toolbar.previewTitle')}
-          onClick={props.onPreview}
-          icon={<Icon name="play" />}
-        >
-          {t('toolbar.preview')}
-        </Button>
-        <Button
-          variant="primary"
-          data-testid="toolbar-export"
-          title={t('toolbar.exportTitle')}
-          onClick={props.onExport}
-          icon={<Icon name="code" />}
-        >
-          {t('toolbar.export')}
-        </Button>
         <span className="tb-divider" />
         <Select
           size="sm"

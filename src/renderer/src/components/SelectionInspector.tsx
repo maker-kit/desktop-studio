@@ -4,7 +4,7 @@ import { Icon } from '../lib/icons';
 import { modeLabel } from '../lib/laserLabels';
 import { CommitNumberInput, CommitTextInput } from './CommitInput';
 import { LaserPanel } from './LaserPanel';
-import { Button, Select } from './ui';
+import { Button, Select, Switch } from './ui';
 
 type TransformField = 'x' | 'y' | 'scaleX' | 'scaleY' | 'rotation';
 
@@ -12,9 +12,8 @@ export interface SelectionInspectorProps {
   scene: SceneState;
   objects: SceneObject[];
   objectLaser: LaserAttr;
-  materialId: string;
   onApplyLaser: (attr: LaserAttr) => void;
-  onMaterial: (id: string) => void;
+  onOutput: (ids: string[], output: boolean) => void;
   onAction: (action: string) => void;
   onName: (id: string, name: string) => void;
   onLayerId: (id: string, layerId: string) => void;
@@ -95,12 +94,16 @@ export function SelectionInspector(props: SelectionInspectorProps) {
               <span>{t('selection.laser')}</span>
               <span className="section-meta">{t('selection.meta', { mode: modeLabel(props.objectLaser.mode) })}</span>
             </div>
+            <Switch
+              data-testid="object-output"
+              checked={first.output !== false}
+              label={t('job.output')}
+              onChange={(checked) => props.onOutput([first.id], checked)}
+            />
             <LaserPanel
               scope="object"
               attr={props.objectLaser}
-              materialId={props.materialId}
               onApply={props.onApplyLaser}
-              onMaterial={props.onMaterial}
             />
             {first.text ? (
               <Button variant="secondary" block className="section-action" data-testid="action-edit-text" onClick={() => props.onAction('edit-text')}>

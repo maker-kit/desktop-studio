@@ -11,9 +11,7 @@ export interface EmptyInspectorProps {
   scene: SceneState;
   layer: SceneState['layers'][number] | null;
   layerLaser: LaserAttr;
-  materialId: string;
   onLayerTarget: (id: string) => void;
-  onMaterial: (id: string) => void;
   onApplyLaser: (attr: LaserAttr) => void;
   onToggleLayer: (id: string) => void;
   onAction: (action: string) => void;
@@ -75,9 +73,7 @@ export function EmptyInspector(props: EmptyInspectorProps) {
           <LaserPanel
             scope="layer"
             attr={props.layerLaser}
-            materialId={props.materialId}
             onApply={props.onApplyLaser}
-            onMaterial={props.onMaterial}
           />
         </div>
       ) : null}

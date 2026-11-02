@@ -1,20 +1,19 @@
-import { useCallback, type Dispatch, type SetStateAction } from 'react';
+import { useCallback } from 'react';
 import type { LaserAttr, SceneState } from '../../../core/types';
 import { DEFAULT_LASER } from '../../../core/types';
 import { SetLaserAttrCommand, resolvedLaser } from '../../../core/commands';
-import { applyMaterial, materialById, UNKNOWN_MATERIAL_ID } from '../../../core/material';
+import { materialById } from '../../../core/material';
+import { canvasMaterialId, SetCanvasMaterialCommand, SetObjectOutputCommand } from '../../../core/jobCommands';
 import type { SceneStore } from '../../../core/store';
 import { t } from '../../../shell/i18n';
 import { selectedObjects } from '../lib/scene';
-import type { LaserScope, MaterialChoice, ToastKind } from '../ui-types';
+import type { LaserScope, ToastKind } from '../ui-types';
 
 interface LaserEditorArgs {
   store: SceneStore;
   scene: SceneState;
   selection: string[];
   layerTargetId: string;
-  materialChoice: MaterialChoice;
-  setMaterialChoice: Dispatch<SetStateAction<MaterialChoice>>;
   show: (text: string, kind: ToastKind) => void;
 }
 
@@ -23,11 +22,15 @@ export interface LaserEditorApi {
   layerLaser: LaserAttr;
   objectLaser: LaserAttr;
   applyLaser: (scope: LaserScope, attr: LaserAttr) => void;
-  chooseMaterial: (scope: LaserScope, id: string) => void;
+  materialId: string;
+  thickness: number | undefined;
+  chooseMaterial: (id: string) => void;
+  setThickness: (value: number | undefined) => void;
+  setOutput: (ids: string[], output: boolean) => void;
 }
 
 export function useLaserEditor(args: LaserEditorArgs): LaserEditorApi {
-  const { store, scene, selection, layerTargetId, materialChoice, setMaterialChoice, show } = args;
+  const { store, scene, selection, layerTargetId, show } = args;
   const objects = selectedObjects(scene, selection);
   const layer = scene.layers.find((item) => item.id === layerTargetId) ?? scene.layers[0] ?? null;
   const layerLaser: LaserAttr = { ...DEFAULT_LASER, ...(layer?.laser ?? {}) };
@@ -38,12 +41,6 @@ export function useLaserEditor(args: LaserEditorArgs): LaserEditorApi {
     return objects.map((object) => ({ kind: 'object' as const, id: object.id }));
   }, [layer, objects]);
 
-  const baseFor = useCallback((scope: LaserScope): LaserAttr => {
-    if (scope === 'layer') return { ...DEFAULT_LASER, ...(layer?.laser ?? {}) };
-    const object = objects[0];
-    return object ? resolvedLaser(store.project, object) : { ...DEFAULT_LASER };
-  }, [layer, objects, store]);
-
   const applyLaser = useCallback((scope: LaserScope, attr: LaserAttr) => {
     const targets = targetsFor(scope);
     if (targets.length === 0) return;
@@ -51,16 +48,25 @@ export function useLaserEditor(args: LaserEditorArgs): LaserEditorApi {
     show(t('toast.laserApplied'), 'ok');
   }, [show, store, targetsFor]);
 
-  const chooseMaterial = useCallback((scope: LaserScope, id: string) => {
-    setMaterialChoice((current) => (current[scope] === id ? current : { ...current, [scope]: id }));
-    const preset = materialById(id);
-    if (!preset || preset.id === UNKNOWN_MATERIAL_ID) return;
-    const targets = targetsFor(scope);
-    if (targets.length === 0) return;
-    const base = baseFor(scope);
-    store.execute(new SetLaserAttrCommand(targets, applyMaterial(base, preset, base.mode)));
-  }, [baseFor, setMaterialChoice, store, targetsFor]);
+  const materialId = canvasMaterialId(store.project);
+  const thickness = scene.canvas.material?.thickness;
 
-  return { layer, layerLaser, objectLaser, applyLaser, chooseMaterial };
+  // 工程级材料（R5）：写入工程，未显式设参的对象按材料推荐值填充（一次撤销）。
+  const chooseMaterial = useCallback((id: string) => {
+    if (id === canvasMaterialId(store.project)) return;
+    store.execute(new SetCanvasMaterialCommand({ id, thickness: materialById(id)?.thickness }));
+  }, [store]);
+
+  const setThickness = useCallback((value: number | undefined) => {
+    const current = store.project.scene.canvas.material ?? { id: canvasMaterialId(store.project) };
+    store.execute(new SetCanvasMaterialCommand({ id: current.id, thickness: value }));
+  }, [store]);
+
+  const setOutput = useCallback((ids: string[], output: boolean) => {
+    if (ids.length === 0) return;
+    store.execute(new SetObjectOutputCommand(ids, output));
+  }, [store]);
+
+  return { layer, layerLaser, objectLaser, applyLaser, materialId, thickness, chooseMaterial, setThickness, setOutput };
 }
 

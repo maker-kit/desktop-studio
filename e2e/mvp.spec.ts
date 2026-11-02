@@ -65,7 +65,7 @@ test('exports G-code', async () => {
   const { page, outputDir } = launched;
 
   await importSvg(page);
-  await page.getByTestId('toolbar-export').click();
+  await page.getByTestId('job-process').click();
   // 导入的 SVG 未设加工参数：导出前检查弹框，确认后才落盘（v11 R1）。
   await expect(page.getByTestId('preflight-proceed')).toBeVisible();
   await page.getByTestId('preflight-proceed').click();
@@ -88,7 +88,7 @@ test('preflight lists unset parameters and cancelling writes no file', async () 
   await expect(page.getByTestId('param-overview')).toBeVisible();
   await expect(page.getByTestId('overview-row').first()).toContainText('Adjust parameters');
 
-  await page.getByTestId('toolbar-export').click();
+  await page.getByTestId('job-process').click();
   await expect(page.getByTestId('preflight-confirm')).toContainText('no processing parameters');
   await page.getByTestId('preflight-cancel').click();
   await expect(page.getByTestId('preflight-confirm')).toHaveCount(0);
@@ -106,11 +106,30 @@ test('speed is shown in mm/s and stored as mm/min in the exported G-code', async
   const speed = page.locator('.laser-panel .field', { hasText: 'Speed (mm/s)' }).locator('input');
   await speed.fill('16');
   await speed.press('Enter');
-  await page.getByTestId('toolbar-export').click();
+  await page.getByTestId('job-process').click();
 
   await expect.poll(() => readdirSync(outputDir).filter((name) => name.endsWith('.gcode')).length).toBe(1);
   const file = readdirSync(outputDir).find((name) => name.endsWith('.gcode'))!;
   expect(readFileSync(join(outputDir, file), 'utf8')).toContain('F960');
+});
+
+test('choosing a project material fills unset objects and survives selection changes', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await importSvg(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('overview-row').first()).toContainText('Adjust parameters');
+
+  await page.getByTestId('job-material').selectOption('plywood-3');
+  await expect(page.getByTestId('job-thickness')).toHaveValue('3');
+  await expect(page.getByTestId('param-overview')).not.toContainText('Adjust parameters');
+
+  // 选中再取消：材料是工程属性，不随选择重置（原先会被重置为未知材料）。
+  await page.getByTestId('overview-row').first().click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('job-material')).toHaveValue('plywood-3');
+  await expect(page.getByTestId('job-device')).toBeVisible();
 });
 
 test('saves a .cavo project and restores it', async () => {

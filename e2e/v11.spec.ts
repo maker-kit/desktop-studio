@@ -23,7 +23,7 @@ test('switching language re-renders the UI and the native menu', async () => {
 
   await page.getByTestId('pref-lang').selectOption('zh');
   await expect(page.getByTestId('toolbar-save')).toContainText('保存');
-  await expect(page.getByTestId('toolbar-export')).toContainText('导出');
+  await expect(page.getByTestId('job-process')).toContainText('加工');
   await expect(page.getByTestId('inspector-title')).toHaveText('未选择对象');
 
   await expect

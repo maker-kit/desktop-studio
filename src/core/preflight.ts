@@ -34,6 +34,7 @@ export interface PreflightReport {
 
 /** 是否参与加工：与 CAM 抽取单元的口径唯一一处定义。 */
 export function isOutputObject(project: ProjectState, object: SceneObject): boolean {
+  if (object.output === false) return false;
   const layer = project.scene.layers.find((item) => item.id === object.layerId);
   return Boolean(layer?.visible);
 }

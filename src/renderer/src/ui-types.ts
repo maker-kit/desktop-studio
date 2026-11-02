@@ -5,8 +5,6 @@ export type Tool = 'select' | 'rect' | 'circle' | 'text';
 
 export type LaserScope = 'object' | 'layer';
 
-export type MaterialChoice = Record<LaserScope, string>;
-
 export type ToastKind = 'ok' | 'error';
 
 export interface ToastMessage {

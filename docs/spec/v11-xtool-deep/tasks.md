@@ -32,14 +32,14 @@
 
 ## 阶段 2：P1 工作流
 ### 2A CAM 续（`cam.ts` 与 1A 同一人，依 1A 完成）
-- [ ] 3.1 R4：`SceneObject.output?` + `SetObjectOutputCommand`；`extractCamUnits` 改用 `isOutputObject`；渲染降 alpha；参数面板“执行”开关；单测 + 往返。
-- [ ] 3.2 R4：`preflight` 不计 `output === false`（单测）。
+- [x] 3.1 R4：`SceneObject.output?` + `SetObjectOutputCommand`；`extractCamUnits` 改用 `isOutputObject`；渲染降 alpha；参数面板“执行”开关；单测 + 往返。
+- [x] 3.2 R4：`preflight` 不计 `output === false`（单测）。
 - [ ] 3.3 R10：填充行距读 `rasterLineInterval`（依 0.3），缺省行为不变；`LaserPanel` 填充分支显示“雕刻密度（行距 mm）”；单测行距减半→行数约翻倍。
 
 ### 2B 工程上下文区（右侧面板，单人串行）
-- [ ] 4.1 R5：`CanvasState.material?` + `SetCanvasMaterialCommand`（合并对 implicit 对象的填参，一步撤销）。
-- [ ] 4.2 R5：`JobContextBar`（模式/材料/厚度）常驻右侧顶部；删除 `App.tsx` `materialChoice` 与 `ui-types.ts` `MaterialChoice`、`LaserPanel` 内材料下拉；保存再开保留。
-- [ ] 4.3 R14：`JobActions`（预览/加工）常驻右侧底部 + 设备状态“未连接”；未连接“加工”= 导出（走 2.3 闸门）；`Titlebar` 删预览/导出。
+- [x] 4.1 R5：`CanvasState.material?` + `SetCanvasMaterialCommand`（合并对 implicit 对象的填参，一步撤销）。
+- [x] 4.2 R5：`JobContextBar`（模式/材料/厚度）常驻右侧顶部；删除 `App.tsx` `materialChoice` 与 `ui-types.ts` `MaterialChoice`、`LaserPanel` 内材料下拉；保存再开保留。
+- [x] 4.3 R14：`JobActions`（预览/加工）常驻右侧底部 + 设备状态“未连接”；未连接“加工”= 导出（走 2.3 闸门）；`Titlebar` 删预览/导出。
 
 ### 2C 画布上下文（单人串行）
 - [ ] 4.4 R7：`ContextToolbar`（配置表驱动）；X/Y/W/H/锁/角度走 `TransformObjectsCommand`；排列/对齐复用 `ArrangeCommand`。

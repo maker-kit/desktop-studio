@@ -482,3 +482,29 @@ button { color: inherit; }
 .overview-note { margin: 4px 0 0; font-size: 12px; }
 .overview-note.is-warning { color: var(--danger); }
 .preflight-list { margin: 0 0 12px; padding-left: 18px; line-height: 1.6; }
+
+/* v11 · 加工上下文与主出口 */
+.job-context {
+  display: grid;
+  gap: 6px;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.job-context__row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.job-context__row > .btn { justify-self: start; }
+.job-actions {
+  display: grid;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--line);
+}
+.job-device { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.job-device__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.job-tip { display: block; }

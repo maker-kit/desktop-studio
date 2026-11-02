@@ -345,6 +345,8 @@ export class PixiRenderer implements IRenderer {
         this.rebuildEntry(entry, object, selected);
       }
       entry.container.visible = Boolean(layerVisible.get(object.layerId));
+      // “执行”关闭的对象仍可见、可编辑，但淡化以区分（R4）。
+      entry.container.alpha = object.output === false ? 0.35 : 1;
       index += 1;
     }
 
