@@ -14,11 +14,8 @@ import { syncNativeMenu } from '../../shell/nativeMenu';
 import { getResolvedTheme, getThemeChoice, setThemeChoice } from '../../shell/theme';
 import { saveLanguage, type ThemeChoice } from '../../shell/preference';
 import { AppCenter } from './components/AppCenter';
-import { ArrayDialog, type ArrayKind } from './components/ArrayDialog';
-import { MaterialTestDialog } from './components/MaterialTestDialog';
-import { ProcessModeDialog } from './components/ProcessModeDialog';
-import { ImageAdjustPanel } from './components/ImageAdjustPanel';
-import { PreflightConfirm } from './components/PreflightConfirm';
+import type { ArrayKind } from './components/ArrayDialog';
+import { EditorDialogs } from './components/EditorDialogs';
 import { ContextMenu } from './components/ui';
 import { ContextToolbar } from './components/ContextToolbar';
 import { Inspector } from './components/Inspector';
@@ -26,8 +23,6 @@ import { JobActions } from './components/JobActions';
 import { JobContextBar } from './components/JobContextBar';
 import { Stage } from './components/Stage';
 import { Statusbar } from './components/Statusbar';
-import { TextDialog } from './components/TextDialog';
-import { UnsavedDialog } from './components/UnsavedDialog';
 import { Titlebar } from './components/Titlebar';
 import { Toolrail } from './components/Toolrail';
 import { useCanvasInteraction } from './hooks/useCanvasInteraction';
@@ -35,6 +30,7 @@ import { useEditorActions } from './hooks/useEditorActions';
 import { useLaserEditor } from './hooks/useLaserEditor';
 import { useContextMenu } from './hooks/useContextMenu';
 import { useImageAdjust } from './hooks/useImageAdjust';
+import { useDocumentLifecycle } from './hooks/useDocumentLifecycle';
 import { useLineTool } from './hooks/useLineTool';
 import { useMaterialTest } from './hooks/useMaterialTest';
 import { useMeasure } from './hooks/useMeasure';
@@ -462,37 +458,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     return () => window.removeEventListener('resize', onResize);
   }, [syncZoom]);
 
-  const goHome = useCallback(async () => {
-    if (await io.ensureSaved()) onHome?.();
-  }, [io, onHome]);
-
-  // C3：把脏标记与关窗提示文案推给 main；main 关窗时据此询问。
-  const dirty = store.isDirty();
-  useEffect(() => {
-    window.cavoNative?.setDirty?.(dirty, {
-      message: t('unsaved.message'),
-      detail: t('unsaved.detail'),
-      save: t('toolbar.save'),
-      discard: t('unsaved.discard'),
-      cancel: t('dialog.cancel'),
-    });
-  }, [dirty, language]);
-
-  useEffect(() => {
-    window.cavoNative?.onSaveBeforeClose?.(() => {
-      void io.saveProject().then((saved) => {
-        if (saved) window.cavoNative?.closeNow?.();
-      });
-    });
-  }, [io]);
-
-  const initialOpenRef = useRef(false);
-  useEffect(() => {
-    if (initialOpenRef.current) return;
-    initialOpenRef.current = true;
-    if (initialOpenPath) void io.openPath(initialOpenPath);
-    else if (initialOpenDialog) void io.openFile();
-  }, [initialOpenDialog, initialOpenPath, io]);
+  const { dirty, goHome } = useDocumentLifecycle({ store, io, language, initialOpenPath, initialOpenDialog, onHome });
 
   const objects = selectedObjects(scene, selection);
   // version 变化即场景变化；预检只读包围盒与参数，主线程同步算。
@@ -513,7 +479,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
       <div className="app-shell">
         <Titlebar
           documentName={documentName}
-          dirty={store.isDirty()}
+          dirty={dirty}
           onHome={() => void goHome()}
           onSaveAs={() => void io.saveProjectAs()}
           language={language}
@@ -625,45 +591,27 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
         accept=".svg,.dxf,.png,.jpg,.jpeg,.webp,.bmp,.cavo"
         onChange={io.handleFileChange}
       />
-      {textDialog.initial ? (
-        <TextDialog
-          initial={textDialog.initial}
-          fontPaths={fontPaths}
-          onCancel={() => textDialog.close(null)}
-          onConfirm={confirmText}
-        />
-      ) : null}
-      {materialTestOpen ? (
-        <MaterialTestDialog
-          onCancel={() => setMaterialTestOpen(false)}
-          onApply={(params) => {
-            setMaterialTestOpen(false);
-            void insertMaterialTest(params);
-          }}
-        />
-      ) : null}
-      {arrayOpen ? (
-        <ArrayDialog
-          initialKind={arrayOpen}
-          onCancel={() => setArrayOpen(null)}
-          onApplySquare={applySquareArray}
-          onApplyRadial={applyRadialArray}
-        />
-      ) : null}
-      {processOpen ? (
-        <ProcessModeDialog
-          onCancel={() => setProcessOpen(false)}
-          onPlanar={() => setProcessOpen(false)}
-          onBatch={applyBatchProcess}
-        />
-      ) : null}
-      {unsaved.open ? <UnsavedDialog onResolve={unsaved.resolve} /> : null}
-      {preflightConfirm.issues ? (
-        <PreflightConfirm scene={scene} issues={preflightConfirm.issues} onResolve={preflightConfirm.resolve} />
-      ) : null}
-      {imageOpen ? (
-        <ImageAdjustPanel api={imageAdjust} onClose={() => setImageOpen(false)} />
-      ) : null}
+      <EditorDialogs
+        scene={scene}
+        fontPaths={fontPaths}
+        textDialog={textDialog}
+        onConfirmText={confirmText}
+        materialTestOpen={materialTestOpen}
+        onCloseMaterialTest={() => setMaterialTestOpen(false)}
+        onInsertMaterialTest={(params) => void insertMaterialTest(params)}
+        arrayKind={arrayOpen}
+        onCloseArray={() => setArrayOpen(null)}
+        onApplySquare={applySquareArray}
+        onApplyRadial={applyRadialArray}
+        processOpen={processOpen}
+        onCloseProcess={() => setProcessOpen(false)}
+        onApplyBatch={applyBatchProcess}
+        unsaved={unsaved}
+        preflightConfirm={preflightConfirm}
+        imageOpen={imageOpen}
+        imageAdjust={imageAdjust}
+        onCloseImage={() => setImageOpen(false)}
+      />
       <ContextMenu
         open={contextMenu.open}
         x={contextMenu.x}
