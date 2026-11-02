@@ -4,7 +4,7 @@ import type { PixiRenderer } from '../../../render/pixiRenderer';
 import { t } from '../../../shell/i18n';
 import type { NodeEditApi } from '../hooks/useNodeEdit';
 import { canvasSizeLabel } from '../lib/format';
-import { CanvasHud } from './CanvasHud';
+import { ZoomControls } from './ZoomControls';
 import { CanvasStage } from './CanvasStage';
 import { NodeBar } from './NodeBar';
 import type { ToastMessage } from '../ui-types';
@@ -30,30 +30,29 @@ interface StageProps {
 
 export function Stage(props: StageProps) {
   const sizeLabel = canvasSizeLabel(props.scene.canvas);
+  // 画布区不放浮层：上下文栏 / 节点栏 / 缩放都在画布上方这条固定高度的栏里，选中与否画布不跳动。
+  const tools = props.node.active ? <NodeBar node={props.node} /> : props.contextBar;
   return (
     <main className="stage">
       <div className="stage-bar">
-        <div className="crumbs">
-          <span className="crumb active">{t('stage.design')}</span>
-          <span className="crumb">{t('stage.laserPreview')}</span>
+        <div className="stage-tools" data-testid="stage-tools">
+          {tools ?? (
+            <div className="crumbs">
+              <span className="crumb active">{t('stage.design')}</span>
+              <span className="crumb">{t('stage.laserPreview')}</span>
+            </div>
+          )}
         </div>
         <div className="stage-meta">
           <span id="preview-badge" className={`pill${props.previewActive ? ' active' : ''}`}>
             {props.previewActive ? t('status.laserPreview') : props.scene.canvas.mode}
           </span>
           <span className="muted" id="stage-size">{sizeLabel}</span>
+          <ZoomControls onZoomIn={props.onZoomIn} onZoomOut={props.onZoomOut} onFit={props.onFit} />
         </div>
       </div>
       <CanvasStage renderer={props.renderer} hostRef={props.hostRef} onReady={props.onReady} onContextMenu={props.onContextMenu} />
-      <CanvasHud
-        sizeLabel={sizeLabel}
-        onZoomIn={props.onZoomIn}
-        onZoomOut={props.onZoomOut}
-        onFit={props.onFit}
-      />
       {props.drawer}
-      {props.node.active ? null : props.contextBar}
-      <NodeBar node={props.node} />
       <Toast toast={props.toast} />
     </main>
   );

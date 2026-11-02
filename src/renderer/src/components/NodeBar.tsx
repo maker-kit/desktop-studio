@@ -5,7 +5,7 @@ import { Button, NumberInput } from './ui';
 
 export function NodeBar({ node }: { node: NodeEditApi }) {
   return (
-    <div id="node-bar" className="node-bar" hidden={!node.active} data-testid="node-bar">
+    <div id="node-bar" className="node-bar" data-testid="node-bar">
       <span className="node-bar-title">{t('nodes.title')}</span>
       <label className="node-bar-field">
         <span>X</span>

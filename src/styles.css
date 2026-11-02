@@ -234,7 +234,9 @@ button { color: inherit; }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 36px;
+  gap: var(--sp-3);
+  flex: 0 0 auto;
+  height: 44px;
   padding: 0 var(--sp-4);
   background: var(--panel);
   border-bottom: 1px solid var(--line);
@@ -252,7 +254,11 @@ button { color: inherit; }
   border-radius: 2px;
   background: var(--accent);
 }
-.stage-meta { display: flex; align-items: center; gap: var(--sp-3); font-size: 11px; }
+.stage-meta { display: flex; flex: 0 0 auto; align-items: center; gap: var(--sp-3); font-size: 11px; }
+/* 工具区：一行，不换行（换行会改变栏高、推动画布）；放不下时横向滚动 */
+.stage-tools { flex: 1 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.stage-tools::-webkit-scrollbar { display: none; }
+.zoom-controls { display: flex; align-items: center; gap: 2px; padding-left: var(--sp-2); border-left: 1px solid var(--line); }
 .pill {
   padding: 3px 8px;
   border-radius: 999px;
@@ -275,20 +281,6 @@ button { color: inherit; }
 .viewport, .viewport canvas { transition: none !important; }
 .viewport canvas { display: block; }
 
-.viewport-hud {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 6px 9px;
-  border-radius: 10px;
-  background: var(--panel-raised);
-  box-shadow: var(--shadow);
-}
-.viewport-hud.left { left: 14px; top: 14px; flex-direction: column; align-items: flex-start; gap: 3px; }
-.viewport-hud.right { right: 14px; bottom: 14px; }
-.hud-label { color: var(--muted); font-size: 8px; font-weight: 700; letter-spacing: 0.14em; }
-.viewport-hud strong { color: var(--soft); font-size: 11px; font-weight: 600; }
 
 /* ============================================================ 属性面板 */
 .inspector {
@@ -415,21 +407,7 @@ button { color: inherit; }
 .layer-count { color: var(--muted); font-size: 9px; }
 
 /* ============================================================ 节点编辑浮条 */
-.node-bar {
-  position: absolute;
-  left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  background: var(--panel-raised);
-  box-shadow: var(--shadow);
-}
-.node-bar[hidden] { display: none; }
+.node-bar { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
 .node-bar-title { color: var(--text); font-size: 11px; font-weight: 600; }
 .node-bar-field { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; }
 .node-bar-field .ui-input { width: 62px; }
@@ -548,26 +526,11 @@ button { color: inherit; }
 .home-recent__item.is-missing { opacity: 0.55; }
 
 /* v11 · 对象上下文栏 */
-.context-bar {
-  position: absolute;
-  top: 54px;
-  left: 50%;
-  z-index: 4;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  max-width: calc(100% - 32px);
-  padding: 6px 10px;
-  border-radius: var(--radius);
-  background: var(--panel-raised);
-  box-shadow: var(--shadow);
-  transform: translateX(-50%);
-}
+.context-bar { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .context-bar__group { display: flex; align-items: center; gap: 6px; }
-.context-bar__group + .context-bar__group { padding-left: 10px; border-left: 1px solid var(--line); }
+.context-bar__group + .context-bar__group { padding-left: 8px; border-left: 1px solid var(--line); }
 .context-field { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
-.context-field .ui-input { width: 80px; }
+.context-field .ui-input { width: 58px; }
 
 /* v11 · 抽屉与应用中心 */
 .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }
