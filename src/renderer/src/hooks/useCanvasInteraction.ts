@@ -6,6 +6,7 @@ import type { PixiRenderer } from '../../../render/pixiRenderer';
 import { computeResize, type HandleCorner } from '../lib/resizeMath';
 import type { NodeEditApi } from './useNodeEdit';
 import type { MeasureApi } from './useMeasure';
+import type { LineToolApi } from './useLineTool';
 
 interface DragState {
   ids: string[];
@@ -29,6 +30,7 @@ interface CanvasInteractionArgs {
   setSelection: (ids: string[]) => void;
   node: NodeEditApi;
   measure: MeasureApi;
+  lineTool: LineToolApi;
   spaceRef: MutableRefObject<boolean>;
   onViewChange: () => void;
 }
@@ -56,6 +58,7 @@ export function useCanvasInteraction(
       }
       if (event.button !== 0) return;
       if (current.measure.pointerDown(event)) return;
+      if (current.lineTool.pointerDown(event, host)) return;
       if (current.node.pointerDown(event, host)) return;
 
       const point = current.renderer.clientToWorld(event.clientX, event.clientY);
@@ -99,6 +102,7 @@ export function useCanvasInteraction(
 
     const onPointerMove = (event: PointerEvent) => {
       const current = argsRef.current;
+      if (current.lineTool.pointerMove(event)) return;
       if (current.node.pointerMove(event)) return;
       if (resize) {
         const object = current.store.scene.objects.get(resize.id);
@@ -132,6 +136,7 @@ export function useCanvasInteraction(
 
     const onPointerUp = (event: PointerEvent) => {
       const current = argsRef.current;
+      if (current.lineTool.pointerUp()) return;
       if (current.node.pointerUp()) return;
       if (resize) {
         const finished = resize;

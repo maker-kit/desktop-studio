@@ -225,6 +225,28 @@ test('the app center searches tools and inserts a material test grid in one undo
   await expect.poll(async () => (await launched!.state()).objects).toBe(0);
 });
 
+test('polygon and star insert from the shape flyout, and the line tool draws by dragging', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+
+  await page.getByTestId('rail-group-shape').click();
+  await page.getByTestId('tool-polygon').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(1);
+  await page.getByTestId('rail-group-shape').click();
+  await page.getByTestId('tool-star').click();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(2);
+
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('l');
+  const box = (await page.getByTestId('viewport').boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.4, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await launched!.state()).objects).toBe(3);
+  await expect(page.getByTestId('context-bar')).toHaveAttribute('data-kind', 'path');
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

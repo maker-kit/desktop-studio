@@ -1,7 +1,7 @@
 import type { Geometry2D } from '../../core/types';
 import type { NodeLocator } from '../../core/nodeOps';
 
-export type Tool = 'select' | 'rect' | 'circle' | 'text';
+export type Tool = 'select' | 'rect' | 'circle' | 'text' | 'line' | 'polygon' | 'star';
 
 export type LaserScope = 'object' | 'layer';
 

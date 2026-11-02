@@ -66,7 +66,7 @@
 - [x] 6.2 R12：main `recent.json` IPC + preload；`HomeView`；视图切换放外壳组件（不加进 `App.tsx`）；返回首页走 6.1 脏检查；E2E 重启后最近列表保留。
 
 ### 2G 图形工具（独立）
-- [ ] 6.3 R13：`core/shapes.ts`（线条/多边形/星形）+ 单测；`Tool` 类型与 `groupKeyForTool` 同步；线条拖拽工具态；去掉三项 `disabled`。
+- [x] 6.3 R13：`core/shapes.ts`（线条/多边形/星形）+ 单测；`Tool` 类型与 `groupKeyForTool` 同步；线条拖拽工具态；去掉三项 `disabled`。
 
 ## 阶段 3：P2
 - [ ] 7.1 R15 标尺 + 选区投影（render）。

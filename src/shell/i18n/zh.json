@@ -260,7 +260,10 @@
     "circle": "圆形",
     "frame": "边框",
     "lens": "透镜",
-    "rail": "导轨"
+    "rail": "导轨",
+    "line": "线条",
+    "polygon": "多边形",
+    "star": "星形"
   },
   "menu": {
     "app": "Cavo",

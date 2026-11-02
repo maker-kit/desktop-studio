@@ -41,10 +41,11 @@ describe('TOOL_GROUPS structure', () => {
     }
   });
 
-  it('shape exposes rect/circle enabled and the geometry placeholders disabled', () => {
-    expect(groupItem('shape', 'rect').disabled).toBeFalsy();
-    expect(groupItem('shape', 'circle').disabled).toBeFalsy();
-    for (const key of ['line', 'polygon', 'star', 'vector', 'trim']) {
+  it('shape exposes rect/circle/line/polygon/star enabled and the remaining placeholders disabled', () => {
+    for (const key of ['rect', 'circle', 'line', 'polygon', 'star']) {
+      expect(groupItem('shape', key).disabled).toBeFalsy();
+    }
+    for (const key of ['vector', 'trim']) {
       expect(groupItem('shape', key).disabled).toBe(true);
     }
   });
@@ -92,7 +93,7 @@ describe('dispatchToolItem', () => {
 
   it('disabled items trigger nothing', () => {
     const h = handlers();
-    expect(dispatchToolItem(groupItem('shape', 'polygon'), h)).toBe(false);
+    expect(dispatchToolItem(groupItem('shape', 'vector'), h)).toBe(false);
     expect(h.onTool).not.toHaveBeenCalled();
   });
 });

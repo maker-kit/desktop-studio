@@ -260,7 +260,10 @@
     "circle": "Circle",
     "frame": "Frame",
     "lens": "Lens",
-    "rail": "Rail"
+    "rail": "Rail",
+    "line": "Line",
+    "polygon": "Polygon",
+    "star": "Star"
   },
   "menu": {
     "app": "Cavo",

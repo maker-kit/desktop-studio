@@ -35,6 +35,7 @@ import { useEditorActions } from './hooks/useEditorActions';
 import { useLaserEditor } from './hooks/useLaserEditor';
 import { useContextMenu } from './hooks/useContextMenu';
 import { useImageAdjust } from './hooks/useImageAdjust';
+import { useLineTool } from './hooks/useLineTool';
 import { useMaterialTest } from './hooks/useMaterialTest';
 import { useMeasure } from './hooks/useMeasure';
 import { useNodeEdit } from './hooks/useNodeEdit';
@@ -148,6 +149,13 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
 
   const editor = useEditorActions({ store, selectionRef, setSelection, ensureGeometry, show });
   const insertMaterialTest = useMaterialTest({ store, setSelection, show });
+  const lineTool = useLineTool({
+    active: activeTool === 'line',
+    store,
+    renderer,
+    setSelection,
+    onDone: () => setActiveTool('select'),
+  });
   const imageAdjust = useImageAdjust({
     store,
     renderer,
@@ -168,6 +176,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   const {
     addRectangle,
     addCircle,
+    addPolygon,
+    addStar,
     addSample,
     deleteSelection,
     offsetSelection,
@@ -231,8 +241,10 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     setActiveTool(tool);
     if (tool === 'rect') addRectangle();
     else if (tool === 'circle') addCircle();
+    else if (tool === 'polygon') addPolygon();
+    else if (tool === 'star') addStar();
     else if (tool === 'text') void addText();
-  }, [addCircle, addRectangle, addText]);
+  }, [addCircle, addPolygon, addRectangle, addStar, addText]);
 
   const changeLayerTarget = useCallback((id: string) => setLayerTargetId(id), []);
 
@@ -345,6 +357,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     setSelection,
     node,
     measure,
+    lineTool,
     spaceRef,
     onViewChange: syncZoom,
   });

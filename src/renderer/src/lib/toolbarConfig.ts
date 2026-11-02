@@ -42,11 +42,11 @@ export const TOOL_GROUPS: ToolGroup[] = [
     icon: 'rect',
     label: 'toolbar.group.shape',
     items: [
-      { key: 'line', label: 'toolbar.item.line', shortcut: 'L', kind: 'tool', disabled: true },
+      { key: 'line', label: 'toolbar.item.line', shortcut: 'L', kind: 'tool' },
       { key: 'rect', label: 'toolbar.item.rect', shortcut: 'R', kind: 'tool' },
       { key: 'circle', label: 'toolbar.item.circle', shortcut: 'C', kind: 'tool' },
-      { key: 'polygon', label: 'toolbar.item.polygon', kind: 'tool', disabled: true },
-      { key: 'star', label: 'toolbar.item.star', kind: 'tool', disabled: true },
+      { key: 'polygon', label: 'toolbar.item.polygon', kind: 'tool' },
+      { key: 'star', label: 'toolbar.item.star', kind: 'tool' },
       { key: 'vector', label: 'toolbar.item.vector', shortcut: 'P', kind: 'tool', disabled: true },
       { key: 'trim', label: 'toolbar.item.trim', shortcut: '⌘T', kind: 'tool', disabled: true },
       // 示例构图：现有辅助入口，归入图形大类（加一组演示图形），复用 onSample，不新增命令。
@@ -130,7 +130,7 @@ export function dispatchToolItem(item: ToolItem, handlers: ToolItemHandlers): bo
  */
 export function groupKeyForTool(tool: string): ToolGroupKey | undefined {
   if (tool === 'select') return 'select';
-  if (tool === 'rect' || tool === 'circle') return 'shape';
+  if (tool === 'rect' || tool === 'circle' || tool === 'line' || tool === 'polygon' || tool === 'star') return 'shape';
   if (tool === 'text') return 'text';
   return undefined;
 }

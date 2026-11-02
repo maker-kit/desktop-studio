@@ -54,6 +54,7 @@ export function useShortcuts(args: ShortcutArgs): void {
         else current.setSelection([]);
       } else if (key === 'v') current.setTool('select');
       else if (key === 'r') current.setTool('rect');
+      else if (key === 'l') current.setTool('line');
       else if (key === 'c') current.setTool('circle');
       else if (key === 't') current.setTool('text');
       else if (key === 'f') {

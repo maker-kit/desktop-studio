@@ -16,6 +16,7 @@ import {
 import { fitTransformToBox, mirrorGeometry, worldBounds, type BoxTarget } from '../../../core/boxTransform';
 import { unionBounds } from '../../../core/geometry';
 import { geometryFromCircle, geometryFromRect, transformGeometry } from '../../../core/geometry';
+import { regularPolygon, star } from '../../../core/shapes';
 import {
   radialArrayCopies,
   squareArrayCopies,
@@ -58,6 +59,20 @@ export function useEditorActions(args: EditorActionsArgs) {
     store.execute(new AddObjectsCommand([object]));
     setSelection([object.id]);
   }, [setSelection, store]);
+
+  // R13：默认正五边形 / 五角星，插在画布中心。
+  const addCentered = useCallback((geometry: Geometry2D, name: string) => {
+    const { width, height } = store.scene.canvas;
+    const object = createObject(geometry, {
+      name,
+      transform: { x: width / 2, y: height / 2, scaleX: 1, scaleY: 1, rotation: 0 },
+    });
+    store.execute(new AddObjectsCommand([object]));
+    setSelection([object.id]);
+  }, [setSelection, store]);
+
+  const addPolygon = useCallback(() => addCentered(regularPolygon(5, 30), t('names.polygon')), [addCentered]);
+  const addStar = useCallback(() => addCentered(star(5, 30, 12), t('names.star')), [addCentered]);
 
   const addSample = useCallback(() => {
     const objects = [
@@ -199,6 +214,8 @@ export function useEditorActions(args: EditorActionsArgs) {
   return {
     addRectangle,
     addCircle,
+    addPolygon,
+    addStar,
     addSample,
     deleteSelection,
     offsetSelection,
