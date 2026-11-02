@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { Id, SceneObject } from '../../../core/types';
+import { isBitmapObject, type Id, type SceneObject } from '../../../core/types';
 import type { SceneStore } from '../../../core/store';
 import { corePlatform, type RasterImage } from '../../../core/platform';
 import { isIdentityAdjust, type ImageAdjustOps } from '../../../core/imageOps';
@@ -27,7 +27,7 @@ function keyFor(object: SceneObject, ops: ImageAdjustOps | undefined): string {
 }
 
 /**
- * 位图像素层（R9a）：为带 sourceAssetId 的对象解码源图、经 Worker 应用图像调节，交给渲染器画。
+ * 位图像素层（R9a）：为位图对象（isBitmapObject）解码源图、经 Worker 应用图像调节，交给渲染器画。
  * 解码结果按资产缓存；调节结果按“资产 + 参数”去重，参数没变不重算。
  */
 export function useBitmapLayer({ store, renderer, version }: BitmapLayerArgs): BitmapLayerApi {
@@ -49,7 +49,7 @@ export function useBitmapLayer({ store, renderer, version }: BitmapLayerArgs): B
   }, [store]);
 
   const draw = useCallback(async (object: SceneObject, ops: ImageAdjustOps | undefined, commit: boolean) => {
-    const pending = object.sourceAssetId ? decode(object.sourceAssetId) : null;
+    const pending = isBitmapObject(object) ? decode(object.sourceAssetId) : null;
     if (!pending) return;
     const token = (tokens.current.get(object.id) ?? 0) + 1;
     tokens.current.set(object.id, token);
@@ -72,7 +72,7 @@ export function useBitmapLayer({ store, renderer, version }: BitmapLayerArgs): B
   useEffect(() => {
     const present = new Set<Id>();
     for (const object of store.scene.objects.values()) {
-      if (!object.sourceAssetId) continue;
+      if (!isBitmapObject(object)) continue;
       present.add(object.id);
       if (shown.current.get(object.id) !== keyFor(object, object.imageAdjust) || !committed.current.has(object.id)) {
         void draw(object, object.imageAdjust, true);

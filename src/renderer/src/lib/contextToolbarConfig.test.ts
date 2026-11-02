@@ -8,10 +8,13 @@ const shape = () => createObject(geometryFromRect(0, 0, 1, 1));
 describe('context toolbar config (R7)', () => {
   it('derives the selection kind from object metadata', () => {
     const text = { ...shape(), text: { content: 'A', fontPath: '/f.ttf', size: 10 } };
-    const bitmap = { ...shape(), sourceAssetId: 'asset_1' };
+    const bitmap = { ...shape(), sourceAssetId: 'asset_1', bitmap: true as const };
+    // 旧工程里描摹出的矢量也带 sourceAssetId，但不是位图。
+    const legacyTraced = { ...shape(), sourceAssetId: 'asset_1' };
     expect(selectionKind([shape()])).toBe('path');
     expect(selectionKind([text])).toBe('text');
     expect(selectionKind([bitmap])).toBe('bitmap');
+    expect(selectionKind([legacyTraced])).toBe('path');
     expect(selectionKind([shape(), text])).toBe('multi');
   });
 

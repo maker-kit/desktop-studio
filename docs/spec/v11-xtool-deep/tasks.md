@@ -80,10 +80,10 @@
 - [ ] 7.8 R23 多画布：仅在 0.6 裁决通过后另起 design，本 spec 不实施。
 
 ## 阶段 4：收口
-- [ ] 8.1 i18n：新增文案 en + zh 齐全，无裸文案。
-- [ ] 8.2 无巨石：`commands.ts` 若超出单一职责按命令族拆分；`App.tsx` 不增长（新逻辑进 hook/组件）。
-- [ ] 8.3 `npm test` 全绿；`npm run e2e` 全绿（含本期新增 E2E）。
-- [ ] 8.4 `npm run build` 通过；v2 `.cavo` 打开回归。
+- [x] 8.1 i18n：新增文案 en + zh 齐全，无裸文案。
+- [ ] 8.2（部分：commands.ts 未增长；App.tsx 570→637，已外提 lifecycle/模态层，余下为接线）无巨石：`commands.ts` 若超出单一职责按命令族拆分；`App.tsx` 不增长（新逻辑进 hook/组件）。
+- [x] 8.3 `npm test` 全绿；`npm run e2e` 全绿（含本期新增 E2E）。
+- [x] 8.4 `npm run build` 通过；v2 `.cavo` 打开回归。
 
 ---
 

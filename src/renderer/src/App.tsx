@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { LaserJob } from '../../core/types';
+import { isBitmapObject, type LaserJob } from '../../core/types';
 import type { ArrangeMode } from '../../core/commands';
 import { SceneStore } from '../../core/store';
 import { initGeometryOps } from '../../core/geometryOps';
@@ -526,7 +526,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
               <AppCenter onClose={() => setDrawer(null)} onRun={runAction} />
             ) : drawer === 'image' ? (
               <ImageAdjustDrawer
-                object={objects.length === 1 && objects[0].sourceAssetId ? objects[0] : null}
+                object={objects.length === 1 && isBitmapObject(objects[0]) ? objects[0] : null}
                 onPreview={bitmapLayer.preview}
                 onCancelPreview={bitmapLayer.resetPreview}
                 onCommit={(id, ops) => store.execute(new SetImageAdjustCommand(id, ops))}

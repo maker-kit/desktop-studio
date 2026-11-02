@@ -126,3 +126,22 @@ describe('D2 bitmap objects', () => {
     expect(store.scene.objects.get(object.id)!.imageAdjust).toBeUndefined();
   });
 });
+
+describe('8.4 v2 project compatibility', () => {
+  it('keeps traced vectors from old projects as plain shapes even though they carry sourceAssetId', async () => {
+    const { isBitmapObject } = await import('./types');
+    const { loadCavo, saveCavo } = await import('./project');
+    const store = new SceneStore();
+    const legacy = createObject(geometryFromRect(0, 0, 5, 5));
+    legacy.sourceAssetId = 'asset_old';
+    store.project.scene.objects.set(legacy.id, legacy);
+    const loaded = loadCavo(saveCavo(store.project)).project.scene.objects.get(legacy.id)!;
+    expect(loaded.sourceAssetId).toBe('asset_old');
+    expect(isBitmapObject(loaded)).toBe(false);
+
+    usePlatform();
+    const [fresh] = (await parseBitmap(new Uint8Array([1]), 'image/png', 'pic.png', 'asset_new')).objects;
+    expect(isBitmapObject(fresh)).toBe(true);
+    expect(isBitmapObject((await parseBitmap(new Uint8Array([1]), 'image/png', 'pic.png')).objects[0])).toBe(false);
+  });
+});

@@ -33,7 +33,10 @@ export async function parseBitmap(
     transform: { x: (canvas.width - width) / 2, y: (canvas.height - height) / 2, scaleX: 1, scaleY: 1, rotation: 0 },
     laser: { ...DEFAULT_LASER, mode: 'raster' },
   });
-  if (assetId) object.sourceAssetId = assetId;
+  if (assetId) {
+    object.sourceAssetId = assetId;
+    object.bitmap = true;
+  }
   return { objects: [object] };
 }
 

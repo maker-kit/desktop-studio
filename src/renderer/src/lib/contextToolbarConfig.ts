@@ -1,7 +1,7 @@
 // 对象上下文栏（R7）的命令配置表：按选中对象类型切换命令集。纯数据，组件只负责渲染。
 // action 字符串走 App 现有的 handleAction 分派；不新增命令。
 
-import type { SceneObject } from '../../../core/types';
+import { isBitmapObject, type SceneObject } from '../../../core/types';
 
 export type SelectionKind = 'path' | 'text' | 'bitmap' | 'multi';
 
@@ -21,7 +21,7 @@ export function selectionKind(objects: SceneObject[]): SelectionKind {
   if (objects.length > 1) return 'multi';
   const [object] = objects;
   if (object?.text) return 'text';
-  if (object?.sourceAssetId) return 'bitmap';
+  if (isBitmapObject(object)) return 'bitmap';
   return 'path';
 }
 

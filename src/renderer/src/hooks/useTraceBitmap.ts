@@ -1,6 +1,7 @@
 import { useCallback, type MutableRefObject } from 'react';
 import { AddObjectsCommand } from '../../../core/commands';
 import { traceBitmapObject } from '../../../core/loaders';
+import { isBitmapObject } from '../../../core/types';
 import type { SceneStore } from '../../../core/store';
 import { t } from '../../../shell/i18n';
 import type { ToastKind } from '../ui-types';
@@ -20,7 +21,7 @@ export function useTraceBitmap({ store, layer, selectionRef, setSelection, show,
   return useCallback(async () => {
     const [id] = selectionRef.current;
     const object = id ? store.scene.objects.get(id) : undefined;
-    if (selectionRef.current.length !== 1 || !object?.sourceAssetId) {
+    if (selectionRef.current.length !== 1 || !isBitmapObject(object)) {
       show(t('image.needsBitmap'), 'error');
       return;
     }

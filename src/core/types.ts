@@ -107,6 +107,11 @@ export interface SceneObject {
   sourceAssetId?: Id;
   /** 是否参与加工（R4 “执行”开关）。缺省视为 true；false = 留在画布作参考、不出路径。 */
   output?: boolean;
+  /**
+   * 本对象就是位图本身（D2）：几何 = 图片外框，像素经 sourceAssetId 回取。
+   * 旧工程里描摹出的矢量也带 sourceAssetId，但没有此标记——它们不是位图，不能按位图画。
+   */
+  bitmap?: true;
   /** 位图对象的图像调节参数（R9b）。只作用于显示与 CAM 取灰度，源资产不改。 */
   imageAdjust?: ImageAdjustOps;
 }
@@ -215,3 +220,8 @@ export const DEFAULT_TRANSFORM: Transform = {
   scaleY: 1,
   rotation: 0,
 };
+
+/** 位图对象判定的唯一口径（D2）。 */
+export function isBitmapObject(object: SceneObject | undefined | null): object is SceneObject & { sourceAssetId: Id } {
+  return Boolean(object?.bitmap && object.sourceAssetId);
+}
