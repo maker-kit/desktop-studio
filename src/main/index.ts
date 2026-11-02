@@ -6,6 +6,7 @@ import { addRecent, listRecent, removeRecent } from './recent';
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 const e2eUserData = process.env.CAVO_E2E_USER_DATA;
 const e2eOutputDir = process.env.CAVO_E2E_OUTPUT;
+const isE2E = process.env.CAVO_E2E === '1';
 
 if (e2eUserData) app.setPath('userData', e2eUserData);
 
@@ -148,7 +149,7 @@ ipcMain.on('cavo:close-now', (event) => {
 
 function guardClose(win: BrowserWindow): void {
   win.on('close', (event) => {
-    if (process.env.CAVO_E2E === '1' || !dirty || forceClose.has(win)) return;
+    if (isE2E || !dirty || forceClose.has(win)) return;
     event.preventDefault();
     void dialog
       .showMessageBox(win, {
@@ -187,11 +188,14 @@ function createWindow(): void {
     title: 'Cavo',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
+    // E2E 在后台跑：不显示窗口、不抢焦点；关掉后台节流，隐藏窗口里画布照常渲染。
+    show: !isE2E,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      backgroundThrottling: !isE2E,
     },
   });
 
@@ -286,6 +290,8 @@ ipcMain.handle('cavo:font-paths', async () => {
 });
 
 app.whenReady().then(() => {
+  // E2E 时不在 Dock 出现图标、不激活应用。
+  if (isE2E && process.platform === 'darwin') app.dock?.hide();
   buildMenu();
   createWindow();
   app.on('activate', () => {
