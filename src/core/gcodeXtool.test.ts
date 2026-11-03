@@ -58,6 +58,14 @@ describe('xTool G-code dialect', () => {
     expect(out).not.toContain('S1500');
   });
 
+  it('sets power to zero before travelling between contours', () => {
+    const second = rect.map((point) => ({ x: point.x + 50, y: point.y }));
+    const lines = laserJobToXtoolGcode(job(pass({ paths: [rect, second] }))).split('\n');
+    const travel = lines.indexOf('G0X116.856Y81.323');
+    expect(lines[travel - 1]).toBe('G1S0');
+    expect(lines[travel + 1]).toBe('G1X149.824Y81.323S800F1500');
+  });
+
   it('selects the dialect and file extension', () => {
     expect(renderGcode(job(pass({})), 'standard')).toContain('G21 ; millimeters');
     expect(renderGcode(job(pass({})), 'xtool')).toContain('# P100 VECTOR HEAD');

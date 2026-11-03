@@ -136,6 +136,9 @@ function vectorBody(pass: LaserPass, profile: XtoolProfile): string[] {
   pass.paths.forEach((path: Point[], index) => {
     if (path.length < 2) return;
     const start = `G0X${n(path[0].x)}Y${n(path[0].y)}`;
+    // 轮廓之间空移前先把功率置 0：不假设 G0 会自动关光（各方言不同，见 xtool-gcode-command-reference §2/§6）。
+    // 用样例里出现过的 S0 写法；第一条轮廓前本来就是 S0（文件头 M4 S0），与样例逐字节一致。
+    if (index > 0) out.push('G1S0');
     out.push(start);
     if (index === 0) out.push(`G0Z${n(profile.focalLen)}`, start);
     out.push(`G1X${n(path[1].x)}Y${n(path[1].y)}S${s}F${feed}`);
