@@ -42,6 +42,7 @@ interface CavoTestHook {
   bitmapCount(): number;
   /** 当前悬停高亮的缩放手柄。 */
   hotHandle(): string | null;
+  hotHandleClient(): { x: number; y: number } | null;
   /** 单选对象的图像调节参数（R9b）；无则 null。 */
   selectionImageAdjust(): Record<string, unknown> | null;
 }

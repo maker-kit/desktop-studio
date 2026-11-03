@@ -51,6 +51,8 @@ export class PixiRenderer implements IRenderer {
   private marquee: Rect | null = null;
   /** 指针悬停/拖拽中的缩放手柄：在辅助层上放大高亮。 */
   private hotHandle: { id: string; corner: 'tl' | 'tr' | 'bl' | 'br' } | null = null;
+  /** 缩放预览中的对象世界包围盒（未落库），高亮手柄据此跟随鼠标。 */
+  private previewBounds = new Map<string, Rect>();
   /** 正在原地编辑的文字对象：画布上暂时隐藏，由编辑框接替显示。 */
   private hidden = new Set<string>();
   private entries = new Map<string, ObjectEntry>();
@@ -180,6 +182,18 @@ export class PixiRenderer implements IRenderer {
     this.drawOverlay();
   }
 
+  /** 高亮手柄此刻画在哪里（client 坐标；E2E 断言“跟随鼠标”用）。 */
+  hotHandleClient(): Point | null {
+    const object = this.hotHandle ? this.scene?.objects.get(this.hotHandle.id) : undefined;
+    if (!object || !this.hotHandle) return null;
+    const b = this.previewBounds.get(object.id) ?? this.objectWorldBounds(object);
+    const c = this.hotHandle.corner;
+    return this.worldToClient({
+      x: c === 'tl' || c === 'bl' ? b.x : b.x + b.width,
+      y: c === 'tl' || c === 'tr' ? b.y : b.y + b.height,
+    });
+  }
+
   /** 当前高亮的手柄（E2E 断言用）。 */
   hotHandleCorner(): string | null {
     return this.hotHandle?.corner ?? null;
@@ -265,6 +279,9 @@ export class PixiRenderer implements IRenderer {
     if (entry.selected) this.drawSelection(entry.graphic, geometryBounds(geometry));
     entry.container.position.set(transform.x, transform.y);
     this.previewRebuilt.add(id);
+    const local = geometryBounds(geometry);
+    this.previewBounds.set(id, { ...local, x: local.x + transform.x, y: local.y + transform.y });
+    if (this.hotHandle?.id === id) this.drawOverlay();
   }
 
   /** 结束交互预览，回到 store 里的真实状态。 */
@@ -281,6 +298,10 @@ export class PixiRenderer implements IRenderer {
     }
     this.previewRebuilt.clear();
     this.previewMoved.clear();
+    if (this.previewBounds.size > 0) {
+      this.previewBounds.clear();
+      this.drawOverlay();
+    }
   }
 
   worldToScreen(point: Point): Point {
@@ -538,7 +559,7 @@ export class PixiRenderer implements IRenderer {
     if (this.hotHandle) {
       const object = this.scene?.objects.get(this.hotHandle.id);
       if (object && this.selection.has(object.id)) {
-        const b = this.objectWorldBounds(object);
+        const b = this.previewBounds.get(object.id) ?? this.objectWorldBounds(object);
         const c = this.hotHandle.corner;
         const x = c === 'tl' || c === 'bl' ? b.x : b.x + b.width;
         const y = c === 'tl' || c === 'tr' ? b.y : b.y + b.height;

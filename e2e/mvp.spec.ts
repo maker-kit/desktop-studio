@@ -417,6 +417,23 @@ test('hovering a resize handle enlarges it and shows a resize cursor', async () 
   await expect(viewport).not.toHaveCSS('cursor', 'nwse-resize');
 });
 
+test('the highlighted handle follows the pointer while resizing', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+  await page.keyboard.press('r');
+  const corner = await page.evaluate(() => (window as any).__cavoTest.selectionHandleClient('br'));
+  await page.mouse.move(corner.x, corner.y);
+  await page.mouse.down();
+  await page.mouse.move(corner.x + 60, corner.y + 40, { steps: 6 });
+  // 拖动中（未松手）：高亮手柄应在鼠标处，而不是停在原来的角上。
+  const during = await page.evaluate(() => (window as any).__cavoTest.hotHandleClient());
+  expect(Math.abs(during.x - (corner.x + 60))).toBeLessThan(2);
+  expect(Math.abs(during.y - (corner.y + 40))).toBeLessThan(2);
+  await page.mouse.up();
+  const after = await page.evaluate(() => (window as any).__cavoTest.selectionHandleClient('br'));
+  expect(Math.abs(after.x - (corner.x + 60))).toBeLessThan(2);
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;
