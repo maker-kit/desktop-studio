@@ -49,6 +49,8 @@ export class PixiRenderer implements IRenderer {
   private nodeEdit: { points: Point[]; selected: number; marked?: number[] } | null = null;
   private measure: { from: Point; to: Point } | null = null;
   private marquee: Rect | null = null;
+  /** 指针悬停/拖拽中的缩放手柄：在辅助层上放大高亮。 */
+  private hotHandle: { id: string; corner: 'tl' | 'tr' | 'bl' | 'br' } | null = null;
   /** 正在原地编辑的文字对象：画布上暂时隐藏，由编辑框接替显示。 */
   private hidden = new Set<string>();
   private entries = new Map<string, ObjectEntry>();
@@ -170,6 +172,17 @@ export class PixiRenderer implements IRenderer {
   setHidden(ids: string[]): void {
     this.hidden = new Set(ids);
     this.syncScene();
+  }
+
+  setHotHandle(handle: { id: string; corner: 'tl' | 'tr' | 'bl' | 'br' } | null): void {
+    if (handle?.id === this.hotHandle?.id && handle?.corner === this.hotHandle?.corner) return;
+    this.hotHandle = handle;
+    this.drawOverlay();
+  }
+
+  /** 当前高亮的手柄（E2E 断言用）。 */
+  hotHandleCorner(): string | null {
+    return this.hotHandle?.corner ?? null;
   }
 
   /** 框选的临时矩形（世界坐标）。null 清除。 */
@@ -347,7 +360,8 @@ export class PixiRenderer implements IRenderer {
     const layer = this.scene.layers.find((item) => item.id === object.layerId);
     if (!layer?.visible || layer.locked) return null;
     const bounds = this.objectWorldBounds(object);
-    const radius = 6 / this.view.zoom;
+    // 命中范围略大于手柄（屏幕 8px），更容易抓住。
+    const radius = 8 / this.view.zoom;
     const corners: Array<{ corner: 'tl' | 'tr' | 'bl' | 'br'; x: number; y: number }> = [
       { corner: 'tl', x: bounds.x, y: bounds.y },
       { corner: 'tr', x: bounds.x + bounds.width, y: bounds.y },
@@ -519,6 +533,19 @@ export class PixiRenderer implements IRenderer {
       const dot = 5 / this.view.zoom;
       for (const point of [from, to]) {
         this.overlay.circle(point.x, point.y, dot / 2).fill({ color: this.palette.guide, alpha: 0.9 });
+      }
+    }
+    if (this.hotHandle) {
+      const object = this.scene?.objects.get(this.hotHandle.id);
+      if (object && this.selection.has(object.id)) {
+        const b = this.objectWorldBounds(object);
+        const c = this.hotHandle.corner;
+        const x = c === 'tl' || c === 'bl' ? b.x : b.x + b.width;
+        const y = c === 'tl' || c === 'tr' ? b.y : b.y + b.height;
+        const size = 9 / this.view.zoom;
+        this.overlay.rect(x - size / 2, y - size / 2, size, size)
+          .fill({ color: this.palette.selection })
+          .stroke({ color: this.palette.plate, width: 1.5 / this.view.zoom });
       }
     }
     if (this.marquee) {

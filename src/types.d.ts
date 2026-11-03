@@ -40,6 +40,8 @@ interface CavoTestHook {
   selectionPositions(): { rendered: { x: number; y: number } | null; stored: { x: number; y: number } } | null;
   /** 画布上已画出像素的位图对象数（R9a）。 */
   bitmapCount(): number;
+  /** 当前悬停高亮的缩放手柄。 */
+  hotHandle(): string | null;
   /** 单选对象的图像调节参数（R9b）；无则 null。 */
   selectionImageAdjust(): Record<string, unknown> | null;
 }

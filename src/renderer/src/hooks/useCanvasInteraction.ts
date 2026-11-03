@@ -125,8 +125,23 @@ export function useCanvasInteraction(
       host.setPointerCapture(event.pointerId);
     };
 
+    const CURSOR = { tl: 'nwse-resize', br: 'nwse-resize', tr: 'nesw-resize', bl: 'nesw-resize' } as const;
+    /** 空闲时（未拖拽）悬停到缩放手柄：手柄放大 + 光标换成斜向缩放箭头。 */
+    const updateHover = (event: PointerEvent) => {
+      const current = argsRef.current;
+      if (drag || pan || marquee || current.node.active || current.spaceRef.current) {
+        if (!resize) current.renderer.setHotHandle(null);
+        host.style.cursor = current.spaceRef.current ? 'grab' : '';
+        return;
+      }
+      const handle = current.renderer.hitTestHandle(current.renderer.clientToWorld(event.clientX, event.clientY));
+      current.renderer.setHotHandle(handle);
+      host.style.cursor = handle ? CURSOR[handle.corner] : '';
+    };
+
     const onPointerMove = (event: PointerEvent) => {
       const current = argsRef.current;
+      if (!resize) updateHover(event);
       if (current.lineTool.pointerMove(event)) return;
       if (current.node.pointerMove(event)) return;
       if (resize) {
@@ -177,6 +192,8 @@ export function useCanvasInteraction(
       if (resize) {
         const finished = resize;
         resize = null;
+        current.renderer.setHotHandle(null);
+        host.style.cursor = '';
         const object = current.store.scene.objects.get(finished.id);
         if (finished.moved && object) {
           const pointer = current.renderer.clientToWorld(event.clientX, event.clientY);
@@ -240,6 +257,12 @@ export function useCanvasInteraction(
       if (hit) current.onDoubleClickObject?.(hit.id);
     };
     host.addEventListener('dblclick', onDoubleClick);
+    const onLeave = () => {
+      if (resize) return;
+      argsRef.current.renderer.setHotHandle(null);
+      host.style.cursor = '';
+    };
+    host.addEventListener('pointerleave', onLeave);
     return () => {
       host.removeEventListener('pointerdown', onPointerDown);
       host.removeEventListener('pointermove', onPointerMove);
@@ -247,6 +270,7 @@ export function useCanvasInteraction(
       host.removeEventListener('pointercancel', onPointerUp);
       host.removeEventListener('wheel', onWheel);
       host.removeEventListener('dblclick', onDoubleClick);
+      host.removeEventListener('pointerleave', onLeave);
     };
   }, [hostRef]);
 }

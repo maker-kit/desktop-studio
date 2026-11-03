@@ -401,6 +401,22 @@ test('exports the xTool dialect as a .gc file after the unverified-format warnin
   expect(gc.trimEnd().endsWith('M6 P1')).toBe(true);
 });
 
+test('hovering a resize handle enlarges it and shows a resize cursor', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+  await page.keyboard.press('r');
+  const corner = await page.evaluate(() => (window as any).__cavoTest.selectionHandleClient('br'));
+  const viewport = page.getByTestId('viewport');
+  await page.mouse.move(corner.x - 40, corner.y - 40);
+  await expect.poll(() => page.evaluate(() => (window as any).__cavoTest.hotHandle())).toBeNull();
+  await page.mouse.move(corner.x + 2, corner.y + 2);
+  await expect.poll(() => page.evaluate(() => (window as any).__cavoTest.hotHandle())).toBe('br');
+  await expect(viewport).toHaveCSS('cursor', 'nwse-resize');
+  await page.mouse.move(corner.x - 40, corner.y - 40);
+  await expect.poll(() => page.evaluate(() => (window as any).__cavoTest.hotHandle())).toBeNull();
+  await expect(viewport).not.toHaveCSS('cursor', 'nwse-resize');
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;
