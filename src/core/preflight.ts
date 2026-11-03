@@ -6,7 +6,7 @@ import { clampPower } from './laserLimits';
 // 加工前检查（R1 + C1）：纯函数，只读 ProjectState，不生成路径。
 // cam.ts 依赖本模块的 isOutputObject；本模块不依赖 cam（无环）。
 
-export type PreflightIssueKind = 'implicit-params' | 'out-of-bounds' | 'power-clamped' | 'nothing-to-output';
+export type PreflightIssueKind = 'implicit-params' | 'out-of-bounds' | 'power-clamped' | 'nothing-to-output' | 'dialect-unverified';
 
 export interface PassGroup {
   key: string;
@@ -89,6 +89,8 @@ export function preflight(project: ProjectState): PreflightReport {
 
   const issues: PreflightIssue[] = [];
   if (groups.size === 0) issues.push({ kind: 'nothing-to-output', objectIds: [] });
+  // xTool 方言由样例推导、未在真机上验证过：每次导出都提醒。
+  if (project.scene.canvas.gcodeDialect === 'xtool') issues.push({ kind: 'dialect-unverified', objectIds: [] });
   for (const [key, ids] of implicitByGroup) issues.push({ kind: 'implicit-params', objectIds: ids, groupKey: key });
   if (outOfBounds.length > 0) issues.push({ kind: 'out-of-bounds', objectIds: outOfBounds });
   if (clamped.length > 0) issues.push({ kind: 'power-clamped', objectIds: clamped });

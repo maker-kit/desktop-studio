@@ -3,7 +3,8 @@ import type { LaserJob } from '../../../core/types';
 import type { SceneStore } from '../../../core/store';
 import { addAsset } from '../../../core/assets';
 import { ImportCommand } from '../../../core/commands';
-import { extractCamUnitsWithRaster, laserJobToGcode } from '../../../core/cam';
+import { extractCamUnitsWithRaster } from '../../../core/cam';
+import { gcodeFileName, renderGcode } from '../../../core/gcodeDialect';
 import { runCam } from '../../../worker/workerClient';
 import { formatFromName, loadImportFile, mimeForName } from '../../../core/loaders';
 import { downloadBytes, loadCavo, saveCavo } from '../../../core/project';
@@ -200,9 +201,9 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
       return;
     }
     const job = await runCam(await extractCamUnitsWithRaster(store.project));
-    const gcode = laserJobToGcode(job);
-    const bytes = new TextEncoder().encode(gcode);
-    const saved = await saveBytes('cavo-job.gcode', bytes, 'text/plain');
+    const dialect = store.scene.canvas.gcodeDialect ?? 'standard';
+    const bytes = new TextEncoder().encode(renderGcode(job, dialect));
+    const saved = await saveBytes(gcodeFileName(dialect), bytes, 'text/plain');
     if (saved) show(t('toast.exported', { count: job.passes.length }), 'ok');
   }, [confirmExport, saveBytes, show, store]);
 

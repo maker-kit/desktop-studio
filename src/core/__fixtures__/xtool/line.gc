@@ -1,0 +1,87 @@
+# date=2026_10_10_17_29_45
+# version=1.7.30
+# algorithmVersion=1.7.5
+# gc={"size":{"w":915,"h":458}}
+# gc={"offset":{"x":0,"y":0}}
+# gc={"start":{"x":0,"y":0.0000}}
+# gc={"keys":["x","y"],"rm":1,"is3DMode":false}
+# timeConfig={"vectorAccel":420,"bitmapAccel":3200,"thresholdAngle":174}
+G90
+G0 F3000
+
+# P100 HEAD
+#co2 laser
+M2518S2
+  
+# WorkingInfo={"mode":"LIFTING_PLATFORM_PROCESS"}
+# WorkingInfo={"material":886}
+# WorkingInfo={"focalLen":39.9}
+# WorkingInfo={"speed":20}
+# WorkingInfo={"power":1}
+G198 P84 "M9033 V30"
+M9064 B3
+G198 P70 "M9064 B3"
+G198 P78 "M9064 B3"
+M9039 C4
+G198 P69 "M9039 C4"
+G198 P76 "M9039 V25"
+G198 P76 "M9043 H5 I5 J5 K194 L5 M5"
+M32X19600Y500
+G0 V180.500006 F2400
+G4 P1
+G0 F30000
+G0 X0 Y0
+G0 U0
+M4 S0
+G1 F1000
+M19 S1
+M18 S0
+M541 S1
+
+
+
+# P100 VECTOR HEAD
+
+G4 P0.1
+G90
+M32X19600Y500
+M540X350000Y200000
+# motion_start
+
+# blockConfig={"powerFactor":0.15,"isVector":true,"useOffset":true,"offset":{}}
+M2519S1T0
+M2627 S1.0
+G0 V180.500006 F2400
+G0 F30000
+
+M32X19600Y1000
+M540X200000Y200000
+
+
+M15 S64
+M2509 B1
+  
+G0X66.856Y81.323
+G0Z39.900
+G0X66.856Y81.323
+G1X99.824Y81.323S150F12000
+G1X99.824Y116.175
+G1X66.856Y116.175
+G1X66.856Y81.323
+# P100 VECTOR TAIL
+# motion_end
+# END
+# P100 TAIL
+G4 P0.1
+G90
+G0 S0
+M3 S0
+G0 V0 F2400
+G0 Z0
+G0 X0 Y0 F30000
+G0 U0 F12000
+G0 F10000
+G1 F10000
+M109 S0
+M6 P1
+

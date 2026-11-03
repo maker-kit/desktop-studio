@@ -10,10 +10,12 @@ interface JobContextBarProps {
   onMaterial: (id: string) => void;
   onThickness: (value: number | undefined) => void;
   onProcessMode: () => void;
+  dialect: 'standard' | 'xtool';
+  onDialect: (dialect: 'standard' | 'xtool') => void;
 }
 
 // 右侧顶部常驻的加工上下文（R5）：模式 / 材料 / 厚度。选中与否都显示，值是工程属性。
-export function JobContextBar({ materialId, thickness, onMaterial, onThickness, onProcessMode }: JobContextBarProps) {
+export function JobContextBar({ materialId, thickness, onMaterial, onThickness, onProcessMode, dialect, onDialect }: JobContextBarProps) {
   const [draft, setDraft] = useState(thickness === undefined ? '' : formatNumber(thickness));
   useEffect(() => {
     setDraft(thickness === undefined ? '' : formatNumber(thickness));
@@ -62,6 +64,13 @@ export function JobContextBar({ materialId, thickness, onMaterial, onThickness, 
             }
           }}
         />
+      </label>
+      <label className="job-context__row">
+        <span>{t('job.dialect')}</span>
+        <Select data-testid="job-dialect" value={dialect} onChange={(event) => onDialect(event.target.value === 'xtool' ? 'xtool' : 'standard')}>
+          <option value="standard">{t('job.dialectStandard')}</option>
+          <option value="xtool">{t('job.dialectXtool')}</option>
+        </Select>
       </label>
     </div>
   );

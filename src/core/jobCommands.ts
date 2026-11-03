@@ -83,6 +83,26 @@ export class SetImageAdjustCommand implements Command {
   }
 }
 
+/** 设定导出 G-code 方言（工程属性，随 .cavo 保存）。 */
+export class SetGcodeDialectCommand implements Command {
+  private inner: Command;
+
+  constructor(dialect: 'standard' | 'xtool') {
+    this.inner = new MutateCommand('Set G-code dialect', (project) => {
+      if (dialect === 'standard') delete project.scene.canvas.gcodeDialect;
+      else project.scene.canvas.gcodeDialect = dialect;
+    });
+  }
+
+  apply(project: ProjectState): void {
+    this.inner.apply(project);
+  }
+
+  invert(): Command {
+    return this.inner.invert();
+  }
+}
+
 export function canvasMaterialId(project: ProjectState): string {
   return project.scene.canvas.material?.id ?? UNKNOWN_MATERIAL_ID;
 }

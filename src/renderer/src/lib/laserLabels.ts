@@ -28,6 +28,7 @@ export function describeIssue(issue: PreflightIssue, scene: SceneState): string 
     });
   }
   if (issue.kind === 'out-of-bounds') return t('preflight.outOfBounds', { count, names: names(scene, issue.objectIds) });
+  if (issue.kind === 'dialect-unverified') return t('preflight.dialectUnverified');
   if (issue.kind === 'power-clamped') return t('preflight.powerClamped', { count, names: names(scene, issue.objectIds) });
   return t('preflight.nothing');
 }

@@ -15,7 +15,7 @@ import { getResolvedTheme, getThemeChoice, setThemeChoice } from '../../shell/th
 import { saveLanguage, type ThemeChoice } from '../../shell/preference';
 import { AppCenter } from './components/AppCenter';
 import { ImageAdjustDrawer } from './components/ImageAdjustDrawer';
-import { SetImageAdjustCommand } from '../../core/jobCommands';
+import { SetGcodeDialectCommand, SetImageAdjustCommand } from '../../core/jobCommands';
 import { GroupCommand, hasGroup, UngroupCommand } from '../../core/groups';
 import type { ArrayKind } from './components/ArrayDialog';
 import { EditorDialogs } from './components/EditorDialogs';
@@ -610,6 +610,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
                 onMaterial={laser.chooseMaterial}
                 onThickness={laser.setThickness}
                 onProcessMode={() => setProcessOpen(true)}
+                dialect={scene.canvas.gcodeDialect ?? 'standard'}
+                onDialect={(dialect) => store.execute(new SetGcodeDialectCommand(dialect))}
               />
             )}
             actions={(

@@ -369,7 +369,8 @@
     "outOfBounds": "{{count}} objects extend beyond the canvas ({{names}})",
     "powerClamped": "{{count}} objects have power outside 0–100% ({{names}}); output uses the nearest valid value",
     "nothing": "Nothing to process (all layers may be hidden)",
-    "exportCancelled": "Export cancelled"
+    "exportCancelled": "Export cancelled",
+    "dialectUnverified": "Exporting in xTool format (.gc): derived from xTool Studio sample files and not yet verified on a machine. Do a low-power test first."
   },
   "job": {
     "mode": "Mode",
@@ -377,7 +378,10 @@
     "disconnected": "No device connected",
     "process": "Process",
     "exportHint": "No device connected; G-code will be exported",
-    "output": "Output (include in job)"
+    "output": "Output (include in job)",
+    "dialect": "Output",
+    "dialectStandard": "Standard G-code (.gcode)",
+    "dialectXtool": "xTool (.gc)"
   },
   "home": {
     "back": "Home",

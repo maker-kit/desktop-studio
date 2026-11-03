@@ -381,6 +381,26 @@ test('ctrl-click adds to the selection, marquee selects by dragging, and groups 
   await expect.poll(async () => (await launched!.state()).selection).toBe(1);
 });
 
+test('exports the xTool dialect as a .gc file after the unverified-format warning', async () => {
+  launched = await launchApp();
+  const { page, outputDir } = launched;
+
+  await page.keyboard.press('r');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('job-material').selectOption('acrylic-3');
+  await page.getByTestId('job-dialect').selectOption('xtool');
+  await page.getByTestId('job-process').click();
+  await expect(page.getByTestId('preflight-confirm')).toContainText('xTool');
+  await page.getByTestId('preflight-proceed').click();
+
+  await expect.poll(() => readdirSync(outputDir).filter((name) => name.endsWith('.gc')).length).toBe(1);
+  const gc = readFileSync(join(outputDir, readdirSync(outputDir).find((name) => name.endsWith('.gc'))!), 'utf8');
+  expect(gc).toContain('# P100 VECTOR HEAD');
+  expect(gc).toContain('M2519S3T0');
+  expect(gc).toMatch(/G1X[\d.]+Y[\d.]+S700F500/);
+  expect(gc.trimEnd().endsWith('M6 P1')).toBe(true);
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

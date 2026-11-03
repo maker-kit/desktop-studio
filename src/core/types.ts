@@ -131,6 +131,8 @@ export interface CanvasState {
   mode: '2D' | '2.5D';
   background: string;
   material?: CanvasMaterial;
+  /** 导出 G-code 方言：缺省标准；'xtool' 输出 xTool .gc（样例推导、未经真机验证）。 */
+  gcodeDialect?: 'standard' | 'xtool';
 }
 
 export interface SceneState {

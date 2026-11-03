@@ -369,7 +369,8 @@
     "outOfBounds": "{{count}} 个对象超出画布范围（{{names}}）",
     "powerClamped": "{{count}} 个对象功率超出 0–100%（{{names}}），已按范围内的值输出",
     "nothing": "没有可加工的对象（图层可能都已隐藏）",
-    "exportCancelled": "已取消导出"
+    "exportCancelled": "已取消导出",
+    "dialectUnverified": "按 xTool 格式导出（.gc）：该格式由 xTool Studio 导出样例推导，尚未在真机上验证，上机前请先用低功率试切。"
   },
   "job": {
     "mode": "模式",
@@ -377,7 +378,10 @@
     "disconnected": "未连接设备",
     "process": "加工",
     "exportHint": "未连接设备，将导出 G-code",
-    "output": "执行（参与加工）"
+    "output": "执行（参与加工）",
+    "dialect": "输出格式",
+    "dialectStandard": "标准 G-code (.gcode)",
+    "dialectXtool": "xTool (.gc)"
   },
   "home": {
     "back": "首页",
