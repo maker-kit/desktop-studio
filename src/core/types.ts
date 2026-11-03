@@ -112,6 +112,8 @@ export interface SceneObject {
    * 旧工程里描摹出的矢量也带 sourceAssetId，但没有此标记——它们不是位图，不能按位图画。
    */
   bitmap?: true;
+  /** 所属组合（Ctrl/⌘G）。同 groupId 的对象一起选中、一起移动；缺省 = 未组合。 */
+  groupId?: Id;
   /** 位图对象的图像调节参数（R9b）。只作用于显示与 CAM 取灰度，源资产不改。 */
   imageAdjust?: ImageAdjustOps;
 }

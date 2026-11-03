@@ -334,6 +334,53 @@ test('text: T places default text and edits in place; double-click and right-cli
   await expect(title).toHaveText('Hello');
 });
 
+test('ctrl-click adds to the selection, marquee selects by dragging, and groups move as one', async () => {
+  launched = await launchApp();
+  const { page } = launched;
+  const box = (await page.getByTestId('viewport').boundingBox())!;
+  const centerOf = () => page.evaluate(() => {
+    const hook = (window as any).__cavoTest;
+    const a = hook.selectionHandleClient('tl'); const b = hook.selectionHandleClient('br');
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  });
+
+  await page.keyboard.press('r');
+  const first = await centerOf();
+  await page.keyboard.press('c');
+  const second = await centerOf();
+  await page.keyboard.press('Escape');
+
+  // Ctrl+点击：逐个加入选区。
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.down('Control');
+  await page.mouse.click(second.x, second.y);
+  await page.keyboard.up('Control');
+  await expect.poll(async () => (await launched!.state()).selection).toBe(2);
+
+  // 框选：从空白处拖出矩形，覆盖两个图形。
+  await page.keyboard.press('Escape');
+  await page.mouse.move(box.x + 8, box.y + 8);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 8, box.y + box.height - 8, { steps: 6 });
+  await expect(page.locator('.stage')).toBeVisible();
+  await page.mouse.up();
+  await expect.poll(async () => (await launched!.state()).selection).toBe(2);
+
+  // 右键 → 组合；之后点其中一个 = 选中整组。
+  await page.mouse.click(first.x, first.y, { button: 'right' });
+  await page.getByTestId('context-menu').getByTestId('ctx-group').click();
+  await page.keyboard.press('Escape');
+  await page.mouse.click(first.x, first.y);
+  await expect.poll(async () => (await launched!.state()).selection).toBe(2);
+
+  // 右键 → 取消组合；之后点一个只选它。
+  await page.mouse.click(first.x, first.y, { button: 'right' });
+  await page.getByTestId('context-menu').getByTestId('ctx-ungroup').click();
+  await page.keyboard.press('Escape');
+  await page.mouse.click(first.x, first.y);
+  await expect.poll(async () => (await launched!.state()).selection).toBe(1);
+});
+
 test('saves a .cavo project and restores it', async () => {
   launched = await launchApp();
   const { page, outputDir } = launched;

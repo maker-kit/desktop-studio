@@ -32,6 +32,13 @@ export async function loadFont(path?: string): Promise<{ font: any; path: string
 
 export const DEFAULT_LINE_HEIGHT = 1.2;
 
+/** 字体纵向度量（em 比例），供原地编辑框对齐基线。 */
+export async function fontMetrics(path: string): Promise<{ ascent: number; descent: number }> {
+  const { font } = await loadFont(path);
+  const upm = font.unitsPerEm || 1000;
+  return { ascent: font.ascender / upm, descent: -font.descender / upm };
+}
+
 export async function textToFragment(
   text: string,
   size = 32,

@@ -22,6 +22,14 @@ export interface ContextActions {
   deleteSelection: () => void;
   /** 原地编辑文字（只在选中单个文字对象时出现）。 */
   editText?: () => void;
+  group?: () => void;
+  ungroup?: () => void;
+}
+
+export interface ContextMenuFlags {
+  canEditText?: boolean;
+  /** 选区里有组合：可取消组合。 */
+  hasGroup?: boolean;
 }
 
 /**
@@ -30,7 +38,8 @@ export interface ContextActions {
  * - 分布（水平/垂直）：选中 < 3 置灰。
  * - 外扩/内缩/复制/删除：选中 < 1 置灰。
  */
-export function buildContextItems(selectionCount: number, actions: ContextActions, canEditText = false): ContextMenuItem[] {
+export function buildContextItems(selectionCount: number, actions: ContextActions, flags: ContextMenuFlags = {}): ContextMenuItem[] {
+  const { canEditText = false, hasGroup = false } = flags;
   const n = selectionCount;
   const multi = n >= 2;
   const some = n >= 1;
@@ -58,6 +67,8 @@ export function buildContextItems(selectionCount: number, actions: ContextAction
     { key: 'distribute-x', group: 'align', label: t('ctx.distributeX'), disabled: !distributable, run: () => actions.arrange('distribute-x') },
     { key: 'distribute-y', group: 'align', label: t('ctx.distributeY'), disabled: !distributable, run: () => actions.arrange('distribute-y') },
 
+    ...(actions.group ? [{ key: 'group', group: 'op' as const, label: t('ctx.group'), disabled: !multi, run: actions.group }] : []),
+    ...(actions.ungroup ? [{ key: 'ungroup', group: 'op' as const, label: t('ctx.ungroup'), disabled: !hasGroup, run: actions.ungroup }] : []),
     { key: 'delete', group: 'op', label: t('ctx.delete'), disabled: !some, run: () => actions.deleteSelection() },
   ];
 }

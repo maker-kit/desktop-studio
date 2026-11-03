@@ -182,7 +182,9 @@
     "distributeY": "垂直分布",
     "delete": "删除",
     "menuAria": "右键菜单",
-    "editText": "编辑文字"
+    "editText": "编辑文字",
+    "group": "组合 (⌘G)",
+    "ungroup": "取消组合 (⇧⌘G)"
   },
   "array": {
     "title": "阵列",
@@ -260,7 +262,9 @@
     "measureOn": "已开启测距 — 点两点测量",
     "measureOff": "已关闭测距",
     "processNeedsSelection": "批量模式请至少选中一个图形",
-    "batchReady": "批量阵列就绪 — 新增 {{count}} 份副本"
+    "batchReady": "批量阵列就绪 — 新增 {{count}} 份副本",
+    "grouped": "已组合",
+    "ungrouped": "已取消组合"
   },
   "names": {
     "rectangle": "矩形",

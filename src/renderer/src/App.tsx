@@ -16,6 +16,7 @@ import { saveLanguage, type ThemeChoice } from '../../shell/preference';
 import { AppCenter } from './components/AppCenter';
 import { ImageAdjustDrawer } from './components/ImageAdjustDrawer';
 import { SetImageAdjustCommand } from '../../core/jobCommands';
+import { GroupCommand, hasGroup, UngroupCommand } from '../../core/groups';
 import type { ArrayKind } from './components/ArrayDialog';
 import { EditorDialogs } from './components/EditorDialogs';
 import { ContextMenu } from './components/ui';
@@ -178,18 +179,34 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
   } = editor;
   const { addText, startEdit: editTextObject } = textEditing;
 
+  const groupSelection = useCallback(() => {
+    if (selectionRef.current.length < 2) return;
+    store.execute(new GroupCommand([...selectionRef.current]));
+    show(t('toast.grouped'), 'ok');
+  }, [selectionRef, show, store]);
+
+  const ungroupSelection = useCallback(() => {
+    if (!hasGroup(store.scene, selectionRef.current)) return;
+    store.execute(new UngroupCommand([...selectionRef.current]));
+    show(t('toast.ungrouped'), 'ok');
+  }, [selectionRef, show, store]);
+
   const contextActions = useMemo(() => ({
     booleanSelection,
     offsetSelection,
     arrange,
     deleteSelection,
     editText: () => editTextObject(),
-  }), [arrange, booleanSelection, deleteSelection, editTextObject, offsetSelection]);
+    group: () => groupSelection(),
+    ungroup: () => ungroupSelection(),
+  }), [arrange, booleanSelection, deleteSelection, editTextObject, groupSelection, offsetSelection, ungroupSelection]);
 
   const contextMenu = useContextMenu({
     renderer,
     selectionCount: selection.length,
     canEditText: selection.length === 1 && Boolean(scene.objects.get(selection[0])?.text),
+    hasGroup: hasGroup(scene, selection),
+    sceneOf: () => store.scene,
     selectionRef,
     setSelection,
     actions: contextActions,
@@ -255,6 +272,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     else if (action === 'sample') addSample();
     else if (action === 'delete') deleteSelection();
     else if (action === 'edit-text') editTextObject();
+    else if (action === 'group') groupSelection();
+    else if (action === 'ungroup') ungroupSelection();
     else if (action === 'toggle-node-edit') node.toggle();
     else if (action === 'offset-out') await offsetSelection(1);
     else if (action === 'offset-in') await offsetSelection(-1);
@@ -292,6 +311,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     deleteSelection,
     editTextObject,
     flipSelection,
+    groupSelection,
+    ungroupSelection,
     io,
     node,
     measure,
@@ -365,6 +386,8 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
     saveProject: io.saveProject,
     saveProjectAs: io.saveProjectAs,
     openFile: io.openFile,
+    group: groupSelection,
+    ungroup: ungroupSelection,
     onViewChange: syncZoom,
   });
 

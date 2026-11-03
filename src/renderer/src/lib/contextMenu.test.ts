@@ -104,9 +104,20 @@ describe('buildContextItems text editing', () => {
   it('offers "edit text" only for a single text selection and wires it', () => {
     const actions = { ...mockActions(), editText: vi.fn() };
     expect(buildContextItems(1, actions).some((item) => item.key === 'edit-text')).toBe(false);
-    const items = buildContextItems(1, actions, true);
+    const items = buildContextItems(1, actions, { canEditText: true });
     expect(items[0].key).toBe('edit-text');
     items[0].run();
     expect(actions.editText).toHaveBeenCalled();
+  });
+});
+
+describe('buildContextItems grouping', () => {
+  it('group needs 2+, ungroup needs a group in the selection', () => {
+    const actions = { ...mockActions(), group: vi.fn(), ungroup: vi.fn() };
+    const state = (n: number, hasGroup: boolean) =>
+      Object.fromEntries(buildContextItems(n, actions, { hasGroup }).filter((i) => i.key === 'group' || i.key === 'ungroup').map((i) => [i.key, i.disabled]));
+    expect(state(1, false)).toEqual({ group: true, ungroup: true });
+    expect(state(2, false)).toEqual({ group: false, ungroup: true });
+    expect(state(2, true)).toEqual({ group: false, ungroup: false });
   });
 });

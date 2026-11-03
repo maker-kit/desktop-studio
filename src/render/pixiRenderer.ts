@@ -48,6 +48,9 @@ export class PixiRenderer implements IRenderer {
   private stopResize: (() => void) | null = null;
   private nodeEdit: { points: Point[]; selected: number; marked?: number[] } | null = null;
   private measure: { from: Point; to: Point } | null = null;
+  private marquee: Rect | null = null;
+  /** 正在原地编辑的文字对象：画布上暂时隐藏，由编辑框接替显示。 */
+  private hidden = new Set<string>();
   private entries = new Map<string, ObjectEntry>();
   private paletteVersion = 0;
   private plateWidth = -1;
@@ -161,6 +164,17 @@ export class PixiRenderer implements IRenderer {
   /** 测距辅助层：画两点连线（只读，不入场景）。null 清除。 */
   setMeasure(state: { from: Point; to: Point } | null): void {
     this.measure = state;
+    this.drawOverlay();
+  }
+
+  setHidden(ids: string[]): void {
+    this.hidden = new Set(ids);
+    this.syncScene();
+  }
+
+  /** 框选的临时矩形（世界坐标）。null 清除。 */
+  setMarquee(rect: Rect | null): void {
+    this.marquee = rect;
     this.drawOverlay();
   }
 
@@ -301,7 +315,15 @@ export class PixiRenderer implements IRenderer {
       const object = objects[index];
       const layer = this.scene.layers.find((item) => item.id === object.layerId);
       if (!layer?.visible || layer.locked) continue;
-      if (pointInObject(point, transformGeometry(object.geometry, object.transform), 2 / this.view.zoom)) return object;
+      const world = transformGeometry(object.geometry, object.transform);
+      // 文字按整块包围盒命中：字与字、词与词之间的空隙也能点中（否则点空格处会落空）。
+      if (object.text) {
+        const box = geometryBounds(world);
+        const pad = 2 / this.view.zoom;
+        if (point.x >= box.x - pad && point.x <= box.x + box.width + pad && point.y >= box.y - pad && point.y <= box.y + box.height + pad) return object;
+        continue;
+      }
+      if (pointInObject(point, world, 2 / this.view.zoom)) return object;
     }
     return null;
   }
@@ -408,7 +430,7 @@ export class PixiRenderer implements IRenderer {
       if (!this.previewMoved.has(object.id) && !this.previewRebuilt.has(object.id)) {
         entry.container.position.set(object.transform.x, object.transform.y);
       }
-      entry.container.visible = Boolean(layerVisible.get(object.layerId));
+      entry.container.visible = Boolean(layerVisible.get(object.layerId)) && !this.hidden.has(object.id);
       // “执行”关闭的对象仍可见、可编辑，但淡化以区分（R4）。
       entry.container.alpha = object.output === false ? 0.35 : 1;
       index += 1;
@@ -498,6 +520,12 @@ export class PixiRenderer implements IRenderer {
       for (const point of [from, to]) {
         this.overlay.circle(point.x, point.y, dot / 2).fill({ color: this.palette.guide, alpha: 0.9 });
       }
+    }
+    if (this.marquee) {
+      const { x, y, width, height } = this.marquee;
+      this.overlay.rect(x, y, width, height).fill({ color: this.palette.guide, alpha: 0.08 });
+      dashedPolyline(this.overlay, [{ x, y }, { x: x + width, y }, { x: x + width, y: y + height }, { x, y: y + height }], true, this.view.zoom);
+      this.overlay.stroke({ color: this.palette.guide, width: 1 / this.view.zoom, alpha: 0.9 });
     }
     if (this.preview) {
       for (const pass of this.preview.passes) {

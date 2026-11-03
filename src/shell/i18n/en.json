@@ -182,7 +182,9 @@
     "distributeY": "Distribute Y",
     "delete": "Delete",
     "menuAria": "Context menu",
-    "editText": "Edit text"
+    "editText": "Edit text",
+    "group": "Group (⌘G)",
+    "ungroup": "Ungroup (⇧⌘G)"
   },
   "array": {
     "title": "Array",
@@ -260,7 +262,9 @@
     "measureOn": "Measure on — click two points",
     "measureOff": "Measure off",
     "processNeedsSelection": "Select at least one shape for batch mode",
-    "batchReady": "Batch array ready — {{count}} copies added"
+    "batchReady": "Batch array ready — {{count}} copies added",
+    "grouped": "Grouped",
+    "ungrouped": "Ungrouped"
   },
   "names": {
     "rectangle": "Rectangle",

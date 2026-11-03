@@ -16,6 +16,8 @@ interface ShortcutArgs {
   saveProject: () => Promise<unknown>;
   saveProjectAs: () => Promise<unknown>;
   openFile: () => Promise<void>;
+  group: () => void;
+  ungroup: () => void;
   onViewChange: () => void;
 }
 
@@ -43,6 +45,10 @@ export function useShortcuts(args: ShortcutArgs): void {
       } else if (mod && key === 's') {
         event.preventDefault();
         void (event.shiftKey ? current.saveProjectAs() : current.saveProject());
+      } else if (mod && key === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) current.ungroup();
+        else current.group();
       } else if (mod && key === 'o') {
         event.preventDefault();
         void current.openFile();

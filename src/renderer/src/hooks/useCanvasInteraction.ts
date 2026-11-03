@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import type { Point, Rect, Transform } from '../../../core/types';
 import { TransformObjectsCommand, TranslateObjectsCommand } from '../../../core/commands';
+import { expandGroups, objectsInRect } from '../../../core/groups';
 import type { SceneStore } from '../../../core/store';
 import type { PixiRenderer } from '../../../render/pixiRenderer';
 import { computeResize, type HandleCorner } from '../lib/resizeMath';
@@ -50,6 +51,16 @@ export function useCanvasInteraction(
     let drag: DragState | null = null;
     let resize: ResizeState | null = null;
     let pan: { x: number; y: number } | null = null;
+    /** 框选：起点（世界坐标）+ 按下时的选区（追加模式用）。 */
+    let marquee: { start: Point; base: string[]; additive: boolean; moved: boolean } | null = null;
+    // 多选修饰键：Ctrl（Windows/Linux 习惯）、⌘（macOS）、Shift 都可以。
+    const isToggle = (event: PointerEvent) => event.shiftKey || event.ctrlKey || event.metaKey;
+    const rectFrom = (a: Point, b: Point) => ({
+      x: Math.min(a.x, b.x),
+      y: Math.min(a.y, b.y),
+      width: Math.abs(b.x - a.x),
+      height: Math.abs(b.y - a.y),
+    });
 
     const onPointerDown = (event: PointerEvent) => {
       const current = argsRef.current;
@@ -83,17 +94,29 @@ export function useCanvasInteraction(
 
       const hit = current.renderer.hitTest(point);
       if (!hit) {
-        if (!event.shiftKey) current.setSelection([]);
+        // 空白处按下：开始框选（修饰键按住 = 追加到现有选区）。
+        const additive = isToggle(event);
+        if (!additive) current.setSelection([]);
+        marquee = { start: point, base: additive ? [...current.selectionRef.current] : [], additive, moved: false };
+        host.setPointerCapture(event.pointerId);
         return;
       }
+      // 点中组合成员 = 选中整个组合。
+      const unit = expandGroups(current.store.scene, [hit.id]);
       let ids: string[];
-      if (event.shiftKey) {
+      if (isToggle(event)) {
         const next = new Set(current.selectionRef.current);
-        if (next.has(hit.id)) next.delete(hit.id);
-        else next.add(hit.id);
+        const selected = unit.every((id) => next.has(id));
+        for (const id of unit) {
+          if (selected) next.delete(id);
+          else next.add(id);
+        }
         ids = [...next];
+        current.setSelection(ids);
+        // 切换选择只是点选，不进入拖拽（避免 Ctrl 点选时误移动）。
+        return;
       } else if (!current.selectionRef.current.includes(hit.id)) {
-        ids = [hit.id];
+        ids = unit;
       } else {
         ids = [...current.selectionRef.current];
       }
@@ -119,6 +142,17 @@ export function useCanvasInteraction(
         });
         resize.moved = true;
         current.renderer.previewTransform(resize.id, { ...resize.transform, ...next });
+        return;
+      }
+      if (marquee) {
+        const point = current.renderer.clientToWorld(event.clientX, event.clientY);
+        const rect = rectFrom(marquee.start, point);
+        // 屏幕上拖出 3px 以上才算框选（避免点空白时闪一个小框）。
+        if (!marquee.moved && Math.hypot(rect.width, rect.height) * current.renderer.getZoom() < 3) return;
+        marquee.moved = true;
+        current.renderer.setMarquee(rect);
+        const hits = objectsInRect(current.store.scene, rect);
+        current.setSelection([...new Set([...marquee.base, ...hits])]);
         return;
       }
       if (pan) {
@@ -163,6 +197,11 @@ export function useCanvasInteraction(
       }
       if (pan) {
         pan = null;
+        return;
+      }
+      if (marquee) {
+        marquee = null;
+        current.renderer.setMarquee(null);
         return;
       }
       if (!drag) return;

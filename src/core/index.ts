@@ -14,6 +14,7 @@ export * from './jobCommands';
 export * from './boxTransform';
 export * from './materialTest';
 export * from './shapes';
+export * from './groups';
 export * from './nodeOps';
 export * from './imageOps';
 export * from './raster';

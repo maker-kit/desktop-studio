@@ -7,7 +7,7 @@ import { formatFromName } from './common';
 import { CavoError } from '../errors';
 
 export { parseSvg, parseDxf, parseBitmap, traceBitmapObject, formatFromName };
-export { textToFragment, availableFontPaths } from './text';
+export { textToFragment, availableFontPaths, fontMetrics } from './text';
 
 export interface IProjectLoader {
   format: Exclude<ImportFormat, 'cavo' | 'unknown'>;
