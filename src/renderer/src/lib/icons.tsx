@@ -55,7 +55,16 @@ const ICONS: Record<string, ReactNode> = {
 
 export function Icon({ name }: { name: string }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
+    // 线框图标：默认描边、不填充、跟随文字颜色。不依赖外层 CSS——否则没套样式的位置会画成实心黑块。
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.7}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       {ICONS[name] ?? null}
     </svg>
   );

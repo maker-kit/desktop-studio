@@ -7,7 +7,10 @@
   color-scheme: dark;
   --bg: #090b0e;
   --panel: #11151b;
-  --panel-raised: #151b23;
+  --panel-raised: #1a212b;
+  /* 浮层菜单项悬停/当前：暗色下要看得见 */
+  --menu-hover: rgba(114, 215, 255, 0.16);
+  --menu-edge: #344150;
   --line: #1c242d;
   --line-strong: #2a3542;
   --text: #eef4fb;
@@ -59,6 +62,8 @@
   --bg: #eef1f6;
   --panel: #ffffff;
   --panel-raised: #ffffff;
+  --menu-hover: rgba(74, 157, 176, 0.14);
+  --menu-edge: #d5dde7;
   --line: #e6ebf2;
   --line-strong: #cfd8e3;
   --text: #111820;
@@ -536,13 +541,14 @@ button { color: inherit; }
 .field-grid.three { grid-template-columns: 1fr 1fr 1fr; }
 .ui-drawer {
   position: absolute;
-  top: 44px;
+  top: 56px;
   bottom: 12px;
   left: 12px;
   z-index: 5;
   display: flex;
   flex-direction: column;
   width: 300px;
+  border: 1px solid var(--menu-edge);
   border-radius: var(--radius);
   background: var(--panel-raised);
   box-shadow: var(--shadow);
@@ -551,7 +557,7 @@ button { color: inherit; }
 .ui-drawer__head h3 { margin: 0; font-size: 14px; }
 .ui-drawer__close { border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
 .ui-drawer__body { flex: 1; overflow: auto; padding: 12px 14px; }
-.app-group h4 { margin: 14px 0 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.app-group h4 { margin: 14px 0 8px; color: var(--soft); font-size: 11px; font-weight: 600; }
 .app-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .app-card {
   position: relative;
@@ -559,16 +565,18 @@ button { color: inherit; }
   justify-items: center;
   gap: 6px;
   padding: 10px 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--fill-weak);
   color: var(--text);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
 }
 .app-card:hover:not(:disabled) { background: var(--fill-weak-hover); }
-.app-card:disabled { cursor: not-allowed; opacity: 0.5; }
+.app-card svg { width: 26px; height: 26px; color: var(--accent); }
+.app-card:disabled { cursor: not-allowed; color: var(--muted); }
+.app-card:disabled svg { color: var(--muted); opacity: 0.6; }
 .app-card__desc {
   position: absolute;
   top: calc(100% + 4px);
@@ -595,15 +603,19 @@ button { color: inherit; }
 .text-edit-overlay {
   position: fixed;
   z-index: 20;
-  padding: 4px 6px;
-  border: 1px dashed var(--accent);
-  border-radius: 4px;
-  background: var(--panel-raised);
-  color: var(--text);
-  font: 16px/1.3 inherit;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  /* 不铺底、不加内边距：字形落在与画布完全相同的位置；虚线框只做编辑提示 */
+  outline: 1px dashed var(--canvas-guide);
+  outline-offset: 2px;
+  background: transparent;
+  color: var(--canvas-shape-stroke-selected);
+  caret-color: var(--accent);
+  white-space: pre;
   resize: none;
-  outline: none;
-  box-shadow: var(--shadow-sm);
 }
 
 /* 画布上方工具栏：数字框去掉上下箭头，把宽度留给数值 */
