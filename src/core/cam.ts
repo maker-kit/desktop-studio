@@ -199,7 +199,6 @@ export function laserJobToGcode(job: LaserJob): string {
     `; generated ${job.createdAt}`,
     'G21 ; millimeters',
     'G90 ; absolute positioning',
-    'G94 ; feed in mm/min',
     'M5 ; laser off',
   ];
   for (const pass of job.passes) {
