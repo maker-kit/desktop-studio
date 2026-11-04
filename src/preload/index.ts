@@ -27,7 +27,7 @@ contextBridge.exposeInMainWorld('cavoNative', {
   platform: process.platform,
   iot: {
     state: () => ipcRenderer.invoke('cavo:iot-state'),
-    run: (action: string) => ipcRenderer.invoke('cavo:iot-run', action),
+    run: (command: CavoIotCommand) => ipcRenderer.invoke('cavo:iot-run', command),
     dispatchJob: (bytes: Uint8Array) => ipcRenderer.invoke('cavo:iot-dispatch-job', bytes),
     settingsGet: () => ipcRenderer.invoke('cavo:iot-settings-get'),
     settingsSet: (patch: Record<string, unknown>) => ipcRenderer.invoke('cavo:iot-settings-set', patch),

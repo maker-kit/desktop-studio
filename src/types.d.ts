@@ -51,6 +51,48 @@ interface CavoIotState {
   state: 'disconnected' | 'connecting' | 'connected' | 'unconfigured';
   error?: string;
   deviceId?: string;
+  job?: CavoDeviceJobState;
+  position?: CavoDevicePosition;
+}
+
+type CavoDeviceJobPhase =
+  | 'empty'
+  | 'downloading'
+  | 'downloaded'
+  | 'loading'
+  | 'loaded'
+  | 'running'
+  | 'finished'
+  | 'failed'
+  | 'cancelled';
+
+interface CavoDeviceProgress {
+  mode: 'determinate' | 'indeterminate';
+  percent?: number;
+  bytes_received?: number;
+  bytes_total?: number;
+  segment?: number;
+  eta_seconds?: number;
+}
+
+interface CavoDeviceJobState {
+  runtime_id: string;
+  device_seq: number;
+  job_id: string | null;
+  phase: CavoDeviceJobPhase;
+  progress: CavoDeviceProgress;
+  reason: string | null;
+  simulated: true;
+  time_scale: number;
+}
+
+interface CavoDevicePosition {
+  runtime_id: string;
+  device_seq: number;
+  x: number;
+  y: number;
+  z: number;
+  simulated: true;
 }
 
 interface CavoIotSettings {
@@ -62,10 +104,19 @@ interface CavoIotSettings {
   hasPassword: boolean;
 }
 
-interface CavoIotEvent {
-  type: 'state' | 'action-result' | 'job-progress' | 'job-done';
-  [key: string]: unknown;
-}
+type CavoIotEvent =
+  | ({ type: 'state' } & CavoIotState)
+  | { type: 'action-result'; action: string; ok: boolean; summary: string; ms: number }
+  | { type: 'job-progress'; step: string; ok: boolean; ms: number; message?: string }
+  | { type: 'job-done'; ok: boolean; ms: number; message?: string }
+  | { type: 'device-job-state'; job: CavoDeviceJobState }
+  | { type: 'device-position'; position: CavoDevicePosition };
+
+type CavoJogAxis = 'x' | 'y' | 'z';
+type CavoIotCommand =
+  | { type: 'jog-start'; axis: CavoJogAxis; direction: '+' | '-'; feedrate: number }
+  | { type: 'jog-stop'; axis: CavoJogAxis }
+  | { type: 'status' };
 
 interface Window {
   __cavoTest?: CavoTestHook;
@@ -86,7 +137,7 @@ interface Window {
     platform: string;
     iot?: {
       state: () => Promise<CavoIotState>;
-      run: (action: string) => Promise<unknown>;
+      run: (command: CavoIotCommand) => Promise<unknown>;
       dispatchJob: (bytes: Uint8Array) => Promise<unknown>;
       settingsGet: () => Promise<CavoIotSettings>;
       settingsSet: (patch: Record<string, unknown>) => Promise<CavoIotSettings>;

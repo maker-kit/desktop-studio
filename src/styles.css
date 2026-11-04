@@ -498,8 +498,48 @@ button { color: inherit; }
 /* v12 · iot 桥接 */
 .iot-panel { display: grid; gap: 6px; }
 .iot-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.iot-jog {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(34px, 1fr)) 8px minmax(34px, 1fr);
+  grid-template-areas:
+    ". yp . . zp"
+    "xm center xp . ."
+    ". ym . . zm";
+  gap: 5px;
+  align-items: stretch;
+}
+.iot-jog__button { min-width: 0; padding-inline: 6px; touch-action: none; user-select: none; }
+.iot-jog__button.is-active { border-color: var(--accent); color: var(--accent); }
+.iot-jog__y-plus { grid-area: yp; }
+.iot-jog__y-minus { grid-area: ym; }
+.iot-jog__x-minus { grid-area: xm; }
+.iot-jog__x-plus { grid-area: xp; }
+.iot-jog__z-plus { grid-area: zp; }
+.iot-jog__z-minus { grid-area: zm; }
+.iot-jog__center {
+  grid-area: center;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: .08em;
+}
 .iot-settings-btn { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; line-height: 1; padding: 0 2px; }
 .iot-settings-btn:hover { color: var(--text); }
+.iot-telemetry {
+  display: grid;
+  gap: 3px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+  font-size: 10px;
+}
+.iot-telemetry__line { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px; color: var(--muted); }
+.iot-telemetry__line code { overflow: hidden; color: var(--text); font: inherit; text-overflow: ellipsis; white-space: nowrap; }
+.iot-telemetry__reason { color: var(--danger); overflow-wrap: anywhere; }
+.iot-progress { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px; color: var(--muted); }
+.iot-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .iot-result { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
 .iot-result__line.is-error { color: var(--danger); }
 .iot-settings__field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
