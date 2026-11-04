@@ -47,6 +47,26 @@ interface CavoTestHook {
   selectionImageAdjust(): Record<string, unknown> | null;
 }
 
+interface CavoIotState {
+  state: 'disconnected' | 'connecting' | 'connected' | 'unconfigured';
+  error?: string;
+  deviceId?: string;
+}
+
+interface CavoIotSettings {
+  brokerUrl: string;
+  appId: string;
+  deviceId: string;
+  cloudUrl: string;
+  ownerId: string;
+  hasPassword: boolean;
+}
+
+interface CavoIotEvent {
+  type: 'state' | 'action-result' | 'job-progress' | 'job-done';
+  [key: string]: unknown;
+}
+
 interface Window {
   __cavoTest?: CavoTestHook;
   cavoNative?: {
@@ -64,5 +84,14 @@ interface Window {
     setMenu: (labels: Record<string, string>) => void;
     e2e?: boolean;
     platform: string;
+    iot?: {
+      state: () => Promise<CavoIotState>;
+      run: (action: string) => Promise<unknown>;
+      dispatchJob: (bytes: Uint8Array) => Promise<unknown>;
+      settingsGet: () => Promise<CavoIotSettings>;
+      settingsSet: (patch: Record<string, unknown>) => Promise<CavoIotSettings>;
+      onEvent: (callback: (event: CavoIotEvent) => void) => void;
+      debugDrop?: ((reason?: string) => Promise<unknown>) | null;
+    };
   };
 }

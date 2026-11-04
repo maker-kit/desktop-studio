@@ -1,0 +1,24 @@
+[package]
+name = "iot-bridge"
+version = "0.0.0"
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+description = "napi-rs bridge wrapping iot-kit app SDK for the Cavo desktop main process"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "=3.16.1", default-features = false, features = ["napi9"] }
+napi-derive = "=3.7.0"
+serde_json = "1"
+iot-app = { path = "../../../../iot-kit/sdk/app-sdk" }
+iot-common = { path = "../../../../iot-kit/sdk/common-sdk", features = ["mqtt"] }
+iot-proto-core = { path = "../../../../iot-kit/protocol/core" }
+
+[build-dependencies]
+napi-build = "=2.6.0"
+
+[profile.release]
+strip = "symbols"

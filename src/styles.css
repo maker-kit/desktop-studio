@@ -492,7 +492,19 @@ button { color: inherit; }
 }
 .job-device { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .job-device__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.job-device__dot.is-connected { background: #4ade80; }
 .job-tip { display: block; }
+
+/* v12 · iot 桥接 */
+.iot-panel { display: grid; gap: 6px; }
+.iot-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.iot-settings-btn { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 12px; line-height: 1; padding: 0 2px; }
+.iot-settings-btn:hover { color: var(--text); }
+.iot-result { display: grid; gap: 2px; font-size: 11px; color: var(--muted); }
+.iot-result__line.is-error { color: var(--danger); }
+.iot-settings__field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.iot-settings__field .ui-input { width: 100%; }
+.iot-settings__actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
 
 /* v11 · 首页与保存状态 */
 .file-dirty { color: var(--accent); font-size: 10px; }

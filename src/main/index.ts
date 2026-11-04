@@ -2,6 +2,14 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOpti
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { addRecent, listRecent, removeRecent } from './recent';
+import { FakeIotClient } from './iot/FakeIotClient';
+import { HttpCloudFiles } from './iot/CloudFiles';
+import { FakeCloudFiles } from './iot/fakeCloud';
+import { IotService } from './iot/IotService';
+import { electronSecrets } from './iot/electronSecrets';
+import { registerIotIpc } from './iot/ipc';
+import { NativeIotClient } from './iot/nativeIotClient';
+import { IotSettingsStore } from './iot/settings';
 
 const isDev = Boolean(process.env.ELECTRON_RENDERER_URL);
 const e2eUserData = process.env.CAVO_E2E_USER_DATA;
@@ -294,6 +302,25 @@ app.whenReady().then(() => {
   if (isE2E && process.platform === 'darwin') app.dock?.hide();
   buildMenu();
   createWindow();
+
+  // —— iot 桥接装配 ——
+  const isIotIT = process.env.CAVO_IOT_IT === '1';
+  const useFakeIot = isE2E && !isIotIT;
+  const store = new IotSettingsStore(path.join(app.getPath('userData'), 'iot.json'), electronSecrets());
+  const broadcast = (event: unknown) => {
+    for (const win of BrowserWindow.getAllWindows()) win.webContents.send('cavo:iot-event', event);
+  };
+  const client = useFakeIot ? new FakeIotClient() : new NativeIotClient();
+  const cloud = useFakeIot
+    ? new FakeCloudFiles()
+    : new HttpCloudFiles({
+        cloudUrl: () => store.current().cloudUrl,
+        ownerId: () => store.current().ownerId,
+      });
+  const iot = new IotService(client, cloud, store, broadcast, useFakeIot);
+  registerIotIpc(iot, useFakeIot);
+  void iot.init();
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

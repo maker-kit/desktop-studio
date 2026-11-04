@@ -25,4 +25,16 @@ contextBridge.exposeInMainWorld('cavoNative', {
     ipcRenderer.invoke('cavo:trace-bitmap', data, options) as Promise<string>,
   setMenu: (labels: Record<string, string>) => ipcRenderer.send('cavo:menu-labels', labels),
   platform: process.platform,
+  iot: {
+    state: () => ipcRenderer.invoke('cavo:iot-state'),
+    run: (action: string) => ipcRenderer.invoke('cavo:iot-run', action),
+    dispatchJob: (bytes: Uint8Array) => ipcRenderer.invoke('cavo:iot-dispatch-job', bytes),
+    settingsGet: () => ipcRenderer.invoke('cavo:iot-settings-get'),
+    settingsSet: (patch: Record<string, unknown>) => ipcRenderer.invoke('cavo:iot-settings-set', patch),
+    onEvent: (callback: (event: unknown) => void) => {
+      ipcRenderer.removeAllListeners('cavo:iot-event');
+      ipcRenderer.on('cavo:iot-event', (_event, payload) => callback(payload));
+    },
+    debugDrop: isE2E ? (reason?: string) => ipcRenderer.invoke('cavo:iot-e2e-drop', reason) : null,
+  },
 });

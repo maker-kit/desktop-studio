@@ -48,6 +48,8 @@ export interface ProjectIOApi {
   /** 有未保存改动时询问；返回 true 表示可以继续（已保存或放弃改动）。 */
   ensureSaved: () => Promise<boolean>;
   exportGcode: () => Promise<void>;
+  /** 生成当前工程的 job 文件并交给主进程下发（upload → download → load → start）。 */
+  dispatchJob: () => Promise<void>;
 }
 
 export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
@@ -207,5 +209,20 @@ export function useProjectIO(args: ProjectIOArgs): ProjectIOApi {
     if (saved) show(t('toast.exported', { count: job.passes.length }), 'ok');
   }, [confirmExport, saveBytes, show, store]);
 
-  return { fileInputRef, handleFileChange, openFile, openPath, saveProject, saveProjectAs, ensureSaved, exportGcode };
+  const dispatchJob = useCallback(async () => {
+    if (store.scene.objects.size === 0) {
+      show(t('toast.nothingToExport'), 'error');
+      return;
+    }
+    if (!(await confirmExport(preflight(store.project).issues))) {
+      show(t('preflight.exportCancelled'), 'ok');
+      return;
+    }
+    const job = await runCam(await extractCamUnitsWithRaster(store.project));
+    const dialect = store.scene.canvas.gcodeDialect ?? 'standard';
+    const bytes = new TextEncoder().encode(renderGcode(job, dialect));
+    await window.cavoNative?.iot?.dispatchJob(bytes);
+  }, [confirmExport, show, store]);
+
+  return { fileInputRef, handleFileChange, openFile, openPath, saveProject, saveProjectAs, ensureSaved, exportGcode, dispatchJob };
 }

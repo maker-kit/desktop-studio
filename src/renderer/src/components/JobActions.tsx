@@ -1,21 +1,20 @@
 import { t } from '../../../shell/i18n';
 import { Icon } from '../lib/icons';
 import { Button, Tooltip } from './ui';
+import { DevicePanel } from './DevicePanel';
 
 interface JobActionsProps {
   previewActive: boolean;
   onPreview: () => void;
   onProcess: () => void;
+  onDispatchJob: () => Promise<void> | void;
 }
 
-// 右侧底部常驻的主出口（R14）。设备接缝（v10）未接通前恒为“未连接”，“加工”= 导出 G-code。
-export function JobActions({ previewActive, onPreview, onProcess }: JobActionsProps) {
+// 右侧底部常驻的主出口。设备桥（v12）接通后，“未连接设备”一行由 DevicePanel 接管。
+export function JobActions({ previewActive, onPreview, onProcess, onDispatchJob }: JobActionsProps) {
   return (
     <div className="job-actions" data-testid="job-actions">
-      <div className="job-device">
-        <span className="job-device__dot" />
-        <span data-testid="job-device">{t('job.disconnected')}</span>
-      </div>
+      <DevicePanel onDispatchJob={onDispatchJob} />
       <Button
         variant="secondary"
         block

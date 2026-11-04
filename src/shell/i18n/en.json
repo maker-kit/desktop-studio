@@ -464,5 +464,33 @@
     "inserted": "Inserted a {{count}}-cell test grid",
     "outside": "The test grid extends beyond the canvas; export will warn",
     "noLabels": "No usable font; inserted cells without labels"
+  },
+  "iot": {
+    "connecting": "Connecting…",
+    "connected": "Connected {{device}}",
+    "disconnected": "Disconnected",
+    "unconfigured": "No password",
+    "jog": "Jog",
+    "stop": "Stop",
+    "status": "Status",
+    "dispatch": "Send job",
+    "settings": "Connection settings",
+    "lastResult": "Last result",
+    "stepUpload": "Upload",
+    "stepDownload": "Download",
+    "stepLoad": "Load",
+    "stepStart": "Start",
+    "done": "Job sent",
+    "failed": "Job failed",
+    "settingsTitle": "Device connection",
+    "brokerUrl": "Broker URL",
+    "appId": "App ID",
+    "deviceId": "Device ID",
+    "cloudUrl": "Cloud URL",
+    "ownerId": "Owner",
+    "password": "Password",
+    "passwordHint": "Leave empty to keep",
+    "save": "Save",
+    "cancel": "Cancel"
   }
 }

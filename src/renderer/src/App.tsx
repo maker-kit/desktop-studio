@@ -621,6 +621,7 @@ export function App({ initialOpenPath, initialOpenDialog, onHome }: AppProps = {
                 previewActive={previewActive}
                 onPreview={togglePreview}
                 onProcess={() => void io.exportGcode()}
+                onDispatchJob={() => void io.dispatchJob()}
               />
             )}
           />

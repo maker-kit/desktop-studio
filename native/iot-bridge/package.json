@@ -1,0 +1,8 @@
+{
+  "name": "iot-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "napi": {
+    "name": "iot-bridge"
+  }
+}

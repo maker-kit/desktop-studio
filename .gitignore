@@ -7,3 +7,7 @@ docs/test-不提交/
 test-results/
 playwright-report/
 out/
+
+native/iot-bridge/target/
+native/iot-bridge/*.node
+native/iot-bridge/index.js

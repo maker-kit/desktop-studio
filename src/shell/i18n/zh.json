@@ -464,5 +464,33 @@
     "inserted": "已插入 {{count}} 格测试网格",
     "outside": "测试网格超出画布，导出前会提示越界",
     "noLabels": "没有可用字体，只插入了方块（无参数标签）"
+  },
+  "iot": {
+    "connecting": "连接中…",
+    "connected": "已连接 {{device}}",
+    "disconnected": "未连接",
+    "unconfigured": "未配置密码",
+    "jog": "点动",
+    "stop": "停止",
+    "status": "状态",
+    "dispatch": "下发作业",
+    "settings": "连接设置",
+    "lastResult": "最近结果",
+    "stepUpload": "上传",
+    "stepDownload": "下载",
+    "stepLoad": "装载",
+    "stepStart": "启动",
+    "done": "作业已下发",
+    "failed": "作业下发失败",
+    "settingsTitle": "设备连接",
+    "brokerUrl": "Broker 地址",
+    "appId": "App ID",
+    "deviceId": "设备 ID",
+    "cloudUrl": "云地址",
+    "ownerId": "Owner",
+    "password": "密码",
+    "passwordHint": "留空保持不变",
+    "save": "保存",
+    "cancel": "取消"
   }
 }
