@@ -73,6 +73,20 @@ FakeIotClient 用同一 schema 发事件：get_status 重放 job/position；jog 
 
 单测分别覆盖解析/水位、native 调用顺序、IotService 生命周期竞态、并发 dispatch 和 JobDispatch phase 等待；Electron E2E 覆盖 renderer 到 Fake 的完整闭环。
 
-## 7. 回滚
+## 7. 真实链路手动验收
 
-本事务是单个本地提交。回滚时只需 revert v13 commit；v12 `89cb4587f368fdd8c6b56f9aa25856afda56a4a5` 仍是完整可构建基线。无需回滚 maker-cloud、iot-kit 或设备仓库。
+真实链路验收脚本固化在 `scripts/iot/v13-native-acceptance.{ts,sh}`，在共享身份和服务空闲时显式执行：
+
+```bash
+npm run acceptance:iot:v13:manual
+```
+
+runner 从仓库相对位置定位源码、native binding 和相邻 maker-cloud 的被忽略 `.demo-env`；也可通过 `CAVO_IOT_DEMO_ENV`、`CAVO_IOT_*` 显式传入环境。凭据、预签名 URL、bundle 和完整 trace 均不进入 Git。该命令固定使用 app A，会与同身份连接冲突；执行前必须确认共享身份和服务空闲。该命令不属于普通 `test` / `e2e`，不会在日常测试中连接共享 MQTT、app A/B 或 8787。
+
+2026-11-05 总架构亲验覆盖真实 `.node`、`NativeIotClient`、`IotService`、`JobDispatch`、maker-cloud 授权/S3 和 C 虚拟设备，身份为 app A：Y 连续移动 2.7 后停止，5 条 MQTT position 与 WebSocket 一致；作业经历 downloading、downloaded、loading、loaded、running、finished 六阶段并到达 100%，61 条 MQTT job state 与 WebSocket 一致；G91 非法作业明确 failed；原生断连重连后收到 job/position 完整快照，并与同一 WebSocket state 的序号、进度和 XYZ 严格一致。重连允许 position sequence 从最后运动事件单调前进到当前完整快照 sequence，job/position 水位仍独立。
+
+本次亲验没有操作旧 Electron app B 真实 UI，因此结论只覆盖上述 app A 原生链路，不外推为全量真机或 Electron UI 亲验。轻量证据保存在 `xt-line/docs/交换区-不提交/v13-iot-evidence/`，不把运行 trace 复制进正式规格。
+
+## 8. 回滚
+
+产品事务对应本地提交 `bc74f4c4be390795d32fb14caefba6d97e8656f6`；回滚产品时 revert 该提交，v12 `89cb4587f368fdd8c6b56f9aa25856afda56a4a5` 仍是完整可构建基线。验收脚本与记录由后续独立提交固化，可单独 revert，不需要回滚 maker-cloud、iot-kit 或设备仓库。

@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "build:iot": "napi build --cwd native/iot-bridge --platform --release",
+    "acceptance:iot:v13:manual": "zsh scripts/iot/v13-native-acceptance.sh",
     "start": "electron-vite preview",
     "preview": "electron-vite preview",
     "e2e": "npm run build && playwright test",

@@ -35,4 +35,8 @@
 - [x] 5.3 全量 test/build/e2e 通过，恢复 v9 sample fixture
 - [x] 5.4 自审改动范围、生成物和敏感信息
 - [x] 5.5 写交换区交付报告并创建一个本地提交
-- [ ] 5.6 向 `codex.架构` / xt-总架构-gpt 汇报最终结果
+- [x] 5.6 向 `codex.架构` / xt-总架构-gpt 汇报最终结果
+- [x] 5.7 将真实链路 harness 固化为显式手动命令 `npm run acceptance:iot:v13:manual`，不接入普通 unit/E2E
+- [x] 5.8 总架构亲验 app A 真实 `.node` + maker-cloud 授权/S3 + C 设备：Y 移动 2.7 后停止，5 条位置和 61 条作业状态与 WS 一致，六阶段 finished/100%，G91 failed，断连重连快照一致
+
+> 5.8 不包含旧 Electron app B 真实 UI 操作，也不代表全量真机验收。轻量证据位于 `xt-line/docs/交换区-不提交/v13-iot-evidence/`。
