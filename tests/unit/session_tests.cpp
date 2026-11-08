@@ -290,10 +290,11 @@ public:
         return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)}});
     }
 
-    PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &) override
+    PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) override
     {
         if (expectedRevision != revision)
             return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        lastBatch = batch;
         ++revision;
         return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)}});
     }
@@ -367,6 +368,7 @@ public:
 
     std::uint64_t revision = 0;
     bool camRunning = false;
+    QJsonObject lastBatch;
 };
 
 class SessionTests final : public QObject {
@@ -380,15 +382,18 @@ private slots:
     void camBecomesStaleAfterInvalidation();
     void canvasNodeCountIsIndependentOfMaterialCount();
     void canvasRendersSceneAndCamBatches();
+    void canvasSelectsAndMovesSceneObject();
     void communityUsesStatefulMcpSession();
     void assetServiceTransfersVerifiedArtifacts();
     void appControllerDownloadsVerifiedPhotoBackground();
     void deviceJobFlowFollowsAuthoritativeStates();
     void manualAndAiEditsShareOneProjectRevision();
+    void projectSessionReplacesObjectAtomically();
     void makoHostToolsRegisterThroughRealLibrary();
     void makerSdkCreatesAndReadsRealProject();
     void makerSdkGeneratesVirtualCam();
     void makerSdkImportsTextAndImage();
+    void makerSdkReplacesObjectTransform();
     void projectSessionSyncsManualAndAiScene();
     void makerSdkRoundTripsArchive();
 };
@@ -461,6 +466,9 @@ void SessionTests::camBecomesStaleAfterInvalidation()
 
 class TestBatchCanvas final : public cavo::canvas::BatchCanvas {
 public:
+    using BatchCanvas::mouseMoveEvent;
+    using BatchCanvas::mousePressEvent;
+    using BatchCanvas::mouseReleaseEvent;
     using BatchCanvas::updatePaintNode;
 };
 
@@ -516,6 +524,41 @@ void SessionTests::canvasRendersSceneAndCamBatches()
     auto *root = canvas.updatePaintNode(nullptr, nullptr);
     QCOMPARE(root->childCount(), 4);
     delete root;
+}
+
+void SessionTests::canvasSelectsAndMovesSceneObject()
+{
+    TestBatchCanvas canvas;
+    canvas.setWidth(1000);
+    canvas.setHeight(700);
+    canvas.setLayoutLocked(true);
+    canvas.setSceneObjects(QVariantList{QVariantMap{
+        {QStringLiteral("id"), QStringLiteral("path-1")},
+        {QStringLiteral("kind"), QStringLiteral("path")},
+        {QStringLiteral("pathData"), QStringLiteral("M0 0 L20 0 L20 10 L0 10 Z")},
+        {QStringLiteral("transform"), QVariantList{1.0, 0.0, 0.0, 1.0, 30.0, 40.0}}}});
+    QSignalSpy selected(&canvas, &cavo::canvas::BatchCanvas::objectSelected);
+    QSignalSpy moved(&canvas, &cavo::canvas::BatchCanvas::objectMoveCommitted);
+    const auto start = QPointF(canvas.workspaceOriginX() + 35.0 * canvas.workspaceScale(),
+                               canvas.workspaceOriginY() + 45.0 * canvas.workspaceScale());
+    const auto end = start + QPointF(10.0 * canvas.workspaceScale(),
+                                     5.0 * canvas.workspaceScale());
+    QMouseEvent press(QEvent::MouseButtonPress, start, start, Qt::LeftButton,
+                      Qt::LeftButton, Qt::NoModifier);
+    canvas.mousePressEvent(&press);
+    QMouseEvent move(QEvent::MouseMove, end, end, Qt::NoButton,
+                     Qt::LeftButton, Qt::NoModifier);
+    canvas.mouseMoveEvent(&move);
+    QMouseEvent release(QEvent::MouseButtonRelease, end, end, Qt::LeftButton,
+                        Qt::NoButton, Qt::NoModifier);
+    canvas.mouseReleaseEvent(&release);
+
+    QCOMPARE(selected.size(), 1);
+    QCOMPARE(selected.first().first().toString(), QStringLiteral("path-1"));
+    QCOMPARE(moved.size(), 1);
+    QCOMPARE(moved.first().at(0).toString(), QStringLiteral("path-1"));
+    QVERIFY(qAbs(moved.first().at(1).toReal() - 10.0) < 0.001);
+    QVERIFY(qAbs(moved.first().at(2).toReal() - 5.0) < 0.001);
 }
 
 void SessionTests::communityUsesStatefulMcpSession()
@@ -882,6 +925,30 @@ void SessionTests::manualAndAiEditsShareOneProjectRevision()
     QCOMPARE(hostFinished.first().at(1).toBool(), true);
 }
 
+void SessionTests::projectSessionReplacesObjectAtomically()
+{
+    auto port = std::make_unique<FakeMakerSdkPort>();
+    auto *fake = port.get();
+    cavo::project::ProjectSession session(std::move(port));
+    QVERIFY(session.createProject(QStringLiteral("/tmp/object-transform")));
+    QTRY_COMPARE(session.revision(), 1ULL);
+
+    const QJsonObject object{
+        {QStringLiteral("id"), QStringLiteral("path-1")},
+        {QStringLiteral("kind"), QStringLiteral("path")},
+        {QStringLiteral("transform"), QJsonArray{0.9, 0.2, -0.2, 0.9, 42.0, 36.0}}};
+    QVERIFY(session.replaceObject(object));
+    QTRY_COMPARE(session.revision(), 2ULL);
+    QVERIFY(session.canUndo());
+    const auto edits = fake->lastBatch.value(QStringLiteral("edits")).toArray();
+    QCOMPARE(edits.size(), 2);
+    QCOMPARE(edits.at(0).toObject().value(QStringLiteral("kind")).toString(),
+             QStringLiteral("deleteObjects"));
+    QCOMPARE(edits.at(1).toObject().value(QStringLiteral("kind")).toString(),
+             QStringLiteral("addObject"));
+    QCOMPARE(edits.at(1).toObject().value(QStringLiteral("object")).toObject(), object);
+}
+
 void SessionTests::makoHostToolsRegisterThroughRealLibrary()
 {
     const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKO_LIBRARY);
@@ -1060,6 +1127,56 @@ void SessionTests::makerSdkImportsTextAndImage()
     QVERIFY(!preview.value(QStringLiteral("segments")).toArray().isEmpty());
     QVERIFY(!preview.value(QStringLiteral("rasterRows")).toArray().isEmpty());
     QVERIFY(QFileInfo(jobPath).size() > 0);
+}
+
+void SessionTests::makerSdkReplacesObjectTransform()
+{
+    const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY);
+    if (!QFileInfo::exists(libraryPath))
+        QSKIP("maker-sdk release library is not built");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::project::MakerSdkAdapter adapter(libraryPath);
+    QVERIFY(adapter.createProject(directory.path() + QStringLiteral("/transform-project")).ok);
+    QJsonObject object{
+        {QStringLiteral("id"), QStringLiteral("movable")},
+        {QStringLiteral("layerId"), QStringLiteral("layer-default")},
+        {QStringLiteral("name"), QStringLiteral("movable")},
+        {QStringLiteral("transform"), QJsonArray{1.0, 0.0, 0.0, 1.0, 20.0, 20.0}},
+        {QStringLiteral("output"), true},
+        {QStringLiteral("kind"), QStringLiteral("path")},
+        {QStringLiteral("d"), QStringLiteral("M0 0 L20 0 L20 10 L0 10 Z")},
+        {QStringLiteral("fillRule"), QStringLiteral("nonzero")},
+        {QStringLiteral("laser"),
+         QJsonObject{{QStringLiteral("mode"), QStringLiteral("cut")},
+                     {QStringLiteral("powerPercent"), 20.0},
+                     {QStringLiteral("feedMmMin"), 800.0},
+                     {QStringLiteral("repeat"), 1},
+                     {QStringLiteral("airAssist"), false}}},
+        {QStringLiteral("extensions"), QJsonObject{}}};
+    QVERIFY(adapter.applyCommands(
+        1, {{QStringLiteral("edits"),
+             QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                                    {QStringLiteral("object"), object}}}}}).ok);
+
+    object.insert(QStringLiteral("transform"),
+                  QJsonArray{0.0, 1.1, -1.1, 0.0, 42.0, 36.0});
+    const QJsonArray edits{
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
+                    {QStringLiteral("ids"), QJsonArray{QStringLiteral("movable")}}},
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                    {QStringLiteral("object"), object}}};
+    const auto replaced = adapter.applyCommands(
+        2, {{QStringLiteral("edits"), edits}});
+    QVERIFY2(replaced.ok, qPrintable(replaced.message));
+    QCOMPARE(replaced.payload.value(QStringLiteral("revision")).toInt(), 3);
+    const auto snapshot = adapter.snapshot();
+    QVERIFY2(snapshot.ok, qPrintable(snapshot.message));
+    const auto objects = snapshot.payload.value(QStringLiteral("scene")).toObject()
+                             .value(QStringLiteral("objects")).toArray();
+    QCOMPARE(objects.size(), 1);
+    QCOMPARE(objects.first().toObject().value(QStringLiteral("transform")).toArray(),
+             object.value(QStringLiteral("transform")).toArray());
 }
 
 void SessionTests::projectSessionSyncsManualAndAiScene()

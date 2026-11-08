@@ -28,6 +28,7 @@ class AppController : public QObject {
     Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
     Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
     Q_PROPERTY(QString workflowStatus READ workflowStatus NOTIFY workflowChanged)
+    Q_PROPERTY(QString selectedObjectId READ selectedObjectId NOTIFY selectedObjectChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -44,6 +45,7 @@ public:
     [[nodiscard]] QString toast() const;
     [[nodiscard]] bool workflowBusy() const;
     [[nodiscard]] QString workflowStatus() const;
+    [[nodiscard]] QString selectedObjectId() const;
 
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
@@ -51,6 +53,11 @@ public:
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addText(const QString &content);
     Q_INVOKABLE void importImage(const QUrl &source);
+    Q_INVOKABLE void selectSceneObject(const QString &id);
+    Q_INVOKABLE void moveSceneObject(const QString &id, qreal dxMm, qreal dyMm);
+    Q_INVOKABLE void scaleSelectedObject(qreal factor);
+    Q_INVOKABLE void rotateSelectedObject(qreal degrees);
+    Q_INVOKABLE void deleteSelectedObject();
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();
     Q_INVOKABLE void openSelectedCommunityWork();
@@ -62,6 +69,7 @@ signals:
     void darkModeChanged();
     void toastChanged();
     void workflowChanged();
+    void selectedObjectChanged();
 
 private:
     enum class Workflow {
@@ -97,6 +105,8 @@ private:
     void verifyPublishedWork();
     void clearWorkflowFiles();
     void executeHostTool(const QString &requestId, const QString &tool, const QJsonObject &arguments);
+    [[nodiscard]] QJsonObject selectedSceneObject() const;
+    bool replaceSelectedTransform(qreal scale, qreal degrees);
 
     project::ProjectSession m_project;
     layout::LayoutSession m_layout;
@@ -124,6 +134,7 @@ private:
     QVariantMap m_jobArtifact;
     Workflow m_workflow = Workflow::Idle;
     bool m_darkMode = false;
+    QString m_selectedObjectId;
 };
 
 } // namespace cavo::shell

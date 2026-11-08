@@ -298,10 +298,17 @@ ApplicationWindow {
                     previewSegments: app.process.previewSegments
                     previewRasterRows: app.process.previewRasterRows
                     sceneObjects: app.project.sceneObjects
+                    selectedObjectId: app.selectedObjectId
                     z: 2
                     Accessible.name: "毫米工作区画布"
                     onMaterialMoveCommitted: function(index, dxMm, dyMm) {
                         app.layout.moveMaterial(index, dxMm, dyMm)
+                    }
+                    onObjectSelected: function(objectId) {
+                        app.selectSceneObject(objectId)
+                    }
+                    onObjectMoveCommitted: function(objectId, dxMm, dyMm) {
+                        app.moveSceneObject(objectId, dxMm, dyMm)
                     }
                 }
 
@@ -345,10 +352,19 @@ ApplicationWindow {
                     anchors.bottomMargin: 20
                     spacing: 8
                     z: 3
-                    ActionButton { text: "选择"; compact: true; enabled: app.project.sdkAvailable }
+                    ActionButton {
+                        text: app.selectedObjectId ? "已选对象" : "选择"
+                        compact: true
+                        accent: !!app.selectedObjectId
+                        enabled: app.project.sdkAvailable
+                    }
                     ActionButton { text: "文字"; compact: true; enabled: app.project.revision > 0; onClicked: textDialog.open() }
                     ActionButton { text: "图片"; compact: true; enabled: app.project.revision > 0; onClicked: imageDialog.open() }
-                    ActionButton { text: "描摹"; compact: true; enabled: false; ToolTip.visible: hovered; ToolTip.text: "一期先导入位图加工，描摹需选择对象后启用" }
+                    ActionButton { text: "缩小"; compact: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(0.9) }
+                    ActionButton { text: "放大"; compact: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(1.1) }
+                    ActionButton { text: "左转"; compact: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(-15) }
+                    ActionButton { text: "右转"; compact: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(15) }
+                    ActionButton { text: "删除"; compact: true; enabled: !!app.selectedObjectId; onClicked: app.deleteSelectedObject() }
                     ActionButton {
                         text: app.layout.locked ? "位置已确认" : "确认材料位置"
                         compact: true

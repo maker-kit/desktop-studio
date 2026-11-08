@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QImage>
 #include <QQuickItem>
+#include <QTransform>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -18,6 +19,7 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows WRITE setPreviewRasterRows NOTIFY previewRasterRowsChanged)
     Q_PROPERTY(QVariantList sceneObjects READ sceneObjects WRITE setSceneObjects NOTIFY sceneObjectsChanged)
+    Q_PROPERTY(QString selectedObjectId READ selectedObjectId WRITE setSelectedObjectId NOTIFY selectedObjectIdChanged)
     Q_PROPERTY(qreal workspaceScale READ workspaceScale NOTIFY workspaceTransformChanged)
     Q_PROPERTY(qreal workspaceOriginX READ workspaceOriginX NOTIFY workspaceTransformChanged)
     Q_PROPERTY(qreal workspaceOriginY READ workspaceOriginY NOTIFY workspaceTransformChanged)
@@ -38,6 +40,8 @@ public:
     void setPreviewRasterRows(const QVariantList &rows);
     [[nodiscard]] QVariantList sceneObjects() const;
     void setSceneObjects(const QVariantList &objects);
+    [[nodiscard]] QString selectedObjectId() const;
+    void setSelectedObjectId(const QString &id);
     [[nodiscard]] qreal workspaceScale() const;
     [[nodiscard]] qreal workspaceOriginX() const;
     [[nodiscard]] qreal workspaceOriginY() const;
@@ -50,9 +54,12 @@ signals:
     void previewSegmentsChanged();
     void previewRasterRowsChanged();
     void sceneObjectsChanged();
+    void selectedObjectIdChanged();
     void workspaceTransformChanged();
     void batchNodeCountChanged();
     void materialMoveCommitted(int index, qreal dxMm, qreal dyMm);
+    void objectSelected(const QString &id);
+    void objectMoveCommitted(const QString &id, qreal dxMm, qreal dyMm);
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
@@ -67,6 +74,9 @@ private:
     [[nodiscard]] QPointF itemToMm(const QPointF &point) const;
     [[nodiscard]] QRectF materialRect(int index) const;
     [[nodiscard]] QRectF displayedMaterialRect(int index) const;
+    [[nodiscard]] QTransform sceneObjectTransform(int index, bool includeDrag) const;
+    [[nodiscard]] QRectF sceneObjectBounds(int index, bool includeDrag) const;
+    [[nodiscard]] int sceneObjectIndexAt(const QPointF &pointMm) const;
 
     QVariantList m_materialRects;
     QVariantList m_previewSegments;
@@ -76,8 +86,10 @@ private:
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
     bool m_layoutLocked = false;
     int m_dragIndex = -1;
+    int m_objectDragIndex = -1;
     QPointF m_dragStart;
     QPointF m_dragOffset;
+    QString m_selectedObjectId;
     int m_batchNodeCount = 0;
 };
 

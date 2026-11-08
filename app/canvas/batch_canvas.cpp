@@ -227,6 +227,17 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
     emit sceneObjectsChanged();
 }
 
+QString BatchCanvas::selectedObjectId() const { return m_selectedObjectId; }
+
+void BatchCanvas::setSelectedObjectId(const QString &id)
+{
+    if (m_selectedObjectId == id)
+        return;
+    m_selectedObjectId = id;
+    update();
+    emit selectedObjectIdChanged();
+}
+
 qreal BatchCanvas::workspaceScale() const { return scale(); }
 qreal BatchCanvas::workspaceOriginX() const { return origin().x(); }
 qreal BatchCanvas::workspaceOriginY() const { return origin().y(); }
@@ -264,10 +275,11 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 
     QVector<QPointF> objectPaths;
     QVector<QPointF> objectText;
-    for (const auto &value : m_sceneObjects) {
+    for (int objectIndex = 0; objectIndex < m_sceneObjects.size(); ++objectIndex) {
+        const auto value = m_sceneObjects.at(objectIndex);
         const auto object = value.toMap();
         const auto kind = object.value(QStringLiteral("kind")).toString();
-        const auto transform = objectTransform(object.value(QStringLiteral("transform")).toList());
+        const auto transform = sceneObjectTransform(objectIndex, true);
         if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
             const auto path = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString());
             appendPathLines(kind == QStringLiteral("text") ? objectText : objectPaths,
@@ -287,18 +299,15 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         imageNode->setRect(0.0, 0.0,
                            object.value(QStringLiteral("widthMm")).toReal(),
                            object.value(QStringLiteral("heightMm")).toReal());
-        const auto values = object.value(QStringLiteral("transform")).toList();
         QMatrix4x4 matrix;
         matrix.translate(o.x(), o.y());
         matrix.scale(s, s);
-        if (values.size() == 6) {
-            const QMatrix4x4 affine(
-                values.at(0).toFloat(), values.at(2).toFloat(), 0.0f, values.at(4).toFloat(),
-                values.at(1).toFloat(), values.at(3).toFloat(), 0.0f, values.at(5).toFloat(),
-                0.0f, 0.0f, 1.0f, 0.0f,
-                0.0f, 0.0f, 0.0f, 1.0f);
-            matrix *= affine;
-        }
+        const QMatrix4x4 affine(
+            transform.m11(), transform.m21(), 0.0f, transform.dx(),
+            transform.m12(), transform.m22(), 0.0f, transform.dy(),
+            0.0f, 0.0f, 1.0f, 0.0f,
+            0.0f, 0.0f, 0.0f, 1.0f);
+        matrix *= affine;
         auto *transformNode = new QSGTransformNode;
         transformNode->setMatrix(matrix);
         transformNode->appendChildNode(imageNode);
@@ -310,6 +319,22 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     if (!objectText.isEmpty())
         root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
                                                QColor("#24786E"), objectText));
+
+    if (!m_selectedObjectId.isEmpty()) {
+        for (int index = 0; index < m_sceneObjects.size(); ++index) {
+            if (m_sceneObjects.at(index).toMap().value(QStringLiteral("id")).toString()
+                != m_selectedObjectId)
+                continue;
+            auto bounds = sceneObjectBounds(index, true);
+            bounds.adjust(-2.0, -2.0, 2.0, 2.0);
+            bounds = QRectF(o + bounds.topLeft() * s, bounds.size() * s);
+            QVector<QPointF> selection;
+            appendRectLines(selection, bounds);
+            root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
+                                                   QColor("#176B87"), selection));
+            break;
+        }
+    }
 
     QVector<QPointF> moveSegments;
     QVector<QPointF> workSegments;
@@ -352,11 +377,23 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 
 void BatchCanvas::mousePressEvent(QMouseEvent *event)
 {
+    const auto pointMm = itemToMm(event->position());
+    const auto objectIndex = sceneObjectIndexAt(pointMm);
+    if (objectIndex >= 0) {
+        m_objectDragIndex = objectIndex;
+        m_dragStart = event->position();
+        m_dragOffset = {};
+        const auto id = m_sceneObjects.at(objectIndex).toMap()
+                            .value(QStringLiteral("id")).toString();
+        emit objectSelected(id);
+        event->accept();
+        return;
+    }
+    emit objectSelected({});
     if (m_layoutLocked) {
         event->ignore();
         return;
     }
-    const auto pointMm = itemToMm(event->position());
     for (int i = m_materialRects.size() - 1; i >= 0; --i) {
         if (materialRect(i).contains(pointMm)) {
             m_dragIndex = i;
@@ -371,7 +408,7 @@ void BatchCanvas::mousePressEvent(QMouseEvent *event)
 
 void BatchCanvas::mouseMoveEvent(QMouseEvent *event)
 {
-    if (m_dragIndex < 0)
+    if (m_dragIndex < 0 && m_objectDragIndex < 0)
         return;
     m_dragOffset = (event->position() - m_dragStart) / scale();
     update();
@@ -380,6 +417,19 @@ void BatchCanvas::mouseMoveEvent(QMouseEvent *event)
 
 void BatchCanvas::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (m_objectDragIndex >= 0) {
+        const auto index = m_objectDragIndex;
+        const auto delta = m_dragOffset;
+        const auto id = m_sceneObjects.at(index).toMap()
+                            .value(QStringLiteral("id")).toString();
+        m_objectDragIndex = -1;
+        m_dragOffset = {};
+        update();
+        if (!id.isEmpty() && (!qFuzzyIsNull(delta.x()) || !qFuzzyIsNull(delta.y())))
+            emit objectMoveCommitted(id, delta.x(), delta.y());
+        event->accept();
+        return;
+    }
     if (m_dragIndex < 0)
         return;
     const auto index = m_dragIndex;
@@ -425,6 +475,47 @@ QRectF BatchCanvas::displayedMaterialRect(int index) const
     if (index == m_dragIndex)
         rect.translate(m_dragOffset);
     return rect;
+}
+
+QTransform BatchCanvas::sceneObjectTransform(int index, bool includeDrag) const
+{
+    const auto values = m_sceneObjects.value(index).toMap()
+                            .value(QStringLiteral("transform")).toList();
+    auto transform = objectTransform(values);
+    if (includeDrag && index == m_objectDragIndex) {
+        transform = QTransform(transform.m11(), transform.m12(),
+                               transform.m21(), transform.m22(),
+                               transform.dx() + m_dragOffset.x(),
+                               transform.dy() + m_dragOffset.y());
+    }
+    return transform;
+}
+
+QRectF BatchCanvas::sceneObjectBounds(int index, bool includeDrag) const
+{
+    const auto object = m_sceneObjects.value(index).toMap();
+    QRectF localBounds;
+    const auto kind = object.value(QStringLiteral("kind")).toString();
+    if (kind == QStringLiteral("image")) {
+        localBounds = {0.0, 0.0,
+                       object.value(QStringLiteral("widthMm")).toReal(),
+                       object.value(QStringLiteral("heightMm")).toReal()};
+    } else {
+        localBounds = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString())
+                          .boundingRect();
+    }
+    return sceneObjectTransform(index, includeDrag).mapRect(localBounds);
+}
+
+int BatchCanvas::sceneObjectIndexAt(const QPointF &pointMm) const
+{
+    for (int index = m_sceneObjects.size() - 1; index >= 0; --index) {
+        auto bounds = sceneObjectBounds(index, false);
+        bounds.adjust(-2.0, -2.0, 2.0, 2.0);
+        if (bounds.contains(pointMm))
+            return index;
+    }
+    return -1;
 }
 
 } // namespace cavo::canvas

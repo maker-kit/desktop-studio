@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
+#include <QtMath>
 
 namespace {
 
@@ -67,6 +68,12 @@ AppController::AppController(QObject *parent)
             &m_process, &process::ProcessSession::invalidate);
     connect(&m_project, &project::ProjectSession::projectChanged, this,
             [this] { m_process.invalidate(QStringLiteral("工程修订已变化")); });
+    connect(&m_project, &project::ProjectSession::sceneChanged, this, [this] {
+        if (!m_selectedObjectId.isEmpty() && selectedSceneObject().isEmpty()) {
+            m_selectedObjectId.clear();
+            emit selectedObjectChanged();
+        }
+    });
     connect(&m_project, &project::ProjectSession::camGenerated,
             &m_process, &process::ProcessSession::markReady);
     connect(&m_project, &project::ProjectSession::commandFailed, this,
@@ -237,6 +244,7 @@ agent::AgentSession *AppController::agent() { return &m_agent; }
 bool AppController::darkMode() const { return m_darkMode; }
 bool AppController::workflowBusy() const { return m_workflow != Workflow::Idle; }
 QString AppController::workflowStatus() const { return m_workflowStatus; }
+QString AppController::selectedObjectId() const { return m_selectedObjectId; }
 
 void AppController::setDarkMode(bool darkMode)
 {
@@ -349,6 +357,97 @@ void AppController::importImage(const QUrl &source)
     const auto mime = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchContent).name();
     if (!m_project.importImage(path, mime, widthMm, heightMm))
         showToast(QStringLiteral("图片导入参数无效或 maker-sdk 当前不可用"));
+}
+
+void AppController::selectSceneObject(const QString &id)
+{
+    if (m_selectedObjectId == id)
+        return;
+    if (!id.isEmpty()) {
+        const auto previous = m_selectedObjectId;
+        m_selectedObjectId = id;
+        if (selectedSceneObject().isEmpty()) {
+            m_selectedObjectId = previous;
+            return;
+        }
+    } else {
+        m_selectedObjectId.clear();
+    }
+    emit selectedObjectChanged();
+}
+
+void AppController::moveSceneObject(const QString &id, qreal dxMm, qreal dyMm)
+{
+    if (id.isEmpty() || !qIsFinite(dxMm) || !qIsFinite(dyMm)
+        || (qFuzzyIsNull(dxMm) && qFuzzyIsNull(dyMm)))
+        return;
+    selectSceneObject(id);
+    if (m_selectedObjectId != id
+        || !m_project.applyCommand(QStringLiteral("translateObjects"),
+                                   {{QStringLiteral("ids"), QJsonArray{id}},
+                                    {QStringLiteral("dxMm"), dxMm},
+                                    {QStringLiteral("dyMm"), dyMm}}))
+        showToast(QStringLiteral("无法移动当前对象"));
+}
+
+void AppController::scaleSelectedObject(qreal factor)
+{
+    if (!replaceSelectedTransform(factor, 0.0))
+        showToast(QStringLiteral("无法缩放当前对象"));
+}
+
+void AppController::rotateSelectedObject(qreal degrees)
+{
+    if (!replaceSelectedTransform(1.0, degrees))
+        showToast(QStringLiteral("无法旋转当前对象"));
+}
+
+void AppController::deleteSelectedObject()
+{
+    if (m_selectedObjectId.isEmpty()
+        || !m_project.applyCommand(QStringLiteral("deleteObjects"),
+                                   {{QStringLiteral("ids"),
+                                     QJsonArray{m_selectedObjectId}}}))
+        showToast(QStringLiteral("无法删除当前对象"));
+}
+
+QJsonObject AppController::selectedSceneObject() const
+{
+    for (const auto &value : m_project.sceneObjects()) {
+        auto object = QJsonObject::fromVariantMap(value.toMap());
+        if (object.value(QStringLiteral("id")).toString() != m_selectedObjectId)
+            continue;
+        object.remove(QStringLiteral("pathData"));
+        object.remove(QStringLiteral("assetSource"));
+        return object;
+    }
+    return {};
+}
+
+bool AppController::replaceSelectedTransform(qreal scale, qreal degrees)
+{
+    if (m_selectedObjectId.isEmpty() || !qIsFinite(scale) || scale <= 0.0
+        || !qIsFinite(degrees))
+        return false;
+    auto object = selectedSceneObject();
+    const auto transform = object.value(QStringLiteral("transform")).toArray();
+    if (transform.size() != 6)
+        return false;
+
+    const auto radians = qDegreesToRadians(degrees);
+    const auto cosine = qCos(radians);
+    const auto sine = qSin(radians);
+    const auto a = transform.at(0).toDouble();
+    const auto b = transform.at(1).toDouble();
+    const auto c = transform.at(2).toDouble();
+    const auto d = transform.at(3).toDouble();
+    object.insert(QStringLiteral("transform"),
+                  QJsonArray{scale * (a * cosine + c * sine),
+                             scale * (b * cosine + d * sine),
+                             scale * (c * cosine - a * sine),
+                             scale * (d * cosine - b * sine),
+                             transform.at(4), transform.at(5)});
+    return m_project.replaceObject(object);
 }
 
 void AppController::capturePhoto()

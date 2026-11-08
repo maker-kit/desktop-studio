@@ -61,6 +61,7 @@ public:
                              const QString &postscriptName);
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm);
+    bool replaceObject(const QJsonObject &object);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     bool applyHostEdits(const QString &hostRequestId, quint64 expectedRevision,
