@@ -1,19 +1,141 @@
 #include "app/agent/mako_worker.h"
 #include "app/canvas/batch_canvas.h"
+#include "app/community/community_service.h"
 #include "app/layout/layout_session.h"
 #include "app/process/process_session.h"
 #include "app/project/project_session.h"
 #include "app/project/maker_sdk_adapter.h"
 
 #include <QFileInfo>
+#include <QHostAddress>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
 #include <QSignalSpy>
 #include <QSGNode>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTest>
 
 using cavo::project::MakerSdkPort;
 using cavo::project::PortResult;
+
+class FakeMcpServer final : public QObject {
+public:
+    struct Request {
+        QJsonObject body;
+        QHash<QByteArray, QByteArray> headers;
+    };
+
+    explicit FakeMcpServer(QObject *parent = nullptr) : QObject(parent)
+    {
+        connect(&m_server, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = m_server.nextPendingConnection()) {
+                m_buffers.insert(socket, {});
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                    m_buffers[socket].append(socket->readAll());
+                    consumeRequest(socket);
+                });
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+            }
+        });
+        m_listening = m_server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    [[nodiscard]] bool listening() const { return m_listening; }
+    [[nodiscard]] QUrl url() const
+    {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1/mcp").arg(m_server.serverPort()));
+    }
+    [[nodiscard]] qsizetype requestCount() const { return m_requests.size(); }
+    [[nodiscard]] Request request(qsizetype index) const { return m_requests.at(index); }
+
+private:
+    void consumeRequest(QTcpSocket *socket)
+    {
+        auto &bytes = m_buffers[socket];
+        const auto headerEnd = bytes.indexOf("\r\n\r\n");
+        if (headerEnd < 0)
+            return;
+        const auto headerLines = bytes.left(headerEnd).split('\n');
+        QHash<QByteArray, QByteArray> headers;
+        for (const auto &rawLine : headerLines.mid(1)) {
+            const auto line = rawLine.trimmed();
+            const auto separator = line.indexOf(':');
+            if (separator > 0)
+                headers.insert(line.left(separator).trimmed().toLower(),
+                               line.mid(separator + 1).trimmed());
+        }
+        bool lengthOk = false;
+        const auto contentLength = headers.value("content-length").toLongLong(&lengthOk);
+        if (!lengthOk || bytes.size() < headerEnd + 4 + contentLength)
+            return;
+        const auto bodyBytes = bytes.mid(headerEnd + 4, contentLength);
+        const auto body = QJsonDocument::fromJson(bodyBytes).object();
+        m_requests.append({body, headers});
+        m_buffers.remove(socket);
+        respond(socket, body);
+    }
+
+    void respond(QTcpSocket *socket, const QJsonObject &request)
+    {
+        const auto method = request.value(QStringLiteral("method")).toString();
+        if (method == QStringLiteral("notifications/initialized")) {
+            socket->write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            socket->disconnectFromHost();
+            return;
+        }
+
+        QJsonObject response{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
+                             {QStringLiteral("id"), request.value(QStringLiteral("id"))}};
+        QByteArray extraHeader;
+        if (method == QStringLiteral("initialize")) {
+            response.insert(QStringLiteral("result"),
+                            QJsonObject{{QStringLiteral("protocolVersion"), QStringLiteral("2025-11-25")},
+                                        {QStringLiteral("capabilities"),
+                                         QJsonObject{{QStringLiteral("tools"), QJsonObject{}}}},
+                                        {QStringLiteral("serverInfo"),
+                                         QJsonObject{{QStringLiteral("name"), QStringLiteral("fake-community")},
+                                                     {QStringLiteral("version"), QStringLiteral("1")}}}});
+            extraHeader = "Mcp-Session-Id: community-test-session\r\n";
+        } else {
+            const auto params = request.value(QStringLiteral("params")).toObject();
+            const auto tool = params.value(QStringLiteral("name")).toString();
+            QJsonObject payload;
+            if (tool == QStringLiteral("work.list")) {
+                payload = {{QStringLiteral("items"), QJsonArray{
+                    QJsonObject{{QStringLiteral("work_id"), QStringLiteral("work-1")},
+                                {QStringLiteral("title"), QStringLiteral("真实铭牌")},
+                                {QStringLiteral("publisher_user_id"), QStringLiteral("user-1")}}}}};
+            } else if (tool == QStringLiteral("work.get")) {
+                payload = {{QStringLiteral("work_id"), QStringLiteral("work-1")},
+                           {QStringLiteral("title"), QStringLiteral("真实铭牌")},
+                           {QStringLiteral("description"), QStringLiteral("detail")},
+                           {QStringLiteral("artifacts"), QJsonArray{}}};
+            } else if (tool == QStringLiteral("work.publish")) {
+                payload = {{QStringLiteral("work_id"), QStringLiteral("published-1")}};
+            }
+            response.insert(QStringLiteral("result"),
+                            QJsonObject{{QStringLiteral("structuredContent"), payload},
+                                        {QStringLiteral("isError"), false}});
+        }
+
+        const auto json = QJsonDocument(response).toJson(QJsonDocument::Compact);
+        const auto event = QByteArray("event: message\ndata: ") + json + "\n\n";
+        const auto headers = QByteArray("HTTP/1.1 200 OK\r\n") + extraHeader
+            + "Content-Type: text/event-stream\r\nContent-Length: "
+            + QByteArray::number(event.size()) + "\r\nConnection: close\r\n\r\n";
+        socket->write(headers + event);
+        socket->disconnectFromHost();
+    }
+
+    QTcpServer m_server;
+    QHash<QTcpSocket *, QByteArray> m_buffers;
+    QList<Request> m_requests;
+    bool m_listening = false;
+};
 
 class FakeMakerSdkPort final : public MakerSdkPort {
 public:
@@ -73,6 +195,7 @@ private slots:
     void materialMoveInvalidatesLock();
     void camBecomesStaleAfterInvalidation();
     void canvasNodeCountIsIndependentOfMaterialCount();
+    void communityUsesStatefulMcpSession();
     void makoHostToolsRegisterThroughRealLibrary();
     void makerSdkCreatesAndReadsRealProject();
     void makerSdkGeneratesVirtualCam();
@@ -167,6 +290,59 @@ void SessionTests::canvasNodeCountIsIndependentOfMaterialCount()
 
     QCOMPARE(oneCount, 3);
     QCOMPARE(manyCount, oneCount);
+}
+
+void SessionTests::communityUsesStatefulMcpSession()
+{
+    FakeMcpServer server;
+    QVERIFY(server.listening());
+    cavo::community::CommunityService community;
+    community.setEndpoint(server.url().toString());
+    community.setAccessToken(QStringLiteral("test-access-token"));
+
+    community.listWorks(0, 12);
+    QTRY_COMPARE_WITH_TIMEOUT(community.state(), QStringLiteral("ready"), 5000);
+    QCOMPARE(community.works().size(), 1);
+    QCOMPARE(community.works().first().toMap().value(QStringLiteral("work_id")).toString(),
+             QStringLiteral("work-1"));
+    QCOMPARE(server.requestCount(), 3);
+
+    const auto initialize = server.request(0);
+    QCOMPARE(initialize.body.value(QStringLiteral("method")).toString(), QStringLiteral("initialize"));
+    QCOMPARE(initialize.body.value(QStringLiteral("params")).toObject()
+                 .value(QStringLiteral("protocolVersion")).toString(),
+             QStringLiteral("2025-11-25"));
+    const auto initialized = server.request(1);
+    QCOMPARE(initialized.body.value(QStringLiteral("method")).toString(),
+             QStringLiteral("notifications/initialized"));
+    QCOMPARE(initialized.headers.value("mcp-session-id"), QByteArray("community-test-session"));
+    QCOMPARE(initialized.headers.value("mcp-protocol-version"), QByteArray("2025-11-25"));
+    const auto list = server.request(2);
+    QCOMPARE(list.body.value(QStringLiteral("params")).toObject()
+                 .value(QStringLiteral("name")).toString(),
+             QStringLiteral("work.list"));
+    QCOMPARE(list.headers.value("mcp-session-id"), QByteArray("community-test-session"));
+
+    community.getWork(QStringLiteral("work-1"));
+    QTRY_COMPARE_WITH_TIMEOUT(server.requestCount(), 4, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(community.workDetail().value(QStringLiteral("work_id")).toString(),
+                              QStringLiteral("work-1"), 5000);
+
+    const QVariantList artifacts{QVariantMap{{QStringLiteral("url"), QStringLiteral("https://assets.invalid/project.cavo")},
+                                             {QStringLiteral("kind"), QStringLiteral("project")},
+                                             {QStringLiteral("sha256"), QString(64, QLatin1Char('a'))},
+                                             {QStringLiteral("size_bytes"), 128},
+                                             {QStringLiteral("format_version"), 1}}};
+    community.publishWork(QStringLiteral("真实铭牌"), QStringLiteral("published"), artifacts,
+                          QStringLiteral("client-publish-1"));
+    QTRY_COMPARE_WITH_TIMEOUT(community.lastPublishedWorkId(), QStringLiteral("published-1"), 5000);
+    QCOMPARE(server.requestCount(), 5);
+    const auto publishArguments = server.request(4).body.value(QStringLiteral("params")).toObject()
+                                      .value(QStringLiteral("arguments")).toObject();
+    QCOMPARE(publishArguments.value(QStringLiteral("token")).toString(),
+             QStringLiteral("test-access-token"));
+    QCOMPARE(publishArguments.value(QStringLiteral("client_publish_id")).toString(),
+             QStringLiteral("client-publish-1"));
 }
 
 void SessionTests::makoHostToolsRegisterThroughRealLibrary()

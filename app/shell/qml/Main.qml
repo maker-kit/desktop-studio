@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -147,6 +149,9 @@ ApplicationWindow {
                         radius: 12
                         color: Theme.surfaceRaised
                         border.color: Theme.border
+                        TapHandler {
+                            onTapped: app.community.getWork(workCard.modelData.work_id || "")
+                        }
                         Column {
                             anchors.fill: parent
                             anchors.margins: 10
@@ -168,6 +173,18 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+                Text {
+                    visible: !!app.community.workDetail.work_id
+                    text: visible
+                          ? "已选：" + (app.community.workDetail.title || "未命名作品")
+                            + "\n" + (app.community.workDetail.description || "暂无描述")
+                          : ""
+                    color: Theme.textMuted
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
                 }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                 Text {

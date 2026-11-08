@@ -13,6 +13,8 @@ qt_add_executable(cavo-unit-tests
     ../app/process/process_session.h
     ../app/canvas/batch_canvas.cpp
     ../app/canvas/batch_canvas.h
+    ../app/community/community_service.cpp
+    ../app/community/community_service.h
     ../app/agent/mako_worker.cpp
     ../app/agent/mako_worker.h
 )
@@ -26,6 +28,6 @@ target_compile_definitions(cavo-unit-tests PRIVATE
     CAVO_TEST_MAKO_LIBRARY="${CAVO_MAKO_CORE_ROOT}/target/debug/libmako_core.dylib"
     CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
 )
-target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Quick Qt6::Test)
+target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test)
 add_test(NAME cavo-unit-tests COMMAND cavo-unit-tests)
 set_tests_properties(cavo-unit-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")

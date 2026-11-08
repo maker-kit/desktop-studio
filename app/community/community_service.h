@@ -1,9 +1,13 @@
 #pragma once
 
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QUrl>
 #include <QVariantList>
+#include <QVariantMap>
+
+class QNetworkReply;
 
 namespace cavo::community {
 
@@ -12,7 +16,10 @@ class CommunityService final : public QObject {
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString statusLabel READ statusLabel NOTIFY stateChanged)
     Q_PROPERTY(QVariantList works READ works NOTIFY worksChanged)
+    Q_PROPERTY(QVariantMap workDetail READ workDetail NOTIFY workDetailChanged)
+    Q_PROPERTY(QString lastPublishedWorkId READ lastPublishedWorkId NOTIFY lastPublishedWorkIdChanged)
     Q_PROPERTY(bool configured READ configured NOTIFY endpointChanged)
+    Q_PROPERTY(bool authenticated READ authenticated NOTIFY authenticationChanged)
     Q_PROPERTY(QString endpoint READ endpoint WRITE setEndpoint NOTIFY endpointChanged)
 
 public:
@@ -21,29 +28,59 @@ public:
     [[nodiscard]] QString state() const;
     [[nodiscard]] QString statusLabel() const;
     [[nodiscard]] QVariantList works() const;
+    [[nodiscard]] QVariantMap workDetail() const;
+    [[nodiscard]] QString lastPublishedWorkId() const;
     [[nodiscard]] bool configured() const;
+    [[nodiscard]] bool authenticated() const;
     [[nodiscard]] QString endpoint() const;
     void setEndpoint(const QString &endpoint);
+    void setAccessToken(const QString &accessToken);
 
     Q_INVOKABLE void listWorks(int offset = 0, int limit = 12);
+    Q_INVOKABLE void getWork(const QString &workId);
+    Q_INVOKABLE void publishWork(const QString &title, const QString &description,
+                                 const QVariantList &artifacts,
+                                 const QString &clientPublishId = QString());
     Q_INVOKABLE void clearError();
 
 signals:
     void stateChanged();
     void worksChanged();
+    void workDetailChanged();
+    void lastPublishedWorkIdChanged();
     void endpointChanged();
+    void authenticationChanged();
+    void workPublished(const QString &workId);
 
 private:
+    enum class ReplyKind { Initialize, Initialized, Tool };
+
     void callTool(const QString &name, const QJsonObject &arguments);
-    void handleReply(QNetworkReply *reply, const QString &toolName);
+    void initializeSession();
+    void sendInitialized();
+    void sendPendingTool();
+    void postJson(const QJsonObject &body, ReplyKind kind);
+    void handleReply(QNetworkReply *reply, ReplyKind kind);
+    void handleToolResult(const QJsonObject &result);
+    void resetSession();
+    void fail(QString message);
     void setState(QString state, QString label);
 
     QNetworkAccessManager m_network;
     QUrl m_endpoint;
     QVariantList m_works;
+    QVariantMap m_workDetail;
+    QString m_lastPublishedWorkId;
+    QString m_accessToken;
+    QString m_sessionId;
+    QString m_protocolVersion;
+    QString m_pendingTool;
+    QJsonObject m_pendingArguments;
+    QString m_activeTool;
     QString m_state = QStringLiteral("unconfigured");
     QString m_statusLabel = QStringLiteral("设置 CAVO_COMMUNITY_MCP_URL 后连接真实社区");
     quint64 m_requestId = 0;
+    bool m_requestActive = false;
 };
 
 } // namespace cavo::community

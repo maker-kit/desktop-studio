@@ -19,6 +19,7 @@ AppController::AppController(QObject *parent)
       m_agent(this)
 {
     m_community.setEndpoint(qEnvironmentVariable("CAVO_COMMUNITY_MCP_URL"));
+    m_community.setAccessToken(qEnvironmentVariable("CAVO_COMMUNITY_ACCESS_TOKEN"));
 
     connect(&m_layout, &layout::LayoutSession::layoutInvalidated,
             &m_process, &process::ProcessSession::invalidate);
