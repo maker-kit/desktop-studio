@@ -1,0 +1,310 @@
+# Cavo Qt6 一期：2D 铭牌闭环规格
+
+状态：待总架构整份审核。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格；本轮只写规格，不实现。旧 Electron 版本仅作行为、测试和 IoT 闭环参考，暂不移动到 `past/v1`。
+
+共享视觉规则统一引用 [`maker-kit/docs/design/ui/README.md`](../../../../docs/design/ui/README.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
+
+## 1. 核心场景与范围
+
+一期只立住一条真实主线：
+
+```text
+Cavo 云社区浏览模板
+  -> 打开为本地工程
+  -> 从设备取得带工作区标定的加工床照片
+  -> 在照片对应的毫米坐标中标记多块铭牌/材料
+  -> 放置、缩放、旋转文字、图案和图片
+  -> 固定材料位置与本次布局
+  -> 生成同一工程修订的 CAM 并预览
+  -> IoT 上传、下载、装载、启动
+  -> 展示设备真实状态、进度和结果
+```
+
+用户可以全程点击完成，也可以在视口旁的 chat 中让 AI 修改同一工程；两者使用同一 maker-sdk、同一工程修订和同一宿主能力，不维护第二份 AI 画布或 AI 专用加工链路。
+
+### 一期包含
+
+- 社区作品浏览、详情、打开和发布；复用现有身份与授权。
+- 本地工程新建、打开、保存、恢复、检查、刷新和撤销/重做。
+- 设备照片、工作区坐标、标定有效性和参考背景。
+- 多块铭牌/材料的手工定位与锁定；不提前引入视觉自动检测。
+- 文字、图片、基础图形与轮廓的导入、选择、移动、缩放、旋转和必要属性编辑。
+- maker-sdk 生成 2D/2.5D CAM、加工预览和设备作业产物。
+- IoT 设备状态、作业上传、下载、装载、启动、进度、完成和失败。
+- mako-core chat：文字、图片、拍照和主动按键录音；手动/AI 连续协作。
+- light/dark、必要图标与短标签、键盘/鼠标/触控板基本交互及可访问状态。
+
+### 明确不做
+
+- 3D 内雕、3D 桌子装配、Qt Quick 3D、三维渲染或三维 CAM；它们属于二期专项。
+- WebEngine、内嵌网页社区、完整社交、点赞/评论/关注、另一套账号系统。
+- 自动识别材料、OpenCV、三维内核或未被一期代表场景证明必要的重依赖。
+- ESP32 投入；一期设备验收使用现有虚拟设备、真实 broker/云和已经明确支持的设备能力。
+- 同步交付 Flutter Android/iOS 应用；本期只保证 maker-sdk 与协议边界不把未来端锁死。
+- 在 maker-desktop 内重写几何、描摹、字体、CAM、IoT 或 agent 引擎。
+
+## 2. 产品与交互
+
+### 2.1 主界面
+
+作品视口是主体。社区、工程、设备和 chat 是围绕作品的入口，不把内部协议、日志或服务控制台放进主流程。
+
+- 首页显示最近工程与来自 Cavo 云的作品卡；社区卡片标明来源、作者和真实加载状态。
+- 编辑页保留直接可见的导入、文字、图形、描摹、CAM 预览、设备和发布入口。主线能力不得藏在无滚动提示的长工具条后。
+- 工具随当前任务和选中对象出现；尚未实现的能力不以一排禁用按钮占位。
+- 预览、开始加工、连接设备、发布等关键动作使用图标加短标签；高频且含义稳定的撤销、重做、缩放可用图标，并提供 tooltip、可访问名称和键盘焦点。
+- chat 靠近视口，可展开/收起；麦克风只在用户按住或主动点击录音时工作，不常开监听。
+- light/dark 使用共享语义 token；材料照片、作品颜色和加工内容不随主题反色。
+
+### 2.2 画布输入
+
+- 鼠标/触控板完成选择、框选、移动、缩放、旋转、平移和缩放视口；触屏语义与共享 UI 规范一致。
+- 手势期间只更新临时显示；结束时向 maker-sdk 提交一次原子命令，形成一个撤销步骤。取消手势恢复原状态。
+- 控制柄命中范围使用屏幕坐标，不改变实际加工几何。
+- 图片描摹、字体转轮廓和布尔/偏移由 maker-sdk 提供；Qt 宿主只显示输入、进度、结果和错误。
+
+## 3. 结构与少量接缝
+
+```text
+QML UI / Qt Models
+        |
+Qt Application Services + custom QQuickItem
+        |-- MakerSdkPort ------> maker-sdk C ABI
+        |-- AgentPort ---------> mako-core C ABI -> host mako-tools
+        |-- DevicePort --------> iot-app SDK stable native boundary
+        `-- CommunityPort -----> maker-cloud community MCP
+```
+
+Qt 宿主只负责窗口、输入、视图模型、会话编排和平台资源。领域真相在 maker-sdk；AI 循环在 mako-core；设备事实在 IoT SDK；社区事实在 maker-cloud。四个端口均由 C++ application services 持有，QML 不直接调用 C ABI、网络、文件系统或设备协议。
+
+### 3.1 MakerSdkPort
+
+maker-sdk 的具体符号由 maker-sdk 规格冻结；maker-desktop 只要求一个稳定 C ABI 门面提供以下逻辑能力：
+
+| 能力 | 输入/输出要点 |
+| --- | --- |
+| 工程生命周期 | 打开/新建工作目录，返回 opaque project handle、revision、错误码 |
+| 快照 | 工程摘要、对象摘要、材料布局、资产引用和当前 revision |
+| 原子编辑 | command batch + `expected_revision`；全成或全败，成功只递增一次 revision |
+| check | 校验候选工程，返回诊断与不可伪造的 checked token，不改变当前画布 |
+| refresh | checked token + `expected_revision`；无冲突时一次替换当前快照，否则不改动 |
+| 渲染批次 | 视口所需的线、面、图片和选中覆盖层批次；数组/缓冲区有明确所有权 |
+| CAM | project revision + 材料布局 + 设备能力，返回预览批次、计划摘要和作业产物 |
+| 归档 | 打开/导出社区可交换产物，并返回格式版本、摘要和内容 hash |
+
+ABI 统一使用固定宽度整数、UTF-8 bytes、opaque handle、显式 buffer length 和稳定错误码；分配方释放。不得把 Rust/C++ 对象、Qt 类型、异常、allocator 或未固定布局的 struct 穿过边界。长操作必须支持取消和进度拉取，Qt GUI 线程不得阻塞等待。
+
+maker-desktop 不直接链接 kurbo、Clipper2、usvg、image、VTracer、HarfBuzz 或 FreeType。这些候选的选择、版本、许可证和封装由 maker-sdk 规格负责；一期不提前引入 OpenCV 或三维内核。
+
+### 3.2 AgentPort 与 mako-tools
+
+mako-core 通过现有 C ABI 提供 engine/run 生命周期、文字/图片输入、事件轮询和取消。所有同一 engine/run 的调用和对应错误读取固定在专属工作线程；句柄不进入 QML 或 GUI 线程。
+
+mako-core 是 brain，不内置 CAD/CAM、社区或 IoT 实现。maker-desktop 组装的 `mako-tools` 只转发到本节四个 application service，至少覆盖：
+
+- 项目读取、受限工作目录文件编辑、`check`、`refresh`；
+- 读取/修改当前选择与工程对象；
+- 生成 CAM 预览、读取设备能力与作业状态；
+- 社区浏览、打开和发布；
+- 按宿主权限策略下发已经通过前置条件的作业。
+
+工具参数必须是领域数据，不接受任意 C++ 类名、Qt 对象地址、IPC channel 或未限定路径。工具执行结果带 tool call id、工程 revision 和机器可读错误。加工启动使用与手动入口相同的前置检查、权限策略和 IoT 状态机；mako-core 不硬编码第二次“AI 专属确认”，也不绕过宿主已有规则。
+
+mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由 mako-core 规格冻结；在该契约落地前，maker-desktop 只实现端口与 fake contract test，不自造第二套工具协议。
+
+### 3.3 DevicePort
+
+DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。
+
+一期需要 IoT 领域提供：
+
+- 设备身份、连接状态、能力集合和 capability revision；
+- 相机是否可用、拍照请求、照片引用及照片元数据；
+- 照片到毫米工作区的标定引用、有效性和失效事件；
+- job 上传引用、download/load/start 及真实 phase/progress/result；
+- 断线、重连和最新快照，不重放已经完成的副作用。
+
+照片二进制不塞进协议小消息；优先通过受授权的对象引用或流式数据面取得，控制面只传引用、hash、尺寸、时间和标定元数据。具体 method 与 payload 归 iot 协议/SDK 规格冻结，maker-desktop 不修改协议核。
+
+当前 camera 领域仍是蓝图/占位，Qt 可消费的 iot-app C ABI/IPC 也未冻结。缺少真实能力时 UI 显示“设备不支持/标定不可用/照片获取失败”，主线停止在该步；不得生成假照片、假标定或前端自增进度。
+
+### 3.4 CommunityPort
+
+CommunityPort 通过 streamable HTTP MCP 使用 maker-cloud 社区能力，并复用现有 user JWT 与授权，不建立新账号系统。Qt UI 和 mako-tools 调用同一个 CommunityPort。
+
+一期直接使用已有语义：
+
+- `work.list`：分页浏览作品摘要；
+- `work.get`：取得作品详情、预览和产物引用；
+- `work.publish`：发布标题、描述、预览和工程产物引用。
+
+“打开”是 maker-desktop 的组合动作：`work.get` -> 受权下载 -> 校验 hash/格式版本 -> maker-sdk 打开为新的本地工程。下载或格式校验失败不创建半工程。发布先由 maker-sdk 对当前 revision 执行 check 和归档，再上传产物，最后调用 `work.publish`；本地保存与云端发布是两个明确状态。
+
+社区当前只保存产物引用，产物上传/下载 URL、hash 与生命周期仍需 maker-cloud 规格统一。未登录时可以按服务策略浏览；发布必须使用有效身份。点赞、评论、关注、删除管理和 Web 页面不进入 maker-desktop 一期。
+
+## 4. 工程、并发与 CAM 有效性
+
+### 4.1 唯一工程真相
+
+maker-sdk project handle 是当前会话的唯一工程真相。QML model、视口批次、属性面板、AI 和 CAM 都携带同一个 `revision`；Qt 宿主不复制第二份可写 SceneStore。
+
+工程工作目录由 maker-sdk 定义，包含可检查的工程数据和资产。AI 被允许在该目录内编辑，但只能通过宿主限定的文件工具，不能越出项目根、跟随逃逸 symlink 或直接改应用配置/密钥。
+
+### 4.2 手动与 AI 交替
+
+1. AI 开始修改时记录 `base_revision`，在工程工作目录内创建同事务候选区。
+2. AI 的多次文件编辑只改变候选区，不改变当前画布。
+3. `check` 完整解析候选工程，成功后返回绑定内容 hash 与 base revision 的 checked token。
+4. `refresh(checked_token, expected_revision)` 只在当前 revision 仍等于 base revision 时原子提交，并形成一个撤销检查点。
+5. 若期间发生手动编辑，refresh 返回 `revision_conflict`，当前工程与画布不变；AI 可重新读取后重做，用户也可丢弃候选区。
+6. 解析失败、校验失败、取消、工具超时和磁盘错误均不得留下部分刷新。
+
+手动命令同样携带 `expected_revision` 并原子提交。UI 只根据成功结果更新 selection/model；失败时显示可行动错误，不猜测部分成功。
+
+### 4.3 CAM 失效规则
+
+CAM plan 必须绑定：
+
+```text
+project_revision
+material_layout_id
+device_id + capability_revision
+workspace_id + calibration_id
+process_parameters_hash
+```
+
+任一项变化，旧 CAM 立即标记 stale，不能继续启动。重新生成后，预览与 IoT 下发使用同一 plan id 和 artifact hash；不能预览一份、下发另一份。
+
+## 5. 照片定位与多铭牌布局
+
+照片参考至少包含：
+
+```text
+photo_id, device_id, captured_at, workspace_id
+pixel_width, pixel_height, content_hash
+calibration_id, calibration_revision, valid
+pixel_to_workspace_mm transform
+```
+
+标定变换由设备/IoT 能力契约提供并由 maker-sdk 校验、应用；Qt 宿主只显示。照片作为不可加工的锁定背景，导出 CAD/CAM 时明确排除。
+
+用户在毫米工作区中创建多个 `MaterialInstance`，每个实例具有稳定 id、轮廓/尺寸、位置、旋转、材料/工艺引用和 `locked` 状态。图案对象仍属于工程，通过毫米变换放到某个材料区域；锁定布局后才能生成本次 CAM。
+
+一期不做自动材料识别。用户手工确认材料边界和位置；若设备报告工作区变化、标定失效、获取了新照片，或用户明确移动材料，布局解除锁定、CAM 失效并提示重新定位。仅更换 UI 主题或展开面板不会使布局失效。
+
+## 6. Qt 主要实现
+
+### 6.1 薄宿主与场景图
+
+- QML 负责页面组合、控件和状态绑定；C++ application services 负责异步编排和端口调用。
+- 中央视口使用自定义 `QQuickItem` + Qt Quick Scene Graph。maker-sdk 返回的几何/预览批次在 C++ 侧转换为少量 `QSGGeometryNode`/纹理节点后批量提交。
+- 不把路径点、扫描线、栅格像素或 CAM segment 各自创建成 QML object；QML 只持对象摘要、selection、工具状态和用户可读属性。
+- 几何计算、命中测试和毫米变换优先由 maker-sdk 完成；视口只做屏幕变换、输入预览和渲染资源管理。
+- 后台线程取得的新 snapshot/batch 以不可变结果切回 GUI 线程；GUI 线程不直接执行 FFI 长任务、文件 IO、网络或设备轮询。
+
+### 6.2 目标代码组织
+
+代码阶段在仓库根保留旧 Electron 文件不动，新增单一 Qt application source 目录和根 CMake 入口；待用户另行授权历史归档后再移动旧代码。目标领域组织如下，不按技术消息类型堆文件：
+
+```text
+app/
+  project/       # 工程会话、revision、check/refresh
+  canvas/        # QQuickItem、输入、渲染批次
+  layout/        # 照片、材料与布局
+  process/       # CAM 计划、预览、有效性
+  device/        # DevicePort 与状态模型
+  community/     # CommunityPort 与作品模型
+  agent/         # mako-core worker 与宿主 tools
+  shell/         # 窗口、主题、平台资源、组装点
+```
+
+这是一套应用，不为每个领域建独立可执行程序、服务或新仓库。
+
+## 7. Qt 模块、依赖与分发审核
+
+提议代码基线为 Qt `6.8.3` 开源发行版；实现前必须用官方源码包元数据再次确认精确版本、校验值和每个实际模块/插件许可证。变更 Qt 版本、静态链接或增加模块视为依赖/分发变更，重新审核。
+
+| 模块 | 一期用途与必要性 | 许可证方向 | 传递/插件与替代 |
+| --- | --- | --- | --- |
+| Qt Core | 事件循环、线程、路径、基础模型 | LGPLv3 / GPLv3 / commercial | 只分发运行库；无合理替代且不承载领域算法 |
+| Qt GUI | 窗口、输入、字体/图片资源、OpenGL/Metal 抽象 | LGPLv3 / GPLv3 / commercial | 审核平台与 image format plugins；只带实际使用者 |
+| Qt QML | 声明式界面与 C++ model 绑定 | LGPLv3 / GPLv3 / commercial | 审核 QML imports；不用动态下载 QML 代码 |
+| Qt Quick | 2D Scene Graph、自定义 QQuickItem | LGPLv3 / GPLv3 / commercial | scene graph/shader 运行资源随包审核；不引 Quick 3D |
+| Qt Quick Controls / Templates | 自绘控件的交互、焦点和可访问行为 | LGPLv3 / GPLv3 / commercial | 只导入实际控件模块；不用系统风格拼出另一套视觉 |
+| Qt Network | community MCP HTTPS、受权产物传输 | LGPLv3 / GPLv3 / commercial | 审核 TLS backend；替代是独立网络库，会增加门面与依赖 |
+| Qt Multimedia | 主动按键录音的麦克风采集 | LGPLv3 / GPLv3 / commercial | 只启用音频采集并审核平台/codec plugin；若实际插件许可不合适则改用平台录音 adapter |
+
+禁止默认链接 Qt Quick 3D、WebEngine、Charts 或其他未列模块。Qt Svg 不用于领域 SVG 解析；SVG 由 maker-sdk 的选型处理。
+
+分发采用动态链接，尽量不修改 Qt，并满足：
+
+- 生成实际模块、动态库、QML import 和 plugin 清单，未列依赖使构建失败；
+- 随包提供许可证/版权声明，以及所分发 Qt 精确版本对应源码和修改的合规获取方式；
+- 给用户保留替换/重新链接 Qt 运行库并运行修改版本所需条件，文档说明 macOS 签名后的替换与重新签名路径；应用条款不得禁止这些权利；
+- 用 `otool -L`（macOS）等平台检查证明 Qt 为动态链接；静态链接必须停止并重新评估；
+- 构建期的 CMake、Ninja、Qt codegen 工具单独登记，不默认随应用分发，也不把构建期 GPL 工具错误等同于应用运行库采用 GPL；
+- maker-sdk、mako-core、IoT SDK 及其动态库各自带版本、hash、许可证和 ABI compatibility 记录。
+
+代码 review 必查：CMake allowlist、QML import 清单、bundle plugin 清单、动态链接结果、第三方 notices、对应源码获取方式，以及 Quick3D/WebEngine/GPL-only 模块为零。
+
+## 8. 错误与真实状态
+
+- community、照片、标定、maker-sdk、mako-core 和 IoT 错误保留稳定 code/domain/retryable，不靠解析提示文字分支。
+- 未知时长显示真实进行中状态；只有 SDK/服务报告百分比时才显示 determinate progress。
+- 断线后保留最后已确认快照并标为 stale；重连读取设备新快照，不在 QML 推演设备成功状态。
+- 相机或标定缺口阻断照片定位主线，但不阻断离线工程编辑。
+- AI 不可用不阻断点击编辑、CAM 和设备入口；设备不可用不阻断工程与 CAM 草稿。
+- 社区打开失败不污染最近工程；发布失败保留本地产物及可重试状态，不伪装成已发布。
+
+## 9. 验收
+
+### 9.1 代表交互
+
+1. 使用真实 community MCP 列出作品并打开一个有可验证 hash 的模板，本地工程显示来源但可独立保存。
+2. 连接支持一期相机契约的虚拟设备，经真实 broker/云取得照片与有效标定；照片显示设备、时间、工作区和有效性。
+3. 手工标记至少三块铭牌，分别放置文字、矢量图案和位图；移动、缩放、旋转后锁定布局。照片不进入加工对象。
+4. 生成 CAM，预览 plan id、边界和加工顺序；修改任一对象或布局后旧 CAM 变为 stale，不能启动。
+5. 对同一 plan 走上传、download、load、start，UI 只显示 IoT SDK 收到的真实 phase/progress/result；失败与断线可见。
+6. 在 chat 中用文字/图片或主动录音修改工程，成功 refresh 后画布更新且可撤销；同时手动编辑造成 revision conflict 时不覆盖手动修改。
+7. 发布当前已 check 的工程，社区详情引用与本地产物 hash 一致；本地保存和云发布状态不混淆。
+8. light/dark、键盘焦点、tooltip/可访问名称和关键短标签可用；关键入口不会因窗口变窄而藏在无提示横向滚动区。
+
+相机/标定协议未落地前，第 2-5 项不得以本地 mock UI 宣称通过。最终交互与视觉由用户验收；agent 不以截图、录屏或浏览器取证替代状态和契约检查。
+
+### 9.2 代码阶段最小检查
+
+- maker-sdk C ABI contract test：所有权、错误、revision、原子失败、取消和 buffer 边界。
+- Qt 单元测试：ProjectSession、CAM stale、材料布局、状态 model 和错误映射。
+- Scene Graph 代表工程：批次/节点数量不随路径点数退化为 QML 对象数，拖拽只在结束时提交一次。
+- community MCP contract test：list/get/publish、身份、hash/格式错误和失败清理。
+- mako-core 本地 fake model + host tool contract：check/refresh、撤销、冲突和取消；不调用付费模型。
+- IoT 虚拟设备 + 真实 broker/云：照片/标定契约落地后跑完整作业状态链；无前端假进度。
+- Qt 许可/分发检查：模块 allowlist、动态链接、QML/plugin inventory、notices 和对应源码入口。
+
+只跑与当次实现相关的最小检查；用户验收交互前不把旧 Electron 全量/E2E 当成新版 Qt 的通过证据。
+
+## 10. 实现任务
+
+- [ ] 冻结四个跨域契约：maker-sdk C ABI、mako host tools、IoT 相机/状态、community 产物引用；未决项由总架构统一。
+- [ ] 建立 Qt 6.8.3 CMake 应用骨架、module allowlist、动态分发与许可清单，不移动旧 Electron。
+- [ ] 实现 ProjectSession、revision、原子 command、AI 候选区、check/refresh 和 CAM stale 规则。
+- [ ] 实现自定义 QQuickItem、批量 Scene Graph、输入预览与对象摘要 model。
+- [ ] 接 maker-sdk 的文字/图片/轮廓、布局、CAM、预览和归档能力；Qt 不实现算法。
+- [ ] 接 community MCP 的浏览、打开和发布，复用现有身份/授权及真实产物引用。
+- [ ] 接 IoT SDK 的设备能力、照片/标定、job 状态和真实 broker/云链路。
+- [ ] 接 mako-core worker、chat 输入和 mako-tools；验证手动/AI 交替与 revision conflict。
+- [ ] 按共享 UI 规范完成 light/dark、图标/标签、关键入口和错误/进度状态。
+- [ ] 完成代表场景、相关 contract/unit/integration 检查和 Qt 分发审核，交用户验收交互。
+
+这些任务属于同一份一期规格，不拆成多个版本门禁；总架构整份通过后按最短纵向链路实现。
+
+## 11. 待总架构统一的跨域项
+
+1. **maker-sdk**：精确 C ABI 符号、工程目录/归档格式、render batch、CAM plan/artifact、取消和 allocator 规则。maker-desktop 只消费，不冻结其内部库组合。
+2. **mako-core**：宿主工具注册与异步结果回传方式、tool effect/权限语义、环境清理和 C ABI threading；不得退回 Electron adapter 特有方案。
+3. **IoT**：相机 capability、拍照/照片引用、标定 transform/有效性/失效事件、Qt 可消费的 app SDK native boundary；当前缺口不能由 UI 补假实现。
+4. **maker-cloud**：社区作品产物的上传/下载、hash、格式版本、预览引用和授权续期；确认现有 `work.list/get/publish` 的 additive 契约。
+5. **Qt**：确认 6.8.3 与实际构建机/发布目标兼容，并审核 Qt Network、Qt Multimedia 的实际 TLS/audio plugins；若插件许可不满足则替换具体 adapter，不改变领域端口。
+6. **设备/CAM**：由 maker-sdk 与 IoT 共同冻结设备能力快照如何进入 CAM，以及 capability revision 变化的失效语义。
+
+以上未决项不阻止 Qt UI/application service 以 fake port 开始纵向实现，但任何跨域真实验收必须等待权威契约，且 fake 结果只能标为测试数据。

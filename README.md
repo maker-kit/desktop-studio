@@ -2,6 +2,8 @@
 
 > 最新产品决策：maker-desktop 下一代采用 **Qt 6 + Qt Quick/QML 自绘**，基本重新实现，不受当前 React/Electron 结构约束。当前 Electron 成果计划归档到 `past/v1` 一类历史目录，用于保留已跑通的闭环、测试和架构证据；**本轮尚未物理归档，也尚未创建或实现 Qt 版本**。本文后半部分的运行命令仅适用于当前 Electron 历史基线，不代表 Qt 版启动方式。
 
+新版一期的产品、Qt 宿主和跨域接缝统一见 [`docs/spec/qt-nameplate-mvp/README.md`](docs/spec/qt-nameplate-mvp/README.md)。该规格当前待总架构整份审核，尚不代表已实现。
+
 ## 产品理念
 
 maker-desktop 不是严肃冰冷、靠功能堆砌形成的全尺寸专业 Studio，而是激发创造欲、易用、轻快明亮的创作伙伴。
