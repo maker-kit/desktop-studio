@@ -1,0 +1,258 @@
+include("@CMAKE_CURRENT_BINARY_DIR@/.qt/QtDeploySupport.cmake")
+
+set(cavo_imports_file "@CMAKE_CURRENT_BINARY_DIR@/.qt/qml_imports/cavo-studio_build.cmake")
+if(NOT EXISTS "${cavo_imports_file}")
+    message(FATAL_ERROR "QML import scan is missing: ${cavo_imports_file}")
+endif()
+
+include("${cavo_imports_file}")
+set(cavo_allowed_qml_modules
+    Cavo.Studio
+    QML
+    QtQml
+    QtQml.Models
+    QtQml.WorkerScript
+    QtQuick
+    QtQuick.Controls
+    QtQuick.Controls.Basic
+    QtQuick.Controls.Basic.impl
+    QtQuick.Controls.impl
+    QtQuick.Layouts
+    QtQuick.Shapes
+    QtQuick.Templates
+    QtQuick.Window
+)
+
+set(cavo_filtered_entries "")
+set(cavo_filtered_count 0)
+set(cavo_qml_plugin_sources "")
+set(cavo_qmldir_sources "")
+set(cavo_qmldir_destinations "")
+if(qml_import_scanner_imports_count GREATER 0)
+    math(EXPR cavo_last_import "${qml_import_scanner_imports_count} - 1")
+    foreach(cavo_index RANGE 0 ${cavo_last_import})
+        _qt_internal_parse_qml_imports_entry(cavo_entry ${cavo_index})
+        if(NOT cavo_entry_NAME IN_LIST cavo_allowed_qml_modules)
+            continue()
+        endif()
+
+        if(cavo_entry_PATH AND cavo_entry_PLUGIN)
+            file(GLOB cavo_plugin_candidates LIST_DIRECTORIES false
+                "${cavo_entry_PATH}/*${cavo_entry_PLUGIN}*.dylib")
+            foreach(cavo_plugin_candidate IN LISTS cavo_plugin_candidates)
+                get_filename_component(cavo_plugin_name "${cavo_plugin_candidate}" NAME)
+                if(cavo_plugin_name MATCHES "^lib${cavo_entry_PLUGIN}\\.dylib$")
+                    get_filename_component(cavo_plugin_source "${cavo_plugin_candidate}" REALPATH)
+                    list(APPEND cavo_qml_plugin_sources "${cavo_plugin_source}")
+                    break()
+                endif()
+            endforeach()
+        endif()
+        if(cavo_entry_PATH AND cavo_entry_RELATIVEPATH
+                AND EXISTS "${cavo_entry_PATH}/qmldir")
+            get_filename_component(cavo_qmldir_source "${cavo_entry_PATH}/qmldir" REALPATH)
+            list(APPEND cavo_qmldir_sources "${cavo_qmldir_source}")
+            list(APPEND cavo_qmldir_destinations "${cavo_entry_RELATIVEPATH}")
+        endif()
+
+        set(cavo_value "${qml_import_scanner_import_${cavo_index}}")
+        string(REPLACE "\\" "\\\\" cavo_value "${cavo_value}")
+        string(REPLACE "\"" "\\\"" cavo_value "${cavo_value}")
+        string(APPEND cavo_filtered_entries
+            "set(qml_import_scanner_import_${cavo_filtered_count} \"${cavo_value}\")\n")
+        math(EXPR cavo_filtered_count "${cavo_filtered_count} + 1")
+    endforeach()
+endif()
+
+set(cavo_filtered_imports "@CMAKE_CURRENT_BINARY_DIR@/.qt/qml_imports/cavo-studio-basic.cmake")
+file(WRITE "${cavo_filtered_imports}"
+    "set(qml_import_scanner_imports_count ${cavo_filtered_count})\n${cavo_filtered_entries}")
+
+qt6_deploy_runtime_dependencies(
+    EXECUTABLE "${QT_DEPLOY_PREFIX}/cavo-studio.app"
+    NO_PLUGINS
+    NO_TRANSLATIONS
+    DEPLOY_TOOL_OPTIONS -no-strip -no-codesign
+)
+
+# These libraries are loaded through QLibrary and therefore are invisible to
+# the application binary's dependency scan. Their own dependencies are copied
+# without allowing macdeployqt to add another plugin family.
+set(cavo_frameworks "${QT_DEPLOY_PREFIX}/cavo-studio.app/Contents/Frameworks")
+execute_process(
+    COMMAND "@CAVO_MACDEPLOYQT@"
+        "${QT_DEPLOY_PREFIX}/cavo-studio.app"
+        "-executable=${cavo_frameworks}/@CMAKE_SHARED_LIBRARY_PREFIX@maker_sdk@CMAKE_SHARED_LIBRARY_SUFFIX@"
+        "-executable=${cavo_frameworks}/@CMAKE_SHARED_LIBRARY_PREFIX@iot_app_ffi@CMAKE_SHARED_LIBRARY_SUFFIX@"
+        "-executable=${cavo_frameworks}/@CMAKE_SHARED_LIBRARY_PREFIX@mako_core@CMAKE_SHARED_LIBRARY_SUFFIX@"
+        -always-overwrite -no-strip -no-codesign -no-plugins
+    RESULT_VARIABLE cavo_deploy_result
+)
+if(NOT cavo_deploy_result EQUAL 0)
+    message(FATAL_ERROR "macdeployqt failed for QLibrary dependencies: ${cavo_deploy_result}")
+endif()
+
+_qt_internal_deploy_qml_imports_for_target(
+    BUNDLE
+    IMPORTS_FILE "${cavo_filtered_imports}"
+    PLUGINS_FOUND cavo_qml_plugins
+    QML_DIR "cavo-studio.app/Contents/Resources/qml"
+    PLUGINS_DIR "cavo-studio.app/Contents/PlugIns"
+)
+
+set(cavo_qml_plugin_paths "")
+foreach(cavo_plugin IN LISTS cavo_qml_plugins)
+    if(IS_ABSOLUTE "${cavo_plugin}")
+        list(APPEND cavo_qml_plugin_paths "${cavo_plugin}")
+    else()
+        list(APPEND cavo_qml_plugin_paths "${QT_DEPLOY_PREFIX}/${cavo_plugin}")
+    endif()
+endforeach()
+
+# Homebrew exposes QML plugins through relative symlinks. Re-materialize each
+# plugin from its real Cellar file so the installed bundle has no host links.
+set(cavo_bundle_plugins "${QT_DEPLOY_PREFIX}/cavo-studio.app/Contents/PlugIns")
+foreach(cavo_plugin_source IN LISTS cavo_qml_plugin_sources)
+    get_filename_component(cavo_plugin_name "${cavo_plugin_source}" NAME)
+    file(REMOVE "${cavo_bundle_plugins}/${cavo_plugin_name}")
+    file(INSTALL "${cavo_plugin_source}"
+        DESTINATION "${cavo_bundle_plugins}" USE_SOURCE_PERMISSIONS)
+endforeach()
+
+set(cavo_bundle_qml "${QT_DEPLOY_PREFIX}/cavo-studio.app/Contents/Resources/qml")
+list(LENGTH cavo_qmldir_sources cavo_qmldir_count)
+if(cavo_qmldir_count GREATER 0)
+    math(EXPR cavo_qmldir_last "${cavo_qmldir_count} - 1")
+    foreach(cavo_qmldir_index RANGE 0 ${cavo_qmldir_last})
+        list(GET cavo_qmldir_sources ${cavo_qmldir_index} cavo_qmldir_source)
+        list(GET cavo_qmldir_destinations ${cavo_qmldir_index} cavo_qmldir_relative)
+        set(cavo_qmldir_destination "${cavo_bundle_qml}/${cavo_qmldir_relative}")
+        file(REMOVE "${cavo_qmldir_destination}/qmldir")
+        file(INSTALL "${cavo_qmldir_source}"
+            DESTINATION "${cavo_qmldir_destination}" USE_SOURCE_PERMISSIONS)
+    endforeach()
+endif()
+
+function(cavo_fixup_qt_binary cavo_binary)
+    if(cavo_binary MATCHES "/Contents/Frameworks/(.+)$")
+        set(cavo_relative_id "${CMAKE_MATCH_1}")
+        execute_process(
+            COMMAND /usr/bin/otool -D "${cavo_binary}"
+            OUTPUT_VARIABLE cavo_id_output
+            RESULT_VARIABLE cavo_id_result
+            ERROR_QUIET
+        )
+        if(cavo_id_result EQUAL 0)
+            string(REPLACE "\n" ";" cavo_id_lines "${cavo_id_output}")
+            list(LENGTH cavo_id_lines cavo_id_line_count)
+            if(cavo_id_line_count GREATER 1)
+                list(GET cavo_id_lines 1 cavo_old_id)
+                string(STRIP "${cavo_old_id}" cavo_old_id)
+                set(cavo_new_id "@rpath/${cavo_relative_id}")
+                if(cavo_old_id AND NOT cavo_old_id STREQUAL cavo_new_id)
+                    execute_process(
+                        COMMAND /usr/bin/install_name_tool -id "${cavo_new_id}" "${cavo_binary}"
+                        RESULT_VARIABLE cavo_id_fix_result
+                    )
+                    if(NOT cavo_id_fix_result EQUAL 0)
+                        message(FATAL_ERROR "install_name_tool could not set ID for ${cavo_binary}")
+                    endif()
+                endif()
+            endif()
+        endif()
+    endif()
+
+    execute_process(
+        COMMAND /usr/bin/otool -L "${cavo_binary}"
+        OUTPUT_VARIABLE cavo_dependencies
+        RESULT_VARIABLE cavo_otool_result
+    )
+    if(NOT cavo_otool_result EQUAL 0)
+        message(FATAL_ERROR "otool failed for ${cavo_binary}")
+    endif()
+
+    string(REPLACE "\n" ";" cavo_dependency_lines "${cavo_dependencies}")
+    foreach(cavo_line IN LISTS cavo_dependency_lines)
+        string(STRIP "${cavo_line}" cavo_line)
+        if(NOT cavo_line MATCHES "^([^ ]*Qt[^/ ]*\\.framework/Versions/A/[^ ]+)[ ]+\\(")
+            if(cavo_line MATCHES "^(/opt/homebrew/[^ ]*/lib/(lib[^/ ]+\\.dylib))[ ]+\\(")
+                set(cavo_old_dependency "${CMAKE_MATCH_1}")
+                set(cavo_dependency_name "${CMAKE_MATCH_2}")
+                set(cavo_deployed_dependency "${cavo_frameworks}/${cavo_dependency_name}")
+                if(NOT EXISTS "${cavo_deployed_dependency}")
+                    get_filename_component(cavo_dependency_source "${cavo_old_dependency}" REALPATH)
+                    file(INSTALL "${cavo_dependency_source}"
+                        DESTINATION "${cavo_frameworks}"
+                        RENAME "${cavo_dependency_name}"
+                        USE_SOURCE_PERMISSIONS)
+                    cavo_fixup_qt_binary("${cavo_deployed_dependency}")
+                endif()
+                set(cavo_new_dependency "@rpath/${cavo_dependency_name}")
+            else()
+                continue()
+            endif()
+        else()
+            set(cavo_old_dependency "${CMAKE_MATCH_1}")
+            if(NOT cavo_old_dependency MATCHES "(Qt[^/]+\\.framework/Versions/A/[^/]+)$")
+                continue()
+            endif()
+            set(cavo_framework_relative "${CMAKE_MATCH_1}")
+            string(REGEX MATCH "^[^/]+" cavo_framework_name "${cavo_framework_relative}")
+            get_filename_component(cavo_framework_binary_name "${cavo_framework_relative}" NAME)
+            set(cavo_deployed_framework "${cavo_frameworks}/${cavo_framework_relative}")
+
+            if(NOT EXISTS "${cavo_deployed_framework}")
+                set(cavo_qt_framework "@QT6_INSTALL_PREFIX@/lib/${cavo_framework_name}")
+                set(cavo_qt_framework_binary "${cavo_qt_framework}/Versions/A/${cavo_framework_binary_name}")
+                if(NOT EXISTS "${cavo_qt_framework_binary}")
+                    message(FATAL_ERROR "Missing Qt framework dependency: ${cavo_qt_framework_binary}")
+                endif()
+                file(MAKE_DIRECTORY "${cavo_frameworks}/${cavo_framework_name}/Versions/A")
+                file(INSTALL "${cavo_qt_framework_binary}"
+                    DESTINATION "${cavo_frameworks}/${cavo_framework_name}/Versions/A"
+                    USE_SOURCE_PERMISSIONS)
+                if(EXISTS "${cavo_qt_framework}/Versions/A/Resources")
+                    file(COPY "${cavo_qt_framework}/Versions/A/Resources"
+                        DESTINATION "${cavo_frameworks}/${cavo_framework_name}/Versions/A")
+                endif()
+                cavo_fixup_qt_binary("${cavo_deployed_framework}")
+            endif()
+            set(cavo_new_dependency "@rpath/${cavo_framework_relative}")
+        endif()
+        if(NOT cavo_old_dependency STREQUAL cavo_new_dependency)
+            execute_process(
+                COMMAND /usr/bin/install_name_tool
+                    -change "${cavo_old_dependency}" "${cavo_new_dependency}" "${cavo_binary}"
+                RESULT_VARIABLE cavo_install_name_result
+            )
+            if(NOT cavo_install_name_result EQUAL 0)
+                message(FATAL_ERROR "install_name_tool failed for ${cavo_binary}")
+            endif()
+        endif()
+    endforeach()
+endfunction()
+
+foreach(cavo_plugin IN LISTS cavo_qml_plugin_paths)
+    cavo_fixup_qt_binary("${cavo_plugin}")
+endforeach()
+
+function(cavo_install_qt_plugin cavo_source cavo_subdirectory)
+    get_filename_component(cavo_real_source "${cavo_source}" REALPATH)
+    set(cavo_destination "${QT_DEPLOY_PREFIX}/cavo-studio.app/Contents/PlugIns/${cavo_subdirectory}")
+    file(MAKE_DIRECTORY "${cavo_destination}")
+    file(INSTALL "${cavo_real_source}" DESTINATION "${cavo_destination}" USE_SOURCE_PERMISSIONS)
+    get_filename_component(cavo_name "${cavo_real_source}" NAME)
+    cavo_fixup_qt_binary("${cavo_destination}/${cavo_name}")
+endfunction()
+
+cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/platforms/libqcocoa.dylib" platforms)
+cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/imageformats/libqjpeg.dylib" imageformats)
+cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/imageformats/libqsvg.dylib" imageformats)
+cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/tls/libqsecuretransportbackend.dylib" tls)
+
+file(GLOB cavo_framework_dylibs LIST_DIRECTORIES false "${cavo_frameworks}/*.dylib")
+file(GLOB cavo_framework_binaries LIST_DIRECTORIES false
+    "${cavo_frameworks}/Qt*.framework/Versions/A/Qt*")
+foreach(cavo_framework_binary IN LISTS cavo_framework_dylibs cavo_framework_binaries)
+    cavo_fixup_qt_binary("${cavo_framework_binary}")
+endforeach()

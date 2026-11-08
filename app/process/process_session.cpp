@@ -1,5 +1,8 @@
 #include "app/process/process_session.h"
 
+#include <QFile>
+#include <QJsonArray>
+
 namespace cavo::process {
 
 ProcessSession::ProcessSession(QObject *parent) : QObject(parent) {}
@@ -7,9 +10,19 @@ QString ProcessSession::state() const { return m_state; }
 QString ProcessSession::statusLabel() const { return m_statusLabel; }
 QString ProcessSession::planId() const { return m_planId; }
 bool ProcessSession::stale() const { return m_state == QStringLiteral("stale"); }
-bool ProcessSession::canStart() const { return m_state == QStringLiteral("ready") && m_physicalMachine; }
+bool ProcessSession::canStart() const
+{
+    return m_state == QStringLiteral("ready") && !m_jobPath.isEmpty()
+        && (m_physicalMachine || m_validation == QStringLiteral("virtual-runtime-only"));
+}
 bool ProcessSession::physicalMachine() const { return m_physicalMachine; }
 QString ProcessSession::validation() const { return m_validation; }
+QString ProcessSession::jobPath() const { return m_jobPath; }
+QString ProcessSession::jobMime() const { return m_jobMime; }
+qint64 ProcessSession::jobSizeBytes() const { return m_jobSizeBytes; }
+QString ProcessSession::artifactHash() const { return m_artifactHash; }
+QVariantList ProcessSession::previewSegments() const { return m_previewSegments; }
+QVariantList ProcessSession::previewRasterRows() const { return m_previewRasterRows; }
 
 void ProcessSession::requestGenerate()
 {
@@ -20,20 +33,35 @@ void ProcessSession::requestGenerate()
 }
 
 void ProcessSession::markReady(QString planId, QString artifactHash, bool physicalMachine,
-                               QString validation)
+                               QString validation, QString jobPath, QString jobMime,
+                               qint64 jobSizeBytes, QJsonObject preview)
 {
+    if (!m_jobPath.isEmpty() && m_jobPath != jobPath)
+        QFile::remove(m_jobPath);
     m_state = QStringLiteral("ready");
     m_statusLabel = physicalMachine ? QStringLiteral("CAM 已就绪，可下发物理设备")
-                                    : QStringLiteral("CAM 预览已就绪，仅通过虚拟运行时校验");
+                                    : QStringLiteral("CAM 与 G-code 已就绪，仅允许下发明确标记的模拟设备");
     m_planId = std::move(planId);
     m_artifactHash = std::move(artifactHash);
     m_physicalMachine = physicalMachine;
     m_validation = std::move(validation);
+    m_jobPath = std::move(jobPath);
+    m_jobMime = std::move(jobMime);
+    m_jobSizeBytes = jobSizeBytes;
+    m_previewSegments = preview.value(QStringLiteral("segments")).toArray().toVariantList();
+    m_previewRasterRows = preview.value(QStringLiteral("rasterRows")).toArray().toVariantList();
     emit stateChanged();
 }
 
 void ProcessSession::invalidate(const QString &reason)
 {
+    if (!m_jobPath.isEmpty())
+        QFile::remove(m_jobPath);
+    m_jobPath.clear();
+    m_jobMime.clear();
+    m_jobSizeBytes = 0;
+    m_previewSegments.clear();
+    m_previewRasterRows.clear();
     if (m_planId.isEmpty()) {
         m_state = QStringLiteral("unavailable");
         m_statusLabel = reason;
@@ -52,6 +80,13 @@ void ProcessSession::setUnavailable(const QString &reason)
     m_artifactHash.clear();
     m_physicalMachine = false;
     m_validation.clear();
+    if (!m_jobPath.isEmpty())
+        QFile::remove(m_jobPath);
+    m_jobPath.clear();
+    m_jobMime.clear();
+    m_jobSizeBytes = 0;
+    m_previewSegments.clear();
+    m_previewRasterRows.clear();
     emit stateChanged();
 }
 

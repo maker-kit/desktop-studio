@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QPointF>
+#include <QHash>
+#include <QImage>
 #include <QQuickItem>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
@@ -13,6 +15,12 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(QVariantList materialRects READ materialRects WRITE setMaterialRects NOTIFY materialRectsChanged)
     Q_PROPERTY(bool layoutLocked READ layoutLocked WRITE setLayoutLocked NOTIFY layoutLockedChanged)
     Q_PROPERTY(QColor canvasColor READ canvasColor WRITE setCanvasColor NOTIFY canvasColorChanged)
+    Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
+    Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows WRITE setPreviewRasterRows NOTIFY previewRasterRowsChanged)
+    Q_PROPERTY(QVariantList sceneObjects READ sceneObjects WRITE setSceneObjects NOTIFY sceneObjectsChanged)
+    Q_PROPERTY(qreal workspaceScale READ workspaceScale NOTIFY workspaceTransformChanged)
+    Q_PROPERTY(qreal workspaceOriginX READ workspaceOriginX NOTIFY workspaceTransformChanged)
+    Q_PROPERTY(qreal workspaceOriginY READ workspaceOriginY NOTIFY workspaceTransformChanged)
     Q_PROPERTY(int batchNodeCount READ batchNodeCount NOTIFY batchNodeCountChanged)
 
 public:
@@ -24,12 +32,25 @@ public:
     void setLayoutLocked(bool locked);
     [[nodiscard]] QColor canvasColor() const;
     void setCanvasColor(const QColor &color);
+    [[nodiscard]] QVariantList previewSegments() const;
+    void setPreviewSegments(const QVariantList &segments);
+    [[nodiscard]] QVariantList previewRasterRows() const;
+    void setPreviewRasterRows(const QVariantList &rows);
+    [[nodiscard]] QVariantList sceneObjects() const;
+    void setSceneObjects(const QVariantList &objects);
+    [[nodiscard]] qreal workspaceScale() const;
+    [[nodiscard]] qreal workspaceOriginX() const;
+    [[nodiscard]] qreal workspaceOriginY() const;
     [[nodiscard]] int batchNodeCount() const;
 
 signals:
     void materialRectsChanged();
     void layoutLockedChanged();
     void canvasColorChanged();
+    void previewSegmentsChanged();
+    void previewRasterRowsChanged();
+    void sceneObjectsChanged();
+    void workspaceTransformChanged();
     void batchNodeCountChanged();
     void materialMoveCommitted(int index, qreal dxMm, qreal dyMm);
 
@@ -48,6 +69,10 @@ private:
     [[nodiscard]] QRectF displayedMaterialRect(int index) const;
 
     QVariantList m_materialRects;
+    QVariantList m_previewSegments;
+    QVariantList m_previewRasterRows;
+    QVariantList m_sceneObjects;
+    QHash<QString, QImage> m_sceneImages;
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
     bool m_layoutLocked = false;
     int m_dragIndex = -1;

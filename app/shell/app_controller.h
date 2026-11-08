@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/agent/agent_session.h"
+#include "app/community/asset_service.h"
 #include "app/community/community_service.h"
 #include "app/device/device_session.h"
 #include "app/layout/layout_session.h"
@@ -8,6 +9,7 @@
 #include "app/project/project_session.h"
 
 #include <QObject>
+#include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
 namespace cavo::shell {
@@ -19,10 +21,13 @@ class AppController : public QObject {
     Q_PROPERTY(cavo::layout::LayoutSession *layout READ layout CONSTANT)
     Q_PROPERTY(cavo::process::ProcessSession *process READ process CONSTANT)
     Q_PROPERTY(cavo::community::CommunityService *community READ community CONSTANT)
+    Q_PROPERTY(cavo::community::AssetService *assets READ assets CONSTANT)
     Q_PROPERTY(cavo::device::DeviceSession *device READ device CONSTANT)
     Q_PROPERTY(cavo::agent::AgentSession *agent READ agent CONSTANT)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
+    Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
+    Q_PROPERTY(QString workflowStatus READ workflowStatus NOTIFY workflowChanged)
 
 public:
     explicit AppController(QObject *parent = nullptr);
@@ -31,32 +36,93 @@ public:
     [[nodiscard]] layout::LayoutSession *layout();
     [[nodiscard]] process::ProcessSession *process();
     [[nodiscard]] community::CommunityService *community();
+    [[nodiscard]] community::AssetService *assets();
     [[nodiscard]] device::DeviceSession *device();
     [[nodiscard]] agent::AgentSession *agent();
     [[nodiscard]] bool darkMode() const;
     void setDarkMode(bool darkMode);
     [[nodiscard]] QString toast() const;
+    [[nodiscard]] bool workflowBusy() const;
+    [[nodiscard]] QString workflowStatus() const;
 
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
     Q_INVOKABLE void createProject();
     Q_INVOKABLE void addRectangle();
+    Q_INVOKABLE void addText(const QString &content);
+    Q_INVOKABLE void importImage(const QUrl &source);
+    Q_INVOKABLE void capturePhoto();
+    Q_INVOKABLE void startJob();
+    Q_INVOKABLE void openSelectedCommunityWork();
+    Q_INVOKABLE QString preparePublishThumbnail();
+    Q_INVOKABLE void publishCurrentProject(const QString &thumbnailPath);
+    Q_INVOKABLE void publishThumbnailFailed();
 
 signals:
     void darkModeChanged();
     void toastChanged();
+    void workflowChanged();
 
 private:
+    enum class Workflow {
+        Idle,
+        CameraTicket,
+        CameraWaiting,
+        CameraCompleting,
+        CameraDownloading,
+        JobUpload,
+        JobTicket,
+        JobRunning,
+        CommunityDownloading,
+        CommunityImporting,
+        PublishSaving,
+        PublishChecking,
+        PublishExporting,
+        PublishUploadProject,
+        PublishUploadThumbnail,
+        PublishMcp,
+        PublishVerifying
+    };
+
     void showToast(const QString &message);
+    void setWorkflow(Workflow workflow, const QString &status);
+    void failWorkflow(const QString &message);
+    void finishWorkflow(const QString &message);
+    void handleCameraState(const QJsonObject &state);
+    void handleUploadTicket(const QString &purpose, const QJsonObject &ticket);
+    void handleDownloadTicket(const QString &purpose, const QJsonObject &ticket);
+    void handleArtifactUploaded(const QString &purpose, const QVariantMap &artifact);
+    void handleArtifactDownloaded(const QString &path, const QVariantMap &artifact);
+    void handleJobState(const QJsonObject &state, bool activeDispatch);
+    void verifyPublishedWork();
+    void clearWorkflowFiles();
     void executeHostTool(const QString &requestId, const QString &tool, const QJsonObject &arguments);
 
     project::ProjectSession m_project;
     layout::LayoutSession m_layout;
     process::ProcessSession m_process;
     community::CommunityService m_community;
+    community::AssetService m_assets;
     device::DeviceSession m_device;
     agent::AgentSession m_agent;
     QString m_toast;
+    QString m_workflowStatus = QStringLiteral("就绪");
+    QString m_pendingCaptureId;
+    QString m_pendingImageId;
+    QString m_pendingPhotoPath;
+    QString m_pendingPhotoLabel;
+    QString m_photoBackgroundPath;
+    QJsonObject m_pendingPhoto;
+    QString m_communityArchivePath;
+    QString m_communityImportRoot;
+    QString m_preparedThumbnailPath;
+    QString m_publishArchivePath;
+    QString m_publishThumbnailPath;
+    QString m_publishedWorkId;
+    QVariantMap m_publishProjectArtifact;
+    QVariantMap m_publishThumbnailArtifact;
+    QVariantMap m_jobArtifact;
+    Workflow m_workflow = Workflow::Idle;
     bool m_darkMode = false;
 };
 

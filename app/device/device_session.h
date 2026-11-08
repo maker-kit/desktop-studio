@@ -18,6 +18,7 @@ class DeviceSession final : public QObject {
     Q_PROPERTY(bool cameraAvailable READ cameraAvailable NOTIFY stateChanged)
     Q_PROPERTY(QString jobPhase READ jobPhase NOTIFY jobChanged)
     Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobChanged)
+    Q_PROPERTY(bool simulated READ simulated NOTIFY jobChanged)
     Q_PROPERTY(bool configured READ configured CONSTANT)
 
 public:
@@ -29,6 +30,7 @@ public:
     [[nodiscard]] bool cameraAvailable() const;
     [[nodiscard]] QString jobPhase() const;
     [[nodiscard]] int jobProgress() const;
+    [[nodiscard]] bool simulated() const;
     [[nodiscard]] bool configured() const;
 
     Q_INVOKABLE void connectDevice();
@@ -41,7 +43,8 @@ signals:
     void stateChanged();
     void jobChanged();
     void operationRejected(const QString &code, const QString &message);
-    void photoReady(const QString &label, bool calibrationValid);
+    void cameraStateReceived(const QJsonObject &state);
+    void jobStateReceived(const QJsonObject &state, bool activeDispatch);
 
     void connectRequested();
     void closeRequested();
@@ -50,7 +53,11 @@ signals:
 
 private:
     void rejectUnavailable(const QString &operation);
+
+private slots:
     void handleMessage(const QString &channel, const QJsonObject &message);
+
+private:
     void handleFailure(const QString &code, const QString &message);
 
     QThread m_workerThread;
@@ -58,8 +65,16 @@ private:
     QString m_connectionState = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("IoT App SDK 原生边界尚未连接");
     QString m_jobPhase = QStringLiteral("none");
+    QString m_cameraId;
+    QString m_cameraRuntimeId;
+    QString m_jobRuntimeId;
+    QString m_activeJobId;
+    qint64 m_cameraDeviceSeq = -1;
+    qint64 m_jobDeviceSeq = -1;
     int m_jobProgress = -1;
     bool m_cameraAvailable = false;
+    bool m_simulated = false;
+    bool m_jobDispatchActive = false;
     bool m_configured = false;
 };
 

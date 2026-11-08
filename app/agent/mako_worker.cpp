@@ -185,9 +185,7 @@ bool MakoWorker::createEngine()
 {
     QDir().mkpath(m_config.taskDirectory);
     QJsonObject config{{QStringLiteral("taskdir"), m_config.taskDirectory},
-                       {QStringLiteral("workspace_root"), m_config.workspaceRoot},
                        {QStringLiteral("builtin_tools"), false},
-                       {QStringLiteral("host_sandbox"), QStringLiteral("full_responsibility")},
                        {QStringLiteral("approval_mode"), QStringLiteral("full-access")},
                        {QStringLiteral("image_support"), true}};
     const auto configBytes = QJsonDocument(config).toJson(QJsonDocument::Compact);

@@ -53,6 +53,21 @@ void MakerSdkWorker::checkoutProject(quint64 requestId, quint64 expectedRevision
     finish(requestId, QStringLiteral("checkout"), m_port->checkoutProject(expectedRevision));
 }
 
+void MakerSdkWorker::addText(quint64 requestId, quint64 expectedRevision, const QString &content,
+                             const QString &fontPath, const QString &postscriptName)
+{
+    finish(requestId, QStringLiteral("apply"),
+           m_port->addText(expectedRevision, content, fontPath, postscriptName));
+}
+
+void MakerSdkWorker::importImage(quint64 requestId, quint64 expectedRevision,
+                                 const QString &path, const QString &mimeType,
+                                 double widthMm, double heightMm)
+{
+    finish(requestId, QStringLiteral("apply"),
+           m_port->importImage(expectedRevision, path, mimeType, widthMm, heightMm));
+}
+
 void MakerSdkWorker::generateCam(quint64 requestId, quint64 revision, const QJsonObject &context)
 {
     if (m_camRequestId != 0) {

@@ -1,8 +1,15 @@
 #include "app/canvas/batch_canvas.h"
 
 #include <QMouseEvent>
+#include <QMatrix4x4>
+#include <QPainterPath>
+#include <QRegularExpression>
+#include <QQuickWindow>
 #include <QSGFlatColorMaterial>
 #include <QSGGeometryNode>
+#include <QSGSimpleTextureNode>
+#include <QSGTransformNode>
+#include <QUrl>
 #include <QtMath>
 
 namespace cavo::canvas {
@@ -37,6 +44,103 @@ void appendRectLines(QVector<QPointF> &points, const QRectF &rect)
 {
     points << rect.topLeft() << rect.topRight() << rect.topRight() << rect.bottomRight()
            << rect.bottomRight() << rect.bottomLeft() << rect.bottomLeft() << rect.topLeft();
+}
+
+QPainterPath parseCanonicalPath(const QString &source)
+{
+    static const QRegularExpression tokenPattern(
+        QStringLiteral("([MLQCZmlqcz])|([-+]?(?:[0-9]*\\.[0-9]+|[0-9]+\\.?)(?:[eE][-+]?[0-9]+)?)"));
+    QStringList tokens;
+    auto matches = tokenPattern.globalMatch(source);
+    while (matches.hasNext())
+        tokens.append(matches.next().captured());
+
+    QPainterPath path;
+    QChar command;
+    int index = 0;
+    const auto isCommand = [](const QString &token) {
+        return token.size() == 1 && QStringLiteral("MLQCZmlqcz").contains(token.front());
+    };
+    const auto takeNumber = [&tokens, &index](double &value) {
+        if (index >= tokens.size())
+            return false;
+        bool ok = false;
+        value = tokens.at(index++).toDouble(&ok);
+        return ok && qIsFinite(value);
+    };
+    while (index < tokens.size()) {
+        if (isCommand(tokens.at(index)))
+            command = tokens.at(index++).front();
+        if (command.isNull())
+            return {};
+        const auto relative = command.isLower();
+        const auto upper = command.toUpper();
+        if (upper == QLatin1Char('Z')) {
+            path.closeSubpath();
+            command = {};
+            continue;
+        }
+        const auto current = path.currentPosition();
+        if (upper == QLatin1Char('M') || upper == QLatin1Char('L')) {
+            double x = 0.0;
+            double y = 0.0;
+            if (!takeNumber(x) || !takeNumber(y))
+                return {};
+            const QPointF point = relative ? current + QPointF(x, y) : QPointF(x, y);
+            if (upper == QLatin1Char('M')) {
+                path.moveTo(point);
+                command = relative ? QLatin1Char('l') : QLatin1Char('L');
+            } else {
+                path.lineTo(point);
+            }
+        } else if (upper == QLatin1Char('Q')) {
+            double x1 = 0.0;
+            double y1 = 0.0;
+            double x = 0.0;
+            double y = 0.0;
+            if (!takeNumber(x1) || !takeNumber(y1) || !takeNumber(x) || !takeNumber(y))
+                return {};
+            const QPointF control = relative ? current + QPointF(x1, y1) : QPointF(x1, y1);
+            const QPointF end = relative ? current + QPointF(x, y) : QPointF(x, y);
+            path.quadTo(control, end);
+        } else if (upper == QLatin1Char('C')) {
+            double x1 = 0.0;
+            double y1 = 0.0;
+            double x2 = 0.0;
+            double y2 = 0.0;
+            double x = 0.0;
+            double y = 0.0;
+            if (!takeNumber(x1) || !takeNumber(y1) || !takeNumber(x2) || !takeNumber(y2)
+                || !takeNumber(x) || !takeNumber(y))
+                return {};
+            const QPointF control1 = relative ? current + QPointF(x1, y1) : QPointF(x1, y1);
+            const QPointF control2 = relative ? current + QPointF(x2, y2) : QPointF(x2, y2);
+            const QPointF end = relative ? current + QPointF(x, y) : QPointF(x, y);
+            path.cubicTo(control1, control2, end);
+        } else {
+            return {};
+        }
+    }
+    return path;
+}
+
+QTransform objectTransform(const QVariantList &values)
+{
+    if (values.size() != 6)
+        return {};
+    return {values.at(0).toReal(), values.at(1).toReal(), values.at(2).toReal(),
+            values.at(3).toReal(), values.at(4).toReal(), values.at(5).toReal()};
+}
+
+void appendPathLines(QVector<QPointF> &target, const QPainterPath &path,
+                     const QTransform &transform, const QPointF &origin, qreal scale)
+{
+    for (const auto &polygon : path.toSubpathPolygons(transform)) {
+        for (qsizetype index = 1; index < polygon.size(); ++index) {
+            target << origin + polygon.at(index - 1) * scale
+                   << origin + polygon.at(index) * scale;
+        }
+    }
 }
 
 } // namespace
@@ -80,6 +184,53 @@ void BatchCanvas::setCanvasColor(const QColor &color)
     emit canvasColorChanged();
 }
 
+QVariantList BatchCanvas::previewSegments() const { return m_previewSegments; }
+
+void BatchCanvas::setPreviewSegments(const QVariantList &segments)
+{
+    if (m_previewSegments == segments)
+        return;
+    m_previewSegments = segments;
+    update();
+    emit previewSegmentsChanged();
+}
+
+QVariantList BatchCanvas::previewRasterRows() const { return m_previewRasterRows; }
+
+void BatchCanvas::setPreviewRasterRows(const QVariantList &rows)
+{
+    if (m_previewRasterRows == rows)
+        return;
+    m_previewRasterRows = rows;
+    update();
+    emit previewRasterRowsChanged();
+}
+
+QVariantList BatchCanvas::sceneObjects() const { return m_sceneObjects; }
+
+void BatchCanvas::setSceneObjects(const QVariantList &objects)
+{
+    if (m_sceneObjects == objects)
+        return;
+    m_sceneObjects = objects;
+    m_sceneImages.clear();
+    for (const auto &value : m_sceneObjects) {
+        const auto object = value.toMap();
+        if (object.value(QStringLiteral("kind")).toString() != QStringLiteral("image"))
+            continue;
+        const auto source = object.value(QStringLiteral("assetSource")).toUrl();
+        const auto path = source.toLocalFile();
+        if (!path.isEmpty())
+            m_sceneImages.insert(path, QImage(path));
+    }
+    update();
+    emit sceneObjectsChanged();
+}
+
+qreal BatchCanvas::workspaceScale() const { return scale(); }
+qreal BatchCanvas::workspaceOriginX() const { return origin().x(); }
+qreal BatchCanvas::workspaceOriginY() const { return origin().y(); }
+
 int BatchCanvas::batchNodeCount() const { return m_batchNodeCount; }
 
 QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
@@ -110,6 +261,86 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     if (!outlines.isEmpty())
         root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
                                                QColor(m_layoutLocked ? "#24786E" : "#8D6428"), outlines));
+
+    QVector<QPointF> objectPaths;
+    QVector<QPointF> objectText;
+    for (const auto &value : m_sceneObjects) {
+        const auto object = value.toMap();
+        const auto kind = object.value(QStringLiteral("kind")).toString();
+        const auto transform = objectTransform(object.value(QStringLiteral("transform")).toList());
+        if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
+            const auto path = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString());
+            appendPathLines(kind == QStringLiteral("text") ? objectText : objectPaths,
+                            path, transform, o, s);
+            continue;
+        }
+        if (kind != QStringLiteral("image") || !window())
+            continue;
+        const auto path = object.value(QStringLiteral("assetSource")).toUrl().toLocalFile();
+        const auto image = m_sceneImages.value(path);
+        if (image.isNull())
+            continue;
+        auto *texture = window()->createTextureFromImage(image);
+        auto *imageNode = new QSGSimpleTextureNode;
+        imageNode->setTexture(texture);
+        imageNode->setOwnsTexture(true);
+        imageNode->setRect(0.0, 0.0,
+                           object.value(QStringLiteral("widthMm")).toReal(),
+                           object.value(QStringLiteral("heightMm")).toReal());
+        const auto values = object.value(QStringLiteral("transform")).toList();
+        QMatrix4x4 matrix;
+        matrix.translate(o.x(), o.y());
+        matrix.scale(s, s);
+        if (values.size() == 6) {
+            const QMatrix4x4 affine(
+                values.at(0).toFloat(), values.at(2).toFloat(), 0.0f, values.at(4).toFloat(),
+                values.at(1).toFloat(), values.at(3).toFloat(), 0.0f, values.at(5).toFloat(),
+                0.0f, 0.0f, 1.0f, 0.0f,
+                0.0f, 0.0f, 0.0f, 1.0f);
+            matrix *= affine;
+        }
+        auto *transformNode = new QSGTransformNode;
+        transformNode->setMatrix(matrix);
+        transformNode->appendChildNode(imageNode);
+        root->appendChildNode(transformNode);
+    }
+    if (!objectPaths.isEmpty())
+        root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
+                                               QColor("#D95D48"), objectPaths));
+    if (!objectText.isEmpty())
+        root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
+                                               QColor("#24786E"), objectText));
+
+    QVector<QPointF> moveSegments;
+    QVector<QPointF> workSegments;
+    for (const auto &value : m_previewSegments) {
+        const auto segment = value.toMap();
+        const auto from = segment.value(QStringLiteral("from")).toList();
+        const auto to = segment.value(QStringLiteral("to")).toList();
+        if (from.size() != 2 || to.size() != 2)
+            continue;
+        auto &points = segment.value(QStringLiteral("motion")).toString() == QStringLiteral("work")
+            ? workSegments : moveSegments;
+        points << o + QPointF(from.at(0).toReal(), from.at(1).toReal()) * s
+               << o + QPointF(to.at(0).toReal(), to.at(1).toReal()) * s;
+    }
+    for (const auto &value : m_previewRasterRows) {
+        const auto row = value.toMap();
+        const auto y = row.value(QStringLiteral("yMm")).toReal();
+        for (const auto &segmentValue : row.value(QStringLiteral("segments")).toList()) {
+            const auto segment = segmentValue.toList();
+            if (segment.size() < 2)
+                continue;
+            workSegments << o + QPointF(segment.at(0).toReal(), y) * s
+                         << o + QPointF(segment.at(1).toReal(), y) * s;
+        }
+    }
+    if (!moveSegments.isEmpty())
+        root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
+                                               QColor(95, 112, 107, 130), moveSegments));
+    if (!workSegments.isEmpty())
+        root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
+                                               QColor("#E05A45"), workSegments));
 
     const auto nodeCount = root->childCount();
     if (m_batchNodeCount != nodeCount) {
@@ -165,6 +396,7 @@ void BatchCanvas::geometryChange(const QRectF &newGeometry, const QRectF &oldGeo
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     update();
+    emit workspaceTransformChanged();
 }
 
 qreal BatchCanvas::scale() const

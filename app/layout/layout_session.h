@@ -42,6 +42,7 @@ class LayoutSession final : public QObject {
     Q_PROPERTY(QVariantList materialRects READ materialRects NOTIFY materialRectsChanged)
     Q_PROPERTY(bool photoAvailable READ photoAvailable NOTIFY photoChanged)
     Q_PROPERTY(QString photoLabel READ photoLabel NOTIFY photoChanged)
+    Q_PROPERTY(QString photoSource READ photoSource NOTIFY photoChanged)
     Q_PROPERTY(bool calibrationValid READ calibrationValid NOTIFY photoChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY lockedChanged)
     Q_PROPERTY(bool canLock READ canLock NOTIFY canLockChanged)
@@ -53,6 +54,7 @@ public:
     [[nodiscard]] QVariantList materialRects() const;
     [[nodiscard]] bool photoAvailable() const;
     [[nodiscard]] QString photoLabel() const;
+    [[nodiscard]] QString photoSource() const;
     [[nodiscard]] bool calibrationValid() const;
     [[nodiscard]] bool locked() const;
     [[nodiscard]] bool canLock() const;
@@ -62,7 +64,7 @@ public:
     Q_INVOKABLE bool moveMaterial(int index, qreal dxMm, qreal dyMm);
     Q_INVOKABLE void confirmPlacement();
     Q_INVOKABLE void unlockPlacement();
-    void setPhoto(QString label, bool calibrationValid);
+    void setPhoto(QString label, bool calibrationValid, QString source = {});
     void clearPhoto(const QString &reason);
 
 signals:
@@ -78,6 +80,7 @@ private:
 
     MaterialModel m_materials;
     QString m_photoLabel = QStringLiteral("尚未取得设备照片");
+    QString m_photoSource;
     bool m_photoAvailable = false;
     bool m_calibrationValid = false;
     bool m_locked = false;

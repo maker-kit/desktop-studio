@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QUuid>
 
 #include <utility>
@@ -78,6 +79,41 @@ QJsonObject toolPayload(const QJsonObject &result)
     return {};
 }
 
+bool validStudioArtifacts(const QVariantList &artifacts)
+{
+    static const QRegularExpression objectRef(
+        QStringLiteral("^cavo-object:owners/[0-9a-f]{64}/[0-9a-f]{32}$"));
+    static const QRegularExpression digest(QStringLiteral("^[0-9a-f]{64}$"));
+    if (artifacts.size() != 2)
+        return false;
+    bool project = false;
+    bool thumbnail = false;
+    for (const auto &value : artifacts) {
+        const auto artifact = value.toMap();
+        const auto kind = artifact.value(QStringLiteral("kind")).toString();
+        if (!objectRef.match(artifact.value(QStringLiteral("url")).toString()).hasMatch()
+            || !digest.match(artifact.value(QStringLiteral("sha256")).toString()).hasMatch()
+            || artifact.value(QStringLiteral("size_bytes")).toLongLong() <= 0)
+            return false;
+        if (kind == QStringLiteral("project") && !project) {
+            project = artifact.value(QStringLiteral("mime_type")).toString()
+                    == QStringLiteral("application/zip")
+                && artifact.value(QStringLiteral("format_version")).toInt() > 0;
+            if (!project)
+                return false;
+        } else if (kind == QStringLiteral("thumbnail") && !thumbnail) {
+            thumbnail = artifact.value(QStringLiteral("mime_type")).toString()
+                    == QStringLiteral("image/png")
+                && !artifact.contains(QStringLiteral("format_version"));
+            if (!thumbnail)
+                return false;
+        } else {
+            return false;
+        }
+    }
+    return project && thumbnail;
+}
+
 } // namespace
 
 namespace cavo::community {
@@ -144,8 +180,8 @@ void CommunityService::publishWork(const QString &title, const QString &descript
         fail(QStringLiteral("社区账号未登录，不能发布"));
         return;
     }
-    if (title.trimmed().isEmpty() || artifacts.isEmpty()) {
-        fail(QStringLiteral("发布需要标题和至少一个真实产物引用"));
+    if (title.trimmed().isEmpty() || !validStudioArtifacts(artifacts)) {
+        fail(QStringLiteral("发布必须包含一个工程归档和一个 PNG 缩略图的受信对象引用"));
         return;
     }
     QJsonArray artifactArray;

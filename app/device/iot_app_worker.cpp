@@ -48,9 +48,8 @@ void IotAppWorker::connectHandles()
 
     m_pollTimer->start();
     emit connected();
-    send(m_mainHandle, QStringLiteral("device.device.get_status"), {});
-    send(m_mainHandle, QStringLiteral("device.job.get_status"), {});
-    send(m_cameraHandle, QStringLiteral("device.camera.get_status"), {});
+    send(m_mainHandle, QStringLiteral("main"), QStringLiteral("device.device.get_status"), {});
+    send(m_cameraHandle, QStringLiteral("camera"), QStringLiteral("device.camera.get_status"), {});
 }
 
 void IotAppWorker::close()
@@ -64,12 +63,12 @@ void IotAppWorker::close()
 
 void IotAppWorker::sendMain(const QString &method, const QJsonObject &params)
 {
-    send(m_mainHandle, method, params);
+    send(m_mainHandle, QStringLiteral("main"), method, params);
 }
 
 void IotAppWorker::sendCamera(const QString &method, const QJsonObject &params)
 {
-    send(m_cameraHandle, method, params);
+    send(m_cameraHandle, QStringLiteral("camera"), method, params);
 }
 
 void IotAppWorker::poll()
@@ -122,7 +121,8 @@ bool IotAppWorker::connectOne(const QByteArray &target, std::uint64_t &handle)
     return true;
 }
 
-bool IotAppWorker::send(std::uint64_t handle, const QString &method, const QJsonObject &params)
+bool IotAppWorker::send(std::uint64_t handle, const QString &channel, const QString &method,
+                        const QJsonObject &params)
 {
     if (!m_app || handle == 0) {
         emit failed(QStringLiteral("iot_not_connected"), QStringLiteral("IoT handle 尚未连接"));
@@ -139,6 +139,7 @@ bool IotAppWorker::send(std::uint64_t handle, const QString &method, const QJson
         return false;
     }
     releaseError(error);
+    m_pendingRequests.insert(channel + QLatin1Char(':') + QString::number(requestId), method);
     return true;
 }
 
@@ -161,9 +162,18 @@ void IotAppWorker::pollHandle(const QString &channel, std::uint64_t handle)
         const QByteArray bytes(reinterpret_cast<const char *>(output.data), output.len);
         m_freeBytes(output);
         const auto document = QJsonDocument::fromJson(bytes);
-        if (document.isObject())
-            emit messageReceived(channel, document.object());
-        else
+        if (document.isObject()) {
+            auto message = document.object();
+            const auto type = message.value(QStringLiteral("type")).toString();
+            if (type == QStringLiteral("response") || type == QStringLiteral("failed")) {
+                const auto requestId = message.value(QStringLiteral("request_id")).toInteger();
+                const auto key = channel + QLatin1Char(':') + QString::number(requestId);
+                const auto method = m_pendingRequests.take(key);
+                if (!method.isEmpty())
+                    message.insert(QStringLiteral("_request_method"), method);
+            }
+            emit messageReceived(channel, message);
+        } else
             emit failed(QStringLiteral("iot_invalid_message"), QStringLiteral("IoT SDK 返回了无效 JSON"));
     }
 }
@@ -202,6 +212,7 @@ void IotAppWorker::destroyApp()
     if (m_app && m_free)
         m_free(m_app);
     m_app = nullptr;
+    m_pendingRequests.clear();
 }
 
 } // namespace cavo::device

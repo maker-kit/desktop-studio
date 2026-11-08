@@ -7,6 +7,8 @@
 #include <QJsonArray>
 #include <QThread>
 #include <QString>
+#include <QVariantList>
+#include <QVariantMap>
 
 #include <memory>
 
@@ -26,6 +28,8 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY historyChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString workspaceState READ workspaceState NOTIFY workspaceStateChanged)
+    Q_PROPERTY(QVariantList sceneObjects READ sceneObjects NOTIFY sceneChanged)
+    Q_PROPERTY(QVariantMap sceneCanvas READ sceneCanvas NOTIFY sceneChanged)
 
 public:
     explicit ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *parent = nullptr);
@@ -41,6 +45,8 @@ public:
     [[nodiscard]] bool canRedo() const;
     [[nodiscard]] QString statusMessage() const;
     [[nodiscard]] QString workspaceState() const;
+    [[nodiscard]] QVariantList sceneObjects() const;
+    [[nodiscard]] QVariantMap sceneCanvas() const;
 
     Q_INVOKABLE bool createProject(const QString &directory);
     Q_INVOKABLE bool applyCommand(const QString &kind, const QJsonObject &arguments = {});
@@ -51,6 +57,10 @@ public:
     Q_INVOKABLE bool refreshWorkspace();
     Q_INVOKABLE bool exportArchive(const QString &destination);
     Q_INVOKABLE bool importArchive(const QString &archive, const QString &root);
+    Q_INVOKABLE bool addText(const QString &content, const QString &fontPath,
+                             const QString &postscriptName);
+    Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
+                                 double widthMm, double heightMm);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     bool applyHostEdits(const QString &hostRequestId, quint64 expectedRevision,
@@ -70,12 +80,17 @@ signals:
     void historyChanged();
     void statusMessageChanged();
     void workspaceStateChanged();
+    void sceneChanged();
     void projectChanged(qulonglong revision);
     void commandFailed(const QString &code, const QString &message);
     void camGenerated(const QString &planId, const QString &artifactHash,
-                      bool physicalMachine, const QString &validation);
+                      bool physicalMachine, const QString &validation,
+                      const QString &jobPath, const QString &jobMime,
+                      qint64 jobSizeBytes, const QJsonObject &preview);
     void archiveReady(const QString &path, const QString &sha256, qint64 sizeBytes,
                       int formatVersion);
+    void projectSaved();
+    void workspaceChecked(const QString &state, const QJsonObject &payload);
     void projectImported(const QString &root);
     void hostOperationFinished(const QString &hostRequestId, bool ok,
                                const QString &code, const QString &message,
@@ -88,12 +103,17 @@ signals:
                           const QString &workspaceBaseToken);
     void saveRequested(quint64 requestId, quint64 expectedRevision);
     void checkoutRequested(quint64 requestId, quint64 expectedRevision);
+    void textRequested(quint64 requestId, quint64 expectedRevision, const QString &content,
+                       const QString &fontPath, const QString &postscriptName);
+    void imageRequested(quint64 requestId, quint64 expectedRevision, const QString &path,
+                        const QString &mimeType, double widthMm, double heightMm);
     void camRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
     void exportRequested(quint64 requestId, const QString &destination);
     void importRequested(quint64 requestId, const QString &archive, const QString &root);
 
 private:
     void setStatusMessage(const QString &message);
+    void requestSceneRefresh();
     quint64 beginOperation(const QString &kind, const QString &hostRequestId = {});
     void handleOperation(quint64 requestId, const QString &operation, bool ok,
                          const QString &code, const QString &message, const QJsonObject &payload);
@@ -107,6 +127,7 @@ private:
     QString m_statusMessage = QStringLiteral("等待 maker-sdk 运行库");
     QString m_workspaceState = QStringLiteral("unavailable");
     QString m_workspaceBaseToken;
+    QJsonObject m_scene;
     std::uint64_t m_revision = 0;
     int m_undoDepth = 0;
     int m_redoDepth = 0;

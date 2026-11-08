@@ -1,5 +1,9 @@
 qt_add_executable(cavo-unit-tests
     unit/session_tests.cpp
+    ../app/shell/app_controller.cpp
+    ../app/shell/app_controller.h
+    ../app/agent/agent_session.cpp
+    ../app/agent/agent_session.h
     ../app/project/project_session.cpp
     ../app/project/project_session.h
     ../app/project/maker_sdk_port.h
@@ -15,18 +19,29 @@ qt_add_executable(cavo-unit-tests
     ../app/canvas/batch_canvas.h
     ../app/community/community_service.cpp
     ../app/community/community_service.h
+    ../app/community/asset_service.cpp
+    ../app/community/asset_service.h
+    ../app/device/device_session.cpp
+    ../app/device/device_session.h
+    ../app/device/iot_app_worker.cpp
+    ../app/device/iot_app_worker.h
     ../app/agent/mako_worker.cpp
     ../app/agent/mako_worker.h
 )
 
 target_include_directories(cavo-unit-tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CAVO_IOT_SDK_ROOT}/app-ffi/include
     ${CAVO_MAKO_CORE_ROOT}/include
     ${CAVO_MAKER_SDK_ROOT}/include
 )
 target_compile_definitions(cavo-unit-tests PRIVATE
     CAVO_TEST_MAKO_LIBRARY="${CAVO_MAKO_CORE_ROOT}/target/debug/libmako_core.dylib"
     CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
+    CAVO_DEFAULT_MAKER_SDK_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
+    CAVO_MAKER_SDK_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}maker_sdk${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
 )
 target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test)
 add_test(NAME cavo-unit-tests COMMAND cavo-unit-tests)

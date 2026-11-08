@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QHash>
 #include <QLibrary>
 #include <QObject>
 #include <QTimer>
@@ -51,7 +52,8 @@ private:
     bool loadLibrary();
     bool createApp();
     bool connectOne(const QByteArray &target, std::uint64_t &handle);
-    bool send(std::uint64_t handle, const QString &method, const QJsonObject &params);
+    bool send(std::uint64_t handle, const QString &channel, const QString &method,
+              const QJsonObject &params);
     void pollHandle(const QString &channel, std::uint64_t handle);
     void releaseError(iot_app_error &error);
     QString takeError(iot_app_error &error);
@@ -64,6 +66,7 @@ private:
     iot_app *m_app = nullptr;
     std::uint64_t m_mainHandle = 0;
     std::uint64_t m_cameraHandle = 0;
+    QHash<QString, QString> m_pendingRequests;
     NewFn m_new = nullptr;
     FreeFn m_free = nullptr;
     ConnectFn m_connect = nullptr;

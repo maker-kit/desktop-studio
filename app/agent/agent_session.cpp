@@ -9,9 +9,24 @@
 
 namespace cavo::agent {
 
+namespace {
+
+QString makoCoreLibraryPath()
+{
+    const auto configured = qEnvironmentVariable("CAVO_MAKO_CORE_LIBRARY");
+    if (!configured.isEmpty())
+        return configured;
+    const auto bundled = QDir(QCoreApplication::applicationDirPath())
+        .absoluteFilePath(QStringLiteral("../Frameworks/")
+                          + QStringLiteral(CAVO_MAKO_CORE_LIBRARY_NAME));
+    return QFileInfo::exists(bundled) ? bundled : QString{};
+}
+
+} // namespace
+
 AgentSession::AgentSession(QObject *parent) : QObject(parent)
 {
-    const auto libraryPath = qEnvironmentVariable("CAVO_MAKO_CORE_LIBRARY");
+    const auto libraryPath = makoCoreLibraryPath();
     m_configured = !libraryPath.isEmpty() && QFileInfo::exists(libraryPath);
     if (!m_configured)
         return;
@@ -79,7 +94,7 @@ AgentSession::AgentSession(QObject *parent) : QObject(parent)
                                                                                   {QStringLiteral("minLength"), 1}}}}}}},
                     {QStringLiteral("effect"), QStringLiteral("side_effect")},
                     {QStringLiteral("timeout_ms"), 15000}}};
-    MakoWorker::Config config{libraryPath, taskDirectory, QDir::currentPath(),
+    MakoWorker::Config config{libraryPath, taskDirectory,
                               QJsonObject{{QStringLiteral("schema_version"), 1},
                                           {QStringLiteral("provider"), QStringLiteral("mako-tools")},
                                           {QStringLiteral("tools"), tools}}};

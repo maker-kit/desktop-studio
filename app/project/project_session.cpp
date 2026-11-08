@@ -3,6 +3,7 @@
 
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QUrl>
 
 namespace cavo::project {
 
@@ -22,6 +23,8 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::refreshRequested, m_worker, &MakerSdkWorker::refreshProject);
     connect(this, &ProjectSession::saveRequested, m_worker, &MakerSdkWorker::saveProject);
     connect(this, &ProjectSession::checkoutRequested, m_worker, &MakerSdkWorker::checkoutProject);
+    connect(this, &ProjectSession::textRequested, m_worker, &MakerSdkWorker::addText);
+    connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
     connect(this, &ProjectSession::camRequested, m_worker, &MakerSdkWorker::generateCam);
     connect(this, &ProjectSession::exportRequested, m_worker, &MakerSdkWorker::exportArchive);
     connect(this, &ProjectSession::importRequested, m_worker, &MakerSdkWorker::importArchive);
@@ -49,6 +52,33 @@ bool ProjectSession::canUndo() const { return m_undoDepth > 0; }
 bool ProjectSession::canRedo() const { return m_redoDepth > 0; }
 QString ProjectSession::statusMessage() const { return m_statusMessage; }
 QString ProjectSession::workspaceState() const { return m_workspaceState; }
+
+QVariantList ProjectSession::sceneObjects() const
+{
+    QVariantList result;
+    for (const auto &value : m_scene.value(QStringLiteral("objects")).toArray()) {
+        auto object = value.toObject().toVariantMap();
+        const auto kind = object.value(QStringLiteral("kind")).toString();
+        if (kind == QStringLiteral("path"))
+            object.insert(QStringLiteral("pathData"), object.value(QStringLiteral("d")));
+        else if (kind == QStringLiteral("text"))
+            object.insert(QStringLiteral("pathData"), object.value(QStringLiteral("outlineD")));
+        else if (kind == QStringLiteral("image")) {
+            const auto hash = object.value(QStringLiteral("assetHash")).toString();
+            if (!m_projectRoot.isEmpty() && !hash.isEmpty()) {
+                object.insert(QStringLiteral("assetSource"),
+                              QUrl::fromLocalFile(m_projectRoot + QStringLiteral("/assets/") + hash));
+            }
+        }
+        result.append(object);
+    }
+    return result;
+}
+
+QVariantMap ProjectSession::sceneCanvas() const
+{
+    return m_scene.value(QStringLiteral("canvas")).toObject().toVariantMap();
+}
 
 quint64 ProjectSession::beginOperation(const QString &kind, const QString &hostRequestId)
 {
@@ -175,6 +205,30 @@ bool ProjectSession::importArchive(const QString &archive, const QString &root)
     return true;
 }
 
+bool ProjectSession::addText(const QString &content, const QString &fontPath,
+                             const QString &postscriptName)
+{
+    if (!m_sdkAvailable || m_revision == 0 || content.trimmed().isEmpty()
+        || fontPath.isEmpty() || postscriptName.isEmpty())
+        return false;
+    const auto requestId = beginOperation(QStringLiteral("text.add"));
+    setStatusMessage(QStringLiteral("正在通过 maker-sdk 生成文字轮廓"));
+    emit textRequested(requestId, m_revision, content, fontPath, postscriptName);
+    return true;
+}
+
+bool ProjectSession::importImage(const QString &path, const QString &mimeType,
+                                 double widthMm, double heightMm)
+{
+    if (!m_sdkAvailable || m_revision == 0 || path.isEmpty() || mimeType.isEmpty()
+        || widthMm <= 0.0 || heightMm <= 0.0)
+        return false;
+    const auto requestId = beginOperation(QStringLiteral("image.add"));
+    setStatusMessage(QStringLiteral("正在通过 maker-sdk 导入图片"));
+    emit imageRequested(requestId, m_revision, path, mimeType, widthMm, heightMm);
+    return true;
+}
+
 bool ProjectSession::applyHostEdits(const QString &hostRequestId, quint64 expectedRevision,
                                     const QJsonArray &edits)
 {
@@ -233,6 +287,14 @@ void ProjectSession::setStatusMessage(const QString &message)
     emit statusMessageChanged();
 }
 
+void ProjectSession::requestSceneRefresh()
+{
+    if (!m_sdkAvailable || m_revision == 0)
+        return;
+    const auto requestId = beginOperation(QStringLiteral("ui.snapshot"));
+    emit snapshotRequested(requestId);
+}
+
 void ProjectSession::handleOperation(quint64 requestId, const QString &operation, bool ok,
                                      const QString &code, const QString &message,
                                      const QJsonObject &payload)
@@ -257,6 +319,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         m_undoDepth = 0;
         m_redoDepth = 0;
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
+        if (!m_scene.isEmpty()) {
+            m_scene = {};
+            emit sceneChanged();
+        }
         if (m_title != previousTitle)
             emit titleChanged();
         if (m_projectRoot != previousRoot)
@@ -266,6 +332,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit dirtyChanged();
         emit projectChanged(m_revision);
         setStatusMessage(QStringLiteral("工程已由 maker-sdk 打开"));
+        requestSceneRefresh();
     } else if (operation == QStringLiteral("apply")) {
         m_revision = payload.value(QStringLiteral("revision")).toInteger(m_revision + 1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(true);
@@ -287,8 +354,15 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         setStatusMessage(pending == QStringLiteral("host.apply")
                              ? QStringLiteral("AI 修改已由 maker-sdk 原子应用")
                              : QStringLiteral("修改已由 maker-sdk 原子应用"));
+        requestSceneRefresh();
     } else if (operation == QStringLiteral("snapshot")) {
-        setStatusMessage(QStringLiteral("maker-sdk 场景快照已读取"));
+        const auto scene = payload.value(QStringLiteral("scene")).toObject();
+        if (!scene.isEmpty() && scene != m_scene) {
+            m_scene = scene;
+            emit sceneChanged();
+        }
+        if (pending != QStringLiteral("ui.snapshot"))
+            setStatusMessage(QStringLiteral("maker-sdk 场景快照已读取"));
     } else if (operation == QStringLiteral("check")) {
         const auto previousState = m_workspaceState;
         m_workspaceState = payload.value(QStringLiteral("state")).toString(QStringLiteral("invalid"));
@@ -296,6 +370,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         if (m_workspaceState != previousState)
             emit workspaceStateChanged();
         setStatusMessage(QStringLiteral("AI 工作区状态：%1").arg(m_workspaceState));
+        emit workspaceChecked(m_workspaceState, payload);
     } else if (operation == QStringLiteral("checkout")) {
         const auto previousState = m_workspaceState;
         m_workspaceState = QStringLiteral("unchanged");
@@ -314,6 +389,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
             emit dirtyChanged();
             emit historyChanged();
             emit projectChanged(m_revision);
+            requestSceneRefresh();
         }
         const auto previousState = m_workspaceState;
         m_workspaceState = QStringLiteral("unchanged");
@@ -327,11 +403,16 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
         emit dirtyChanged();
         setStatusMessage(QStringLiteral("工程已由 maker-sdk 原子保存"));
+        emit projectSaved();
     } else if (operation == QStringLiteral("cam")) {
         const auto planHash = payload.value(QStringLiteral("planHash")).toString();
         emit camGenerated(payload.value(QStringLiteral("planId")).toString(planHash), planHash,
                           payload.value(QStringLiteral("physicalMachine")).toBool(false),
-                          payload.value(QStringLiteral("validation")).toString());
+                          payload.value(QStringLiteral("validation")).toString(),
+                          payload.value(QStringLiteral("jobPath")).toString(),
+                          payload.value(QStringLiteral("jobMime")).toString(),
+                          payload.value(QStringLiteral("jobSizeBytes")).toInteger(),
+                          payload.value(QStringLiteral("preview")).toObject());
         setStatusMessage(QStringLiteral("maker-sdk CAM 已生成"));
     } else if (operation == QStringLiteral("export")) {
         emit archiveReady(payload.value(QStringLiteral("archivePath")).toString(),
@@ -350,6 +431,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         m_redoDepth = 0;
         m_workspaceState = QStringLiteral("unchanged");
         m_workspaceBaseToken.clear();
+        if (!m_scene.isEmpty()) {
+            m_scene = {};
+            emit sceneChanged();
+        }
         if (m_title != previousTitle)
             emit titleChanged();
         if (m_projectRoot != previousRoot)
@@ -361,6 +446,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit projectChanged(m_revision);
         emit projectImported(m_projectRoot);
         setStatusMessage(QStringLiteral("社区工程已校验并作为本地副本打开"));
+        requestSceneRefresh();
     }
     if (!hostRequestId.isEmpty())
         emit hostOperationFinished(hostRequestId, true, {}, {}, payload);

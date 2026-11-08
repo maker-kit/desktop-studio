@@ -1,0 +1,17 @@
+Cavo Studio runtime manifest
+generated from configured build inputs
+
+Qt version: @Qt6_VERSION@
+Qt prefix: @QT6_INSTALL_PREFIX@
+
+maker-sdk revision: @CAVO_MAKER_SDK_REVISION@
+maker-sdk library: @CAVO_MAKER_SDK_LIBRARY@
+maker-sdk SHA-256: @CAVO_MAKER_SDK_SHA256@
+
+iot-kit/sdk revision: @CAVO_IOT_SDK_REVISION@
+iot-app-ffi library: @CAVO_IOT_APP_LIBRARY@
+iot-app-ffi SHA-256: @CAVO_IOT_APP_SHA256@
+
+mako-core revision: @CAVO_MAKO_CORE_REVISION@
+mako-core library: @CAVO_MAKO_CORE_LIBRARY@
+mako-core SHA-256: @CAVO_MAKO_CORE_SHA256@

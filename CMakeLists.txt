@@ -18,9 +18,46 @@ get_filename_component(CAVO_MAKER_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../maker
 set(CAVO_MAKER_SDK_ROOT "${CAVO_MAKER_SDK_ROOT}" CACHE PATH "maker-sdk source root")
 set(CAVO_MAKER_SDK_LIBRARY "${CAVO_MAKER_SDK_ROOT}/target/release/libmaker_sdk.dylib"
     CACHE FILEPATH "maker-sdk dynamic library used by local builds")
+set(CAVO_IOT_APP_LIBRARY "${CAVO_IOT_SDK_ROOT}/target/release/${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    CACHE FILEPATH "iot-app-ffi dynamic library bundled by install")
+set(CAVO_MAKO_CORE_LIBRARY "${CAVO_MAKO_CORE_ROOT}/target/release/${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    CACHE FILEPATH "mako-core dynamic library bundled by install")
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network)
 qt_standard_project_setup(REQUIRES 6.12)
+
+function(cavo_file_sha256 path output)
+    if(EXISTS "${path}")
+        file(SHA256 "${path}" digest)
+        set(${output} "${digest}" PARENT_SCOPE)
+    else()
+        set(${output} "not-built" PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(cavo_git_revision root output)
+    execute_process(
+        COMMAND git -C "${root}" rev-parse HEAD
+        OUTPUT_VARIABLE revision
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    if(NOT revision)
+        set(revision "unknown")
+    endif()
+    set(${output} "${revision}" PARENT_SCOPE)
+endfunction()
+
+cavo_file_sha256("${CAVO_MAKER_SDK_LIBRARY}" CAVO_MAKER_SDK_SHA256)
+cavo_file_sha256("${CAVO_IOT_APP_LIBRARY}" CAVO_IOT_APP_SHA256)
+cavo_file_sha256("${CAVO_MAKO_CORE_LIBRARY}" CAVO_MAKO_CORE_SHA256)
+cavo_git_revision("${CAVO_MAKER_SDK_ROOT}" CAVO_MAKER_SDK_REVISION)
+cavo_git_revision("${CAVO_IOT_SDK_ROOT}" CAVO_IOT_SDK_REVISION)
+cavo_git_revision("${CAVO_MAKO_CORE_ROOT}" CAVO_MAKO_CORE_REVISION)
+if(NOT QT6_INSTALL_PREFIX)
+    set(QT6_INSTALL_PREFIX "${CMAKE_PREFIX_PATH}")
+endif()
+configure_file(cmake/runtime-manifest.txt.in runtime-manifest.txt @ONLY)
 
 set(CAVO_APP_SOURCES
     app/shell/main.cpp
@@ -41,6 +78,8 @@ set(CAVO_APP_SOURCES
     app/canvas/batch_canvas.h
     app/community/community_service.cpp
     app/community/community_service.h
+    app/community/asset_service.cpp
+    app/community/asset_service.h
     app/device/device_session.cpp
     app/device/device_session.h
     app/device/iot_app_worker.cpp
@@ -77,6 +116,9 @@ target_include_directories(cavo-studio PRIVATE
 )
 target_compile_definitions(cavo-studio PRIVATE
     CAVO_DEFAULT_MAKER_SDK_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
+    CAVO_MAKER_SDK_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}maker_sdk${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
+    CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
 )
 target_link_libraries(cavo-studio PRIVATE
     Qt6::Core
@@ -92,6 +134,41 @@ set_target_properties(cavo-studio PROPERTIES
     MACOSX_BUNDLE_BUNDLE_NAME "Cavo Studio"
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.cavo.studio"
 )
+
+install(TARGETS cavo-studio
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION bin
+)
+
+if(APPLE)
+    set(CAVO_BUNDLE_FRAMEWORKS "cavo-studio.app/Contents/Frameworks")
+    set(CAVO_BUNDLE_RESOURCES "cavo-studio.app/Contents/Resources")
+    install(FILES
+        "${CAVO_MAKER_SDK_LIBRARY}"
+        "${CAVO_IOT_APP_LIBRARY}"
+        "${CAVO_MAKO_CORE_LIBRARY}"
+        DESTINATION "${CAVO_BUNDLE_FRAMEWORKS}"
+        OPTIONAL
+    )
+    install(FILES LICENSE README.md THIRD_PARTY_NOTICES.md
+        "${CMAKE_CURRENT_BINARY_DIR}/runtime-manifest.txt"
+        DESTINATION "${CAVO_BUNDLE_RESOURCES}/licenses"
+    )
+    find_program(CAVO_MACDEPLOYQT macdeployqt HINTS "${QT6_INSTALL_PREFIX}/bin" "/opt/homebrew/opt/qt/bin")
+    if(NOT CAVO_MACDEPLOYQT)
+        message(FATAL_ERROR "macdeployqt is required to create the Cavo Studio bundle")
+    endif()
+    configure_file(cmake/deploy-macos.cmake.in deploy-macos.cmake @ONLY)
+    install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/deploy-macos.cmake")
+else()
+    qt_generate_deploy_qml_app_script(
+        TARGET cavo-studio
+        OUTPUT_SCRIPT cavo_deploy_script
+        NO_TRANSLATIONS
+        NO_UNSUPPORTED_PLATFORM_ERROR
+    )
+    install(SCRIPT ${cavo_deploy_script})
+endif()
 
 if(CAVO_BUILD_TESTS)
     enable_testing()

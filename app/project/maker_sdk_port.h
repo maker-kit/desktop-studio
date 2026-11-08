@@ -40,6 +40,27 @@ public:
                                       const QString &workspaceBaseToken) = 0;
     virtual PortResult saveProject(std::uint64_t expectedRevision) = 0;
     virtual PortResult checkoutProject(std::uint64_t expectedRevision) = 0;
+    virtual PortResult addText(std::uint64_t expectedRevision, const QString &content,
+                               const QString &fontPath, const QString &postscriptName)
+    {
+        Q_UNUSED(expectedRevision)
+        Q_UNUSED(content)
+        Q_UNUSED(fontPath)
+        Q_UNUSED(postscriptName)
+        return PortResult::failure(QStringLiteral("unsupported"),
+                                   QStringLiteral("maker-sdk 文字能力不可用"));
+    }
+    virtual PortResult importImage(std::uint64_t expectedRevision, const QString &path,
+                                   const QString &mimeType, double widthMm, double heightMm)
+    {
+        Q_UNUSED(expectedRevision)
+        Q_UNUSED(path)
+        Q_UNUSED(mimeType)
+        Q_UNUSED(widthMm)
+        Q_UNUSED(heightMm)
+        return PortResult::failure(QStringLiteral("unsupported"),
+                                   QStringLiteral("maker-sdk 图片能力不可用"));
+    }
     virtual PortResult startCam(std::uint64_t revision, const QJsonObject &context) = 0;
     virtual PortResult pollCam() = 0;
     virtual PortResult cancelCam() = 0;

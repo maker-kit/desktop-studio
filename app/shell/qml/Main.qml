@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Cavo.Studio
 
@@ -15,6 +16,37 @@ ApplicationWindow {
     visible: true
     title: "Cavo Studio"
     color: Theme.background
+
+    Dialog {
+        id: textDialog
+        anchors.centerIn: parent
+        title: "添加文字"
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onOpened: {
+            textInput.forceActiveFocus()
+            textInput.selectAll()
+        }
+        onAccepted: {
+            app.addText(textInput.text)
+            textInput.clear()
+        }
+        TextField {
+            id: textInput
+            width: 320
+            placeholderText: "输入铭牌文字"
+            color: Theme.text
+            maximumLength: 128
+        }
+    }
+
+    FileDialog {
+        id: imageDialog
+        title: "导入图片"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["图片文件 (*.png *.jpg *.jpeg *.webp)"]
+        onAccepted: app.importImage(selectedFile)
+    }
 
     Component.onCompleted: Theme.dark = app.darkMode
     Connections {
@@ -87,10 +119,26 @@ ApplicationWindow {
             ActionButton {
                 text: "发布作品"
                 compact: true
-                enabled: false
+                enabled: app.project.revision > 0
+                         && app.community.configured
+                         && app.community.authenticated
+                         && app.assets.configured
+                         && !app.workflowBusy
                 Accessible.name: "发布作品"
                 ToolTip.visible: hovered
-                ToolTip.text: "需要先连接 maker-sdk 和社区账号"
+                ToolTip.text: enabled ? "保存、校验、上传工程与真实画布缩略图并回读确认"
+                                      : "需要工程、社区账号与 IoT 对象存储配置"
+                onClicked: {
+                    const path = app.preparePublishThumbnail()
+                    if (!path)
+                        return
+                    canvas.grabToImage(function(result) {
+                        if (result.saveToFile(path))
+                            app.publishCurrentProject(path)
+                        else
+                            app.publishThumbnailFailed()
+                    }, Qt.size(960, 540))
+                }
             }
         }
     }
@@ -192,6 +240,14 @@ ApplicationWindow {
                     wrapMode: Text.WordWrap
                     Layout.fillWidth: true
                 }
+                ActionButton {
+                    text: "打开所选社区工程"
+                    Layout.fillWidth: true
+                    enabled: !!app.community.workDetail.work_id
+                             && app.assets.configured
+                             && !app.workflowBusy
+                    onClicked: app.openSelectedCommunityWork()
+                }
                 Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                 Text {
                     text: "素材"
@@ -201,8 +257,8 @@ ApplicationWindow {
                     font.weight: Font.DemiBold
                 }
                 ActionButton { text: "添加铭牌边框"; Layout.fillWidth: true; enabled: app.project.revision > 0; onClicked: app.addRectangle() }
-                ActionButton { text: "添加文字"; Layout.fillWidth: true; enabled: false; ToolTip.visible: hovered; ToolTip.text: "等待 maker-sdk 字体轮廓能力" }
-                ActionButton { text: "导入图片"; Layout.fillWidth: true; enabled: app.project.sdkAvailable }
+                ActionButton { text: "添加文字"; Layout.fillWidth: true; enabled: app.project.revision > 0; onClicked: textDialog.open() }
+                ActionButton { text: "导入图片"; Layout.fillWidth: true; enabled: app.project.revision > 0; onClicked: imageDialog.open() }
                 ActionButton {
                     text: "标记一块铭牌"
                     Layout.fillWidth: true
@@ -239,10 +295,28 @@ ApplicationWindow {
                     materialRects: app.layout.materialRects
                     layoutLocked: app.layout.locked
                     canvasColor: Theme.canvas
+                    previewSegments: app.process.previewSegments
+                    previewRasterRows: app.process.previewRasterRows
+                    sceneObjects: app.project.sceneObjects
+                    z: 2
                     Accessible.name: "毫米工作区画布"
                     onMaterialMoveCommitted: function(index, dxMm, dyMm) {
                         app.layout.moveMaterial(index, dxMm, dyMm)
                     }
+                }
+
+                Image {
+                    x: canvas.x + canvas.workspaceOriginX
+                    y: canvas.y + canvas.workspaceOriginY
+                    width: 400 * canvas.workspaceScale
+                    height: 280 * canvas.workspaceScale
+                    z: 0
+                    visible: app.layout.photoAvailable && source !== ""
+                    source: app.layout.photoSource
+                    fillMode: Image.Stretch
+                    opacity: 0.42
+                    cache: false
+                    asynchronous: true
                 }
 
                 Rectangle {
@@ -254,6 +328,7 @@ ApplicationWindow {
                     radius: 12
                     color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.9)
                     border.color: Theme.border
+                    z: 3
                     Text {
                         id: photoInfo
                         anchors.centerIn: parent
@@ -269,10 +344,11 @@ ApplicationWindow {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 20
                     spacing: 8
+                    z: 3
                     ActionButton { text: "选择"; compact: true; enabled: app.project.sdkAvailable }
-                    ActionButton { text: "文字"; compact: true; enabled: app.project.sdkAvailable }
-                    ActionButton { text: "图片"; compact: true; enabled: app.project.sdkAvailable }
-                    ActionButton { text: "描摹"; compact: true; enabled: app.project.sdkAvailable }
+                    ActionButton { text: "文字"; compact: true; enabled: app.project.revision > 0; onClicked: textDialog.open() }
+                    ActionButton { text: "图片"; compact: true; enabled: app.project.revision > 0; onClicked: imageDialog.open() }
+                    ActionButton { text: "描摹"; compact: true; enabled: false; ToolTip.visible: hovered; ToolTip.text: "一期先导入位图加工，描摹需选择对象后启用" }
                     ActionButton {
                         text: app.layout.locked ? "位置已确认" : "确认材料位置"
                         compact: true
@@ -318,7 +394,7 @@ ApplicationWindow {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        implicitHeight: 106
+                        implicitHeight: 132
                         radius: 14
                         color: Theme.surfaceRaised
                         border.color: Theme.border
@@ -328,7 +404,19 @@ ApplicationWindow {
                             spacing: 7
                             Text { text: "01 设备照片与标定"; color: Theme.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
                             Text { text: app.device.statusLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; width: parent.width; wrapMode: Text.WordWrap }
-                            ActionButton { text: "连接设备"; compact: true; onClicked: app.device.connectDevice() }
+                            Row {
+                                spacing: 8
+                                ActionButton { text: "连接设备"; compact: true; onClicked: app.device.connectDevice() }
+                                ActionButton {
+                                    text: "拍照定位"
+                                    compact: true
+                                    enabled: app.device.connectionState === "connected"
+                                             && app.device.cameraAvailable
+                                             && app.assets.configured
+                                             && !app.workflowBusy
+                                    onClicked: app.capturePhoto()
+                                }
+                            }
                         }
                     }
                     Rectangle {
@@ -373,14 +461,34 @@ ApplicationWindow {
                             spacing: 7
                             Text { text: "04 下发与加工"; color: Theme.text; font.family: Theme.fontFamily; font.weight: Font.DemiBold }
                             Text { text: app.process.state === "ready" && !app.process.physicalMachine
-                                         ? "当前 CAM 仅供虚拟运行时预览，禁止下发"
+                                         ? (app.device.simulated
+                                            ? "当前 G-code 仅可下发明确标记的模拟设备"
+                                            : "当前 CAM 是虚拟 profile；等待 simulated=true 设备")
                                          : app.device.jobPhase === "none" ? "尚无真实设备作业" : app.device.jobPhase;
                                    color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; width: parent.width; wrapMode: Text.WordWrap }
-                            ActionButton { text: "开始加工"; accent: true; compact: true; enabled: app.process.canStart; onClicked: app.device.startJob() }
+                            ActionButton {
+                                text: "开始加工"
+                                accent: true
+                                compact: true
+                                enabled: app.process.canStart
+                                         && app.device.connectionState === "connected"
+                                         && (app.process.physicalMachine || app.device.simulated)
+                                         && app.assets.configured
+                                         && !app.workflowBusy
+                                onClicked: app.startJob()
+                            }
                         }
                     }
 
                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
+                    Text {
+                        text: app.workflowStatus
+                        color: app.workflowBusy ? Theme.warning : Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
                     Text {
                         text: "和 Cavo 一起做"
                         color: Theme.text

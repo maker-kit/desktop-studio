@@ -16,7 +16,6 @@ public:
     struct Config {
         QString libraryPath;
         QString taskDirectory;
-        QString workspaceRoot;
         QJsonObject toolManifest;
     };
 

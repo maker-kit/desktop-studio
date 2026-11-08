@@ -80,6 +80,7 @@ QVariantList LayoutSession::materialRects() const
 
 bool LayoutSession::photoAvailable() const { return m_photoAvailable; }
 QString LayoutSession::photoLabel() const { return m_photoLabel; }
+QString LayoutSession::photoSource() const { return m_photoSource; }
 bool LayoutSession::calibrationValid() const { return m_calibrationValid; }
 bool LayoutSession::locked() const { return m_locked; }
 bool LayoutSession::canLock() const
@@ -132,9 +133,10 @@ void LayoutSession::unlockPlacement()
     invalidate(QStringLiteral("用户解除材料锁定"));
 }
 
-void LayoutSession::setPhoto(QString label, bool calibrationValid)
+void LayoutSession::setPhoto(QString label, bool calibrationValid, QString source)
 {
     m_photoLabel = std::move(label);
+    m_photoSource = std::move(source);
     m_photoAvailable = true;
     m_calibrationValid = calibrationValid;
     invalidate(QStringLiteral("设备照片已更新"));
@@ -145,6 +147,7 @@ void LayoutSession::setPhoto(QString label, bool calibrationValid)
 void LayoutSession::clearPhoto(const QString &reason)
 {
     m_photoLabel = reason;
+    m_photoSource.clear();
     m_photoAvailable = false;
     m_calibrationValid = false;
     invalidate(reason);
