@@ -159,6 +159,40 @@ public:
 
     PortResult snapshot() override { return PortResult::success(); }
 
+    PortResult checkProject() override
+    {
+        return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)},
+                                    {QStringLiteral("state"), QStringLiteral("unchanged")},
+                                    {QStringLiteral("workspaceBaseToken"), QString(71, QLatin1Char('a'))}});
+    }
+
+    PortResult refreshProject(std::uint64_t expectedRevision,
+                              const QString &workspaceBaseToken) override
+    {
+        if (expectedRevision != revision || workspaceBaseToken.isEmpty())
+            return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        ++revision;
+        return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)},
+                                    {QStringLiteral("changed"), true},
+                                    {QStringLiteral("workspaceToken"), workspaceBaseToken}});
+    }
+
+    PortResult saveProject(std::uint64_t expectedRevision) override
+    {
+        if (expectedRevision != revision)
+            return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)},
+                                    {QStringLiteral("dirty"), false}});
+    }
+
+    PortResult checkoutProject(std::uint64_t expectedRevision) override
+    {
+        if (expectedRevision != revision)
+            return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)},
+                                    {QStringLiteral("workspaceBaseToken"), QString(71, QLatin1Char('b'))}});
+    }
+
     PortResult startCam(std::uint64_t expectedRevision, const QJsonObject &) override
     {
         if (expectedRevision != revision)
@@ -181,6 +215,15 @@ public:
 
     PortResult cancelCam() override { camRunning = false; return PortResult::success(); }
 
+    PortResult startExportArchive(const QString &) override { return PortResult::success(); }
+    PortResult startImportArchive(const QString &, const QString &) override { return PortResult::success(); }
+    PortResult pollArchive() override
+    {
+        return PortResult::success({{QStringLiteral("state"), QStringLiteral("succeeded")},
+                                    {QStringLiteral("operation"), QStringLiteral("exportArchive")}});
+    }
+    PortResult cancelArchive() override { return PortResult::success(); }
+
     std::uint64_t revision = 0;
     bool camRunning = false;
 };
@@ -196,9 +239,11 @@ private slots:
     void camBecomesStaleAfterInvalidation();
     void canvasNodeCountIsIndependentOfMaterialCount();
     void communityUsesStatefulMcpSession();
+    void manualAndAiEditsShareOneProjectRevision();
     void makoHostToolsRegisterThroughRealLibrary();
     void makerSdkCreatesAndReadsRealProject();
     void makerSdkGeneratesVirtualCam();
+    void makerSdkRoundTripsArchive();
 };
 
 void SessionTests::projectRevisionIsMonotonic()
@@ -345,6 +390,26 @@ void SessionTests::communityUsesStatefulMcpSession()
              QStringLiteral("client-publish-1"));
 }
 
+void SessionTests::manualAndAiEditsShareOneProjectRevision()
+{
+    cavo::project::ProjectSession session(std::make_unique<FakeMakerSdkPort>());
+    QVERIFY(session.createProject(QStringLiteral("/tmp/shared-project")));
+    QTRY_COMPARE(session.revision(), 1ULL);
+    QVERIFY(session.applyCommand(QStringLiteral("addObject")));
+    QTRY_COMPARE(session.revision(), 2ULL);
+
+    QSignalSpy hostFinished(&session, &cavo::project::ProjectSession::hostOperationFinished);
+    QVERIFY(session.applyHostEdits(QStringLiteral("host-request-1"), 2,
+                                   QJsonArray{QJsonObject{{QStringLiteral("kind"),
+                                                          QStringLiteral("deleteObjects")},
+                                                         {QStringLiteral("ids"),
+                                                          QJsonArray{QStringLiteral("object-1")}}}}));
+    QTRY_COMPARE(session.revision(), 3ULL);
+    QTRY_COMPARE(hostFinished.size(), 1);
+    QCOMPARE(hostFinished.first().at(0).toString(), QStringLiteral("host-request-1"));
+    QCOMPARE(hostFinished.first().at(1).toBool(), true);
+}
+
 void SessionTests::makoHostToolsRegisterThroughRealLibrary()
 {
     const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKO_LIBRARY);
@@ -440,6 +505,67 @@ void SessionTests::makerSdkGeneratesVirtualCam()
     QCOMPARE(polled.payload.value(QStringLiteral("validation")).toString(),
              QStringLiteral("virtual-runtime-only"));
     QVERIFY(polled.payload.value(QStringLiteral("planHash")).toString().startsWith(QStringLiteral("sha256:")));
+}
+
+void SessionTests::makerSdkRoundTripsArchive()
+{
+    const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY);
+    if (!QFileInfo::exists(libraryPath))
+        QSKIP("maker-sdk release library is not built");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::project::MakerSdkAdapter adapter(libraryPath);
+    const auto projectRoot = directory.path() + QStringLiteral("/source");
+    QVERIFY(adapter.createProject(projectRoot).ok);
+    QJsonObject object{{QStringLiteral("id"), QStringLiteral("archive-border")},
+                       {QStringLiteral("layerId"), QStringLiteral("layer-default")},
+                       {QStringLiteral("name"), QStringLiteral("archive-border")},
+                       {QStringLiteral("transform"), QJsonArray{1.0, 0.0, 0.0, 1.0, 0.0, 0.0}},
+                       {QStringLiteral("output"), true},
+                       {QStringLiteral("kind"), QStringLiteral("path")},
+                       {QStringLiteral("d"), QStringLiteral("M0 0 L10 0 L10 10 Z")},
+                       {QStringLiteral("fillRule"), QStringLiteral("nonzero")},
+                       {QStringLiteral("laser"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("cut")},
+                                                             {QStringLiteral("powerPercent"), 20.0},
+                                                             {QStringLiteral("feedMmMin"), 800.0},
+                                                             {QStringLiteral("repeat"), 1},
+                                                             {QStringLiteral("airAssist"), false}}}};
+    QVERIFY(adapter.applyCommands(1, {{QStringLiteral("edits"), QJsonArray{
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                    {QStringLiteral("object"), object}}}}}).ok);
+    QVERIFY(adapter.saveProject(2).ok);
+
+    const auto archive = directory.path() + QStringLiteral("/shared.cavo");
+    QVERIFY(adapter.startExportArchive(archive).ok);
+    PortResult exportResult;
+    for (int attempt = 0; attempt < 5000; ++attempt) {
+        exportResult = adapter.pollArchive();
+        QVERIFY2(exportResult.ok, qPrintable(exportResult.message));
+        if (exportResult.payload.value(QStringLiteral("state")).toString()
+            == QStringLiteral("succeeded"))
+            break;
+        QTest::qWait(1);
+    }
+    QCOMPARE(exportResult.payload.value(QStringLiteral("sha256")).toString().size(), 64);
+    QVERIFY(QFileInfo(archive).size() > 0);
+
+    const auto importedRoot = directory.path() + QStringLiteral("/imported");
+    QVERIFY(adapter.startImportArchive(archive, importedRoot).ok);
+    PortResult importResult;
+    for (int attempt = 0; attempt < 5000; ++attempt) {
+        importResult = adapter.pollArchive();
+        QVERIFY2(importResult.ok, qPrintable(importResult.message));
+        if (importResult.payload.value(QStringLiteral("state")).toString()
+            == QStringLiteral("succeeded"))
+            break;
+        QTest::qWait(1);
+    }
+    QCOMPARE(importResult.payload.value(QStringLiteral("root")).toString(), importedRoot);
+    const auto imported = adapter.snapshot();
+    QVERIFY2(imported.ok, qPrintable(imported.message));
+    QCOMPARE(imported.payload.value(QStringLiteral("revision")).toInt(), 1);
+    QCOMPARE(imported.payload.value(QStringLiteral("scene")).toObject()
+                 .value(QStringLiteral("objects")).toArray().size(), 1);
 }
 
 QTEST_MAIN(SessionTests)

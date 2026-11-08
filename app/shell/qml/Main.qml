@@ -71,6 +71,12 @@ ApplicationWindow {
                 tone: app.device.connectionState === "connected" ? Theme.success : Theme.textMuted
             }
             ActionButton {
+                text: "保存"
+                compact: true
+                enabled: app.project.dirty
+                onClicked: app.project.saveProject()
+            }
+            ActionButton {
                 text: app.darkMode ? "浅色" : "深色"
                 compact: true
                 Accessible.name: text + "主题"
@@ -389,6 +395,35 @@ ApplicationWindow {
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                         Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "AI 工作区：" + app.project.workspaceState
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        Layout.fillWidth: true
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton {
+                            text: "签出"
+                            compact: true
+                            enabled: app.project.revision > 0
+                            onClicked: app.project.checkoutWorkspace()
+                        }
+                        ActionButton {
+                            text: "检查"
+                            compact: true
+                            enabled: app.project.revision > 0
+                            onClicked: app.project.checkWorkspace()
+                        }
+                        ActionButton {
+                            text: "刷新"
+                            compact: true
+                            enabled: app.project.workspaceState === "changed"
+                            onClicked: app.project.refreshWorkspace()
+                        }
+                        Item { Layout.fillWidth: true }
                     }
                     TextArea {
                         id: prompt

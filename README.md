@@ -5,7 +5,7 @@ maker-desktop 正在以 **Qt 6 + Qt Quick/QML 自绘**重新实现。一期聚�
 当前状态：
 
 - Qt 6.12.0 原生应用骨架、QML 主壳、批量 Scene Graph 画布和领域状态机已经可构建运行。
-- maker-sdk ABI major 1 与 mako-core host-tools 已接入真实动态库；IoT App C ABI 与 community MCP 已有 Qt application service adapter。缺少运行配置或上游能力时界面明确显示不可用，不生成假成功。
+- maker-sdk ABI major 1 与 mako-core host-tools 已接入真实动态库；工程 check/save/checkout/refresh、归档导入导出和带 revision 冲突保护的手动/AI 交替均走同一个 maker-sdk handle。IoT App C ABI 与 community MCP 已有 Qt application service adapter。缺少运行配置或上游能力时界面明确显示不可用，不生成假成功。
 - 一期产品、Qt 宿主和跨域接缝见 [`docs/spec/qt-nameplate-mvp/README.md`](docs/spec/qt-nameplate-mvp/README.md)。
 - 共享视觉与交互规范见 [`../docs/design/ui/README.md`](../docs/design/ui/README.md)。
 - Electron + React + PixiJS 旧基线已归档到 [`past/v1/`](past/v1/README.md)，不再是仓库根入口。

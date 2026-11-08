@@ -19,8 +19,16 @@ public slots:
     void createProject(quint64 requestId, const QString &directory);
     void applyCommands(quint64 requestId, quint64 expectedRevision, const QJsonObject &request);
     void snapshot(quint64 requestId);
+    void checkProject(quint64 requestId);
+    void refreshProject(quint64 requestId, quint64 expectedRevision,
+                        const QString &workspaceBaseToken);
+    void saveProject(quint64 requestId, quint64 expectedRevision);
+    void checkoutProject(quint64 requestId, quint64 expectedRevision);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);
     void cancelCam();
+    void exportArchive(quint64 requestId, const QString &destination);
+    void importArchive(quint64 requestId, const QString &archive, const QString &root);
+    void cancelArchive();
     void shutdown();
 
 signals:
@@ -30,13 +38,16 @@ signals:
 
 private slots:
     void pollCam();
+    void pollArchive();
 
 private:
     void finish(quint64 requestId, const QString &operation, const PortResult &result);
 
     std::unique_ptr<MakerSdkPort> m_port;
     QTimer *m_camTimer = nullptr;
+    QTimer *m_archiveTimer = nullptr;
     quint64 m_camRequestId = 0;
+    quint64 m_archiveRequestId = 0;
 };
 
 } // namespace cavo::project

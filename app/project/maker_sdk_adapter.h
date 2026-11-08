@@ -19,9 +19,18 @@ public:
     PortResult createProject(const QString &directory) override;
     PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) override;
     PortResult snapshot() override;
+    PortResult checkProject() override;
+    PortResult refreshProject(std::uint64_t expectedRevision,
+                              const QString &workspaceBaseToken) override;
+    PortResult saveProject(std::uint64_t expectedRevision) override;
+    PortResult checkoutProject(std::uint64_t expectedRevision) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
     PortResult pollCam() override;
     PortResult cancelCam() override;
+    PortResult startExportArchive(const QString &destination) override;
+    PortResult startImportArchive(const QString &archive, const QString &root) override;
+    PortResult pollArchive() override;
+    PortResult cancelArchive() override;
 
 private:
     using AbiVersionFn = uint32_t (*)();
@@ -31,7 +40,8 @@ private:
     using ProjectReleaseFn = maker_status (*)(maker_project *);
     using ProjectJsonFn = maker_status (*)(maker_project *, maker_buffer *);
     using ProjectRequestFn = maker_status (*)(maker_project *, maker_bytes, maker_buffer *);
-    using StartCamFn = maker_status (*)(maker_project *, maker_bytes, maker_task **);
+    using ProjectStartTaskFn = maker_status (*)(maker_project *, maker_bytes, maker_task **);
+    using SdkStartTaskFn = maker_status (*)(maker_sdk *, maker_bytes, maker_task **);
     using TaskPollFn = maker_status (*)(maker_task *, maker_buffer *);
     using TaskCancelFn = maker_status (*)(maker_task *);
     using TaskTakePlanFn = maker_status (*)(maker_task *, maker_buffer *);
@@ -41,7 +51,10 @@ private:
 
     bool load();
     bool ensureSdk();
+    PortResult openProject(const QString &directory, bool create);
+    PortResult projectRequest(ProjectRequestFn function, const QJsonObject &request);
     PortResult jsonResult(maker_status status, maker_buffer &buffer);
+    PortResult archivePayload(const QString &path);
     PortResult failure(maker_status status);
     QString lastError();
     void releaseProject();
@@ -54,14 +67,24 @@ private:
     maker_sdk *m_sdk = nullptr;
     maker_project *m_project = nullptr;
     maker_task *m_task = nullptr;
+    enum class TaskKind { None, Cam, ExportArchive, ImportArchive };
+    TaskKind m_taskKind = TaskKind::None;
+    QString m_taskPath;
+    QString m_importRoot;
     AbiVersionFn m_getAbiVersion = nullptr;
     SdkCreateFn m_sdkCreate = nullptr;
     SdkReleaseFn m_sdkRelease = nullptr;
     ProjectOpenFn m_projectOpen = nullptr;
     ProjectReleaseFn m_projectRelease = nullptr;
     ProjectJsonFn m_projectScene = nullptr;
+    ProjectJsonFn m_projectCheck = nullptr;
+    ProjectRequestFn m_projectRefresh = nullptr;
     ProjectRequestFn m_projectApply = nullptr;
-    StartCamFn m_startCam = nullptr;
+    ProjectRequestFn m_projectSave = nullptr;
+    ProjectRequestFn m_projectCheckout = nullptr;
+    ProjectStartTaskFn m_startCam = nullptr;
+    ProjectStartTaskFn m_startExportArchive = nullptr;
+    SdkStartTaskFn m_startImportArchive = nullptr;
     TaskPollFn m_taskPoll = nullptr;
     TaskCancelFn m_taskCancel = nullptr;
     TaskTakePlanFn m_taskTakePlan = nullptr;

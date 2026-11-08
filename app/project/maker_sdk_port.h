@@ -35,9 +35,18 @@ public:
     virtual PortResult createProject(const QString &directory) = 0;
     virtual PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) = 0;
     virtual PortResult snapshot() = 0;
+    virtual PortResult checkProject() = 0;
+    virtual PortResult refreshProject(std::uint64_t expectedRevision,
+                                      const QString &workspaceBaseToken) = 0;
+    virtual PortResult saveProject(std::uint64_t expectedRevision) = 0;
+    virtual PortResult checkoutProject(std::uint64_t expectedRevision) = 0;
     virtual PortResult startCam(std::uint64_t revision, const QJsonObject &context) = 0;
     virtual PortResult pollCam() = 0;
     virtual PortResult cancelCam() = 0;
+    virtual PortResult startExportArchive(const QString &destination) = 0;
+    virtual PortResult startImportArchive(const QString &archive, const QString &root) = 0;
+    virtual PortResult pollArchive() = 0;
+    virtual PortResult cancelArchive() = 0;
 };
 
 class UnavailableMakerSdkPort final : public MakerSdkPort {
@@ -49,9 +58,17 @@ public:
     PortResult createProject(const QString &) override { return unavailable(); }
     PortResult applyCommands(std::uint64_t, const QJsonObject &) override { return unavailable(); }
     PortResult snapshot() override { return unavailable(); }
+    PortResult checkProject() override { return unavailable(); }
+    PortResult refreshProject(std::uint64_t, const QString &) override { return unavailable(); }
+    PortResult saveProject(std::uint64_t) override { return unavailable(); }
+    PortResult checkoutProject(std::uint64_t) override { return unavailable(); }
     PortResult startCam(std::uint64_t, const QJsonObject &) override { return unavailable(); }
     PortResult pollCam() override { return unavailable(); }
     PortResult cancelCam() override { return unavailable(); }
+    PortResult startExportArchive(const QString &) override { return unavailable(); }
+    PortResult startImportArchive(const QString &, const QString &) override { return unavailable(); }
+    PortResult pollArchive() override { return unavailable(); }
+    PortResult cancelArchive() override { return unavailable(); }
 
 private:
     static PortResult unavailable()

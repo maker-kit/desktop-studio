@@ -1,5 +1,8 @@
 #include "app/project/maker_sdk_adapter.h"
 
+#include <QCryptographicHash>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QThread>
 
@@ -67,17 +70,31 @@ std::uint32_t MakerSdkAdapter::abiVersion() const { return m_abiVersion; }
 
 PortResult MakerSdkAdapter::createProject(const QString &directory)
 {
+    return openProject(directory, true);
+}
+
+PortResult MakerSdkAdapter::openProject(const QString &directory, bool create)
+{
     if (!ensureSdk())
         return PortResult::failure(QStringLiteral("sdk_unavailable"), providerName());
-    releaseTask();
-    releaseProject();
+    if (m_task)
+        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("maker-sdk 后台任务仍在运行"));
     const auto request = QJsonDocument(QJsonObject{{QStringLiteral("schemaVersion"), 1},
                                                     {QStringLiteral("root"), directory},
-                                                    {QStringLiteral("create"), true}})
+                                                    {QStringLiteral("create"), create}})
                              .toJson(QJsonDocument::Compact);
+    maker_project *nextProject = nullptr;
     maker_buffer output{};
-    const auto status = m_projectOpen(m_sdk, bytes(request), &m_project, &output);
-    return jsonResult(status, output);
+    const auto status = m_projectOpen(m_sdk, bytes(request), &nextProject, &output);
+    auto result = jsonResult(status, output);
+    if (!result.ok) {
+        if (nextProject)
+            m_projectRelease(nextProject);
+        return result;
+    }
+    releaseProject();
+    m_project = nextProject;
+    return result;
 }
 
 PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch)
@@ -101,6 +118,46 @@ PortResult MakerSdkAdapter::snapshot()
     return jsonResult(m_projectScene(m_project, &output), output);
 }
 
+PortResult MakerSdkAdapter::checkProject()
+{
+    if (!m_project)
+        return PortResult::failure(QStringLiteral("no_project"), QStringLiteral("尚未打开 maker-sdk 工程"));
+    maker_buffer output{};
+    return jsonResult(m_projectCheck(m_project, &output), output);
+}
+
+PortResult MakerSdkAdapter::refreshProject(std::uint64_t expectedRevision,
+                                           const QString &workspaceBaseToken)
+{
+    return projectRequest(m_projectRefresh,
+                          {{QStringLiteral("schemaVersion"), 1},
+                           {QStringLiteral("expectedRevision"), static_cast<qint64>(expectedRevision)},
+                           {QStringLiteral("workspaceBaseToken"), workspaceBaseToken}});
+}
+
+PortResult MakerSdkAdapter::saveProject(std::uint64_t expectedRevision)
+{
+    return projectRequest(m_projectSave,
+                          {{QStringLiteral("schemaVersion"), 1},
+                           {QStringLiteral("expectedRevision"), static_cast<qint64>(expectedRevision)}});
+}
+
+PortResult MakerSdkAdapter::checkoutProject(std::uint64_t expectedRevision)
+{
+    return projectRequest(m_projectCheckout,
+                          {{QStringLiteral("schemaVersion"), 1},
+                           {QStringLiteral("expectedRevision"), static_cast<qint64>(expectedRevision)}});
+}
+
+PortResult MakerSdkAdapter::projectRequest(ProjectRequestFn function, const QJsonObject &request)
+{
+    if (!m_project)
+        return PortResult::failure(QStringLiteral("no_project"), QStringLiteral("尚未打开 maker-sdk 工程"));
+    const auto requestBytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
+    maker_buffer output{};
+    return jsonResult(function(m_project, bytes(requestBytes), &output), output);
+}
+
 PortResult MakerSdkAdapter::startCam(std::uint64_t revision, const QJsonObject &context)
 {
     if (!m_project)
@@ -118,12 +175,13 @@ PortResult MakerSdkAdapter::startCam(std::uint64_t revision, const QJsonObject &
     const auto status = m_startCam(m_project, bytes(requestBytes), &m_task);
     if (status != MAKER_STATUS_OK)
         return failure(status);
+    m_taskKind = TaskKind::Cam;
     return PortResult::success({{QStringLiteral("state"), QStringLiteral("running")}});
 }
 
 PortResult MakerSdkAdapter::pollCam()
 {
-    if (!m_task)
+    if (!m_task || m_taskKind != TaskKind::Cam)
         return PortResult::failure(QStringLiteral("no_task"), QStringLiteral("没有 CAM 任务"));
     maker_buffer output{};
     auto result = jsonResult(m_taskPoll(m_task, &output), output);
@@ -138,8 +196,10 @@ PortResult MakerSdkAdapter::pollCam()
         result.payload[QStringLiteral("plan")] = plan.payload;
         result.payload[QStringLiteral("planId")] = result.payload.value(QStringLiteral("planHash"));
         releaseTask();
+        m_taskKind = TaskKind::None;
     } else if (state == QStringLiteral("failed") || state == QStringLiteral("cancelled")) {
         releaseTask();
+        m_taskKind = TaskKind::None;
     }
     return result;
 }
@@ -148,8 +208,107 @@ PortResult MakerSdkAdapter::cancelCam()
 {
     if (!m_task)
         return PortResult::success();
+    if (m_taskKind != TaskKind::Cam)
+        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("当前运行的不是 CAM 任务"));
     const auto status = m_taskCancel(m_task);
     return status == MAKER_STATUS_OK ? PortResult::success() : failure(status);
+}
+
+PortResult MakerSdkAdapter::startExportArchive(const QString &destination)
+{
+    if (!m_project)
+        return PortResult::failure(QStringLiteral("no_project"), QStringLiteral("尚未打开 maker-sdk 工程"));
+    if (m_task)
+        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("已有 maker-sdk 后台任务正在运行"));
+    const auto request = QJsonDocument(QJsonObject{{QStringLiteral("schemaVersion"), 1},
+                                                    {QStringLiteral("destination"), destination}})
+                             .toJson(QJsonDocument::Compact);
+    const auto status = m_startExportArchive(m_project, bytes(request), &m_task);
+    if (status != MAKER_STATUS_OK)
+        return failure(status);
+    m_taskKind = TaskKind::ExportArchive;
+    m_taskPath = destination;
+    return PortResult::success({{QStringLiteral("state"), QStringLiteral("running")}});
+}
+
+PortResult MakerSdkAdapter::startImportArchive(const QString &archive, const QString &root)
+{
+    if (!ensureSdk())
+        return PortResult::failure(QStringLiteral("sdk_unavailable"), providerName());
+    if (m_task)
+        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("已有 maker-sdk 后台任务正在运行"));
+    const auto request = QJsonDocument(QJsonObject{{QStringLiteral("schemaVersion"), 1},
+                                                    {QStringLiteral("archive"), archive},
+                                                    {QStringLiteral("root"), root}})
+                             .toJson(QJsonDocument::Compact);
+    const auto status = m_startImportArchive(m_sdk, bytes(request), &m_task);
+    if (status != MAKER_STATUS_OK)
+        return failure(status);
+    m_taskKind = TaskKind::ImportArchive;
+    m_taskPath = archive;
+    m_importRoot = root;
+    return PortResult::success({{QStringLiteral("state"), QStringLiteral("running")}});
+}
+
+PortResult MakerSdkAdapter::pollArchive()
+{
+    if (!m_task || (m_taskKind != TaskKind::ExportArchive && m_taskKind != TaskKind::ImportArchive))
+        return PortResult::failure(QStringLiteral("no_task"), QStringLiteral("没有归档任务"));
+    maker_buffer output{};
+    auto result = jsonResult(m_taskPoll(m_task, &output), output);
+    if (!result.ok)
+        return result;
+    const auto state = result.payload.value(QStringLiteral("state")).toString();
+    if (state == QStringLiteral("running") || state == QStringLiteral("queued"))
+        return result;
+
+    const auto completedKind = m_taskKind;
+    const auto completedPath = m_taskPath;
+    const auto importedRoot = m_importRoot;
+    releaseTask();
+    m_taskKind = TaskKind::None;
+    m_taskPath.clear();
+    m_importRoot.clear();
+    if (state != QStringLiteral("succeeded"))
+        return result;
+    if (completedKind == TaskKind::ExportArchive)
+        return archivePayload(completedPath);
+
+    auto opened = openProject(importedRoot, false);
+    if (opened.ok) {
+        opened.payload[QStringLiteral("state")] = QStringLiteral("succeeded");
+        opened.payload[QStringLiteral("operation")] = QStringLiteral("importArchive");
+        opened.payload[QStringLiteral("archivePath")] = completedPath;
+        opened.payload[QStringLiteral("root")] = importedRoot;
+    }
+    return opened;
+}
+
+PortResult MakerSdkAdapter::cancelArchive()
+{
+    if (!m_task)
+        return PortResult::success();
+    if (m_taskKind != TaskKind::ExportArchive && m_taskKind != TaskKind::ImportArchive)
+        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("当前运行的不是归档任务"));
+    const auto status = m_taskCancel(m_task);
+    return status == MAKER_STATUS_OK ? PortResult::success() : failure(status);
+}
+
+PortResult MakerSdkAdapter::archivePayload(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return PortResult::failure(QStringLiteral("io_error"), QStringLiteral("无法读取导出的工程归档"));
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    while (!file.atEnd())
+        hash.addData(file.read(1024 * 1024));
+    const auto size = file.size();
+    return PortResult::success({{QStringLiteral("state"), QStringLiteral("succeeded")},
+                                {QStringLiteral("operation"), QStringLiteral("exportArchive")},
+                                {QStringLiteral("archivePath"), path},
+                                {QStringLiteral("sha256"), QString::fromLatin1(hash.result().toHex())},
+                                {QStringLiteral("sizeBytes"), size},
+                                {QStringLiteral("formatVersion"), 3}});
 }
 
 bool MakerSdkAdapter::load()
@@ -164,8 +323,14 @@ bool MakerSdkAdapter::load()
         && resolve(m_library, "maker_project_open", m_projectOpen)
         && resolve(m_library, "maker_project_release", m_projectRelease)
         && resolve(m_library, "maker_project_scene", m_projectScene)
+        && resolve(m_library, "maker_project_check", m_projectCheck)
+        && resolve(m_library, "maker_project_refresh", m_projectRefresh)
         && resolve(m_library, "maker_project_apply", m_projectApply)
+        && resolve(m_library, "maker_project_save", m_projectSave)
+        && resolve(m_library, "maker_project_checkout", m_projectCheckout)
         && resolve(m_library, "maker_project_start_cam", m_startCam)
+        && resolve(m_library, "maker_project_start_export_archive", m_startExportArchive)
+        && resolve(m_library, "maker_sdk_start_import_archive", m_startImportArchive)
         && resolve(m_library, "maker_task_poll", m_taskPoll)
         && resolve(m_library, "maker_task_cancel", m_taskCancel)
         && resolve(m_library, "maker_task_take_plan", m_taskTakePlan)

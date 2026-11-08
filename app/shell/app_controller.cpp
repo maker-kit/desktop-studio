@@ -37,6 +37,24 @@ AppController::AppController(QObject *parent)
             [this](const QString &, const QString &message) { showToast(message); });
     connect(&m_agent, &agent::AgentSession::hostToolRequested,
             this, &AppController::executeHostTool);
+    connect(&m_project, &project::ProjectSession::hostOperationFinished, this,
+            [this](const QString &requestId, bool ok, const QString &code,
+                   const QString &message, const QJsonObject &payload) {
+        if (ok) {
+            m_agent.completeHostTool(requestId,
+                {{QStringLiteral("ok"), true},
+                 {QStringLiteral("content"), payload},
+                 {QStringLiteral("summary"), QStringLiteral("maker-sdk project operation completed")},
+                 {QStringLiteral("metadata"), QJsonObject{{QStringLiteral("source"), QStringLiteral("maker-sdk")}}}});
+        } else {
+            m_agent.completeHostTool(requestId,
+                {{QStringLiteral("ok"), false},
+                 {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), code},
+                                                        {QStringLiteral("message"), message},
+                                                        {QStringLiteral("retryable"), code == QStringLiteral("revision_conflict")},
+                                                        {QStringLiteral("details"), QJsonObject{}}}}});
+        }
+    });
 }
 
 project::ProjectSession *AppController::project() { return &m_project; }
@@ -121,13 +139,14 @@ void AppController::showToast(const QString &message)
 }
 
 void AppController::executeHostTool(const QString &requestId, const QString &tool,
-                                    const QJsonObject &)
+                                    const QJsonObject &arguments)
 {
     QJsonObject content;
     if (tool == QStringLiteral("mako__studio__status")) {
         content = {{QStringLiteral("project"), m_project.title()},
                    {QStringLiteral("revision"), static_cast<qint64>(m_project.revision())},
                    {QStringLiteral("maker_sdk_available"), m_project.sdkAvailable()},
+                   {QStringLiteral("workspace_state"), m_project.workspaceState()},
                    {QStringLiteral("layout_locked"), m_layout.locked()},
                    {QStringLiteral("cam_state"), m_process.state()}};
     } else if (tool == QStringLiteral("mako__device__status")) {
@@ -139,11 +158,48 @@ void AppController::executeHostTool(const QString &requestId, const QString &too
         content = {{QStringLiteral("state"), m_community.state()},
                    {QStringLiteral("configured"), m_community.configured()},
                    {QStringLiteral("loaded_work_count"), m_community.works().size()}};
+    } else if (tool == QStringLiteral("mako__project__apply")) {
+        const auto accepted = m_project.applyHostEdits(
+            requestId,
+            arguments.value(QStringLiteral("expected_revision")).toInteger(),
+            arguments.value(QStringLiteral("edits")).toArray());
+        if (accepted)
+            return;
+        content = {{QStringLiteral("error"), QStringLiteral("project or arguments unavailable")}};
+    } else if (tool == QStringLiteral("mako__project__scene")) {
+        if (m_project.snapshotHostProject(requestId))
+            return;
+        content = {{QStringLiteral("error"), QStringLiteral("project unavailable")}};
+    } else if (tool == QStringLiteral("mako__project__check")) {
+        if (m_project.checkHostWorkspace(requestId))
+            return;
+        content = {{QStringLiteral("error"), QStringLiteral("project unavailable")}};
+    } else if (tool == QStringLiteral("mako__project__checkout")) {
+        if (m_project.checkoutHostWorkspace(
+                requestId, arguments.value(QStringLiteral("expected_revision")).toInteger()))
+            return;
+        content = {{QStringLiteral("error"), QStringLiteral("project or revision unavailable")}};
+    } else if (tool == QStringLiteral("mako__project__refresh")) {
+        if (m_project.refreshHostWorkspace(
+                requestId,
+                arguments.value(QStringLiteral("expected_revision")).toInteger(),
+                arguments.value(QStringLiteral("workspace_base_token")).toString()))
+            return;
+        content = {{QStringLiteral("error"), QStringLiteral("project or workspace token unavailable")}};
     } else {
         m_agent.completeHostTool(requestId,
             {{QStringLiteral("ok"), false},
              {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("tool_not_available")},
                                                     {QStringLiteral("message"), QStringLiteral("宿主未注册该能力")},
+                                                    {QStringLiteral("retryable"), false},
+                                                    {QStringLiteral("details"), QJsonObject{}}}}});
+        return;
+    }
+    if (content.contains(QStringLiteral("error"))) {
+        m_agent.completeHostTool(requestId,
+            {{QStringLiteral("ok"), false},
+             {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("invalid_host_request")},
+                                                    {QStringLiteral("message"), content.value(QStringLiteral("error")).toString()},
                                                     {QStringLiteral("retryable"), false},
                                                     {QStringLiteral("details"), QJsonObject{}}}}});
         return;
