@@ -1,0 +1,66 @@
+#pragma once
+
+#include <QObject>
+#include <QJsonObject>
+#include <QString>
+#include <QThread>
+
+#include <memory>
+
+namespace cavo::device { class IotAppWorker; }
+
+namespace cavo::device {
+
+class DeviceSession final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString connectionState READ connectionState NOTIFY stateChanged)
+    Q_PROPERTY(QString statusLabel READ statusLabel NOTIFY stateChanged)
+    Q_PROPERTY(bool cameraAvailable READ cameraAvailable NOTIFY stateChanged)
+    Q_PROPERTY(QString jobPhase READ jobPhase NOTIFY jobChanged)
+    Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobChanged)
+    Q_PROPERTY(bool configured READ configured CONSTANT)
+
+public:
+    explicit DeviceSession(QObject *parent = nullptr);
+    ~DeviceSession() override;
+
+    [[nodiscard]] QString connectionState() const;
+    [[nodiscard]] QString statusLabel() const;
+    [[nodiscard]] bool cameraAvailable() const;
+    [[nodiscard]] QString jobPhase() const;
+    [[nodiscard]] int jobProgress() const;
+    [[nodiscard]] bool configured() const;
+
+    Q_INVOKABLE void connectDevice();
+    Q_INVOKABLE void disconnectDevice();
+    Q_INVOKABLE void capturePhoto(const QJsonObject &captureRequest = {});
+    Q_INVOKABLE void startJob(const QJsonObject &jobRequest = {});
+    void setAdapterUnavailable(QString reason);
+
+signals:
+    void stateChanged();
+    void jobChanged();
+    void operationRejected(const QString &code, const QString &message);
+    void photoReady(const QString &label, bool calibrationValid);
+
+    void connectRequested();
+    void closeRequested();
+    void mainRequest(const QString &method, const QJsonObject &params);
+    void cameraRequest(const QString &method, const QJsonObject &params);
+
+private:
+    void rejectUnavailable(const QString &operation);
+    void handleMessage(const QString &channel, const QJsonObject &message);
+    void handleFailure(const QString &code, const QString &message);
+
+    QThread m_workerThread;
+    IotAppWorker *m_worker = nullptr;
+    QString m_connectionState = QStringLiteral("unavailable");
+    QString m_statusLabel = QStringLiteral("IoT App SDK 原生边界尚未连接");
+    QString m_jobPhase = QStringLiteral("none");
+    int m_jobProgress = -1;
+    bool m_cameraAvailable = false;
+    bool m_configured = false;
+};
+
+} // namespace cavo::device

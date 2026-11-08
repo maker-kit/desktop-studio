@@ -1,0 +1,270 @@
+#include "app/agent/mako_worker.h"
+#include "app/canvas/batch_canvas.h"
+#include "app/layout/layout_session.h"
+#include "app/process/process_session.h"
+#include "app/project/project_session.h"
+#include "app/project/maker_sdk_adapter.h"
+
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QSignalSpy>
+#include <QSGNode>
+#include <QTemporaryDir>
+#include <QTest>
+
+using cavo::project::MakerSdkPort;
+using cavo::project::PortResult;
+
+class FakeMakerSdkPort final : public MakerSdkPort {
+public:
+    bool available() const override { return true; }
+    QString providerName() const override { return QStringLiteral("test-maker-sdk"); }
+    std::uint32_t abiVersion() const override { return 1; }
+
+    PortResult createProject(const QString &) override
+    {
+        revision = 1;
+        return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)}});
+    }
+
+    PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &) override
+    {
+        if (expectedRevision != revision)
+            return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        ++revision;
+        return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)}});
+    }
+
+    PortResult snapshot() override { return PortResult::success(); }
+
+    PortResult startCam(std::uint64_t expectedRevision, const QJsonObject &) override
+    {
+        if (expectedRevision != revision)
+            return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        camRunning = true;
+        return PortResult::success({{QStringLiteral("state"), QStringLiteral("running")}});
+    }
+
+    PortResult pollCam() override
+    {
+        if (!camRunning)
+            return PortResult::failure(QStringLiteral("no_task"), QStringLiteral("no task"));
+        camRunning = false;
+        return PortResult::success({{QStringLiteral("state"), QStringLiteral("succeeded")},
+                                    {QStringLiteral("planId"), QStringLiteral("plan-1")},
+                                    {QStringLiteral("planHash"), QString(64, QLatin1Char('a'))},
+                                    {QStringLiteral("physicalMachine"), false},
+                                    {QStringLiteral("validation"), QStringLiteral("virtual-runtime-only")}});
+    }
+
+    PortResult cancelCam() override { camRunning = false; return PortResult::success(); }
+
+    std::uint64_t revision = 0;
+    bool camRunning = false;
+};
+
+class SessionTests final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void projectRevisionIsMonotonic();
+    void unavailablePortNeverReportsSuccess();
+    void layoutRequiresPhotoCalibrationAndMaterial();
+    void materialMoveInvalidatesLock();
+    void camBecomesStaleAfterInvalidation();
+    void canvasNodeCountIsIndependentOfMaterialCount();
+    void makoHostToolsRegisterThroughRealLibrary();
+    void makerSdkCreatesAndReadsRealProject();
+    void makerSdkGeneratesVirtualCam();
+};
+
+void SessionTests::projectRevisionIsMonotonic()
+{
+    cavo::project::ProjectSession session(std::make_unique<FakeMakerSdkPort>());
+    QVERIFY(session.createProject(QStringLiteral("/tmp/nameplate")));
+    QTRY_COMPARE(session.revision(), 1ULL);
+    QVERIFY(session.applyCommand(QStringLiteral("object.add")));
+    QTRY_COMPARE(session.revision(), 2ULL);
+    QVERIFY(session.dirty());
+}
+
+void SessionTests::unavailablePortNeverReportsSuccess()
+{
+    cavo::project::ProjectSession session(std::make_unique<cavo::project::UnavailableMakerSdkPort>());
+    QSignalSpy failure(&session, &cavo::project::ProjectSession::commandFailed);
+    QVERIFY(!session.createProject(QStringLiteral("/tmp/nameplate")));
+    QCOMPARE(session.revision(), 0ULL);
+    QCOMPARE(failure.size(), 1);
+    QCOMPARE(failure.first().first().toString(), QStringLiteral("sdk_unavailable"));
+}
+
+void SessionTests::layoutRequiresPhotoCalibrationAndMaterial()
+{
+    cavo::layout::LayoutSession layout;
+    QVERIFY(!layout.canLock());
+    layout.addMaterial();
+    QVERIFY(!layout.canLock());
+    layout.setPhoto(QStringLiteral("camera-a / workspace-a"), false);
+    QVERIFY(!layout.canLock());
+    layout.setPhoto(QStringLiteral("camera-a / workspace-a"), true);
+    QVERIFY(layout.canLock());
+    layout.confirmPlacement();
+    QVERIFY(layout.locked());
+}
+
+void SessionTests::materialMoveInvalidatesLock()
+{
+    cavo::layout::LayoutSession layout;
+    layout.addMaterial();
+    layout.setPhoto(QStringLiteral("camera-a"), true);
+    layout.confirmPlacement();
+    QVERIFY(layout.locked());
+    layout.unlockPlacement();
+    QVERIFY(!layout.locked());
+    QVERIFY(layout.moveMaterial(0, 2.0, 3.0));
+}
+
+void SessionTests::camBecomesStaleAfterInvalidation()
+{
+    cavo::process::ProcessSession process;
+    process.markReady(QStringLiteral("plan-1"), QString(64, QLatin1Char('a')), true,
+                      QStringLiteral("physical-profile-v1"));
+    QVERIFY(process.canStart());
+    process.invalidate(QStringLiteral("project changed"));
+    QVERIFY(process.stale());
+    QVERIFY(!process.canStart());
+}
+
+class TestBatchCanvas final : public cavo::canvas::BatchCanvas {
+public:
+    using BatchCanvas::updatePaintNode;
+};
+
+void SessionTests::canvasNodeCountIsIndependentOfMaterialCount()
+{
+    TestBatchCanvas canvas;
+    canvas.setWidth(1000);
+    canvas.setHeight(700);
+
+    QVariantList one{{QVariantMap{{QStringLiteral("x"), 20.0}, {QStringLiteral("y"), 20.0},
+                                  {QStringLiteral("width"), 80.0}, {QStringLiteral("height"), 40.0}}}};
+    canvas.setMaterialRects(one);
+    auto *oneNode = canvas.updatePaintNode(nullptr, nullptr);
+    const auto oneCount = oneNode->childCount();
+    delete oneNode;
+
+    QVariantList many;
+    for (int index = 0; index < 500; ++index) {
+        many.append(QVariantMap{{QStringLiteral("x"), (index % 10) * 35.0},
+                                {QStringLiteral("y"), (index / 10) * 5.0},
+                                {QStringLiteral("width"), 30.0},
+                                {QStringLiteral("height"), 4.0}});
+    }
+    canvas.setMaterialRects(many);
+    auto *manyNode = canvas.updatePaintNode(nullptr, nullptr);
+    const auto manyCount = manyNode->childCount();
+    delete manyNode;
+
+    QCOMPARE(oneCount, 3);
+    QCOMPARE(manyCount, oneCount);
+}
+
+void SessionTests::makoHostToolsRegisterThroughRealLibrary()
+{
+    const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKO_LIBRARY);
+    if (!QFileInfo::exists(libraryPath))
+        QSKIP("mako-core debug library is not built");
+    QTemporaryDir taskDirectory;
+    QTemporaryDir workspaceDirectory;
+    QVERIFY(taskDirectory.isValid());
+    QVERIFY(workspaceDirectory.isValid());
+    QJsonObject tool{{QStringLiteral("name"), QStringLiteral("mako__studio__status")},
+                     {QStringLiteral("description"), QStringLiteral("Read status")},
+                     {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
+                     {QStringLiteral("effect"), QStringLiteral("read_only")},
+                     {QStringLiteral("timeout_ms"), 5000}};
+    QJsonObject manifest{{QStringLiteral("schema_version"), 1},
+                         {QStringLiteral("provider"), QStringLiteral("mako-tools")},
+                         {QStringLiteral("tools"), QJsonArray{tool}}};
+    cavo::agent::MakoWorker worker({libraryPath, taskDirectory.path(), workspaceDirectory.path(), manifest});
+    QSignalSpy ready(&worker, &cavo::agent::MakoWorker::ready);
+    QSignalSpy failed(&worker, &cavo::agent::MakoWorker::failed);
+    const auto previousKey = qgetenv("MAKO_API_KEY");
+    qputenv("MAKO_API_KEY", "local-contract-test-key");
+    worker.initializeRuntime();
+    if (previousKey.isNull())
+        qunsetenv("MAKO_API_KEY");
+    else
+        qputenv("MAKO_API_KEY", previousKey);
+    QCOMPARE(failed.size(), 0);
+    QCOMPARE(ready.size(), 1);
+    worker.close();
+}
+
+void SessionTests::makerSdkCreatesAndReadsRealProject()
+{
+    const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY);
+    if (!QFileInfo::exists(libraryPath))
+        QSKIP("maker-sdk release library is not built");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::project::MakerSdkAdapter adapter(libraryPath);
+    QVERIFY2(adapter.available(), qPrintable(adapter.providerName()));
+    QCOMPARE(adapter.abiVersion() >> 16, 1U);
+    const auto created = adapter.createProject(directory.path() + QStringLiteral("/project"));
+    QVERIFY2(created.ok, qPrintable(created.message));
+    QCOMPARE(created.payload.value(QStringLiteral("schemaVersion")).toInt(), 1);
+    QCOMPARE(created.payload.value(QStringLiteral("revision")).toInt(), 1);
+    const auto scene = adapter.snapshot();
+    QVERIFY2(scene.ok, qPrintable(scene.message));
+    QCOMPARE(scene.payload.value(QStringLiteral("schemaVersion")).toInt(), 1);
+    QCOMPARE(scene.payload.value(QStringLiteral("revision")).toInt(), 1);
+    QVERIFY(scene.payload.value(QStringLiteral("scene")).isObject());
+}
+
+void SessionTests::makerSdkGeneratesVirtualCam()
+{
+    const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY);
+    if (!QFileInfo::exists(libraryPath))
+        QSKIP("maker-sdk release library is not built");
+    QTemporaryDir directory;
+    cavo::project::MakerSdkAdapter adapter(libraryPath);
+    QVERIFY(adapter.createProject(directory.path() + QStringLiteral("/cam-project")).ok);
+    QJsonObject object{{QStringLiteral("id"), QStringLiteral("border")},
+                       {QStringLiteral("layerId"), QStringLiteral("layer-default")},
+                       {QStringLiteral("name"), QStringLiteral("border")},
+                       {QStringLiteral("transform"), QJsonArray{1.0, 0.0, 0.0, 1.0, 20.0, 20.0}},
+                       {QStringLiteral("output"), true},
+                       {QStringLiteral("kind"), QStringLiteral("path")},
+                       {QStringLiteral("d"), QStringLiteral("M0 0 L80 0 L80 40 L0 40 Z")},
+                       {QStringLiteral("fillRule"), QStringLiteral("nonzero")},
+                       {QStringLiteral("laser"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("cut")},
+                                                             {QStringLiteral("powerPercent"), 20.0},
+                                                             {QStringLiteral("feedMmMin"), 800.0},
+                                                             {QStringLiteral("repeat"), 1},
+                                                             {QStringLiteral("airAssist"), false}}}};
+    const auto applied = adapter.applyCommands(1, {{QStringLiteral("edits"), QJsonArray{
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                    {QStringLiteral("object"), object}}}}});
+    QVERIFY2(applied.ok, qPrintable(applied.message));
+    QCOMPARE(applied.payload.value(QStringLiteral("revision")).toInt(), 2);
+    const auto started = adapter.startCam(2, {{QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
+                                               {QStringLiteral("profileVersion"), QStringLiteral("1")}});
+    QVERIFY2(started.ok, qPrintable(started.message));
+    cavo::project::PortResult polled;
+    for (int attempt = 0; attempt < 1000; ++attempt) {
+        polled = adapter.pollCam();
+        QVERIFY2(polled.ok, qPrintable(polled.message));
+        if (polled.payload.value(QStringLiteral("state")).toString() != QStringLiteral("running"))
+            break;
+        QTest::qWait(1);
+    }
+    QCOMPARE(polled.payload.value(QStringLiteral("state")).toString(), QStringLiteral("succeeded"));
+    QCOMPARE(polled.payload.value(QStringLiteral("physicalMachine")).toBool(), false);
+    QCOMPARE(polled.payload.value(QStringLiteral("validation")).toString(),
+             QStringLiteral("virtual-runtime-only"));
+    QVERIFY(polled.payload.value(QStringLiteral("planHash")).toString().startsWith(QStringLiteral("sha256:")));
+}
+
+QTEST_MAIN(SessionTests)
+#include "session_tests.moc"

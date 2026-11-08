@@ -1,6 +1,6 @@
 # Cavo Qt6 一期：2D 铭牌闭环规格
 
-状态：待总架构整份审核。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格；本轮只写规格，不实现。旧 Electron 版本已归档到 [`past/v1/`](../../../past/v1/README.md)，仅作行为、测试和 IoT 闭环参考。
+状态：总架构已整份审核并放行实现。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格。旧 Electron 版本已归档到 [`past/v1/`](../../../past/v1/README.md)，仅作行为、测试和 IoT 闭环参考。
 
 共享视觉规则统一引用 [`maker-kit/docs/design/ui/README.md`](../../../../docs/design/ui/README.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
 
@@ -224,7 +224,7 @@ app/
 
 ## 7. Qt 模块、依赖与分发审核
 
-提议代码基线为 Qt `6.8.3` 开源发行版；实现前必须用官方源码包元数据再次确认精确版本、校验值和每个实际模块/插件许可证。变更 Qt 版本、静态链接或增加模块视为依赖/分发变更，重新审核。
+代码基线为本机构建已验证的 Qt `6.12.0` 开源发行版（Homebrew 前缀 `/opt/homebrew`）；发布前必须用官方源码包元数据再次确认精确版本、校验值和每个实际模块/插件许可证。变更 Qt 版本、静态链接或增加模块视为依赖/分发变更，重新审核。
 
 | 模块 | 一期用途与必要性 | 许可证方向 | 传递/插件与替代 |
 | --- | --- | --- | --- |
@@ -288,7 +288,7 @@ app/
 ## 10. 实现任务
 
 - [ ] 冻结四个跨域契约：maker-sdk C ABI、mako host tools、IoT 相机/状态、community 产物引用；未决项由总架构统一。
-- [ ] 建立 Qt 6.8.3 CMake 应用骨架、module allowlist、动态分发与许可清单，不修改或依赖 `past/v1`。
+- [ ] 建立 Qt 6.12.0 CMake 应用骨架、module allowlist、动态分发与许可清单，不修改或依赖 `past/v1`。
 - [ ] 实现 ProjectSession、revision、原子 command、AI 候选区、check/refresh 和 CAM stale 规则。
 - [ ] 实现自定义 QQuickItem、批量 Scene Graph、输入预览与对象摘要 model。
 - [ ] 接 maker-sdk 的文字/图片/轮廓、布局、CAM、预览和归档能力；Qt 不实现算法。
@@ -306,7 +306,7 @@ app/
 2. **mako-core**：宿主工具注册与异步结果回传方式、tool effect/权限语义、环境清理和 C ABI threading；不得退回 Electron adapter 特有方案。
 3. **IoT**：相机 capability、拍照/照片引用、标定 transform/有效性/失效事件、Qt 可消费的 app SDK native boundary；当前缺口不能由 UI 补假实现。
 4. **maker-cloud**：社区作品产物的上传/下载、hash、格式版本、预览引用和授权续期；确认现有 `work.list/get/publish` 的 additive 契约。
-5. **Qt**：确认 6.8.3 与实际构建机/发布目标兼容，并审核 Qt Network、Qt Multimedia 的实际 TLS/audio plugins；若插件许可不满足则替换具体 adapter，不改变领域端口。
+5. **Qt**：已确认 6.12.0 与当前构建机兼容；仍需审核 Qt Network、Qt Multimedia 的实际 TLS/audio plugins；若插件许可不满足则替换具体 adapter，不改变领域端口。
 6. **设备/CAM**：由 maker-sdk 与 IoT 共同冻结设备能力快照如何进入 CAM，以及 capability revision 变化的失效语义。
 
 以上未决项不阻止 Qt UI/application service 以 fake port 开始纵向实现，但任何跨域真实验收必须等待权威契约，且 fake 结果只能标为测试数据。

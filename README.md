@@ -4,7 +4,8 @@ maker-desktop 正在以 **Qt 6 + Qt Quick/QML 自绘**重新实现。一期聚�
 
 当前状态：
 
-- 新版 Qt 产品尚未实现，不存在可运行的 Qt 启动命令。
+- Qt 6.12.0 原生应用骨架、QML 主壳、批量 Scene Graph 画布和领域状态机已经可构建运行。
+- maker-sdk ABI major 1 与 mako-core host-tools 已接入真实动态库；IoT App C ABI 与 community MCP 已有 Qt application service adapter。缺少运行配置或上游能力时界面明确显示不可用，不生成假成功。
 - 一期产品、Qt 宿主和跨域接缝见 [`docs/spec/qt-nameplate-mvp/README.md`](docs/spec/qt-nameplate-mvp/README.md)。
 - 共享视觉与交互规范见 [`../docs/design/ui/README.md`](../docs/design/ui/README.md)。
 - Electron + React + PixiJS 旧基线已归档到 [`past/v1/`](past/v1/README.md)，不再是仓库根入口。
@@ -16,3 +17,16 @@ Cavo 是轻快、明亮、以作品为中心的创作伙伴，不靠禁用占位
 一期只做 2D CAD/CAM、设备照片/标定、多材料布局、IoT 和 AI。Qt Quick 3D、WebEngine、三维内雕与桌子装配不进入一期；普通二维 G-code 或 2.5D 多遍加工不能冒充三维能力。
 
 Qt 采用有 LGPLv3 路线的必要模块并动态链接，具体模块、插件、对应源码和分发检查以一期规格与工程准则为准。动态链接本身不等于自动合规。
+
+## 本地构建
+
+```bash
+cmake -S . -B build -G Ninja \
+  -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt \
+  -DCMAKE_BUILD_TYPE=Debug
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/cavo-studio.app/Contents/MacOS/cavo-studio
+```
+
+本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。真实 IoT 连接需要同时提供 `CAVO_IOT_APP_LIBRARY`、`CAVO_IOT_APP_CONFIG`、`CAVO_IOT_MAIN_TARGET` 和 `CAVO_IOT_CAMERA_TARGET`；真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。社区端点由 `CAVO_COMMUNITY_MCP_URL` 配置。密钥和短期 URL 不写入工程或仓库。

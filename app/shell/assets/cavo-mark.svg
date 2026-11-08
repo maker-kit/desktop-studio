@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Cavo">
+  <rect width="64" height="64" rx="20" fill="#C6502E"/>
+  <path d="M45 18c-4-4-9-6-14-6C19 12 10 21 10 33s9 21 21 21c6 0 11-2 15-6l-7-8c-2 2-5 3-8 3-6 0-10-4-10-10s4-10 10-10c3 0 6 1 8 3l6-8Z" fill="#FFFEFB"/>
+  <circle cx="48" cy="46" r="6" fill="#75CBB8"/>
+</svg>
