@@ -69,6 +69,7 @@ private:
     QString m_cameraRuntimeId;
     QString m_jobRuntimeId;
     QString m_activeJobId;
+    QString m_currentJobId;
     qint64 m_cameraDeviceSeq = -1;
     qint64 m_jobDeviceSeq = -1;
     int m_jobProgress = -1;

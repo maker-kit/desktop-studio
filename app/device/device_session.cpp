@@ -58,6 +58,7 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
         m_jobDeviceSeq = -1;
         m_jobDispatchActive = false;
         m_activeJobId.clear();
+        m_currentJobId.clear();
         m_simulated = false;
         m_jobPhase = QStringLiteral("none");
         m_jobProgress = -1;
@@ -137,6 +138,7 @@ void DeviceSession::startJob(const QJsonObject &jobRequest)
     }
     m_jobDispatchActive = true;
     m_activeJobId.clear();
+    m_currentJobId.clear();
     emit mainRequest(QStringLiteral("device.job.download"), jobRequest);
 }
 
@@ -150,6 +152,7 @@ void DeviceSession::setAdapterUnavailable(QString reason)
     m_simulated = false;
     m_jobDispatchActive = false;
     m_activeJobId.clear();
+    m_currentJobId.clear();
     emit stateChanged();
     emit jobChanged();
 }
@@ -184,6 +187,9 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
                 return;
             }
             m_activeJobId = response.value(QStringLiteral("job_id")).toString();
+            if (m_jobPhase == QStringLiteral("downloaded")
+                && m_currentJobId == m_activeJobId)
+                emit mainRequest(QStringLiteral("device.job.load"), {});
         }
         return;
     }
@@ -233,6 +239,7 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
             ? progress.value(QStringLiteral("percent")).toInt(-1) : -1;
         m_simulated = params.value(QStringLiteral("simulated")).toBool(false);
         const auto currentJobId = params.value(QStringLiteral("job_id")).toString();
+        m_currentJobId = currentJobId;
         const auto isActiveJob = m_jobDispatchActive && !m_activeJobId.isEmpty()
             && currentJobId == m_activeJobId;
         if (isActiveJob && m_jobPhase == QStringLiteral("downloaded"))
@@ -262,6 +269,7 @@ void DeviceSession::handleFailure(const QString &code, const QString &message)
     m_cameraAvailable = false;
     m_jobDispatchActive = false;
     m_activeJobId.clear();
+    m_currentJobId.clear();
     emit stateChanged();
     emit operationRejected(code, message);
 }

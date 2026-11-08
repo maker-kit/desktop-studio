@@ -386,6 +386,7 @@ private slots:
     void communityUsesStatefulMcpSession();
     void assetServiceTransfersVerifiedArtifacts();
     void appControllerDownloadsVerifiedPhotoBackground();
+    void realIotCameraAndJobFlow();
     void deviceJobFlowFollowsAuthoritativeStates();
     void manualAndAiEditsShareOneProjectRevision();
     void projectSessionReplacesObjectAtomically();
@@ -814,6 +815,48 @@ void SessionTests::appControllerDownloadsVerifiedPhotoBackground()
     QVERIFY(!app.workflowBusy());
 }
 
+void SessionTests::realIotCameraAndJobFlow()
+{
+    if (qEnvironmentVariable("CAVO_REAL_IOT_TEST") != QStringLiteral("1"))
+        QSKIP("set CAVO_REAL_IOT_TEST=1 with the local maker-cloud demo environment");
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::shell::AppController app;
+    QVERIFY(app.device()->configured());
+    QVERIFY(app.assets()->configured());
+    QVERIFY(app.project()->sdkAvailable());
+    QSignalSpy rejected(app.device(), &cavo::device::DeviceSession::operationRejected);
+
+    app.device()->connectDevice();
+    QTRY_COMPARE_WITH_TIMEOUT(app.device()->connectionState(),
+                              QStringLiteral("connected"), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(app.device()->cameraAvailable(), 15000);
+    app.capturePhoto();
+    QTRY_VERIFY_WITH_TIMEOUT(app.layout()->photoAvailable() && !app.workflowBusy(), 30000);
+    QVERIFY(app.layout()->calibrationValid());
+    const auto backgroundPath = QUrl(app.layout()->photoSource()).toLocalFile();
+    QVERIFY(QFileInfo(backgroundPath).size() > 0);
+
+    QVERIFY(app.project()->createProject(directory.path() + QStringLiteral("/iot-project")));
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 1ULL, 10000);
+    app.addRectangle();
+    QTRY_VERIFY_WITH_TIMEOUT(app.project()->revision() > 1
+                             && !app.project()->sceneObjects().isEmpty(), 10000);
+    app.layout()->addMaterial();
+    QVERIFY(app.layout()->canLock());
+    app.layout()->confirmPlacement();
+    QVERIFY(app.layout()->locked());
+
+    app.generateCam();
+    QTRY_COMPARE_WITH_TIMEOUT(app.process()->state(), QStringLiteral("ready"), 30000);
+    QVERIFY(QFileInfo(app.process()->jobPath()).size() > 0);
+    app.startJob();
+    QTRY_COMPARE_WITH_TIMEOUT(app.device()->jobPhase(), QStringLiteral("finished"), 60000);
+    QCOMPARE(app.device()->jobProgress(), 100);
+    QCOMPARE(rejected.size(), 0);
+    QFile::remove(backgroundPath);
+}
+
 void SessionTests::deviceJobFlowFollowsAuthoritativeStates()
 {
     const QList<QByteArray> keys{QByteArrayLiteral("CAVO_IOT_APP_LIBRARY"),
@@ -864,10 +907,6 @@ void SessionTests::deviceJobFlowFollowsAuthoritativeStates()
                                {QStringLiteral("response"),
                                 QJsonObject{{QStringLiteral("accepted"), QStringLiteral("download")},
                                             {QStringLiteral("job_id"), QStringLiteral("boot-1-job-1")}}}};
-    QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
-                                     Q_ARG(QString, QStringLiteral("main")),
-                                     Q_ARG(QJsonObject, accepted)));
-
     const auto jobState = [&](qint64 sequence, const QString &phase, int percent = -1) {
         QJsonObject progress{{QStringLiteral("mode"), percent < 0
                                   ? QStringLiteral("indeterminate")
@@ -883,6 +922,10 @@ void SessionTests::deviceJobFlowFollowsAuthoritativeStates()
                         {QStringLiteral("simulated"), true}});
     };
     QVERIFY(jobState(2, QStringLiteral("downloaded"), 100));
+    QCOMPARE(requests.size(), 1);
+    QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+                                     Q_ARG(QString, QStringLiteral("main")),
+                                     Q_ARG(QJsonObject, accepted)));
     QCOMPARE(requests.size(), 2);
     QCOMPARE(requests.at(1).at(0).toString(), QStringLiteral("device.job.load"));
     QVERIFY(jobState(2, QStringLiteral("downloaded"), 100));
