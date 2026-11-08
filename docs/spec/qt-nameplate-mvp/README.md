@@ -1,6 +1,6 @@
 # Cavo Qt6 一期：2D 铭牌闭环规格
 
-状态：待总架构整份审核。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格；本轮只写规格，不实现。旧 Electron 版本仅作行为、测试和 IoT 闭环参考，暂不移动到 `past/v1`。
+状态：待总架构整份审核。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格；本轮只写规格，不实现。旧 Electron 版本已归档到 [`past/v1/`](../../../past/v1/README.md)，仅作行为、测试和 IoT 闭环参考。
 
 共享视觉规则统一引用 [`maker-kit/docs/design/ui/README.md`](../../../../docs/design/ui/README.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
 
@@ -36,12 +36,14 @@ Cavo 云社区浏览模板
 
 ### 明确不做
 
-- 3D 内雕、3D 桌子装配、Qt Quick 3D、三维渲染或三维 CAM；它们属于二期专项。
+- 3D 内雕、3D 桌子装配、三维渲染或三维 CAM；它们属于二期专项。Qt Quick 3D 已明确排除，不是待选依赖。
 - WebEngine、内嵌网页社区、完整社交、点赞/评论/关注、另一套账号系统。
 - 自动识别材料、OpenCV、三维内核或未被一期代表场景证明必要的重依赖。
 - ESP32 投入；一期设备验收使用现有虚拟设备、真实 broker/云和已经明确支持的设备能力。
 - 同步交付 Flutter Android/iOS 应用；本期只保证 maker-sdk 与协议边界不把未来端锁死。
 - 在 maker-desktop 内重写几何、描摹、字体、CAM、IoT 或 agent 引擎。
+
+二期移动端 3D 的边界已经明确：三维渲染、输入命中和逐帧循环由 iOS/Android 原生组件承载，再以平台视图/纹理和粗粒度状态接入 Flutter；Dart 不逐帧传绘图命令。该专项另写规格，不反向把 Qt Quick 3D 或移动端三维实现带入本期 maker-desktop。
 
 ## 2. 产品与交互
 
@@ -204,7 +206,7 @@ pixel_to_workspace_mm transform
 
 ### 6.2 目标代码组织
 
-代码阶段在仓库根保留旧 Electron 文件不动，新增单一 Qt application source 目录和根 CMake 入口；待用户另行授权历史归档后再移动旧代码。目标领域组织如下，不按技术消息类型堆文件：
+旧 Electron 已归档，代码阶段直接在仓库根建立单一 Qt application source 目录和根 CMake 入口；新版不得从 `past/v1` 链接源码、依赖或生成物。目标领域组织如下，不按技术消息类型堆文件：
 
 ```text
 app/
@@ -234,7 +236,7 @@ app/
 | Qt Network | community MCP HTTPS、受权产物传输 | LGPLv3 / GPLv3 / commercial | 审核 TLS backend；替代是独立网络库，会增加门面与依赖 |
 | Qt Multimedia | 主动按键录音的麦克风采集 | LGPLv3 / GPLv3 / commercial | 只启用音频采集并审核平台/codec plugin；若实际插件许可不合适则改用平台录音 adapter |
 
-禁止默认链接 Qt Quick 3D、WebEngine、Charts 或其他未列模块。Qt Svg 不用于领域 SVG 解析；SVG 由 maker-sdk 的选型处理。
+禁止链接 Qt Quick 3D、WebEngine、Charts 或其他未列模块。Qt Svg 不用于领域 SVG 解析；SVG 由 maker-sdk 的选型处理。
 
 分发采用动态链接，尽量不修改 Qt，并满足：
 
@@ -286,7 +288,7 @@ app/
 ## 10. 实现任务
 
 - [ ] 冻结四个跨域契约：maker-sdk C ABI、mako host tools、IoT 相机/状态、community 产物引用；未决项由总架构统一。
-- [ ] 建立 Qt 6.8.3 CMake 应用骨架、module allowlist、动态分发与许可清单，不移动旧 Electron。
+- [ ] 建立 Qt 6.8.3 CMake 应用骨架、module allowlist、动态分发与许可清单，不修改或依赖 `past/v1`。
 - [ ] 实现 ProjectSession、revision、原子 command、AI 候选区、check/refresh 和 CAM stale 规则。
 - [ ] 实现自定义 QQuickItem、批量 Scene Graph、输入预览与对象摘要 model。
 - [ ] 接 maker-sdk 的文字/图片/轮廓、布局、CAM、预览和归档能力；Qt 不实现算法。
