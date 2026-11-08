@@ -3,11 +3,12 @@ set -euo pipefail
 
 # Manual only: this connects app A to the shared MQTT and 8787 acceptance runtime.
 SCRIPT_DIR=${0:A:h}
-DESKTOP_ROOT=${SCRIPT_DIR:h:h}
-MAKER_KIT_ROOT=${DESKTOP_ROOT:h}
+ARCHIVE_ROOT=${SCRIPT_DIR:h:h}
+DESKTOP_REPO_ROOT=${ARCHIVE_ROOT:h:h}
+MAKER_KIT_ROOT=${DESKTOP_REPO_ROOT:h}
 DEMO_ENV=${CAVO_IOT_DEMO_ENV:-$MAKER_KIT_ROOT/maker-cloud/deploy/.demo-env}
 SOURCE=$SCRIPT_DIR/v13-native-acceptance.ts
-NATIVE_BINDING=${CAVO_NATIVE_BINDING:-$DESKTOP_ROOT/native/iot-bridge/iot-bridge.darwin-arm64.node}
+NATIVE_BINDING=${CAVO_NATIVE_BINDING:-$ARCHIVE_ROOT/native/iot-bridge/iot-bridge.darwin-arm64.node}
 OUTPUT=$(mktemp "${TMPDIR:-/tmp}/xt-v13-native-acceptance.XXXXXX.mjs")
 
 cleanup() {
@@ -38,7 +39,7 @@ unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
 unset IOT_TEST_APP_A_PASSWORD IOT_TEST_APP_B_PASSWORD IOT_TEST_DEVICE_A_PASSWORD
 unset IOT_TEST_CLOUD_PASSWORD IOT_TEST_DATABASE_URL
 
-"$DESKTOP_ROOT/node_modules/.bin/esbuild" "$SOURCE" \
+"$ARCHIVE_ROOT/node_modules/.bin/esbuild" "$SOURCE" \
   --bundle \
   --platform=node \
   --format=esm \

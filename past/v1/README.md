@@ -31,7 +31,7 @@ npm test
 npm run e2e
 ```
 
-归档时未重跑旧全量或 E2E。`run.sh` 会先切换到自身目录；package、Electron/Vite、Playwright、原生 IoT bridge、脚本和测试之间的相对路径均保留在本目录内。
+归档时未重跑旧全量或 E2E。`run.sh` 会先切换到自身目录；package、Electron/Vite、Playwright、脚本和测试的归档内路径保持同构。原生 IoT bridge 到 `xt-line/iot-kit`、验收脚本到相邻 `maker-cloud` 的跨仓路径已按新增的 `past/v1` 层级重新定位，并通过静态路径与 metadata 检查；这不等同于重跑真实链路。
 
 ## 历史结构与边界
 
