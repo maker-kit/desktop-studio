@@ -8,6 +8,17 @@ test-results/
 playwright-report/
 out/
 
+# 新版 Qt 构建目录只允许在根目录生成。
+/build/
+/cmake-build-*/
+
 native/iot-bridge/target/
 native/iot-bridge/*.node
 native/iot-bridge/index.js
+
+# Electron v1 归档中保留的本地交换区与原生构建产物。
+/past/v1/docs/交换区-不提交/
+/past/v1/docs/test-不提交/
+/past/v1/native/iot-bridge/target/
+/past/v1/native/iot-bridge/*.node
+/past/v1/native/iot-bridge/index.js
