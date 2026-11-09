@@ -10,15 +10,19 @@ Button {
     implicitWidth: 47
     implicitHeight: 49
     hoverEnabled: true
-    padding: 4
+    padding: 10
 
     Accessible.name: text
 
-    contentItem: StudioIcon {
-        name: control.iconName
-        color: control.active ? Theme.accent : (control.enabled ? Theme.text : Theme.textMuted)
-        width: 19
-        height: 19
+    contentItem: Item {
+        StudioIcon {
+            anchors.centerIn: parent
+            name: control.iconName
+            color: control.active ? Theme.accent : (control.enabled ? Theme.text : Theme.textMuted)
+            width: 19
+            height: 19
+            opacity: control.enabled ? 1 : 0.35
+        }
     }
 
     background: Rectangle {
@@ -34,7 +38,7 @@ Button {
     }
 
     ToolTip {
-        visible: control.showToolTip && control.hovered
+        visible: control.showToolTip && (control.hovered || control.visualFocus)
         delay: 420
         text: control.shortcutText ? control.text + "   " + control.shortcutText : control.text
         background: Rectangle {

@@ -7,41 +7,57 @@ Button {
     property bool compact: false
     property string iconName: ""
     property string hoverTip: ""
-    implicitHeight: compact ? 32 : 36
-    implicitWidth: Math.max(compact ? 66 : 94, contentItem.implicitWidth + 22)
+    property bool iconOnly: false
+    property bool iconTrailing: false
+    property bool selected: false
+    property int iconSize: iconOnly ? 15 : 17
+    font.family: Theme.fontFamily
+    font.pixelSize: compact ? 12 : 13
+    font.weight: Font.Normal
+    implicitHeight: iconOnly ? 30 : compact ? 32 : 36
+    implicitWidth: iconOnly ? 29 : contentItem.implicitWidth + 22
+    padding: iconOnly ? 6 : 9
     hoverEnabled: true
+    Accessible.name: text
 
-    contentItem: Row {
-        spacing: control.iconName.length > 0 && control.text.length > 0 ? 7 : 0
-        StudioIcon {
-            visible: control.iconName.length > 0
-            name: control.iconName
-            width: 16
-            height: 16
-            color: control.accent ? Theme.onAccent
-                                  : (control.enabled ? Theme.text : Theme.textMuted)
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        Text {
-            text: control.text
-            font.family: Theme.fontFamily
-            font.pixelSize: control.compact ? 12 : 13
-            font.weight: control.accent ? Font.DemiBold : Font.Medium
-            color: control.accent ? Theme.onAccent : (control.enabled ? Theme.text : Theme.textMuted)
-            anchors.verticalCenter: parent.verticalCenter
+    contentItem: Item {
+        implicitWidth: contentRow.implicitWidth
+        implicitHeight: contentRow.implicitHeight
+        opacity: control.enabled ? 1 : 0.35
+        Row {
+            id: contentRow
+            anchors.centerIn: parent
+            layoutDirection: control.iconTrailing ? Qt.RightToLeft : Qt.LeftToRight
+            spacing: control.iconName.length > 0 && control.text.length > 0 && !control.iconOnly ? 7 : 0
+            StudioIcon {
+                visible: control.iconName.length > 0
+                name: control.iconName
+                width: control.iconSize
+                height: control.iconSize
+                color: control.accent ? Theme.accentForeground : control.selected ? Theme.accent : Theme.text
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                visible: !control.iconOnly
+                text: control.text
+                font: control.font
+                color: control.accent ? Theme.accentForeground : control.selected ? Theme.accent : Theme.text
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
     }
 
     background: Rectangle {
-        radius: 9
+        radius: control.iconOnly ? 6 : 9
         color: control.accent
-               ? (control.down ? Qt.darker(Theme.accent, 1.1) : Theme.accent)
-               : (control.down ? Qt.darker(Theme.surfaceRaised, 1.05)
-                               : control.hovered ? Theme.surfaceHover : Theme.surfaceRaised)
+               ? (control.down ? Qt.darker(Theme.primaryButton, 1.1) : Theme.primaryButton)
+               : control.selected ? Theme.accentSoft
+               : (control.down || control.hovered ? Theme.surfaceRaised
+                                                 : control.flat || control.iconOnly ? "transparent" : Theme.surface)
         border.color: control.visualFocus ? Theme.focusRing
-                                          : control.accent ? "transparent" : Theme.border
+                                          : control.accent || control.flat || control.iconOnly ? "transparent" : Theme.border
         border.width: control.visualFocus ? 2 : 1
-        opacity: control.enabled ? 1 : 0.45
+        opacity: control.enabled ? 1 : 0.35
     }
 
     HoverHandler {

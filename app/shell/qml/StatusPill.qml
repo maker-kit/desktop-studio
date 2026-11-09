@@ -16,7 +16,7 @@ Rectangle {
         text: root.text
         color: root.tone
         font.family: Theme.fontFamily
-        font.pixelSize: 12
-        font.weight: Font.DemiBold
+        font.pixelSize: 10
+        font.weight: Font.Normal
     }
 }

@@ -9,7 +9,7 @@ ComboBox {
     leftPadding: 10
     rightPadding: 30
     font.family: Theme.fontFamily
-    font.pixelSize: 11
+    font.pixelSize: 12
 
     contentItem: Text {
         text: control.displayText
@@ -19,13 +19,13 @@ ComboBox {
         elide: Text.ElideRight
     }
 
-    indicator: Text {
+    indicator: StudioIcon {
         x: control.width - width - 10
         anchors.verticalCenter: parent.verticalCenter
-        text: "⌄"
+        name: "chevron-down"
+        width: 14
+        height: 14
         color: Theme.textMuted
-        font.family: Theme.fontFamily
-        font.pixelSize: 14
     }
 
     background: Rectangle {

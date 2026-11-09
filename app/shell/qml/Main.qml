@@ -411,8 +411,8 @@ ApplicationWindow {
                     color: Theme.text
                     font.family: Theme.fontFamily
                     font.pixelSize: 21
-                    font.weight: Font.Bold
-                    font.letterSpacing: -1
+                    font.weight: 750
+                    font.letterSpacing: -1.6
                     verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
@@ -445,22 +445,24 @@ ApplicationWindow {
                     anchors.leftMargin: 10
                     anchors.rightMargin: 6
                     spacing: 7
-                    Rectangle {
-                        Layout.alignment: Qt.AlignVCenter
-                        width: 6
-                        height: 6
-                        radius: 3
-                        color: app.project.dirty ? Theme.warning : Theme.success
-                    }
+                    StudioIcon { name: "file-pen-line"; color: Theme.textMuted; width: 14; height: 14 }
                     Text {
                         id: projectTabLabel
                         text: app.project.title
                         color: Theme.text
                         font.family: Theme.fontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: 11
                         elide: Text.ElideRight
                         width: Math.min(190, implicitWidth)
                         Layout.fillWidth: true
+                    }
+                    Rectangle {
+                        visible: app.project.dirty
+                        Layout.alignment: Qt.AlignVCenter
+                        width: 5
+                        height: 5
+                        radius: 2.5
+                        color: Theme.textMuted
                     }
                     Button {
                         id: closeProjectButton
@@ -473,11 +475,8 @@ ApplicationWindow {
                             pendingConfirmation = "closeProject"
                             confirmationDialog.open()
                         }
-                        contentItem: StudioIcon {
-                            name: "x"
-                            color: Theme.textMuted
-                            width: 14
-                            height: 14
+                        contentItem: Item {
+                            StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 14; height: 14 }
                         }
                         background: Rectangle {
                             radius: 6
@@ -577,7 +576,7 @@ ApplicationWindow {
                     anchors.top: parent.top
                     anchors.topMargin: 13
                     anchors.horizontalCenter: parent.horizontalCenter
-                    iconName: "home"
+                    iconName: "house"
                     text: window.page === "home" ? "首页" : "返回首页"
                     shortcutText: Qt.platform.os === "osx" ? "⇧⌘H" : "Ctrl+Shift+H"
                     active: window.page === "home"
@@ -587,7 +586,7 @@ ApplicationWindow {
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 10
                     anchors.horizontalCenter: parent.horizontalCenter
-                    iconName: "settings"
+                    iconName: "settings-2"
                     text: "设置"
                     shortcutText: shortcutLabel(",", false)
                     active: settingsOpen
@@ -610,7 +609,9 @@ ApplicationWindow {
 
                     ActionButton {
                         visible: window.page !== "home"
-                        text: "← 返回首页"
+                        text: "返回首页"
+                        iconName: "arrow-left"
+                        flat: true
                         compact: true
                         Layout.alignment: Qt.AlignLeft
                         onClicked: window.page = "home"
@@ -621,9 +622,9 @@ ApplicationWindow {
                         text: window.page === "community" ? "社区灵感" : "最近的工程"
                         color: Theme.text
                         font.family: Theme.fontFamily
-                        font.pixelSize: 31
-                        font.weight: Font.Bold
-                        font.letterSpacing: -0.7
+                        font.pixelSize: 28
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: -1
                     }
                     Text {
                         visible: window.page !== "home"
@@ -632,7 +633,7 @@ ApplicationWindow {
                               : "接着当前本地工程继续创作。"
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
-                        font.pixelSize: 13
+                        font.pixelSize: 12
                     }
 
                     RowLayout {
@@ -664,19 +665,25 @@ ApplicationWindow {
                         spacing: 0
                         Item {
                             Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: greetingRow.implicitWidth
-                            implicitHeight: 42
-                            Row {
-                                id: greetingRow
+                            implicitWidth: greetingText.implicitWidth
+                            implicitHeight: 39
+                            Text {
+                                id: greetingText
                                 anchors.centerIn: parent
                                 rotation: -3
-                                spacing: 0
-                                Text { text: "hi "; color: Theme.accent; font.family: "Bradley Hand"; font.pixelSize: 30; font.weight: Font.Normal }
-                                Text { text: "m"; color: Theme.dark ? "#FF9AAA" : "#CC586A"; font.family: "Bradley Hand"; font.pixelSize: 30 }
-                                Text { text: "a"; color: Theme.dark ? "#9FC6FF" : "#407EC4"; font.family: "Bradley Hand"; font.pixelSize: 30 }
-                                Text { text: "k"; color: Theme.accent; font.family: "Bradley Hand"; font.pixelSize: 30 }
-                                Text { text: "e"; color: Theme.dark ? "#E7BC79" : "#C17D26"; font.family: "Bradley Hand"; font.pixelSize: 30 }
-                                Text { text: "r"; color: Theme.success; font.family: "Bradley Hand"; font.pixelSize: 30 }
+                                textFormat: Text.RichText
+                                text: '<span style="color:' + Theme.accent + '">hi </span>'
+                                      + '<span style="color:' + (Theme.dark ? '#FF9AAA' : '#CC586A') + '">m</span>'
+                                      + '<span style="color:' + (Theme.dark ? '#9FC6FF' : '#407EC4') + '">a</span>'
+                                      + '<span style="color:' + Theme.accent + '">k</span>'
+                                      + '<span style="color:' + (Theme.dark ? '#E7BC79' : '#C17D26') + '">e</span>'
+                                      + '<span style="color:' + Theme.success + '">r</span>'
+                                font.family: Theme.greetingFontFamily
+                                font.pixelSize: 30
+                                font.weight: Font.Normal
+                                font.letterSpacing: -1
+                                lineHeight: 1.3
+                                Accessible.name: "hi maker"
                             }
                         }
                         Text {
@@ -686,7 +693,7 @@ ApplicationWindow {
                             font.family: Theme.fontFamily
                             font.pixelSize: 14
                             font.weight: Font.Normal
-                            Layout.topMargin: 5
+                            Layout.topMargin: 8
                         }
                     }
 
@@ -714,6 +721,10 @@ ApplicationWindow {
                                 placeholderTextColor: Theme.textMuted
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 14
+                                topPadding: 0
+                                bottomPadding: 0
+                                leftPadding: 0
+                                rightPadding: 0
                                 background: null
                                 Keys.onPressed: function(event) {
                                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -734,9 +745,12 @@ ApplicationWindow {
                                 }
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
-                                    text: homePrompt.text.trim().length > 0 ? "开始创作" : "采用建议"
+                                    text: "开始创作"
+                                    iconName: "arrow-up-right"
+                                    iconTrailing: true
                                     accent: true
                                     compact: true
+                                    implicitHeight: 34
                                     enabled: app.project.sdkAvailable
                                     onClicked: acceptOrSubmitHomePrompt()
                                 }
@@ -748,9 +762,9 @@ ApplicationWindow {
                         visible: window.page === "home"
                         Layout.fillWidth: true
                         Layout.topMargin: 4
-                        Text { text: "继续创作"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold }
+                        Text { text: "继续创作"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
                         Item { Layout.fillWidth: true }
-                        ActionButton { text: "最近的工程  →"; compact: true; onClicked: window.page = "recents" }
+                        ActionButton { text: "最近的工程"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; font.pixelSize: 11; onClicked: window.page = "recents" }
                     }
 
                     GridLayout {
@@ -847,11 +861,14 @@ ApplicationWindow {
                         visible: window.page === "home"
                         Layout.fillWidth: true
                         Layout.topMargin: 12
-                        Text { text: "社区灵感"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold }
+                        Text { text: "社区灵感"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
                         Item { Layout.fillWidth: true }
                         Text { text: "来自 Cavo 云"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                         ActionButton {
-                            text: "查看社区  →"
+                            text: "查看社区"
+                            iconName: "arrow-right"
+                            iconTrailing: true
+                            flat: true
                             compact: true
                             enabled: app.community.configured
                             onClicked: {
@@ -1001,26 +1018,6 @@ ApplicationWindow {
                 }
             }
 
-            Button {
-                id: legacyHomeSettings
-                visible: false
-                anchors.left: parent.left
-                anchors.bottom: parent.bottom
-                anchors.margins: 14
-                Accessible.name: "设置"
-                hoverEnabled: true
-                onClicked: settingsOpen = !settingsOpen
-                contentItem: StudioIcon { name: "settings"; color: Theme.textMuted; width: 17; height: 17 }
-                background: Rectangle { radius: 8; color: legacyHomeSettings.hovered ? Theme.surfaceHover : Theme.surface; border.color: Theme.border }
-                HoverHandler { cursorShape: Qt.PointingHandCursor }
-                ToolTip {
-                    visible: legacyHomeSettings.hovered
-                    delay: 420
-                    text: "设置   " + shortcutLabel(",", false)
-                    background: Rectangle { color: "#11151B"; radius: 6; border.color: "#28FFFFFF" }
-                    contentItem: Text { text: "设置   " + shortcutLabel(",", false); color: "#FFFFFF"; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                }
-            }
         }
 
         Item {
@@ -1041,27 +1038,14 @@ ApplicationWindow {
                     z: 4
                     Rectangle { anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right; width: 1; color: Theme.border }
 
-                    Column {
+                    ColumnLayout {
                         anchors.fill: parent
                         anchors.topMargin: 13
                         anchors.bottomMargin: 8
-                        spacing: 3
-
-                        RailButton {
-                            id: aiRailButton
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            iconName: "sparkles"
-                            text: "AI"
-                            shortcutText: shortcutLabel("J", false)
-                            active: secondaryPanel === "ai"
-                            onClicked: {
-                                closeFloatingMenu()
-                                secondaryPanel = secondaryPanel === "ai" ? "" : "ai"
-                            }
-                        }
+                        spacing: 5
                         RailButton {
                             id: shapeRailButton
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            Layout.alignment: Qt.AlignHCenter
                             iconName: "shapes"
                             text: "图形"
                             showToolTip: false
@@ -1071,7 +1055,7 @@ ApplicationWindow {
                         }
                         RailButton {
                             id: imageRailButton
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            Layout.alignment: Qt.AlignHCenter
                             iconName: "image"
                             text: "图片"
                             showToolTip: false
@@ -1081,7 +1065,7 @@ ApplicationWindow {
                         }
                         RailButton {
                             id: textRailButton
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            Layout.alignment: Qt.AlignHCenter
                             iconName: "type"
                             text: "文字"
                             showToolTip: false
@@ -1089,9 +1073,23 @@ ApplicationWindow {
                             onHoveredChanged: hovered ? scheduleFloatingMenu("text", y + 2) : closeFloatingMenuSoon()
                             onClicked: openFloatingMenu("text", y + 2)
                         }
+                        Rectangle { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 6; Layout.bottomMargin: 6; width: 26; height: 1; color: Theme.border }
                         RailButton {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            iconName: "layers"
+                            id: aiRailButton
+                            Layout.alignment: Qt.AlignHCenter
+                            iconName: "sparkles"
+                            text: "AI 助手"
+                            shortcutText: shortcutLabel("J", false)
+                            active: secondaryPanel === "ai"
+                            onClicked: {
+                                closeFloatingMenu()
+                                secondaryPanel = secondaryPanel === "ai" ? "" : "ai"
+                            }
+                        }
+                        Item { Layout.fillHeight: true }
+                        RailButton {
+                            Layout.alignment: Qt.AlignHCenter
+                            iconName: "layers-2"
                             text: "对象"
                             shortcutText: shortcutLabel("L", true)
                             active: secondaryPanel === "object"
@@ -1100,10 +1098,9 @@ ApplicationWindow {
                                 secondaryPanel = secondaryPanel === "object" ? "" : "object"
                             }
                         }
-                        Item { width: 1; height: Math.max(0, rail.height - 5 * 53 - 70) }
                         RailButton {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            iconName: "settings"
+                            Layout.alignment: Qt.AlignHCenter
+                            iconName: "settings-2"
                             text: "设置"
                             shortcutText: shortcutLabel(",", false)
                             active: settingsOpen
@@ -1130,7 +1127,7 @@ ApplicationWindow {
                             Layout.preferredHeight: 57
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
-                            Text { text: "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+                            Text { text: "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
                             Item { Layout.fillWidth: true }
                             Button {
                                 id: closeAiPanelButton
@@ -1138,7 +1135,7 @@ ApplicationWindow {
                                 implicitHeight: 32
                                 onClicked: secondaryPanel = ""
                                 background: Rectangle { radius: 7; color: closeAiPanelButton.hovered ? Theme.surfaceHover : "transparent" }
-                                contentItem: StudioIcon { name: "x"; color: Theme.textMuted; width: 16; height: 16 }
+                                contentItem: Item { StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 16; height: 16 } }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
                         }
@@ -1181,7 +1178,8 @@ ApplicationWindow {
                                             text: messageBubble.modelData.text || ""
                                             color: Theme.text
                                             font.family: Theme.fontFamily
-                                            font.pixelSize: 11
+                                            font.pixelSize: 12
+                                            lineHeight: 1.8
                                             wrapMode: Text.WordWrap
                                         }
                                     }
@@ -1226,15 +1224,17 @@ ApplicationWindow {
                                 color: Theme.text
                                 placeholderTextColor: Theme.textMuted
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 12
+                                font.pixelSize: 11
                                 background: Rectangle { radius: 10; color: Theme.background; border.color: agentPrompt.activeFocus ? Theme.accent : Theme.border }
                             }
                             RowLayout {
                                 Layout.fillWidth: true
-                                ActionButton { text: "图片"; compact: true; enabled: false; hoverTip: "图片对话输入尚未接入" }
+                                ActionButton { text: "图片"; iconName: "image-plus"; iconOnly: true; enabled: false; hoverTip: "图片对话输入尚未接入" }
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
                                     text: app.agent.state === "running" ? "停止" : "发送"
+                                    iconName: app.agent.state === "running" ? "" : "arrow-up"
+                                    iconOnly: app.agent.state !== "running"
                                     accent: true
                                     compact: true
                                     enabled: agentPrompt.text.trim().length > 0 || app.agent.state === "running"
@@ -1263,7 +1263,7 @@ ApplicationWindow {
                             Layout.preferredHeight: 57
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
-                            Text { text: "对象"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+                            Text { text: "对象"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
                             Item { Layout.fillWidth: true }
                             Button {
                                 id: closeObjectPanelButton
@@ -1271,7 +1271,7 @@ ApplicationWindow {
                                 implicitHeight: 32
                                 onClicked: secondaryPanel = ""
                                 background: Rectangle { radius: 7; color: closeObjectPanelButton.hovered ? Theme.surfaceHover : "transparent" }
-                                contentItem: StudioIcon { name: "x"; color: Theme.textMuted; width: 16; height: 16 }
+                                contentItem: Item { StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 16; height: 16 } }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
                         }
@@ -1292,7 +1292,7 @@ ApplicationWindow {
                                           ? selectedObject.name : "工程对象"
                                     color: Theme.text
                                     font.family: Theme.fontFamily
-                                    font.pixelSize: 15
+                                    font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                 }
 
@@ -1397,8 +1397,8 @@ ApplicationWindow {
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
                             Layout.maximumWidth: canvasRegion.width - 26
-                            implicitWidth: canvasToolbarRow.implicitWidth + 10
-                            implicitHeight: 42
+                            implicitWidth: canvasToolbarRow.implicitWidth + 8
+                            implicitHeight: 38
                             Layout.bottomMargin: 4
                             radius: 11
                             color: Theme.surface
@@ -1408,17 +1408,18 @@ ApplicationWindow {
                             Row {
                                 id: canvasToolbarRow
                                 anchors.centerIn: parent
-                                spacing: 4
-                                ActionButton { text: app.selectedObjectId ? "已选择" : "选择"; iconName: "mouse-pointer"; compact: true; accent: !!app.selectedObjectId }
-                                ActionButton { text: "撤销"; iconName: "undo"; compact: true; enabled: app.project.canUndo; onClicked: app.project.undo() }
-                                ActionButton { text: "重做"; iconName: "redo"; compact: true; enabled: app.project.canRedo; onClicked: app.project.redo() }
-                                Rectangle { width: 1; height: 24; color: Theme.border }
+                                spacing: 2
+                                ActionButton { text: "选择"; iconName: "mouse-pointer-2"; iconOnly: true; selected: true; hoverTip: "选择" }
+                                ActionButton { text: "撤销"; iconName: "undo-2"; iconOnly: true; hoverTip: "撤销 · " + shortcutLabel("Z", false); enabled: app.project.canUndo; onClicked: app.project.undo() }
+                                ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; hoverTip: "重做"; enabled: app.project.canRedo; onClicked: app.project.redo() }
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 18; color: Theme.border }
                                 StatusPill { text: app.layout.calibrationValid ? "照片定位有效" : "照片未校准"; tone: app.layout.calibrationValid ? Theme.success : Theme.textMuted }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: app.selectedObjectId ? "旋转 " + window.selectedRotation.toFixed(1) + "°" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                ActionButton { text: referencePhotoVisible ? "隐藏底图" : "显示底图"; iconName: "camera"; compact: true; enabled: app.layout.photoAvailable; onClicked: referencePhotoVisible = !referencePhotoVisible }
+                                Text { visible: canvasRegion.width > 600; anchors.verticalCenter: parent.verticalCenter; text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                Text { visible: canvasRegion.width > 600; anchors.verticalCenter: parent.verticalCenter; text: app.selectedObjectId ? "旋转 " + window.selectedRotation.toFixed(1) + "°" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                ActionButton { visible: canvasRegion.width <= 600; text: "尺寸"; flat: true; compact: true; font.pixelSize: 11; hoverTip: window.selectedDimensions; onClicked: secondaryPanel = "object" }
+                                ActionButton { text: referencePhotoVisible ? "隐藏底图" : "显示底图"; hoverTip: text; iconName: "camera"; iconOnly: true; selected: referencePhotoVisible && app.layout.photoAvailable; enabled: app.layout.photoAvailable; onClicked: referencePhotoVisible = !referencePhotoVisible }
                                 ActionButton {
-                                    text: "拍摄底图"
+                                    text: "获取底板照片"
                                     iconName: "camera"
                                     compact: true
                                     enabled: app.device.connectionState === "connected"
@@ -1426,14 +1427,6 @@ ApplicationWindow {
                                              && app.assets.configured
                                              && !app.workflowBusy
                                     onClicked: app.capturePhoto()
-                                }
-                                ActionButton { text: "对齐"; iconName: "align-center"; compact: true; enabled: false; hoverTip: "maker-sdk 尚未暴露对象对齐命令" }
-                                ActionButton {
-                                    text: app.layout.locked ? "位置已确认" : "确认材料位置"
-                                    compact: true
-                                    accent: app.layout.locked
-                                    enabled: app.layout.canLock
-                                    onClicked: app.layout.confirmPlacement()
                                 }
                             }
                         }
@@ -1554,7 +1547,7 @@ ApplicationWindow {
                             ColumnLayout {
                                 spacing: 0
                                 Text { text: "设备 A"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                Text { text: app.device.statusLabel; color: app.device.connectionState === "connected" ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; elide: Text.ElideRight; Layout.maximumWidth: 180 }
+                                Text { text: app.device.statusLabel; color: app.device.connectionState === "connected" ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.maximumWidth: 180 }
                             }
                             Item { Layout.fillWidth: true }
                             ActionButton { text: app.device.connectionState === "connected" ? "断开" : "连接"; compact: true; onClicked: app.device.connectionState === "connected" ? app.device.disconnectDevice() : app.device.connectDevice() }
@@ -1751,6 +1744,7 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 enabled: app.project.revision > 0 && !app.workflowBusy
                                          && app.layout.locked
+                                         && app.process.state !== "generating"
                                 onClicked: app.generateCam()
                             }
                             ActionButton {
@@ -1863,8 +1857,9 @@ ApplicationWindow {
             visible: settingsOpen
             anchors.left: parent.left
             anchors.bottom: parent.bottom
-            anchors.margins: 12
-            width: 272
+            anchors.leftMargin: 70
+            anchors.bottomMargin: 12
+            width: 218
             implicitHeight: settingsContent.implicitHeight + 24
             radius: 13
             color: Theme.surface
@@ -1881,7 +1876,7 @@ ApplicationWindow {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Text { text: "外观与语言"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
+                    Text { text: "设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
                     Item { Layout.fillWidth: true }
                     Button {
                         id: closeSettingsButton
@@ -1889,26 +1884,26 @@ ApplicationWindow {
                         implicitHeight: 28
                         onClicked: settingsOpen = false
                         background: Rectangle { radius: 7; color: closeSettingsButton.hovered ? Theme.surfaceHover : "transparent" }
-                        contentItem: StudioIcon { name: "x"; color: Theme.textMuted; width: 15; height: 15 }
+                        contentItem: Item { StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 15; height: 15 } }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                 }
-                Text { text: "语言"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
+                Text { text: "语言"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioComboBox {
                     Layout.fillWidth: true
                     model: ["简体中文", "English（入口，尚未完整翻译）"]
                     font.family: Theme.fontFamily
                 }
-                Text { text: "明暗模式"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
+                Text { text: "外观"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 RowLayout {
                     Layout.fillWidth: true
-                    ActionButton { text: "浅色"; compact: true; Layout.fillWidth: true; accent: !app.darkMode; onClicked: app.darkMode = false }
-                    ActionButton { text: "深色"; compact: true; Layout.fillWidth: true; accent: app.darkMode; onClicked: app.darkMode = true }
+                    ActionButton { text: "浅色"; iconName: "sun"; compact: true; flat: true; Layout.fillWidth: true; selected: !app.darkMode; onClicked: app.darkMode = false }
+                    ActionButton { text: "深色"; iconName: "moon"; compact: true; flat: true; Layout.fillWidth: true; selected: app.darkMode; onClicked: app.darkMode = true }
                 }
-                Text { text: "候选主题色 · 尚未定稿"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
-                RowLayout {
+                Text { text: "候选主题色 · 尚未定稿"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 2
                     Repeater {
                         model: [
                             { name: "blue", color: "#3366EE", label: "清蓝" },
@@ -1920,13 +1915,14 @@ ApplicationWindow {
                             id: colorChoice
                             required property var modelData
                             Layout.fillWidth: true
-                            implicitHeight: 48
+                            implicitHeight: 34
                             hoverEnabled: true
                             onClicked: Theme.accentName = modelData.name
-                            contentItem: Column {
-                                spacing: 4
-                                Rectangle { anchors.horizontalCenter: parent.horizontalCenter; width: 18; height: 18; radius: 9; color: colorChoice.modelData.color; border.color: Theme.accentName === colorChoice.modelData.name ? Theme.text : "transparent"; border.width: 2 }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: colorChoice.modelData.label; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 8 }
+                            contentItem: Row {
+                                spacing: 9
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; radius: 5.5; color: colorChoice.modelData.color }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: colorChoice.modelData.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: colorChoice.modelData.color.toUpperCase(); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
                             }
                             background: Rectangle { radius: 8; color: Theme.accentName === colorChoice.modelData.name ? Theme.surfaceHover : "transparent"; border.color: Theme.accentName === colorChoice.modelData.name ? Theme.border : "transparent" }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }

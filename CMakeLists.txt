@@ -110,22 +110,31 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/Theme.qml
     RESOURCES
         app/shell/assets/cavo-mark.svg
-        app/shell/assets/icons/align-center.svg
+        app/shell/assets/icons/arrow-left.svg
+        app/shell/assets/icons/arrow-right.svg
+        app/shell/assets/icons/arrow-up.svg
+        app/shell/assets/icons/arrow-up-right.svg
         app/shell/assets/icons/camera.svg
+        app/shell/assets/icons/chevron-down.svg
+        app/shell/assets/icons/file-pen-line.svg
         app/shell/assets/icons/folder-open.svg
-        app/shell/assets/icons/home.svg
+        app/shell/assets/icons/house.svg
         app/shell/assets/icons/image.svg
-        app/shell/assets/icons/layers.svg
-        app/shell/assets/icons/mouse-pointer.svg
+        app/shell/assets/icons/image-plus.svg
+        app/shell/assets/icons/layers-2.svg
+        app/shell/assets/icons/moon.svg
+        app/shell/assets/icons/mouse-pointer-2.svg
         app/shell/assets/icons/plus.svg
         app/shell/assets/icons/printer.svg
-        app/shell/assets/icons/redo.svg
-        app/shell/assets/icons/settings.svg
+        app/shell/assets/icons/redo-2.svg
+        app/shell/assets/icons/settings-2.svg
         app/shell/assets/icons/shapes.svg
         app/shell/assets/icons/sparkles.svg
+        app/shell/assets/icons/sun.svg
         app/shell/assets/icons/type.svg
-        app/shell/assets/icons/undo.svg
+        app/shell/assets/icons/undo-2.svg
         app/shell/assets/icons/x.svg
+        app/shell/assets/icons/LICENSE.lucide
 )
 
 target_include_directories(cavo-studio PRIVATE
@@ -174,6 +183,9 @@ if(APPLE)
     )
     install(FILES LICENSE README.md THIRD_PARTY_NOTICES.md
         "${CMAKE_CURRENT_BINARY_DIR}/runtime-manifest.txt"
+        DESTINATION "${CAVO_BUNDLE_RESOURCES}/licenses"
+    )
+    install(FILES app/shell/assets/icons/LICENSE.lucide
         DESTINATION "${CAVO_BUNDLE_RESOURCES}/licenses"
     )
     find_program(CAVO_MACDEPLOYQT macdeployqt HINTS "${QT6_INSTALL_PREFIX}/bin" "/opt/homebrew/opt/qt/bin")

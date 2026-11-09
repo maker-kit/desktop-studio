@@ -9,9 +9,9 @@ TextField {
     color: Theme.text
     placeholderTextColor: Theme.textMuted
     selectionColor: Theme.accent
-    selectedTextColor: Theme.onAccent
+    selectedTextColor: Theme.accentForeground
     font.family: Theme.fontFamily
-    font.pixelSize: 11
+    font.pixelSize: 12
 
     background: Rectangle {
         radius: 7

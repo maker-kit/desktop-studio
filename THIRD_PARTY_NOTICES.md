@@ -24,5 +24,12 @@ Their exact source revisions and packaged binary SHA-256 values are recorded in
 remain subject to their own notices; release packaging must retain the notices
 emitted or required by each upstream project.
 
+Interface SVG icons are from Lucide 1.70.0, commit
+`b826f0c527e1498f5e46f41ca0277ccab144bf31`, under ISC with the Feather-derived
+icons additionally covered by MIT. The complete combined notice is retained in
+`LICENSE.lucide` in the application resources and distribution licenses folder.
+Original and adapted icon hashes are in `app/shell/assets/icons/lucide-manifest.json`.
+Only stroke color and width are adapted; no JavaScript or icon font is used.
+
 Cavo Studio itself is licensed under the MIT license in the adjacent `LICENSE`
 file.

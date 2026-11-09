@@ -20,7 +20,10 @@ QtObject {
                                       : accentName === "green" ? (dark ? "#263E32" : "#EAF5EE")
                                       : accentName === "coral" ? (dark ? "#492E38" : "#FCEEF1")
                                       : (dark ? "#2A3758" : "#EDF2FF")
-    readonly property color onAccent: dark && accentName !== "blue" ? "#11171A" : "#FFFFFF"
+    readonly property color primaryButton: accentName === "teal" ? "#087E8B"
+                                          : accentName === "green" ? "#16784B"
+                                          : accentName === "coral" ? "#C44458" : "#3366EE"
+    readonly property color accentForeground: "#FFFFFF"
     readonly property color success: dark ? "#6ED6AF" : "#16805C"
     readonly property color warning: dark ? "#F2C66D" : "#94651F"
     readonly property color danger: dark ? "#FF9A9A" : "#B93A3A"
@@ -30,4 +33,5 @@ QtObject {
     readonly property color focusRing: accent
     readonly property color shadow: dark ? "#660D1118" : "#20101C30"
     readonly property string fontFamily: "Avenir Next"
+    readonly property string greetingFontFamily: "Bradley Hand"
 }

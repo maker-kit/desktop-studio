@@ -1,0 +1,183 @@
+{
+  "repository": "https://github.com/lucide-icons/lucide",
+  "version": "1.70.0",
+  "commit": "b826f0c527e1498f5e46f41ca0277ccab144bf31",
+  "license": "ISC; Feather-derived listed icons additionally MIT (full combined LICENSE retained)",
+  "runtimeDependencies": [],
+  "modifications": "Only stroke currentColor to #000 for Qt tinting and stroke-width 2 to 1.7 to match prototype; geometry and viewBox unchanged.",
+  "files": [
+    {
+      "path": "LICENSE",
+      "localPath": "LICENSE.lucide",
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
+    },
+    {
+      "path": "icons/house.svg",
+      "sha256": "28216c479005731ef5e382e7d8627eda2b129b019eb1f3d9de9f5915576d448e",
+      "bytes": 383,
+      "localPath": "house.svg",
+      "localSha256": "d08eec7126dd952b91acefe2cce4cfa77b70c336ec3157ba525581845226a0bc"
+    },
+    {
+      "path": "icons/settings-2.svg",
+      "sha256": "06d06c191bd7eb28afaf9d40acb5c49ef69448fdeda91801d9823d7c440a4e10",
+      "bytes": 324,
+      "localPath": "settings-2.svg",
+      "localSha256": "6ac23c0432bd1191f74c6c20be142c6feb268a821683a8825dae5b876815f202"
+    },
+    {
+      "path": "icons/plus.svg",
+      "sha256": "7f6af73bf1ff6c4bca3f18351c8d1bdec6749c0c2530c4de5da85d520c21df17",
+      "bytes": 256,
+      "localPath": "plus.svg",
+      "localSha256": "6ddeff4de5a079a9f99baa4b5115ece57d89c367cd4e15abac407d1f366fe41f"
+    },
+    {
+      "path": "icons/folder-open.svg",
+      "sha256": "ee57452b40e71df310214091dd9da1941a397c83197b8ff8d7ae66dd4242578b",
+      "bytes": 401,
+      "localPath": "folder-open.svg",
+      "localSha256": "a152480206ced28c24eae570cc15a053af8dc938107d4b91bfee907770848feb"
+    },
+    {
+      "path": "icons/arrow-left.svg",
+      "sha256": "c5f4b88076108eb1a0d95336e1aa7e7bb1419a3a92af96f6247d88cd3456f933",
+      "bytes": 262,
+      "localPath": "arrow-left.svg",
+      "localSha256": "2bebfe17de9b3906e5c52df6102dfae7cf3560d230d65ba7ad1d281cf7a9303b"
+    },
+    {
+      "path": "icons/arrow-right.svg",
+      "sha256": "288397fdb73bb4f783cf9eabb726ff47357df1d4e3f1201dd748090579f108b9",
+      "bytes": 261,
+      "localPath": "arrow-right.svg",
+      "localSha256": "aaf01c0ebac9bbbb94ae5759329ea328431866e2544e52add9e61fed93f14542"
+    },
+    {
+      "path": "icons/arrow-up-right.svg",
+      "sha256": "50b2503b9d11881142255466b7e3461d022b919735841c321d72003ac9959fe1",
+      "bytes": 260,
+      "localPath": "arrow-up-right.svg",
+      "localSha256": "f26746be33454d488d98f6cb15e962091da8ecaec214f406b869404a729e04e4"
+    },
+    {
+      "path": "icons/shapes.svg",
+      "sha256": "480e2301a977f7f2fc7133c330f48d8318b5fd3761b27a9c582997eb5aa47f1f",
+      "bytes": 405,
+      "localPath": "shapes.svg",
+      "localSha256": "0f6ae736b11b7bc6dbe136561f6d731128c0c30090b514c2c89fc1cd99898fb4"
+    },
+    {
+      "path": "icons/image.svg",
+      "sha256": "619c9db58c879dce6250376ba67d9c9102ca6dbb3b1efb9294c9f180e22273a5",
+      "bytes": 358,
+      "localPath": "image.svg",
+      "localSha256": "0d4b3defc506020041e9f81ca06004f357ec985624b0e0143b5eed7686e58145"
+    },
+    {
+      "path": "icons/type.svg",
+      "sha256": "82c514732330f9c36c0f1f7fd1034634fa6ad21ba2016ffa76cf5d9608c3d6b1",
+      "bytes": 310,
+      "localPath": "type.svg",
+      "localSha256": "5890d709d66f298f0d764b0a201981c6fba295520c08eedfd282e616202d9cb3"
+    },
+    {
+      "path": "icons/sparkles.svg",
+      "sha256": "f5499f33f09d7158151e9bd2ec0faf79ff8fb57292f84fdd7286d96d0f0424d8",
+      "bytes": 567,
+      "localPath": "sparkles.svg",
+      "localSha256": "2837815f245a49a02997d8b5ca352bf9a987ba20a6d7fae10cf4063327aedb69"
+    },
+    {
+      "path": "icons/layers-2.svg",
+      "sha256": "2d659a3be70f6c517d24bf37c26c03c316db6d4dff941dc3464e26ece99beff3",
+      "bytes": 432,
+      "localPath": "layers-2.svg",
+      "localSha256": "cb9753e09d1b02ddcc400e2760f0956ad63621eeea0153a6862d7c021c496ce1"
+    },
+    {
+      "path": "icons/mouse-pointer-2.svg",
+      "sha256": "a87128b1d33024c22ab598d1ce313081ce8942efd1a70274215bcc53421b7c7e",
+      "bytes": 356,
+      "localPath": "mouse-pointer-2.svg",
+      "localSha256": "ca6590aa11f31b01a582a304c7058ebf29dc0cfeb3e778fd691b005d58116ea3"
+    },
+    {
+      "path": "icons/undo-2.svg",
+      "sha256": "efad2edbbd2be6038cc23fd64df2d012fad5cc6460dfbf227cfa3d990e9e897f",
+      "bytes": 309,
+      "localPath": "undo-2.svg",
+      "localSha256": "3c952bb90386fce42eb2a012f0b79450560241b226341e880c579ae285b626da"
+    },
+    {
+      "path": "icons/redo-2.svg",
+      "sha256": "4cbd2cdebc70b6b7979c681ed3f313d9cbb102465dcf7d0d2d6a72c937b344bc",
+      "bytes": 308,
+      "localPath": "redo-2.svg",
+      "localSha256": "8f68a024662e8cc999d9df7a363f435a55672c60be41c0e99db745862a797197"
+    },
+    {
+      "path": "icons/camera.svg",
+      "sha256": "ebbb3178dd80dfd942770a2237fe7bfc3515c55c7daa9d3666933a656d2790e3",
+      "bytes": 437,
+      "localPath": "camera.svg",
+      "localSha256": "fa30d69569c15b28baac1994172c2b0f8e8c4aad7e2fe4c88cb3a8952227e5f0"
+    },
+    {
+      "path": "icons/printer.svg",
+      "sha256": "fa9a6381687bc519a62eb9eac2492d5d51e8e659182822296b6e14bf2f00ecfb",
+      "bytes": 406,
+      "localPath": "printer.svg",
+      "localSha256": "409ed3fe4c49dfa77e1f91c13fa00564896f60fe5b98c940f7576e509abd47a8"
+    },
+    {
+      "path": "icons/x.svg",
+      "sha256": "4a9cdab38fbb96162e7dace28e33f4ca0e49d8963a6162abc3d4691b7d675117",
+      "bytes": 260,
+      "localPath": "x.svg",
+      "localSha256": "53be4c2105beea24313a2f9b89be1acf8b5ebc1479eb35ef93b4d47033668b0d"
+    },
+    {
+      "path": "icons/sun.svg",
+      "sha256": "a3955c8b0425fcc5c9ba12d2bdd77fe53b2cd5dd05e7742a56f342e996fb2ef8",
+      "bytes": 485,
+      "localPath": "sun.svg",
+      "localSha256": "3b307ae7abc437a6bc9d45be55e03a882ee2e2ab9136cc2dc49cfa219b81d107"
+    },
+    {
+      "path": "icons/moon.svg",
+      "sha256": "205b959e940d5841f0ce1d09c933153da9d9c94130a54d5cc0c68c2af1d403da",
+      "bytes": 334,
+      "localPath": "moon.svg",
+      "localSha256": "b9678b2b1b6ffc8b8fa1fc960235adb9be277ea40819942f3ab41df37fc8da54"
+    },
+    {
+      "path": "icons/chevron-down.svg",
+      "sha256": "66ea878e72ed3488bb3b464c39dfdccee8d1f78e560dccea40e5e12da0e87e87",
+      "bytes": 236,
+      "localPath": "chevron-down.svg",
+      "localSha256": "e213ddb34d4b0206ff61476e69515a4744082a99e92f3d0b30cfc2e40f21518d"
+    },
+    {
+      "path": "icons/file-pen-line.svg",
+      "sha256": "a5eb2fceab005296a3d2240396869db01c86292e95207eeef65bb11166ec9a3e",
+      "bytes": 533,
+      "localPath": "file-pen-line.svg",
+      "localSha256": "b23282c1351f94da6315ed209f4a23c9ff7c4aca08f34ce778f1acd0a88e235a"
+    },
+    {
+      "path": "icons/image-plus.svg",
+      "sha256": "19a5bef8f17d2397b2c41422553f53746e7c8ad9886a11e7ad397c5371368ec0",
+      "bytes": 421,
+      "localPath": "image-plus.svg",
+      "localSha256": "1376700dbf5dbed21b8c8269225018d1fa0e5b5cb37e38a660c89e9d1c74c5f1"
+    },
+    {
+      "path": "icons/arrow-up.svg",
+      "sha256": "8c22c25874c80bb062bef985d207d8f1d4a4d7847237d0a8cf720a3235968518",
+      "bytes": 261,
+      "localPath": "arrow-up.svg",
+      "localSha256": "0e17a60939291bce702993c94e620cc604e71c212c991b393451e1ecef31a6d8"
+    }
+  ]
+}
