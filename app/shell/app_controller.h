@@ -49,15 +49,21 @@ public:
 
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
+    Q_INVOKABLE void beginProcessEdit();
     Q_INVOKABLE void createProject();
     Q_INVOKABLE void openProjectArchive(const QUrl &source);
     Q_INVOKABLE void addRectangle();
+    Q_INVOKABLE void addMountainPattern();
     Q_INVOKABLE void addText(const QString &content);
     Q_INVOKABLE void importImage(const QUrl &source);
     Q_INVOKABLE void selectSceneObject(const QString &id);
     Q_INVOKABLE void moveSceneObject(const QString &id, qreal dxMm, qreal dyMm);
     Q_INVOKABLE void scaleSelectedObject(qreal factor);
     Q_INVOKABLE void rotateSelectedObject(qreal degrees);
+    Q_INVOKABLE void setSelectedTransform(qreal xMm, qreal yMm, qreal scale,
+                                          qreal rotationDegrees);
+    Q_INVOKABLE void setSelectedProcess(qreal powerPercent, qreal feedMmMin,
+                                        int repeat, qreal lineIntervalMm);
     Q_INVOKABLE void deleteSelectedObject();
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();

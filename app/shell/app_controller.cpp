@@ -275,6 +275,10 @@ void AppController::generateCam()
         showToast(QStringLiteral("请先创建或打开工程"));
         return;
     }
+    if (!m_layout.locked()) {
+        showToast(QStringLiteral("请先添加材料并确认实际摆放位置"));
+        return;
+    }
     const auto jobRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
         + QStringLiteral("/jobs");
     if (!QDir().mkpath(jobRoot)) {
@@ -282,7 +286,7 @@ void AppController::generateCam()
         return;
     }
     m_process.requestGenerate();
-    QJsonObject context{{QStringLiteral("layoutLocked"), true},
+    QJsonObject context{{QStringLiteral("layoutLocked"), m_layout.locked()},
                         {QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
                         {QStringLiteral("profileVersion"), QStringLiteral("1")},
                         {QStringLiteral("toleranceMm"), 0.05},
@@ -292,6 +296,18 @@ void AppController::generateCam()
                              + QStringLiteral(".gcode")}};
     if (!m_project.generateCam(context))
         m_process.setUnavailable(m_project.statusMessage());
+}
+
+void AppController::beginProcessEdit()
+{
+    const auto phase = m_device.jobPhase();
+    if (phase == QStringLiteral("downloading") || phase == QStringLiteral("downloaded")
+        || phase == QStringLiteral("loaded") || phase == QStringLiteral("running")) {
+        showToast(QStringLiteral("设备作业进行中，CAM 参数保持只读"));
+        return;
+    }
+    if (m_process.state() == QStringLiteral("ready"))
+        m_process.invalidate(QStringLiteral("已返回参数编辑态"));
 }
 
 void AppController::createProject()
@@ -343,6 +359,37 @@ void AppController::addRectangle()
                                                              {QStringLiteral("feedMmMin"), 800.0},
                                                              {QStringLiteral("repeat"), 1},
                                                              {QStringLiteral("airAssist"), false}}}};
+    if (!m_project.applyCommand(QStringLiteral("addObject"),
+                                {{QStringLiteral("object"), object}}))
+        showToast(m_project.statusMessage());
+}
+
+void AppController::addMountainPattern()
+{
+    if (m_project.revision() == 0) {
+        showToast(QStringLiteral("请先创建工程"));
+        return;
+    }
+    const auto id = QStringLiteral("pattern-")
+        + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QJsonObject object{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("layerId"), QStringLiteral("layer-default")},
+        {QStringLiteral("name"), QStringLiteral("山形图案")},
+        {QStringLiteral("transform"), QJsonArray{1.0, 0.0, 0.0, 1.0, 52.0, 52.0}},
+        {QStringLiteral("output"), true},
+        {QStringLiteral("kind"), QStringLiteral("path")},
+        {QStringLiteral("d"),
+         QStringLiteral("M0 24 L15 8 L25 18 L39 0 L58 24 Z M11 24 L24 12 L31 19 L39 10 L50 24 Z")},
+        {QStringLiteral("fillRule"), QStringLiteral("evenodd")},
+        {QStringLiteral("laser"),
+         QJsonObject{{QStringLiteral("mode"), QStringLiteral("engraveFill")},
+                     {QStringLiteral("powerPercent"), 18.0},
+                     {QStringLiteral("feedMmMin"), 1200.0},
+                     {QStringLiteral("repeat"), 1},
+                     {QStringLiteral("airAssist"), false},
+                     {QStringLiteral("lineIntervalMm"), 0.2}}},
+        {QStringLiteral("extensions"), QJsonObject{}}};
     if (!m_project.applyCommand(QStringLiteral("addObject"),
                                 {{QStringLiteral("object"), object}}))
         showToast(m_project.statusMessage());
@@ -425,6 +472,56 @@ void AppController::rotateSelectedObject(qreal degrees)
 {
     if (!replaceSelectedTransform(1.0, degrees))
         showToast(QStringLiteral("无法旋转当前对象"));
+}
+
+void AppController::setSelectedTransform(qreal xMm, qreal yMm, qreal scale,
+                                         qreal rotationDegrees)
+{
+    if (m_selectedObjectId.isEmpty() || !qIsFinite(xMm) || !qIsFinite(yMm)
+        || !qIsFinite(scale) || scale <= 0.0 || scale > 100.0
+        || !qIsFinite(rotationDegrees)) {
+        showToast(QStringLiteral("对象位置、缩放或旋转参数无效"));
+        return;
+    }
+    auto object = selectedSceneObject();
+    if (object.isEmpty()) {
+        showToast(QStringLiteral("当前对象已不存在"));
+        return;
+    }
+    const auto radians = qDegreesToRadians(rotationDegrees);
+    const auto cosine = qCos(radians) * scale;
+    const auto sine = qSin(radians) * scale;
+    object.insert(QStringLiteral("transform"),
+                  QJsonArray{cosine, sine, -sine, cosine, xMm, yMm});
+    if (!m_project.replaceObject(object))
+        showToast(QStringLiteral("无法更新当前对象变换"));
+}
+
+void AppController::setSelectedProcess(qreal powerPercent, qreal feedMmMin,
+                                       int repeat, qreal lineIntervalMm)
+{
+    if (m_selectedObjectId.isEmpty() || !qIsFinite(powerPercent)
+        || powerPercent < 0.0 || powerPercent > 100.0 || !qIsFinite(feedMmMin)
+        || feedMmMin <= 0.0 || feedMmMin > 100000.0 || repeat < 1 || repeat > 100
+        || !qIsFinite(lineIntervalMm) || lineIntervalMm < 0.01
+        || lineIntervalMm > 10.0) {
+        showToast(QStringLiteral("CAM 参数超出有效范围"));
+        return;
+    }
+    auto object = selectedSceneObject();
+    auto laser = object.value(QStringLiteral("laser")).toObject();
+    if (object.isEmpty() || laser.isEmpty()) {
+        showToast(QStringLiteral("当前对象没有可编辑的加工参数"));
+        return;
+    }
+    laser.insert(QStringLiteral("powerPercent"), powerPercent);
+    laser.insert(QStringLiteral("feedMmMin"), feedMmMin);
+    laser.insert(QStringLiteral("repeat"), repeat);
+    if (laser.contains(QStringLiteral("lineIntervalMm")))
+        laser.insert(QStringLiteral("lineIntervalMm"), lineIntervalMm);
+    object.insert(QStringLiteral("laser"), laser);
+    if (!m_project.replaceObject(object))
+        showToast(QStringLiteral("无法更新当前对象加工参数"));
 }
 
 void AppController::deleteSelectedObject()

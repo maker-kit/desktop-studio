@@ -1078,8 +1078,27 @@ void SessionTests::makerSdkGeneratesVirtualCam()
                     {QStringLiteral("object"), object}}}}});
     QVERIFY2(applied.ok, qPrintable(applied.message));
     QCOMPARE(applied.payload.value(QStringLiteral("revision")).toInt(), 2);
+    auto mountain = object;
+    mountain.insert(QStringLiteral("id"), QStringLiteral("mountain"));
+    mountain.insert(QStringLiteral("name"), QStringLiteral("山形图案"));
+    mountain.insert(QStringLiteral("d"),
+                    QStringLiteral("M0 24 L15 8 L25 18 L39 0 L58 24 Z M11 24 L24 12 L31 19 L39 10 L50 24 Z"));
+    mountain.insert(QStringLiteral("fillRule"), QStringLiteral("evenodd"));
+    mountain.insert(QStringLiteral("laser"),
+                    QJsonObject{{QStringLiteral("mode"), QStringLiteral("engraveFill")},
+                                {QStringLiteral("powerPercent"), 18.0},
+                                {QStringLiteral("feedMmMin"), 1200.0},
+                                {QStringLiteral("repeat"), 1},
+                                {QStringLiteral("airAssist"), false},
+                                {QStringLiteral("lineIntervalMm"), 0.2}});
+    const auto patternApplied = adapter.applyCommands(
+        2, {{QStringLiteral("edits"),
+             QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                                    {QStringLiteral("object"), mountain}}}}});
+    QVERIFY2(patternApplied.ok, qPrintable(patternApplied.message));
+    QCOMPARE(patternApplied.payload.value(QStringLiteral("revision")).toInt(), 3);
     const auto jobPath = directory.path() + QStringLiteral("/job.gcode");
-    const auto started = adapter.startCam(2, {{QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
+    const auto started = adapter.startCam(3, {{QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
                                                {QStringLiteral("profileVersion"), QStringLiteral("1")},
                                                {QStringLiteral("jobOutputPath"), jobPath}});
     QVERIFY2(started.ok, qPrintable(started.message));
@@ -1213,6 +1232,11 @@ void SessionTests::makerSdkReplacesObjectTransform()
 
     object.insert(QStringLiteral("transform"),
                   QJsonArray{0.0, 1.1, -1.1, 0.0, 42.0, 36.0});
+    auto laser = object.value(QStringLiteral("laser")).toObject();
+    laser.insert(QStringLiteral("powerPercent"), 37.5);
+    laser.insert(QStringLiteral("feedMmMin"), 640.0);
+    laser.insert(QStringLiteral("repeat"), 2);
+    object.insert(QStringLiteral("laser"), laser);
     const QJsonArray edits{
         QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
                     {QStringLiteral("ids"), QJsonArray{QStringLiteral("movable")}}},
@@ -1229,6 +1253,10 @@ void SessionTests::makerSdkReplacesObjectTransform()
     QCOMPARE(objects.size(), 1);
     QCOMPARE(objects.first().toObject().value(QStringLiteral("transform")).toArray(),
              object.value(QStringLiteral("transform")).toArray());
+    const auto storedLaser = objects.first().toObject().value(QStringLiteral("laser")).toObject();
+    QCOMPARE(storedLaser.value(QStringLiteral("powerPercent")).toDouble(), 37.5);
+    QCOMPARE(storedLaser.value(QStringLiteral("feedMmMin")).toDouble(), 640.0);
+    QCOMPARE(storedLaser.value(QStringLiteral("repeat")).toInt(), 2);
 }
 
 void SessionTests::projectSessionSyncsManualAndAiScene()

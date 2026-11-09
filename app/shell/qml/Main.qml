@@ -28,7 +28,8 @@ ApplicationWindow {
     property bool awaitingProjectOpen: false
     property bool referencePhotoVisible: true
     property bool settingsOpen: false
-    property string inspectorTab: "object"
+    property bool projectTabOpen: false
+    property string pendingConfirmation: ""
 
     readonly property var selectedObject: {
         const objects = app.project.sceneObjects
@@ -42,6 +43,36 @@ ApplicationWindow {
                                                  ? selectedObject.transform : []
     readonly property real selectedRotation: selectedTransform.length === 6
                                                  ? Math.atan2(selectedTransform[1], selectedTransform[0]) * 180 / Math.PI : 0
+    readonly property real selectedScale: selectedTransform.length === 6
+                                              ? Math.sqrt(selectedTransform[0] * selectedTransform[0]
+                                                          + selectedTransform[1] * selectedTransform[1]) : 1
+    readonly property var selectedLaser: selectedObject && selectedObject.laser
+                                            ? selectedObject.laser : null
+    readonly property bool camEditable: app.project.revision > 0
+                                         && app.process.state !== "ready"
+                                         && app.process.state !== "generating"
+                                         && app.device.jobPhase !== "downloading"
+                                         && app.device.jobPhase !== "downloaded"
+                                         && app.device.jobPhase !== "loaded"
+                                         && app.device.jobPhase !== "running"
+    readonly property string jobPhaseLabel: {
+        switch (app.device.jobPhase) {
+        case "downloading": return "下载进度"
+        case "downloaded": return "正在装载"
+        case "loaded": return "文件已就绪"
+        case "running": return "加工进度"
+        case "finished": return "加工完成"
+        case "cancelled": return "加工已停止"
+        case "failed": return "加工失败"
+        default: return "尚无设备作业"
+        }
+    }
+    readonly property bool hasDeviceJob: app.device.jobPhase !== "none"
+                                          && app.device.jobPhase !== "empty"
+                                          && app.device.jobPhase !== "unknown"
+    readonly property real authoritativeJobProgress: app.device.jobProgress >= 0
+                                                       ? app.device.jobProgress / 100
+                                                       : app.device.jobPhase === "finished" ? 1 : 0
     readonly property string selectedDimensions: {
         if (!selectedObject)
             return "未选择对象"
@@ -57,6 +88,7 @@ ApplicationWindow {
     function beginNewProject(promptText) {
         pendingHomePrompt = promptText ? promptText.trim() : ""
         awaitingProjectOpen = true
+        projectTabOpen = true
         app.createProject()
     }
 
@@ -68,10 +100,27 @@ ApplicationWindow {
 
     function enterWorkspace() {
         if (app.project.revision > 0) {
+            projectTabOpen = true
             page = "workspace"
             return
         }
         beginNewProject("")
+    }
+
+    function applySelectedTransformFromFields() {
+        if (!app.selectedObjectId)
+            return
+        app.setSelectedTransform(Number(objectXField.text), Number(objectYField.text),
+                                 Number(objectScaleField.text), Number(objectRotationField.text))
+    }
+
+    function applySelectedProcessFromFields() {
+        if (!selectedLaser || !camEditable)
+            return
+        const interval = selectedLaser.lineIntervalMm !== undefined
+                         ? Number(camIntervalField.text) : 0.2
+        app.setSelectedProcess(Number(camPowerField.text), Number(camFeedField.text),
+                               Number(camRepeatField.text), interval)
     }
 
     function submitAgent(textArea) {
@@ -151,7 +200,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Meta+2", "Ctrl+2"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("shape", shapeRailButton.y + 2) }
     Shortcut { sequences: ["Meta+3", "Ctrl+3"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("image", imageRailButton.y + 2) }
     Shortcut { sequences: ["Meta+4", "Ctrl+4"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("text", textRailButton.y + 2) }
-    Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: inspectorTab = "object" }
+    Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: secondaryPanel = secondaryPanel === "object" ? "" : "object" }
     Shortcut { sequences: ["Meta+,", "Ctrl+,"]; context: Qt.ApplicationShortcut; onActivated: settingsOpen = !settingsOpen }
     Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.revision > 0; onActivated: app.addRectangle() }
     Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.revision > 0; onActivated: imageDialog.open() }
@@ -177,6 +226,43 @@ ApplicationWindow {
             placeholderText: "输入铭牌文字"
             color: Theme.text
             maximumLength: 128
+        }
+    }
+
+    Dialog {
+        id: confirmationDialog
+        anchors.centerIn: parent
+        width: 390
+        modal: true
+        title: pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        closePolicy: Popup.CloseOnEscape
+        onOpened: {
+            const cancelButton = standardButton(Dialog.Cancel)
+            if (cancelButton)
+                cancelButton.forceActiveFocus()
+        }
+        onAccepted: {
+            if (pendingConfirmation === "deleteObject")
+                app.deleteSelectedObject()
+            else if (pendingConfirmation === "closeProject") {
+                projectTabOpen = false
+                page = "home"
+                secondaryPanel = ""
+                closeFloatingMenu()
+            }
+            pendingConfirmation = ""
+        }
+        onRejected: pendingConfirmation = ""
+        contentItem: Text {
+            text: pendingConfirmation === "deleteObject"
+                  ? "对象将从当前 maker-sdk 工程中删除，可通过撤销恢复。"
+                  : "仅关闭当前视图，不会删除工程文件；之后可从最近工程重新打开。"
+            color: Theme.text
+            font.family: Theme.fontFamily
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+            width: confirmationDialog.availableWidth
         }
     }
 
@@ -212,6 +298,7 @@ ApplicationWindow {
             if (!window.awaitingProjectOpen && !window.pendingHomePrompt)
                 return
             window.awaitingProjectOpen = false
+            window.projectTabOpen = true
             window.page = "workspace"
             if (window.pendingHomePrompt) {
                 const prompt = window.pendingHomePrompt
@@ -265,18 +352,18 @@ ApplicationWindow {
             }
 
             Rectangle {
-                visible: app.project.revision > 0
+                visible: app.project.revision > 0 && projectTabOpen
                 Layout.preferredWidth: Math.min(250, projectTabLabel.implicitWidth + 38)
                 Layout.preferredHeight: 32
                 radius: 8
                 color: window.page === "workspace" ? Theme.accentSoft : Theme.surfaceRaised
                 border.color: window.page === "workspace" ? Theme.accent : Theme.border
 
-                Row {
+                RowLayout {
                     anchors.centerIn: parent
                     spacing: 7
                     Rectangle {
-                        anchors.verticalCenter: parent.verticalCenter
+                        Layout.alignment: Qt.AlignVCenter
                         width: 6
                         height: 6
                         radius: 3
@@ -291,8 +378,33 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         width: Math.min(190, implicitWidth)
                     }
+                    Button {
+                        id: closeProjectButton
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        text: "×"
+                        hoverEnabled: true
+                        onClicked: {
+                            pendingConfirmation = "closeProject"
+                            confirmationDialog.open()
+                        }
+                        contentItem: Text {
+                            text: closeProjectButton.text
+                            color: Theme.textMuted
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 14
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: 6
+                            color: closeProjectButton.hovered ? Theme.surfaceHover : "transparent"
+                        }
+                        Accessible.name: "关闭工程视图"
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    }
                 }
-                TapHandler { onTapped: window.page = "workspace" }
+                TapHandler { acceptedButtons: Qt.LeftButton; onTapped: window.enterWorkspace() }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
 
@@ -458,7 +570,7 @@ ApplicationWindow {
                                 Text { text: app.project.revision > 0 ? app.project.title : "尚无打开的工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
                                 Text { text: app.project.revision > 0 ? "Revision " + app.project.revision + (app.project.dirty ? " · 已修改" : " · 已保存") : "创建或打开后会出现在这里"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; width: parent.width; wrapMode: Text.WordWrap }
                             }
-                            TapHandler { enabled: app.project.revision > 0; onTapped: window.page = "workspace" }
+                            TapHandler { enabled: app.project.revision > 0; onTapped: window.enterWorkspace() }
                             HoverHandler { cursorShape: app.project.revision > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor }
                         }
 
@@ -685,10 +797,10 @@ ApplicationWindow {
                             glyph: "≡"
                             text: "对象"
                             shortcutText: shortcutLabel("L", true)
-                            active: inspectorTab === "object"
+                            active: secondaryPanel === "object"
                             onClicked: {
                                 closeFloatingMenu()
-                                inspectorTab = "object"
+                                secondaryPanel = secondaryPanel === "object" ? "" : "object"
                             }
                         }
                         Item { width: 1; height: Math.max(0, rail.height - 5 * 53 - 70) }
@@ -837,6 +949,141 @@ ApplicationWindow {
                 }
 
                 Rectangle {
+                    id: objectPanel
+                    visible: secondaryPanel === "object"
+                    Layout.preferredWidth: visible ? 278 : 0
+                    Layout.fillHeight: true
+                    color: Theme.surface
+                    border.color: Theme.border
+                    clip: true
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 50
+                            Layout.leftMargin: 14
+                            Layout.rightMargin: 8
+                            Text { text: "对象"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                text: "×"
+                                implicitWidth: 32
+                                implicitHeight: 32
+                                onClicked: secondaryPanel = ""
+                                background: Rectangle { radius: 7; color: parent.hovered ? Theme.surfaceHover : "transparent" }
+                                contentItem: Text { text: parent.text; color: Theme.textMuted; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
+
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: availableWidth
+
+                            ColumnLayout {
+                                width: objectPanel.width - 28
+                                x: 14
+                                spacing: 10
+                                Item { Layout.preferredHeight: 2 }
+                                Text {
+                                    text: app.selectedObjectId && selectedObject && selectedObject.name
+                                          ? selectedObject.name : "工程对象"
+                                    color: Theme.text
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Repeater {
+                                    model: app.project.sceneObjects
+                                    delegate: ActionButton {
+                                        required property var modelData
+                                        text: modelData.name || modelData.id || "未命名对象"
+                                        compact: true
+                                        Layout.fillWidth: true
+                                        accent: (modelData.id || "") === app.selectedObjectId
+                                        onClicked: app.selectSceneObject(modelData.id || "")
+                                    }
+                                }
+
+                                Text { text: "位置与变换"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; Layout.topMargin: 4 }
+                                GridLayout {
+                                    columns: 2
+                                    Layout.fillWidth: true
+                                    columnSpacing: 7
+                                    rowSpacing: 7
+
+                                    TextField {
+                                        id: objectXField
+                                        Layout.fillWidth: true
+                                        enabled: !!app.selectedObjectId
+                                        placeholderText: "X mm"
+                                        text: selectedTransform.length === 6 ? Number(selectedTransform[4]).toFixed(1) : ""
+                                        validator: DoubleValidator { bottom: -10000; top: 10000 }
+                                        onEditingFinished: applySelectedTransformFromFields()
+                                    }
+                                    TextField {
+                                        id: objectYField
+                                        Layout.fillWidth: true
+                                        enabled: !!app.selectedObjectId
+                                        placeholderText: "Y mm"
+                                        text: selectedTransform.length === 6 ? Number(selectedTransform[5]).toFixed(1) : ""
+                                        validator: DoubleValidator { bottom: -10000; top: 10000 }
+                                        onEditingFinished: applySelectedTransformFromFields()
+                                    }
+                                    TextField {
+                                        id: objectScaleField
+                                        Layout.fillWidth: true
+                                        enabled: !!app.selectedObjectId
+                                        placeholderText: "缩放"
+                                        text: app.selectedObjectId ? selectedScale.toFixed(3) : ""
+                                        validator: DoubleValidator { bottom: 0.001; top: 100 }
+                                        onEditingFinished: applySelectedTransformFromFields()
+                                    }
+                                    TextField {
+                                        id: objectRotationField
+                                        Layout.fillWidth: true
+                                        enabled: !!app.selectedObjectId
+                                        placeholderText: "旋转 °"
+                                        text: app.selectedObjectId ? selectedRotation.toFixed(1) : ""
+                                        validator: DoubleValidator { bottom: -36000; top: 36000 }
+                                        onEditingFinished: applySelectedTransformFromFields()
+                                    }
+                                }
+
+                                Text { text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                                GridLayout {
+                                    columns: 2
+                                    Layout.fillWidth: true
+                                    columnSpacing: 7
+                                    rowSpacing: 7
+                                    ActionButton { text: "缩小"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(0.9) }
+                                    ActionButton { text: "放大"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(1.1) }
+                                    ActionButton { text: "左转 15°"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(-15) }
+                                    ActionButton { text: "右转 15°"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(15) }
+                                }
+                                ActionButton {
+                                    text: "删除对象"
+                                    compact: true
+                                    Layout.fillWidth: true
+                                    enabled: !!app.selectedObjectId
+                                    onClicked: {
+                                        pendingConfirmation = "deleteObject"
+                                        confirmationDialog.open()
+                                    }
+                                }
+                                Item { Layout.preferredHeight: 12 }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
                     id: canvasRegion
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -869,6 +1116,15 @@ ApplicationWindow {
                                 Text { anchors.verticalCenter: parent.verticalCenter; text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                                 Text { anchors.verticalCenter: parent.verticalCenter; text: app.selectedObjectId ? "旋转 " + window.selectedRotation.toFixed(1) + "°" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                                 ActionButton { text: referencePhotoVisible ? "隐藏底图" : "显示底图"; compact: true; enabled: app.layout.photoAvailable; onClicked: referencePhotoVisible = !referencePhotoVisible }
+                                ActionButton {
+                                    text: "拍摄底图"
+                                    compact: true
+                                    enabled: app.device.connectionState === "connected"
+                                             && app.device.cameraAvailable
+                                             && app.assets.configured
+                                             && !app.workflowBusy
+                                    onClicked: app.capturePhoto()
+                                }
                                 ActionButton { text: "对齐"; compact: true; enabled: false; ToolTip.visible: hovered; ToolTip.text: "maker-sdk 尚未暴露对象对齐命令" }
                                 ActionButton {
                                     text: app.layout.locked ? "位置已确认" : "确认材料位置"
@@ -893,9 +1149,9 @@ ApplicationWindow {
                                 id: canvas
                                 anchors.fill: parent
                                 anchors.leftMargin: 24
-                                anchors.rightMargin: 24
+                                anchors.rightMargin: 0
                                 anchors.topMargin: 20
-                                anchors.bottomMargin: 20
+                                anchors.bottomMargin: 0
                                 materialRects: app.layout.materialRects
                                 layoutLocked: app.layout.locked
                                 canvasColor: Theme.canvas
@@ -935,17 +1191,6 @@ ApplicationWindow {
                                 z: 4
                             }
                             CanvasRuler {
-                                x: canvas.x
-                                y: canvasFrame.height - 20
-                                width: canvas.width
-                                height: 20
-                                trailing: true
-                                workspaceScale: canvas.workspaceScale
-                                workspaceOrigin: canvas.workspaceOriginX
-                                workspaceLengthMm: 400
-                                z: 4
-                            }
-                            CanvasRuler {
                                 x: 0
                                 y: canvas.y
                                 width: 24
@@ -956,19 +1201,6 @@ ApplicationWindow {
                                 workspaceLengthMm: 280
                                 z: 4
                             }
-                            CanvasRuler {
-                                x: canvasFrame.width - 24
-                                y: canvas.y
-                                width: 24
-                                height: canvas.height
-                                vertical: true
-                                trailing: true
-                                workspaceScale: canvas.workspaceScale
-                                workspaceOrigin: canvas.workspaceOriginY
-                                workspaceLengthMm: 280
-                                z: 4
-                            }
-
                             Rectangle {
                                 anchors.left: parent.left
                                 anchors.bottom: parent.bottom
@@ -1026,18 +1258,18 @@ ApplicationWindow {
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 42
-                            Layout.leftMargin: 10
-                            Layout.rightMargin: 10
-                            spacing: 4
-                            ActionButton { text: "对象"; compact: true; accent: inspectorTab === "object"; Layout.fillWidth: true; onClicked: inspectorTab = "object" }
-                            ActionButton { text: "加工"; compact: true; accent: inspectorTab === "process"; Layout.fillWidth: true; onClicked: inspectorTab = "process" }
+                        Text {
+                            text: "材料与加工"
+                            color: Theme.text
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                            Layout.leftMargin: 14
+                            Layout.topMargin: 12
+                            Layout.bottomMargin: 4
                         }
 
                         ScrollView {
-                            visible: inspectorTab === "object"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             contentWidth: availableWidth
@@ -1046,129 +1278,147 @@ ApplicationWindow {
                                 x: 14
                                 spacing: 12
                                 Item { Layout.preferredHeight: 2 }
-                                Text { text: app.selectedObjectId ? (selectedObject && selectedObject.name ? selectedObject.name : "选中对象") : "画布与对象"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold }
-                                Text { text: app.selectedObjectId || "在画布中选择对象后编辑"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                Text { text: "同一工程修订生成预览与作业产物。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 110
+                                    implicitHeight: materialColumn.implicitHeight + 22
                                     radius: 11
                                     color: Theme.surfaceRaised
                                     border.color: Theme.border
                                     ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 11
-                                        Text { text: "实际对象数据"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
-                                        Text { text: window.selectedDimensions; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12 }
-                                        Text { text: app.selectedObjectId ? "旋转 " + window.selectedRotation.toFixed(1) + "°" : "旋转 —"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12 }
-                                        Text { text: selectedTransform.length === 6 ? "位置 " + Number(selectedTransform[4]).toFixed(1) + ", " + Number(selectedTransform[5]).toFixed(1) + " mm" : "位置 —"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                    }
-                                }
-
-                                GridLayout {
-                                    columns: 2
-                                    Layout.fillWidth: true
-                                    columnSpacing: 7
-                                    rowSpacing: 7
-                                    ActionButton { text: "缩小"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(0.9) }
-                                    ActionButton { text: "放大"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(1.1) }
-                                    ActionButton { text: "左转 15°"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(-15) }
-                                    ActionButton { text: "右转 15°"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(15) }
-                                }
-                                ActionButton { text: "删除对象"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.deleteSelectedObject() }
-
-                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
-                                Text { text: "画布"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
-                                Text { text: "加工范围 400 × 280 mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                Text { text: app.layout.photoAvailable ? app.layout.photoLabel : "尚无设备参考照片"; color: app.layout.calibrationValid ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                ActionButton { text: "添加一块铭牌材料"; compact: true; Layout.fillWidth: true; onClicked: app.layout.addMaterial() }
-                                Item { Layout.preferredHeight: 12 }
-                            }
-                        }
-
-                        ScrollView {
-                            visible: inspectorTab === "process"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            contentWidth: availableWidth
-                            ColumnLayout {
-                                width: inspector.width - 28
-                                x: 14
-                                spacing: 12
-                                Item { Layout.preferredHeight: 2 }
-                                Text { text: "加工计划"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold }
-                                Text { text: "真实状态逐步点亮，不推演设备成功。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: processPhotoColumn.implicitHeight + 22
-                                    radius: 11
-                                    color: Theme.surfaceRaised
-                                    border.color: Theme.border
-                                    ColumnLayout {
-                                        id: processPhotoColumn
+                                        id: materialColumn
                                         anchors.left: parent.left
                                         anchors.right: parent.right
                                         anchors.top: parent.top
                                         anchors.margins: 11
-                                        Text { text: "01 设备照片与标定"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                        Text { text: app.layout.photoAvailable ? app.layout.photoLabel : app.device.statusLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                        ActionButton { text: "拍照定位"; compact: true; enabled: app.device.connectionState === "connected" && app.device.cameraAvailable && app.assets.configured && !app.workflowBusy; onClicked: app.capturePhoto() }
+                                        Text { text: "材料"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                        Text { text: app.layout.materialRects.length + " 块铭牌 · " + (app.layout.locked ? "位置已确认" : "等待确认位置"); color: app.layout.locked ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                        Text { text: "材料型号选择等待 maker-sdk/设备配置契约；当前不使用本地假参数。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            ActionButton { text: "添加材料"; compact: true; Layout.fillWidth: true; enabled: !app.layout.locked; onClicked: app.layout.addMaterial() }
+                                            ActionButton { text: app.layout.locked ? "解锁" : "确认位置"; compact: true; Layout.fillWidth: true; enabled: app.layout.locked || app.layout.canLock; onClicked: app.layout.locked ? app.layout.unlockPlacement() : app.layout.confirmPlacement() }
+                                        }
                                     }
                                 }
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 82
+                                    implicitHeight: camParameters.implicitHeight + 22
                                     radius: 11
                                     color: Theme.surfaceRaised
                                     border.color: Theme.border
-                                    Column {
-                                        anchors.fill: parent
+                                    ColumnLayout {
+                                        id: camParameters
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
                                         anchors.margins: 11
                                         spacing: 7
-                                        Text { text: "02 材料布局"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                        Text { text: app.layout.locked ? "位置已确认" : "标记并确认实际摆放位置"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                        StatusPill { text: app.layout.locked ? "已锁定" : "未锁定"; tone: app.layout.locked ? Theme.success : Theme.warning }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text { text: "CAM 参数"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                            Item { Layout.fillWidth: true }
+                                            ActionButton {
+                                                visible: app.process.state === "ready"
+                                                text: "返回编辑"
+                                                compact: true
+                                                enabled: app.device.jobPhase !== "downloading"
+                                                         && app.device.jobPhase !== "downloaded"
+                                                         && app.device.jobPhase !== "loaded"
+                                                         && app.device.jobPhase !== "running"
+                                                onClicked: app.beginProcessEdit()
+                                            }
+                                            StatusPill { text: camEditable ? "可编辑" : "只读"; tone: camEditable ? Theme.success : Theme.warning }
+                                        }
+                                        Text { text: selectedLaser ? ((selectedObject && selectedObject.name ? selectedObject.name : "选中对象") + " · " + (selectedLaser.mode || "未指定模式")) : "请在左侧对象面板选择可加工对象"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                                        GridLayout {
+                                            columns: 2
+                                            Layout.fillWidth: true
+                                            columnSpacing: 7
+                                            rowSpacing: 7
+                                            TextField {
+                                                id: camPowerField
+                                                Layout.fillWidth: true
+                                                enabled: !!selectedLaser && camEditable
+                                                placeholderText: "功率 %"
+                                                text: selectedLaser ? Number(selectedLaser.powerPercent).toFixed(1) : ""
+                                                validator: DoubleValidator { bottom: 0; top: 100 }
+                                                onEditingFinished: applySelectedProcessFromFields()
+                                            }
+                                            TextField {
+                                                id: camFeedField
+                                                Layout.fillWidth: true
+                                                enabled: !!selectedLaser && camEditable
+                                                placeholderText: "速度 mm/min"
+                                                text: selectedLaser ? Number(selectedLaser.feedMmMin).toFixed(0) : ""
+                                                validator: DoubleValidator { bottom: 1; top: 100000 }
+                                                onEditingFinished: applySelectedProcessFromFields()
+                                            }
+                                            TextField {
+                                                id: camRepeatField
+                                                Layout.fillWidth: true
+                                                enabled: !!selectedLaser && camEditable
+                                                placeholderText: "次数"
+                                                text: selectedLaser ? Number(selectedLaser.repeat).toFixed(0) : ""
+                                                validator: IntValidator { bottom: 1; top: 100 }
+                                                onEditingFinished: applySelectedProcessFromFields()
+                                            }
+                                            TextField {
+                                                id: camIntervalField
+                                                Layout.fillWidth: true
+                                                enabled: !!selectedLaser && camEditable && selectedLaser.lineIntervalMm !== undefined
+                                                placeholderText: "线距 mm"
+                                                text: selectedLaser && selectedLaser.lineIntervalMm !== undefined ? Number(selectedLaser.lineIntervalMm).toFixed(2) : "—"
+                                                validator: DoubleValidator { bottom: 0.01; top: 10 }
+                                                onEditingFinished: applySelectedProcessFromFields()
+                                            }
+                                        }
+                                        Text { text: app.process.statusLabel; color: app.process.stale ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                                     }
                                 }
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 82
+                                    implicitHeight: jobColumn.implicitHeight + 22
                                     radius: 11
                                     color: Theme.surfaceRaised
                                     border.color: Theme.border
-                                    Column {
-                                        anchors.fill: parent
+                                    ColumnLayout {
+                                        id: jobColumn
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.top
                                         anchors.margins: 11
                                         spacing: 7
-                                        Text { text: "03 CAM"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                        Text { text: app.process.statusLabel; color: app.process.stale ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; width: parent.width; wrapMode: Text.WordWrap }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 96
-                                    radius: 11
-                                    color: Theme.surfaceRaised
-                                    border.color: Theme.border
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 11
-                                        spacing: 7
-                                        Text { text: "04 下发与加工"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                        Text { text: app.device.jobPhase === "none" ? "尚无真实设备作业" : app.device.jobPhase + " · " + app.device.jobProgress + "%"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; width: parent.width; wrapMode: Text.WordWrap }
+                                        Text { text: "当前作业"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Text { text: jobPhaseLabel; color: app.device.jobPhase === "failed" ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                                            Item { Layout.fillWidth: true }
+                                            Text { text: app.device.jobProgress >= 0 ? app.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                                        }
+                                        ProgressBar {
+                                            Layout.fillWidth: true
+                                            visible: hasDeviceJob
+                                            from: 0
+                                            to: 1
+                                            value: authoritativeJobProgress
+                                            indeterminate: app.device.jobProgress < 0
+                                                           && app.device.jobPhase !== "finished"
+                                                           && app.device.jobPhase !== "failed"
+                                                           && app.device.jobPhase !== "cancelled"
+                                            Accessible.name: "设备权威作业进度"
+                                        }
                                     }
                                 }
                                 Item { Layout.preferredHeight: 12 }
                             }
                         }
 
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border; visible: inspectorTab === "process" }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                         ColumnLayout {
-                            visible: inspectorTab === "process"
                             Layout.fillWidth: true
                             Layout.margins: 12
                             spacing: 8
@@ -1177,6 +1427,7 @@ ApplicationWindow {
                                 accent: true
                                 Layout.fillWidth: true
                                 enabled: app.project.revision > 0 && !app.workflowBusy
+                                         && app.layout.locked
                                 onClicked: app.generateCam()
                             }
                             ActionButton {
@@ -1224,7 +1475,15 @@ ApplicationWindow {
 
                     ActionButton {
                         visible: floatingMenu === "shape"
-                        text: "矩形铭牌边框   " + shortcutLabel("R", true)
+                        text: "添加图案 · 山形"
+                        compact: true
+                        Layout.fillWidth: true
+                        enabled: app.project.revision > 0
+                        onClicked: { app.addMountainPattern(); closeFloatingMenu() }
+                    }
+                    ActionButton {
+                        visible: floatingMenu === "shape"
+                        text: "添加铭牌边框   " + shortcutLabel("R", true)
                         compact: true
                         Layout.fillWidth: true
                         enabled: app.project.revision > 0
