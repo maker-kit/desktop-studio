@@ -5,19 +5,31 @@ Button {
     id: control
     property bool accent: false
     property bool compact: false
+    property string iconName: ""
     property string hoverTip: ""
     implicitHeight: compact ? 32 : 36
     implicitWidth: Math.max(compact ? 66 : 94, contentItem.implicitWidth + 22)
     hoverEnabled: true
 
-    contentItem: Text {
-        text: control.text
-        font.family: Theme.fontFamily
-        font.pixelSize: control.compact ? 12 : 13
-        font.weight: control.accent ? Font.DemiBold : Font.Medium
-        color: control.accent ? Theme.onAccent : (control.enabled ? Theme.text : Theme.textMuted)
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+    contentItem: Row {
+        spacing: control.iconName.length > 0 && control.text.length > 0 ? 7 : 0
+        StudioIcon {
+            visible: control.iconName.length > 0
+            name: control.iconName
+            width: 16
+            height: 16
+            color: control.accent ? Theme.onAccent
+                                  : (control.enabled ? Theme.text : Theme.textMuted)
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        Text {
+            text: control.text
+            font.family: Theme.fontFamily
+            font.pixelSize: control.compact ? 12 : 13
+            font.weight: control.accent ? Font.DemiBold : Font.Medium
+            color: control.accent ? Theme.onAccent : (control.enabled ? Theme.text : Theme.textMuted)
+            anchors.verticalCenter: parent.verticalCenter
+        }
     }
 
     background: Rectangle {

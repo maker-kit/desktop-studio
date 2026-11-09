@@ -68,6 +68,10 @@ AppController::AppController(QObject *parent)
             &m_process, &process::ProcessSession::invalidate);
     connect(&m_project, &project::ProjectSession::projectChanged, this,
             [this] { m_process.invalidate(QStringLiteral("工程修订已变化")); });
+    connect(&m_project, &project::ProjectSession::projectRootChanged, this, [this] {
+        if (m_layout.locked())
+            m_layout.unlockPlacement();
+    });
     connect(&m_project, &project::ProjectSession::sceneChanged, this, [this] {
         if (!m_selectedObjectId.isEmpty() && selectedSceneObject().isEmpty()) {
             m_selectedObjectId.clear();

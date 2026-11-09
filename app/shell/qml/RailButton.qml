@@ -3,7 +3,7 @@ import QtQuick.Controls
 
 Button {
     id: control
-    property string glyph: ""
+    property string iconName: ""
     property bool active: false
     property string shortcutText: ""
     property bool showToolTip: true
@@ -14,13 +14,11 @@ Button {
 
     Accessible.name: text
 
-    contentItem: Text {
-        text: control.glyph
+    contentItem: StudioIcon {
+        name: control.iconName
         color: control.active ? Theme.accent : (control.enabled ? Theme.text : Theme.textMuted)
-        font.family: Theme.fontFamily
-        font.pixelSize: 19
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
+        width: 19
+        height: 19
     }
 
     background: Rectangle {

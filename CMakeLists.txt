@@ -100,6 +100,7 @@ qt_add_qml_module(cavo-studio
     QML_FILES
         app/shell/qml/Main.qml
         app/shell/qml/ActionButton.qml
+        app/shell/qml/StudioIcon.qml
         app/shell/qml/StudioComboBox.qml
         app/shell/qml/StudioField.qml
         app/shell/qml/StudioScrollView.qml
@@ -109,6 +110,22 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/Theme.qml
     RESOURCES
         app/shell/assets/cavo-mark.svg
+        app/shell/assets/icons/align-center.svg
+        app/shell/assets/icons/camera.svg
+        app/shell/assets/icons/folder-open.svg
+        app/shell/assets/icons/home.svg
+        app/shell/assets/icons/image.svg
+        app/shell/assets/icons/layers.svg
+        app/shell/assets/icons/mouse-pointer.svg
+        app/shell/assets/icons/plus.svg
+        app/shell/assets/icons/printer.svg
+        app/shell/assets/icons/redo.svg
+        app/shell/assets/icons/settings.svg
+        app/shell/assets/icons/shapes.svg
+        app/shell/assets/icons/sparkles.svg
+        app/shell/assets/icons/type.svg
+        app/shell/assets/icons/undo.svg
+        app/shell/assets/icons/x.svg
 )
 
 target_include_directories(cavo-studio PRIVATE

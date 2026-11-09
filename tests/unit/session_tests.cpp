@@ -386,6 +386,7 @@ private slots:
     void communityUsesStatefulMcpSession();
     void assetServiceTransfersVerifiedArtifacts();
     void appControllerDownloadsVerifiedPhotoBackground();
+    void appControllerInvalidatesPlacementAcrossProjects();
     void appControllerRejectsInvalidLocalArchive();
     void realIotCameraAndJobFlow();
     void deviceJobFlowFollowsAuthoritativeStates();
@@ -816,6 +817,32 @@ void SessionTests::appControllerDownloadsVerifiedPhotoBackground()
     QVERIFY(!app.workflowBusy());
 }
 
+void SessionTests::appControllerInvalidatesPlacementAcrossProjects()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::shell::AppController app;
+    if (!app.project()->sdkAvailable())
+        QSKIP("maker-sdk release library is unavailable");
+
+    const auto firstRoot = directory.filePath(QStringLiteral("nameplate-one"));
+    QVERIFY(app.project()->createProject(firstRoot));
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->projectRoot(), firstRoot, 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 1ULL, 10000);
+
+    app.layout()->setPhoto(QStringLiteral("测试照片定位"), true);
+    app.layout()->addMaterial();
+    QVERIFY(app.layout()->canLock());
+    app.layout()->confirmPlacement();
+    QVERIFY(app.layout()->locked());
+
+    const auto secondRoot = directory.filePath(QStringLiteral("nameplate-two"));
+    QVERIFY(app.project()->createProject(secondRoot));
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->projectRoot(), secondRoot, 10000);
+    QVERIFY(!app.layout()->locked());
+    QVERIFY(!app.process()->canStart());
+}
+
 void SessionTests::realIotCameraAndJobFlow()
 {
     if (qEnvironmentVariable("CAVO_REAL_IOT_TEST") != QStringLiteral("1"))
@@ -1098,8 +1125,10 @@ void SessionTests::makerSdkGeneratesVirtualCam()
     QVERIFY2(patternApplied.ok, qPrintable(patternApplied.message));
     QCOMPARE(patternApplied.payload.value(QStringLiteral("revision")).toInt(), 3);
     const auto jobPath = directory.path() + QStringLiteral("/job.gcode");
-    const auto started = adapter.startCam(3, {{QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
+    const auto started = adapter.startCam(3, {{QStringLiteral("layoutLocked"), true},
+                                               {QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
                                                {QStringLiteral("profileVersion"), QStringLiteral("1")},
+                                               {QStringLiteral("toleranceMm"), 0.05},
                                                {QStringLiteral("jobOutputPath"), jobPath}});
     QVERIFY2(started.ok, qPrintable(started.message));
     cavo::project::PortResult polled;
