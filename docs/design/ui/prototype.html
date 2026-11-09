@@ -343,9 +343,6 @@
     #cavo-design .cv-inspector-tabs button{flex:1;border-radius:0;min-height:43px;padding:9px 8px;border-bottom:2px solid transparent;font-size:12px;color:var(--cv-muted)}
     #cavo-design .cv-inspector-tabs button[aria-selected=true]{border-bottom-color:var(--cv-blue);color:var(--cv-blue)}
     #cavo-design .g3-layer[aria-pressed=true]{box-shadow:none}
-    #cavo-design #np-object-list{display:grid;gap:3px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--cv-line)}
-    #cavo-design #np-object-list .np-layer{width:100%;justify-content:flex-start;font-size:12px;border-radius:6px}
-    #cavo-design #np-object-list .np-layer[aria-pressed=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
     #cavo-design .cv-inspector>.cv-pane{overflow-y:auto;min-height:0;scrollbar-width:thin}
     #cavo-design .g3-material-summary{font-size:11px;color:var(--cv-muted);padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--cv-line)}
   </style>
@@ -549,7 +546,6 @@
 
         <section class="cv-pane" id="cv-properties" role="tabpanel" aria-labelledby="cv-properties-tab">
           <section id="np-object-editor" aria-label="对象编辑" hidden>
-            <div id="np-object-list" aria-label="工程对象"></div>
             <div class="np-selection-title"><span id="np-selected-name">放上你的内容</span><button data-np="delete" id="np-delete" aria-label="删除选中内容" data-tooltip="删除选中内容"><i data-lucide="trash-2" aria-hidden="true"></i></button></div>
             <p class="np-help" id="np-empty-help">先拍一张底板照片，再把文字或图案放到空白铭牌上。也可以先设计。</p>
             <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>添加图案</button></div>
@@ -696,11 +692,6 @@
           if(!preview&&np.selected===o.id){const box=npNode('g',{transform:`rotate(${o.angle} ${o.x+o.w/2} ${o.y+h/2})`,fill:'var(--cv-panel)',stroke:'var(--cv-blue)','stroke-width':.8});box.append(npNode('rect',{x:o.x-2,y:o.y-2,width:o.w+4,height:h+4,fill:'none'}));[[o.x-2,o.y-2],[o.x+o.w+2,o.y-2],[o.x-2,o.y+h+2],[o.x+o.w+2,o.y+h+2]].forEach(([x,y])=>box.append(npNode('rect',{x:x-1.7,y:y-1.7,width:3.4,height:3.4})));selection.append(box);}
         });
       }
-      function npLayers(){
-        const container=$('#np-object-list');container.replaceChildren();
-        np.objects.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='np-layer';b.textContent=o.text;b.setAttribute('aria-pressed',String(o.id===np.selected));b.addEventListener('click',()=>{np.selected=o.id;render();});container.append(b);});
-        const ref=document.createElement('p');ref.className='np-help';ref.textContent=np.captured?'底板照片 · 已锁定 · 不参与加工':'尚未取得底板照片';container.append(ref);
-      }
       function npRender(){
         const active=npActive();root.classList.toggle('np-mode',active);$('#np-context').hidden=!active;$('#np-panel').hidden=!active;$('#np-object-editor').hidden=!(active&&state.menu==='layers'&&np.phase==='edit');$('#np-art').toggleAttribute('hidden',!active);$('#cv-original-art').toggleAttribute('hidden',active);$('#np-presets').hidden=!active;$('#np-cursor').hidden=!active;
         $('#cv-device-job').textContent=active?({edit:'空闲',preview:'预览中',download:'正在下载作业',load:'正在装载作业',ready:'作业就绪',running:'正在加工 · '+np.progress+'%',done:'加工完成',stopped:'已停止'}[np.phase]):'空闲';
@@ -730,7 +721,6 @@
         $$('.cv-inline-dimensions b').forEach((b,i)=>{b.textContent=values[i];});$$('.cv-size-compact b').forEach((b,i)=>{b.textContent=values[i]+(selected&&i<4?' mm':'');});
         $('#cv-bed-tag').textContent=job?'模拟作业 · 无实际设备执行':preview?'路径示意 · 不是实际 CAM 产物':np.captured?(np.visible?'示例底板照片 · 锁定 · 不参与加工':'底图已隐藏 · 仍可编辑内容'):'空白工作区 · 可先编辑';
         $('#cv-mode').textContent=np.phase==='edit'?(selected?'已选择 '+(selected.kind==='text'?'文字':'图案'):'未选择内容'):preview?'加工路径示意':$('#np-context-label').textContent;
-        npLayers();
         $('#cv-ai-intro').textContent='可以先添加内容，再手动摆放。这里用本地规则演示 AI 与画布的交接。';$('#cv-user-message').textContent=np.chat?.user||'给这块铭牌加上「林间工作室」';$('#cv-ai-result').textContent=np.chat?.result||'试试下面的指令，或用左侧文字入口添加。未调用真实模型。';
         const deviceProgress=['download','load','ready'].includes(np.phase)?np.transfer:np.progress;
         $('#np-progress-label').textContent={download:'下载进度',load:'正在装载',ready:'文件已就绪',done:'加工完成',stopped:'加工已停止'}[np.phase]||'加工进度';
@@ -807,7 +797,7 @@
         if(name==='layers'){state.inspectorTab='edit';render();return;}
         const group=groups[name];if(!group&&name!=='ai')return;closePopup();state.menu=name;$('#cv-flyout').hidden=false;$('.cv-workspace').classList.remove('cv-secondary-closed');
         $('#cv-flyout-title').textContent=name==='ai'?'AI 助手':group.title;$('#cv-flyout').setAttribute('aria-label',(name==='ai'?'AI 对话':group.title)+'二级面板');
-        $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group){if(npActive()&&name==='layers')npLayers();else buildItems($('#cv-flyout-items'),group,false);}syncGroups();g3Render();icons();
+        $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group)buildItems($('#cv-flyout-items'),group,false);syncGroups();g3Render();icons();
       }
       function tab(name){state.tab=name;state.inspectorTab=name==='process'?'process':'edit';}
       function drawRulers(){
@@ -1117,7 +1107,6 @@
         $('#cv-process').hidden=!processing||npActive();$('#np-panel').hidden=!processing||!npActive();$('.cv-device').hidden=!processing;
         if(npActive()){
           $$('#np-object-editor input,[data-np="add-text"],[data-np="add-logo"],#np-delete').forEach(el=>{el.disabled=np.phase!=='edit';});
-          npLayers();
         }
       }
       $$('[data-inspector-tab]').forEach(b=>b.addEventListener('click',()=>inspector(b.dataset.inspectorTab)));
