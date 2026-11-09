@@ -1,14 +1,14 @@
 {
   "work_id": "desk-chair",
-  "title": "板式桌装配",
-  "subtitle": "1:10 板式桌 · 2D 可编辑",
-  "description": "一块桌板、两块侧腿板、两根连接横梁，按1:10模型比例展示二维板件排布。",
+  "title": "单板榫卯桌",
+  "subtitle": "同一张板 · 五块榫卯板件 · 1:10示意",
+  "description": "名义2440 × 1220 × 18 mm单张板材切出桌板1、侧腿板2、横梁2；顶部榫头、桌板榫眼和横梁端榫对应，无外购连接件。当前二维工程按1:10展示。",
   "source": "local-example",
   "sort_order": 2,
   "cover": "cover.svg",
   "support": "editable",
   "media_kind": "project-2d",
-  "supportNote": "复制为独立二维工程，可选择与摆放五块实际板件。当前展示1:10板式桌模型；连接和承载未经工程验证，尚无三维装配编辑。",
+  "supportNote": "当前为1:10二维可编辑示意，模型板材244 × 122 × 1.8 mm，对应名义板材2440 × 1220 × 18 mm。无螺丝、法兰或外购连接件。连接公差、铣刀内角避让和承载未验证，不是可投产图纸；尚无三维装配编辑。",
   "artifacts": [
     {
       "kind": "project",
@@ -19,5 +19,10 @@
       "kind": "thumbnail",
       "path": "cover.svg"
     }
-  ]
+  ],
+  "checksums": {
+    "manifest.json": "sha256:d4183b708cad24517ffe8af5b3dd6fc19ad0d4f6a1052ded48d91e37aa986023",
+    "scene.json": "sha256:d720fb966339f8761cecbf4793eb5eefc191a1468f4d8463ffe8efbcfc432099",
+    "cover.svg": "sha256:1a978121b9a1847432fccb9c4a4794e4e0cd6b30d98b77275a1c8a90c42eaa07"
+  }
 }

@@ -8,7 +8,7 @@
   "layers": [
     {
       "id": "layer-default",
-      "name": "Design",
+      "name": "单板榫卯桌 · 1:10二维示意",
       "visible": true,
       "locked": false
     }
@@ -17,14 +17,14 @@
     {
       "id": "desktop",
       "layerId": "layer-default",
-      "name": "桌板",
+      "name": "A · 桌板",
       "transform": [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        30.0,
-        35.0
+        1,
+        0,
+        0,
+        1,
+        81.0,
+        82.0
       ],
       "output": true,
       "laser": {
@@ -36,21 +36,33 @@
         "lineIntervalMm": null
       },
       "kind": "path",
-      "d": "M0 0 L120 0 L120 70 L0 70 Z",
-      "fillRule": "nonzero",
-      "extensions": {}
+      "d": "M0 0 L120 0 L120 70 L0 70 Z M8.1 9 L9.9 9 L9.9 15 L8.1 15 Z M8.1 55 L9.9 55 L9.9 61 L8.1 61 Z M110.1 9 L111.9 9 L111.9 15 L110.1 15 Z M110.1 55 L111.9 55 L111.9 61 L110.1 61 Z",
+      "fillRule": "evenodd",
+      "extensions": {
+        "examplePart": {
+          "nominalBoundsMm": [
+            1200,
+            700
+          ],
+          "nominalThicknessMm": 18,
+          "modelThicknessMm": 1.8,
+          "joinery": "mortise-and-tenon",
+          "mortiseCount": 4,
+          "tenonCount": 0
+        }
+      }
     },
     {
       "id": "side-a",
       "layerId": "layer-default",
-      "name": "左侧腿板",
+      "name": "B · 左侧腿板",
       "transform": [
         1,
         0,
         0,
         1,
-        175,
-        35
+        204.0,
+        82.0
       ],
       "output": true,
       "laser": {
@@ -62,21 +74,33 @@
         "lineIntervalMm": null
       },
       "kind": "path",
-      "d": "M0 0 L70 0 L70 72.2 L58 72.2 L58 14 L12 14 L12 72.2 L0 72.2 Z",
-      "fillRule": "nonzero",
-      "extensions": {}
+      "d": "M0 1.8 L2 1.8 L2 0 L8 0 L8 1.8 L48 1.8 L48 0 L54 0 L54 1.8 L56 1.8 L56 74 L48.5 74 L48.5 64 L7.5 64 L7.5 74 L0 74 Z M4.1 12.133333 L5.9 12.133333 L5.9 17.466667 L4.1 17.466667 Z M50.1 12.133333 L51.9 12.133333 L51.9 17.466667 L50.1 17.466667 Z",
+      "fillRule": "evenodd",
+      "extensions": {
+        "examplePart": {
+          "nominalBoundsMm": [
+            560,
+            740
+          ],
+          "nominalThicknessMm": 18,
+          "modelThicknessMm": 1.8,
+          "joinery": "mortise-and-tenon",
+          "mortiseCount": 2,
+          "tenonCount": 2
+        }
+      }
     },
     {
       "id": "side-b",
       "layerId": "layer-default",
-      "name": "右侧腿板",
+      "name": "C · 右侧腿板",
       "transform": [
         1,
         0,
         0,
         1,
-        260,
-        35
+        263.0,
+        82.0
       ],
       "output": true,
       "laser": {
@@ -88,21 +112,33 @@
         "lineIntervalMm": null
       },
       "kind": "path",
-      "d": "M0 0 L70 0 L70 72.2 L58 72.2 L58 14 L12 14 L12 72.2 L0 72.2 Z",
-      "fillRule": "nonzero",
-      "extensions": {}
+      "d": "M0 1.8 L2 1.8 L2 0 L8 0 L8 1.8 L48 1.8 L48 0 L54 0 L54 1.8 L56 1.8 L56 74 L48.5 74 L48.5 64 L7.5 64 L7.5 74 L0 74 Z M4.1 12.133333 L5.9 12.133333 L5.9 17.466667 L4.1 17.466667 Z M50.1 12.133333 L51.9 12.133333 L51.9 17.466667 L50.1 17.466667 Z",
+      "fillRule": "evenodd",
+      "extensions": {
+        "examplePart": {
+          "nominalBoundsMm": [
+            560,
+            740
+          ],
+          "nominalThicknessMm": 18,
+          "modelThicknessMm": 1.8,
+          "joinery": "mortise-and-tenon",
+          "mortiseCount": 2,
+          "tenonCount": 2
+        }
+      }
     },
     {
       "id": "beam-front",
       "layerId": "layer-default",
-      "name": "前连接横梁",
+      "name": "D · 前连接横梁",
       "transform": [
         1,
         0,
         0,
         1,
-        40,
-        145
+        81.0,
+        157.0
       ],
       "output": true,
       "laser": {
@@ -114,21 +150,33 @@
         "lineIntervalMm": null
       },
       "kind": "path",
-      "d": "M0 0 L100 0 L100 12 L0 12 Z",
-      "fillRule": "nonzero",
-      "extensions": {}
+      "d": "M0 5.333333 L1.8 5.333333 L1.8 0 L102 0 L102 5.333333 L103.8 5.333333 L103.8 10.666667 L102 10.666667 L102 16 L1.8 16 L1.8 10.666667 L0 10.666667 Z",
+      "fillRule": "evenodd",
+      "extensions": {
+        "examplePart": {
+          "nominalBoundsMm": [
+            1038,
+            160
+          ],
+          "nominalThicknessMm": 18,
+          "modelThicknessMm": 1.8,
+          "joinery": "mortise-and-tenon",
+          "mortiseCount": 0,
+          "tenonCount": 2
+        }
+      }
     },
     {
       "id": "beam-back",
       "layerId": "layer-default",
-      "name": "后连接横梁",
+      "name": "E · 后连接横梁",
       "transform": [
         1,
         0,
         0,
         1,
-        40,
-        177
+        81.0,
+        176.0
       ],
       "output": true,
       "laser": {
@@ -140,16 +188,50 @@
         "lineIntervalMm": null
       },
       "kind": "path",
-      "d": "M0 0 L100 0 L100 12 L0 12 Z",
-      "fillRule": "nonzero",
-      "extensions": {}
+      "d": "M0 5.333333 L1.8 5.333333 L1.8 0 L102 0 L102 5.333333 L103.8 5.333333 L103.8 10.666667 L102 10.666667 L102 16 L1.8 16 L1.8 10.666667 L0 10.666667 Z",
+      "fillRule": "evenodd",
+      "extensions": {
+        "examplePart": {
+          "nominalBoundsMm": [
+            1038,
+            160
+          ],
+          "nominalThicknessMm": 18,
+          "modelThicknessMm": 1.8,
+          "joinery": "mortise-and-tenon",
+          "mortiseCount": 0,
+          "tenonCount": 2
+        }
+      }
     }
   ],
   "extensions": {
     "example": {
       "modelScale": 0.1,
-      "nominalBoardThicknessMm": 1.8,
-      "note": "板式桌1:10二维板件演示，连接与承载未经工程验证"
+      "nominalBoardSizeMm": [
+        2440,
+        1220,
+        18
+      ],
+      "modelBoardSizeMm": [
+        244,
+        122,
+        1.8
+      ],
+      "modelBoardOriginMm": [
+        78,
+        79
+      ],
+      "nominalTableSizeMm": [
+        1200,
+        700,
+        740
+      ],
+      "partCount": 5,
+      "externalConnectorCount": 0,
+      "joinery": "mortise-and-tenon",
+      "manufacturingValidated": false,
+      "note": "一张板材提供整桌全部五件；模型按1:10展示。连接公差、铣刀内角避让和承载未验证，不是可投产图纸。"
     }
   }
 }

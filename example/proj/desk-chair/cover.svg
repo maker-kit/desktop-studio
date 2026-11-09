@@ -1,13 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="600" height="360" viewBox="0 0 600 360">
   <rect width="600" height="360" rx="12" fill="#e4e4dc"/>
-  <ellipse cx="304" cy="297" rx="177" ry="19" fill="#3f514323"/>
-  <g stroke="#58695d" stroke-width="3" stroke-linejoin="round">
-    <path d="M140 162 236 195 236 290 219 284 219 219 157 197 157 262 140 256Z" fill="#93a586"/>
-    <path d="M362 116 458 149 458 244 441 238 441 173 379 151 379 216 362 210Z" fill="#93a586"/>
-    <path d="M151 177 372 131 372 152 151 198Z" fill="#a2b499"/>
-    <path d="M225 205 446 159 446 180 225 226Z" fill="#a2b499"/>
-    <path d="M126 149 351 95 474 138 248 192Z" fill="#becab5"/>
-    <path d="M126 149 248 192 248 207 126 164Z" fill="#8d9f88"/>
-    <path d="M248 192 474 138 474 153 248 207Z" fill="#a2b499"/>
+  <rect x="36" y="48" width="528" height="264" rx="4" fill="#f4e7d3" stroke="#b9a78b"/>
+  <g transform="translate(36 48) scale(0.216393443)">
+    <path transform="translate(30 30)" d="M0 0 L1200 0 L1200 700 L0 700 Z M81 90 L99 90 L99 150 L81 150 Z M81 550 L99 550 L99 610 L81 610 Z M1101 90 L1119 90 L1119 150 L1101 150 Z M1101 550 L1119 550 L1119 610 L1101 610 Z" fill="#becab5" fill-rule="evenodd" stroke="#58695d" stroke-width="6" stroke-linejoin="round"/>
+    <path transform="translate(1260 30)" d="M0 18 L20 18 L20 0 L80 0 L80 18 L480 18 L480 0 L540 0 L540 18 L560 18 L560 740 L485 740 L485 640 L75 640 L75 740 L0 740 Z M41 121.333333 L59 121.333333 L59 174.666667 L41 174.666667 Z M501 121.333333 L519 121.333333 L519 174.666667 L501 174.666667 Z" fill="#becab5" fill-rule="evenodd" stroke="#58695d" stroke-width="6" stroke-linejoin="round"/>
+    <path transform="translate(1850 30)" d="M0 18 L20 18 L20 0 L80 0 L80 18 L480 18 L480 0 L540 0 L540 18 L560 18 L560 740 L485 740 L485 640 L75 640 L75 740 L0 740 Z M41 121.333333 L59 121.333333 L59 174.666667 L41 174.666667 Z M501 121.333333 L519 121.333333 L519 174.666667 L501 174.666667 Z" fill="#becab5" fill-rule="evenodd" stroke="#58695d" stroke-width="6" stroke-linejoin="round"/>
+    <path transform="translate(30 780)" d="M0 53.333333 L18 53.333333 L18 0 L1020 0 L1020 53.333333 L1038 53.333333 L1038 106.666667 L1020 106.666667 L1020 160 L18 160 L18 106.666667 L0 106.666667 Z" fill="#becab5" fill-rule="evenodd" stroke="#58695d" stroke-width="6" stroke-linejoin="round"/>
+    <path transform="translate(30 970)" d="M0 53.333333 L18 53.333333 L18 0 L1020 0 L1020 53.333333 L1038 53.333333 L1038 106.666667 L1020 106.666667 L1020 160 L18 160 L18 106.666667 L0 106.666667 Z" fill="#becab5" fill-rule="evenodd" stroke="#58695d" stroke-width="6" stroke-linejoin="round"/>
   </g>
 </svg>
