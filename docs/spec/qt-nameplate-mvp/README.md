@@ -2,7 +2,7 @@
 
 状态：总架构已整份审核并放行实现。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格。旧 Electron 版本已归档到 [`past/v1/`](../../../past/v1/README.md)，仅作行为、测试和 IoT 闭环参考。
 
-共享视觉规则统一引用 [`maker-kit/docs/design/ui/README.md`](../../../../docs/design/ui/README.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
+共享视觉规则统一引用 [`docs/design/ui/README.md`](../../design/ui/README.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
 
 ## 1. 核心场景与范围
 
