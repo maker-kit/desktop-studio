@@ -386,6 +386,7 @@ private slots:
     void communityUsesStatefulMcpSession();
     void assetServiceTransfersVerifiedArtifacts();
     void appControllerDownloadsVerifiedPhotoBackground();
+    void appControllerRejectsInvalidLocalArchive();
     void realIotCameraAndJobFlow();
     void deviceJobFlowFollowsAuthoritativeStates();
     void manualAndAiEditsShareOneProjectRevision();
@@ -855,6 +856,14 @@ void SessionTests::realIotCameraAndJobFlow()
     QCOMPARE(app.device()->jobProgress(), 100);
     QCOMPARE(rejected.size(), 0);
     QFile::remove(backgroundPath);
+}
+
+void SessionTests::appControllerRejectsInvalidLocalArchive()
+{
+    cavo::shell::AppController app;
+    app.openProjectArchive(QUrl(QStringLiteral("https://example.invalid/project.zip")));
+    QCOMPARE(app.toast(), QStringLiteral("请选择可读取的本地 Cavo 工程归档"));
+    QVERIFY(!app.workflowBusy());
 }
 
 void SessionTests::deviceJobFlowFollowsAuthoritativeStates()

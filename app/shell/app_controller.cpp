@@ -187,6 +187,11 @@ AppController::AppController(QObject *parent)
     });
     connect(&m_project, &project::ProjectSession::projectImported, this,
             [this](const QString &root) {
+        if (m_workflow == Workflow::LocalImporting && root == m_localImportRoot) {
+            m_localImportRoot.clear();
+            finishWorkflow(QStringLiteral("本地工程归档已校验并打开"));
+            return;
+        }
         if (m_workflow != Workflow::CommunityImporting || root != m_communityImportRoot)
             return;
         QFile::remove(m_communityArchivePath);
@@ -296,6 +301,26 @@ void AppController::createProject()
         + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
     if (!m_project.createProject(root))
         showToast(m_project.statusMessage());
+}
+
+void AppController::openProjectArchive(const QUrl &source)
+{
+    if (workflowBusy()) {
+        showToast(QStringLiteral("请等待当前操作完成"));
+        return;
+    }
+    const auto archivePath = source.toLocalFile();
+    const QFileInfo archive(archivePath);
+    if (archivePath.isEmpty() || !archive.isFile() || !archive.isReadable()) {
+        showToast(QStringLiteral("请选择可读取的本地 Cavo 工程归档"));
+        return;
+    }
+    m_localImportRoot = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+        + QStringLiteral("/Cavo Projects/Imported-")
+        + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    setWorkflow(Workflow::LocalImporting, QStringLiteral("正在由 maker-sdk 校验本地工程归档"));
+    if (!m_project.importArchive(archivePath, m_localImportRoot))
+        failWorkflow(QStringLiteral("无法启动 maker-sdk 本地工程导入"));
 }
 
 void AppController::addRectangle()
@@ -847,6 +872,7 @@ void AppController::clearWorkflowFiles()
         && m_preparedThumbnailPath != m_publishThumbnailPath)
         QFile::remove(m_preparedThumbnailPath);
     m_communityArchivePath.clear();
+    m_localImportRoot.clear();
     m_publishArchivePath.clear();
     m_publishThumbnailPath.clear();
     m_preparedThumbnailPath.clear();

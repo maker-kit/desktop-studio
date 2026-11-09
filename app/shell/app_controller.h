@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
     Q_INVOKABLE void createProject();
+    Q_INVOKABLE void openProjectArchive(const QUrl &source);
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addText(const QString &content);
     Q_INVOKABLE void importImage(const QUrl &source);
@@ -81,6 +82,7 @@ private:
         JobUpload,
         JobTicket,
         JobRunning,
+        LocalImporting,
         CommunityDownloading,
         CommunityImporting,
         PublishSaving,
@@ -125,6 +127,7 @@ private:
     QJsonObject m_pendingPhoto;
     QString m_communityArchivePath;
     QString m_communityImportRoot;
+    QString m_localImportRoot;
     QString m_preparedThumbnailPath;
     QString m_publishArchivePath;
     QString m_publishThumbnailPath;

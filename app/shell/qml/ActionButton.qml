@@ -5,8 +5,8 @@ Button {
     id: control
     property bool accent: false
     property bool compact: false
-    implicitHeight: compact ? 36 : 42
-    implicitWidth: Math.max(compact ? 78 : 108, contentItem.implicitWidth + 32)
+    implicitHeight: compact ? 34 : 40
+    implicitWidth: Math.max(compact ? 72 : 102, contentItem.implicitWidth + 28)
     hoverEnabled: true
 
     contentItem: Text {
@@ -20,13 +20,17 @@ Button {
     }
 
     background: Rectangle {
-        radius: 12
+        radius: 9
         color: control.accent
                ? (control.down ? Qt.darker(Theme.accent, 1.1) : Theme.accent)
                : (control.down ? Qt.darker(Theme.surfaceRaised, 1.05)
-                               : control.hovered ? Qt.lighter(Theme.surfaceRaised, 1.02) : Theme.surfaceRaised)
+                               : control.hovered ? Theme.surfaceHover : Theme.surfaceRaised)
         border.color: control.accent ? "transparent" : Theme.border
         border.width: 1
-        opacity: control.enabled ? 1 : 0.55
+        opacity: control.enabled ? 1 : 0.45
+    }
+
+    HoverHandler {
+        cursorShape: control.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
 }
