@@ -338,6 +338,16 @@
     @media(max-width:900px){#cavo-design .g3-inspector-body{padding:13px}#cavo-design .g3-canvas{padding:12px 9px}#cavo-design .g3-stage{min-height:330px}#cavo-design .g3-stage-heading{top:49px}}
     @media(max-width:700px){#cavo-design .g3-canvas{grid-column:1/-1;grid-row:2;min-height:470px}#cavo-design .g3-inspector{grid-column:1/-1;grid-row:3;border-left:0;border-top:1px solid var(--cv-line)}#cavo-design.g3-mode .cv-workspace.cv-secondary-closed .g3-canvas{grid-column:2;grid-row:1}#cavo-design.g3-mode .cv-workspace.cv-secondary-closed .g3-inspector{grid-row:2}#cavo-design .g3-inspector-body{overflow:visible}#cavo-design .g3-stage-heading{top:12px}}
     @media(pointer:coarse){#cavo-design .g3-toolbar button,#cavo-design .g3-views button,#cavo-design .g3-playback button{min-width:44px;min-height:44px}#cavo-design .g3-fields input{font-size:16px}#cavo-design .g3-stage-heading{top:62px}}
+    #cavo-design .cv-inspector,#cavo-design .g3-inspector{min-height:0}
+    #cavo-design .cv-inspector-tabs{display:flex;flex-shrink:0;gap:0;padding:0 14px;border-bottom:1px solid var(--cv-line);background:var(--cv-panel)}
+    #cavo-design .cv-inspector-tabs button{flex:1;border-radius:0;min-height:43px;padding:9px 8px;border-bottom:2px solid transparent;font-size:12px;color:var(--cv-muted)}
+    #cavo-design .cv-inspector-tabs button[aria-selected=true]{border-bottom-color:var(--cv-blue);color:var(--cv-blue)}
+    #cavo-design .g3-layer[aria-pressed=true]{box-shadow:none}
+    #cavo-design #np-object-list{display:grid;gap:3px;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--cv-line)}
+    #cavo-design #np-object-list .np-layer{width:100%;justify-content:flex-start;font-size:12px;border-radius:6px}
+    #cavo-design #np-object-list .np-layer[aria-pressed=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
+    #cavo-design .cv-inspector>.cv-pane{overflow-y:auto;min-height:0;scrollbar-width:thin}
+    #cavo-design .g3-material-summary{font-size:11px;color:var(--cv-muted);padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--cv-line)}
   </style>
   <div class="cv-app">
     <header class="cv-head">
@@ -395,7 +405,7 @@
         <hr>
         <button class="cursor-interaction cv-active" data-group="ai" aria-label="AI 助手" aria-keyshortcuts="Meta+J" data-rail-hint="AI 助手   ⌘J" aria-expanded="true" aria-controls="cv-flyout"><i data-lucide="sparkles" aria-hidden="true"></i></button>
         <div class="cv-spacer"></div>
-        <button class="cursor-interaction" data-group="layers" aria-label="对象" aria-keyshortcuts="Alt+Meta+L" data-rail-hint="对象   ⌥⌘L" aria-expanded="false" aria-controls="cv-flyout"><i data-lucide="layers-2" aria-hidden="true"></i></button>
+
         <button class="cursor-interaction" data-action="fit" aria-label="适应视口" aria-keyshortcuts="F" data-rail-hint="适应视口   F"><i data-lucide="scan" aria-hidden="true"></i></button>
         <div class="cv-appearance">
           <button class="cursor-interaction" data-action="palette" aria-label="设置" aria-keyshortcuts="Meta+," data-rail-hint="设置   ⌘," aria-expanded="false" aria-controls="cv-palette"><i data-lucide="settings-2" aria-hidden="true"></i></button>
@@ -417,25 +427,8 @@
         <div class="cv-flyout-heading"><span id="cv-flyout-title">AI 助手</span><button class="cursor-interaction" data-action="close-menu" aria-label="收起二级面板"><i data-lucide="panel-left-close" aria-hidden="true"></i></button></div>
         <div class="cv-secondary-scroll">
           <div id="cv-flyout-items" hidden></div>
-          <section id="np-object-editor" aria-label="对象编辑" hidden>
-            <div class="np-selection-title"><span id="np-selected-name">放上你的内容</span><button data-np="delete" id="np-delete" aria-label="删除选中内容" data-tooltip="删除选中内容"><i data-lucide="trash-2" aria-hidden="true"></i></button></div>
-            <p class="np-help" id="np-empty-help">先拍一张底板照片，再把文字或图案放到空白铭牌上。也可以先设计。</p>
-            <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>添加图案</button></div>
-            <div id="np-object-fields" hidden>
-              <label class="np-text-field" id="np-text-label">文字内容<input id="np-text" maxlength="24" value="林间工作室"></label>
-              <div class="np-fields"><label>位置 X · mm<input id="np-x" type="number" step="1" min="0" max="400"></label><label>位置 Y · mm<input id="np-y" type="number" step="1" min="0" max="400"></label><label>宽度 W · mm<input id="np-width" type="number" min="12" max="300" step="1"></label><label>旋转 · °<input id="np-angle" type="number" min="-180" max="180" step="1"></label></div>
-              <p class="np-help">位置以未旋转内容的左上角为锚点，原点在工作区左上角；X 向右，Y 向下。宽高按比例变化。</p>
-            </div>
-          </section>
-          <section id="g3-objects" aria-label="内雕对象编辑" hidden>
-            <div class="g3-section"><button class="g3-layer cursor-interaction" data-g3="select-glass" aria-pressed="false"><i data-lucide="box" aria-hidden="true"></i>玻璃体<small>参考</small></button><button class="g3-layer cursor-interaction" data-g3="select-model" id="g3-model-row" aria-pressed="true"><i data-lucide="trees" aria-hidden="true"></i>立体小树<small>模型</small></button><div class="g3-layer-actions"><button class="cursor-interaction" data-g3="import"><i data-lucide="plus" aria-hidden="true"></i>添加示例模型</button><button class="cursor-interaction" data-g3="delete" id="g3-delete" aria-label="删除模型" data-tooltip="删除模型"><i data-lucide="trash-2" aria-hidden="true"></i></button></div></div>
-            <div id="g3-model-fields">
-              <div class="g3-section"><h3>中心位置 · mm</h3><div class="g3-fields"><label>X<input type="number" id="g3-x" data-g3-field="x" min="-150" max="150" step="1"></label><label>Y<input type="number" id="g3-y" data-g3-field="y" min="-150" max="150" step="1"></label><label>Z<input type="number" id="g3-z" data-g3-field="z" min="-100" max="300" step="1"></label></div><p class="g3-note">原点在玻璃底面中心，Z 向上。</p></div>
-              <div class="g3-section"><h3>尺寸 · mm</h3><div class="g3-fields"><label>宽 X<input id="g3-model-w" type="number" min="3" max="66" step="1" aria-label="模型宽度，按比例缩放"></label><label>深 Y<input id="g3-model-d" readonly aria-label="模型深度"></label><label>高 Z<input id="g3-model-h" readonly aria-label="模型高度"></label></div><p class="g3-note"><i data-lucide="lock-keyhole" aria-hidden="true"></i> 按比例缩放</p></div>
-              <div class="g3-section"><h3>旋转 · °</h3><div class="g3-fields"><label>X<input type="number" data-g3-field="rx" min="-180" max="180" step="5"></label><label>Y<input type="number" data-g3-field="ry" min="-180" max="180" step="5"></label><label>Z<input type="number" data-g3-field="rz" min="-180" max="180" step="5"></label></div><button class="cursor-interaction" data-g3="center"><i data-lucide="align-center-horizontal" aria-hidden="true"></i>放到玻璃中心</button></div>
-            </div>
-            <p class="g3-note" id="g3-left-help">选择内置小树，体验模型放置和内雕预览。</p>
-          </section>
+
+
           <section class="cv-ai-page" id="cv-ai" aria-label="AI 对话">
             <div class="cv-chat-history"><div class="cv-ai-mark"><i data-lucide="sparkles" aria-hidden="true"></i>一起把想法做出来</div><div class="cv-message" id="cv-ai-intro">图案已经放到铭牌上了。<br>想调整布局，直接告诉我。</div><div class="cv-user-message" id="cv-user-message">把图案整体往下移一点</div><div class="cv-ai-result" id="cv-ai-result">点击发送，查看画布编辑示意。</div></div>
             <div class="np-presets" id="np-presets" hidden><button data-np-prompt="添加文字：林间工作室">添加文字</button><button data-np-prompt="加一个山形图案">加山形图案</button><button data-np-prompt="往下移 5 mm">往下移 5 mm</button></div>
@@ -507,7 +500,7 @@
           <button class="cursor-interaction" data-g3="orbit" aria-label="旋转视角" data-tooltip="旋转视角" aria-pressed="true"><i data-lucide="orbit" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="move" aria-label="移动模型" data-tooltip="移动模型" aria-pressed="false"><i data-lucide="move-3d" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z"><i data-lucide="undo-2" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="redo" aria-label="重做" data-tooltip="重做 · ⇧⌘Z"><i data-lucide="redo-2" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="glass" aria-pressed="true" aria-label="显示玻璃体" data-tooltip="显示玻璃体"><i data-lucide="box" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="fit" aria-label="适应视口" data-tooltip="适应视口 · F"><i data-lucide="scan" aria-hidden="true"></i></button>
         </div>
         <div class="g3-stage" id="g3-stage">
-          <canvas id="g3-art" role="img" aria-label="可旋转的透明玻璃与内部小树；位置、尺寸和旋转也可在左侧输入"></canvas>
+          <canvas id="g3-art" role="img" aria-label="可旋转的透明玻璃与内部小树；位置、尺寸和旋转也可在右侧输入"></canvas>
           <div class="g3-stage-heading"><strong id="g3-stage-title">玻璃内雕</strong><span id="g3-stage-subtitle">60 × 40 × 80 mm</span></div>
           <div class="g3-views" role="group" aria-label="标准视角"><button class="cursor-interaction" data-g3-view="iso" aria-pressed="true">等轴</button><button class="cursor-interaction" data-g3-view="front" aria-pressed="false">正</button><button class="cursor-interaction" data-g3-view="top" aria-pressed="false">顶</button></div>
           <div class="g3-empty" id="g3-empty"><button class="cv-primary cursor-interaction" data-g3="import"><i data-lucide="plus" aria-hidden="true"></i>放入一个模型</button><small>先用内置小树体验</small></div>
@@ -516,19 +509,57 @@
         <div class="g3-view-foot"><span id="g3-view-help">拖动旋转视角 · 滚轮缩放</span><span><button class="cursor-interaction" data-g3="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="g3-zoom-value">100%</span><button class="cursor-interaction" data-g3="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></span></div>
       </main>
       <aside class="g3-inspector" id="g3-inspector" aria-label="玻璃材料和内雕预览设置" hidden>
-        <div class="g3-device"><i data-lucide="cuboid" aria-hidden="true"></i><div>玻璃内雕<small>预览模式 · 未连接设备</small></div></div>
+
+        <div class="cv-inspector-tabs" role="tablist" aria-label="内雕编辑与加工">
+          <button class="cursor-interaction" id="g3-edit-tab" role="tab" aria-selected="true" aria-controls="g3-edit-panel" data-inspector-tab="edit">编辑</button>
+          <button class="cursor-interaction" id="g3-process-tab" role="tab" aria-selected="false" aria-controls="g3-process-panel" data-inspector-tab="process">加工</button>
+        </div>
         <div class="g3-inspector-body">
-          <section class="g3-section"><h3>透明玻璃 · 长方体</h3><div class="g3-fields"><label>宽 X<input type="number" data-g3-field="w" min="20" max="200" step="5"></label><label>深 Y<input type="number" data-g3-field="d" min="20" max="200" step="5"></label><label>高 Z<input type="number" data-g3-field="h" min="20" max="200" step="5"></label></div><p class="g3-note">尺寸单位 mm</p></section>
+          <section id="g3-edit-panel" role="tabpanel" aria-labelledby="g3-edit-tab">
+          <section id="g3-objects" aria-label="内雕对象编辑" hidden>
+            <div class="g3-section"><button class="g3-layer cursor-interaction" data-g3="select-glass" aria-pressed="false"><i data-lucide="box" aria-hidden="true"></i>玻璃体<small>参考</small></button><button class="g3-layer cursor-interaction" data-g3="select-model" id="g3-model-row" aria-pressed="true"><i data-lucide="trees" aria-hidden="true"></i>立体小树<small>模型</small></button><div class="g3-layer-actions"><button class="cursor-interaction" data-g3="import"><i data-lucide="plus" aria-hidden="true"></i>添加示例模型</button><button class="cursor-interaction" data-g3="delete" id="g3-delete" aria-label="删除模型" data-tooltip="删除模型"><i data-lucide="trash-2" aria-hidden="true"></i></button></div></div>
+            <div id="g3-model-fields">
+              <div class="g3-section"><h3>中心位置 · mm</h3><div class="g3-fields"><label>X<input type="number" id="g3-x" data-g3-field="x" min="-150" max="150" step="1"></label><label>Y<input type="number" id="g3-y" data-g3-field="y" min="-150" max="150" step="1"></label><label>Z<input type="number" id="g3-z" data-g3-field="z" min="-100" max="300" step="1"></label></div><p class="g3-note">原点在玻璃底面中心，Z 向上。</p></div>
+              <div class="g3-section"><h3>尺寸 · mm</h3><div class="g3-fields"><label>宽 X<input id="g3-model-w" type="number" min="3" max="66" step="1" aria-label="模型宽度，按比例缩放"></label><label>深 Y<input id="g3-model-d" readonly aria-label="模型深度"></label><label>高 Z<input id="g3-model-h" readonly aria-label="模型高度"></label></div><p class="g3-note"><i data-lucide="lock-keyhole" aria-hidden="true"></i> 按比例缩放</p></div>
+              <div class="g3-section"><h3>旋转 · °</h3><div class="g3-fields"><label>X<input type="number" data-g3-field="rx" min="-180" max="180" step="5"></label><label>Y<input type="number" data-g3-field="ry" min="-180" max="180" step="5"></label><label>Z<input type="number" data-g3-field="rz" min="-180" max="180" step="5"></label></div><button class="cursor-interaction" data-g3="center"><i data-lucide="align-center-horizontal" aria-hidden="true"></i>放到玻璃中心</button></div>
+            </div>
+          <section class="g3-section" id="g3-glass-fields"><h3>透明玻璃 · 长方体</h3><div class="g3-fields"><label>宽 X<input type="number" data-g3-field="w" min="20" max="200" step="5"></label><label>深 Y<input type="number" data-g3-field="d" min="20" max="200" step="5"></label><label>高 Z<input type="number" data-g3-field="h" min="20" max="200" step="5"></label></div><p class="g3-note">尺寸单位 mm</p></section>
+            <p class="np-error" id="g3-edit-warning" role="alert" hidden></p>
+            <p class="g3-note" id="g3-left-help">选择内置小树，体验模型放置和内雕预览。</p>
+          </section>
+          </section>
+          <section id="g3-process-panel" role="tabpanel" aria-labelledby="g3-process-tab" hidden>
+        <div class="g3-device"><i data-lucide="cuboid" aria-hidden="true"></i><div>玻璃内雕<small>预览模式 · 未连接设备</small></div></div>
+          <p class="g3-material-summary" id="g3-material-summary"></p>
+
           <section class="g3-section"><h3>内雕预览设置</h3><div class="g3-fields g3-two"><label>边缘留距 · mm<input type="number" data-g3-field="margin" min="0" max="10" step="0.5"></label><label>点间距示意 · mm<input type="number" data-g3-field="spacing" min="0.2" max="2" step="0.1"></label></div></section>
           <div class="g3-check" id="g3-check" role="status" aria-live="polite"><i data-lucide="info" aria-hidden="true"></i><span id="g3-check-text">放入模型后检查边界</span></div>
           <section id="g3-preview-info" hidden><div class="g3-preview-summary"><div><span>预览点数</span><strong id="g3-point-count">—</strong></div><div><span>点序示意</span><strong>由低到高</strong></div><div><span>来源版本</span><strong id="g3-plan-version">—</strong></div></div><div class="g3-scrub"><label for="g3-slice">剖切高度 Z<span id="g3-slice-value">80 mm</span></label><input id="g3-slice" type="range" min="0" max="80" step="1" value="80"></div><p class="g3-note">点阵与顺序用于体验预览交互，不是实际 CAM 结果。</p></section>
+          </section>
         </div>
         <div class="g3-primary-foot"><button class="cursor-interaction" data-g3="edit" id="g3-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>返回编辑</button><button class="cv-primary cursor-interaction" data-g3="preview" id="g3-preview"><i data-lucide="scan-line" aria-hidden="true"></i><span id="g3-preview-label">内雕预览</span></button><small>交互草案 · 无设备执行</small></div>
       </aside>
-      <aside class="cv-inspector" aria-label="材料、CAM 与设备作业面板">
+      <aside class="cv-inspector" aria-label="对象编辑与加工面板">
+        <div class="cv-inspector-tabs" role="tablist" aria-label="画布编辑与加工">
+          <button class="cursor-interaction" role="tab" id="cv-properties-tab" aria-controls="cv-properties" aria-selected="true" data-inspector-tab="edit">编辑</button>
+          <button class="cursor-interaction" role="tab" id="cv-process-tab" aria-controls="cv-process" aria-selected="false" data-inspector-tab="process">加工</button>
+        </div>
+
         <div class="cv-device"><span class="cv-device-icon"><i data-lucide="printer" aria-hidden="true"></i></span><div><strong>设备 A</strong><small><i class="cv-dot"></i>状态：已连接</small></div><button class="cursor-interaction" data-action="device" data-tooltip="设备管理" aria-label="设备管理" aria-haspopup="dialog" aria-controls="cv-device-dialog"><i data-lucide="settings-2" aria-hidden="true"></i></button></div>
-        <div class="cv-tabs" role="tablist" aria-label="画布面板" hidden><button class="cursor-interaction" role="tab" id="cv-properties-tab" aria-controls="cv-properties" aria-selected="true" data-tab="properties">对象属性</button><button class="cursor-interaction" role="tab" id="cv-process-tab" aria-controls="cv-process" aria-selected="false" data-tab="process">加工</button></div>
+
         <section class="cv-pane" id="cv-properties" role="tabpanel" aria-labelledby="cv-properties-tab">
+          <section id="np-object-editor" aria-label="对象编辑" hidden>
+            <div id="np-object-list" aria-label="工程对象"></div>
+            <div class="np-selection-title"><span id="np-selected-name">放上你的内容</span><button data-np="delete" id="np-delete" aria-label="删除选中内容" data-tooltip="删除选中内容"><i data-lucide="trash-2" aria-hidden="true"></i></button></div>
+            <p class="np-help" id="np-empty-help">先拍一张底板照片，再把文字或图案放到空白铭牌上。也可以先设计。</p>
+            <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>添加图案</button></div>
+            <div id="np-object-fields" hidden>
+              <label class="np-text-field" id="np-text-label">文字内容<input id="np-text" maxlength="24" value="林间工作室"></label>
+              <div class="np-fields"><label>位置 X · mm<input id="np-x" type="number" step="1" min="0" max="400"></label><label>位置 Y · mm<input id="np-y" type="number" step="1" min="0" max="400"></label><label>宽度 W · mm<input id="np-width" type="number" min="12" max="300" step="1"></label><label>旋转 · °<input id="np-angle" type="number" min="-180" max="180" step="1"></label></div>
+              <p class="np-help">位置以未旋转内容的左上角为锚点，原点在工作区左上角；X 向右，Y 向下。宽高按比例变化。</p>
+            </div>
+          </section>
+          <div id="cv-template-editor">
           <div class="cv-property-head"><i data-lucide="group" aria-hidden="true"></i>铭牌图案</div>
           <div class="cv-label">位置与尺寸 · mm</div>
           <div class="cv-property-fields"><div class="cv-property-field">X<b>40.0</b></div><div class="cv-property-field">Y<b id="cv-position-y">25.0</b></div><div class="cv-property-field">W<b>80.0</b></div><div class="cv-property-field">H<b>32.0</b></div></div>
@@ -537,6 +568,7 @@
           <div class="cv-label" style="margin-top:21px">包含对象</div>
           <div class="cv-object-row"><i data-lucide="type" aria-hidden="true"></i><span id="cv-object-name">MAKE ROOM</span></div><div class="cv-object-row"><i data-lucide="mountain" aria-hidden="true"></i>山形图案</div>
           <div class="cv-label" style="margin-top:21px">画布</div><div class="cv-param"><span>加工范围</span><b>400 × 400<em>mm</em></b></div><div class="cv-param"><span>参考照片</span><b>已校准</b></div>
+          </div>
         </section>
         <section class="cv-pane" id="cv-process" role="tabpanel" aria-labelledby="cv-process-tab" hidden>
           <div class="cv-label">材料</div><div class="cv-material"><span class="cv-swatch"></span><div><strong>阳极氧化铝</strong><small>黑色 · 1.0 mm</small></div></div>
@@ -594,10 +626,10 @@
     (()=>{
       const root=document.getElementById('cavo-design');
       const $=s=>root.querySelector(s), $$=s=>Array.from(root.querySelectorAll(s));
-      const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,color:'teal',view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
+      const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,color:'teal',view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',inspectorTab:'edit',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
       const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null};
       const closedProjects=new Set();
-      const projectFields=['preview','moved','canRedo','photo','zoom','locked','homePrompt'];
+      const projectFields=['inspectorTab','preview','moved','canRedo','photo','zoom','locked','homePrompt'];
       const floatingGroups=['shape','image','text'];
       let popupOpenTimer=null,popupCloseTimer=null;
       const palettes={blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
@@ -642,9 +674,9 @@
       function npAdd(kind,text='林间工作室'){
         if(np.objects.length>=12){feedback('本轮原型最多添加 12 个内容对象。');return;}
         npCommit(()=>{const o={id:'np-'+Date.now()+'-'+(++npCounter),kind,text:kind==='text'?text:'山形图案',x:kind==='text'?102:143,y:kind==='text'?126:101,w:kind==='text'?120:40,angle:0};np.objects.push(o);np.selected=o.id;});
-        if(!npBusy())feedback('已添加'+(kind==='text'?'文字':'山形图案（示例）')+' · 拖动到铭牌上，或从左侧对象面板修改');
+        if(!npBusy())feedback('已添加'+(kind==='text'?'文字':'山形图案（示例）')+' · 拖动到铭牌上，或从右侧编辑面板修改');
       }
-      function npOpen(){np.created=true;openProject('nameplate');closeMenu();render();feedback('打铭牌 · 先获取底板照片，也可以直接添加内容');npRemember();}
+      function npOpen(){state.inspectorTab='edit';np.created=true;openProject('nameplate');closeMenu();render();feedback('打铭牌 · 先获取底板照片，也可以直接添加内容');npRemember();}
       function npCapture(){
         if(npBusy())return;const wasCaptured=np.captured;np.captured=true;np.visible=true;npInvalidate();render();npRemember();feedback(wasCaptured?'底板照片已更新 · 请重新检查内容位置':'已取得示例底板照片 · 三块空白铭牌，背景已锁定');
       }
@@ -665,7 +697,7 @@
         });
       }
       function npLayers(){
-        const container=$('#cv-flyout-items');container.replaceChildren();
+        const container=$('#np-object-list');container.replaceChildren();
         np.objects.forEach(o=>{const b=document.createElement('button');b.type='button';b.className='np-layer';b.textContent=o.text;b.setAttribute('aria-pressed',String(o.id===np.selected));b.addEventListener('click',()=>{np.selected=o.id;render();});container.append(b);});
         const ref=document.createElement('p');ref.className='np-help';ref.textContent=np.captured?'底板照片 · 已锁定 · 不参与加工':'尚未取得底板照片';container.append(ref);
       }
@@ -698,7 +730,7 @@
         $$('.cv-inline-dimensions b').forEach((b,i)=>{b.textContent=values[i];});$$('.cv-size-compact b').forEach((b,i)=>{b.textContent=values[i]+(selected&&i<4?' mm':'');});
         $('#cv-bed-tag').textContent=job?'模拟作业 · 无实际设备执行':preview?'路径示意 · 不是实际 CAM 产物':np.captured?(np.visible?'示例底板照片 · 锁定 · 不参与加工':'底图已隐藏 · 仍可编辑内容'):'空白工作区 · 可先编辑';
         $('#cv-mode').textContent=np.phase==='edit'?(selected?'已选择 '+(selected.kind==='text'?'文字':'图案'):'未选择内容'):preview?'加工路径示意':$('#np-context-label').textContent;
-        if(state.menu==='layers')npLayers();
+        npLayers();
         $('#cv-ai-intro').textContent='可以先添加内容，再手动摆放。这里用本地规则演示 AI 与画布的交接。';$('#cv-user-message').textContent=np.chat?.user||'给这块铭牌加上「林间工作室」';$('#cv-ai-result').textContent=np.chat?.result||'试试下面的指令，或用左侧文字入口添加。未调用真实模型。';
         const deviceProgress=['download','load','ready'].includes(np.phase)?np.transfer:np.progress;
         $('#np-progress-label').textContent={download:'下载进度',load:'正在装载',ready:'文件已就绪',done:'加工完成',stopped:'加工已停止'}[np.phase]||'加工进度';
@@ -714,7 +746,7 @@
         if(!np.captured){np.error='先获取底板照片，对照空白铭牌检查位置。';render();return;}
         if(!np.objects.length){np.error='先添加一段文字或一个图案。';render();return;}
         if(np.objects.some(o=>!npOnPlate(o))){np.error='有内容超出了示例铭牌可用区域，请调整位置或尺寸。';render();return;}
-        np.error='';np.previewRevision=np.revision;np.phase='preview';np.confirmed=false;render();feedback('加工路径示意 · 内容变化后需要重新预览');npRemember();
+        state.inspectorTab='process';np.error='';np.previewRevision=np.revision;np.phase='preview';np.confirmed=false;render();feedback('加工路径示意 · 内容变化后需要重新预览');npRemember();
       }
       function npJobTick(){
         if(np.phase==='download'){np.transfer=Math.min(100,np.transfer+5);if(np.transfer===100){np.phase='load';clearInterval(npTimer);npTimer=setTimeout(()=>{if(np.phase!=='load')return;np.phase='ready';npTimer=null;if(npActive()){render();icons();feedback('作业已装载 · 可以开始模拟加工');}},900);}}
@@ -760,7 +792,7 @@
           b.addEventListener('click',()=>{state.selectedTool=label;if(npActive()){
             if(label==='添加文字')npAdd('text');
             else if(label==='添加图案'){if(np.phase==='edit')npAdd('logo');else feedback('请先返回编辑，再添加图案。');}
-            else if(label==='字体与排版'){if(np.phase==='edit'){openMenu('layers');$('#np-text').focus();feedback('在左侧对象面板修改文字内容与尺寸。');}else feedback('请先返回编辑。');}
+            else if(label==='字体与排版'){if(np.phase==='edit'){openMenu('layers');$('#np-text').focus();feedback('在右侧编辑面板修改文字内容与尺寸。');}else feedback('请先返回编辑。');}
             else feedback('本轮先体验文字和示例山形图案；「'+label+'」尚未展开。');
           }else{feedback('已选择「'+label+'」· 入口交互示意');$('#cv-mode').textContent=label;}if(floating)closePopup(true);});
           container.append(b);
@@ -772,11 +804,12 @@
         buildItems(popup,group,true);const trigger=$('[data-group="'+name+'"]');popup.style.top=Math.max(5,Math.min(trigger.offsetTop,$('.cv-rail').clientHeight-popup.offsetHeight-8))+'px';syncGroups();
       }
       function openMenu(name){
+        if(name==='layers'){state.inspectorTab='edit';render();return;}
         const group=groups[name];if(!group&&name!=='ai')return;closePopup();state.menu=name;$('#cv-flyout').hidden=false;$('.cv-workspace').classList.remove('cv-secondary-closed');
         $('#cv-flyout-title').textContent=name==='ai'?'AI 助手':group.title;$('#cv-flyout').setAttribute('aria-label',(name==='ai'?'AI 对话':group.title)+'二级面板');
         $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group){if(npActive()&&name==='layers')npLayers();else buildItems($('#cv-flyout-items'),group,false);}syncGroups();g3Render();icons();
       }
-      function tab(name){state.tab=name;$$('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));$('#cv-process').hidden=name!=='process';$('#cv-properties').hidden=name!=='properties';}
+      function tab(name){state.tab=name;state.inspectorTab=name==='process'?'process':'edit';}
       function drawRulers(){
         const bed=$('#cv-bed'),width=bed.clientWidth,height=bed.clientHeight;if(!width||!height)return;
         const scale=Math.min(width,height)/(npActive()?440:400)*state.zoom/100;
@@ -811,12 +844,12 @@
         $('#cv-user-message').textContent=state.homePrompt||'把图案整体往下移一点';
         $('#cv-ai-result').textContent=state.moved?'已向下移动 3 mm · 可撤销（编辑示意）':state.canRedo?'已撤销示意编辑 · 可重做':state.homePrompt?'当前画布为预设铭牌示例，本稿未调用模型生成。':'点击发送，查看画布编辑示意。';
         $('#cv-bed').classList.toggle('cv-preview',state.preview);$('#cv-engraving').style.transform=state.moved?'translateY(12px)':'';$('.cv-selection').style.transform=state.moved?'translateY(12px)':'';$('#cv-position-y').textContent=state.moved?'28.0':'25.0';$('#cv-reference').style.opacity=state.photo?'1':'.08';$('#cv-zoom-value').textContent=state.zoom+'%';$('.cv-bed-art').style.transform='scale('+(state.zoom/100)+')';
-        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();
+        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();syncInspector();
       }
       function openProject(project){
         closedProjects.delete(project);
         if(project!==state.project){drafts[state.project]=Object.fromEntries(projectFields.map(key=>[key,state[key]]));state.project=project;Object.assign(state,drafts[project]||{preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true,homePrompt:''});}
-        state.view='studio';closePopup();closePalette();tab(state.preview?'process':'properties');render();feedback('已打开工程 · 保留各自的示意编辑状态');
+        state.view='studio';closePopup();closePalette();state.inspectorTab=state.inspectorTab||'edit';render();feedback('已打开工程 · 保留各自的示意编辑状态');
       }
       $$('#cv-home .cv-recent').forEach(b=>$('#cv-recents-grid').append(b.cloneNode(true)));
       $$('[data-project]').forEach(b=>b.addEventListener('click',()=>openProject(b.dataset.project)));
@@ -1026,7 +1059,7 @@
           case'add-text':npAdd('text');break;
           case'add-logo':npAdd('logo');break;
           case'delete':canvasCommand('delete');break;
-          case'edit':if(!npBusy()){np.phase='edit';np.previewRevision=null;np.confirmed=false;np.error='';render();npRemember();}break;
+          case'edit':if(!npBusy()){state.inspectorTab='edit';np.phase='edit';np.previewRevision=null;np.confirmed=false;np.error='';render();npRemember();}break;
           case'stop':if(npBusy()){clearInterval(npTimer);clearTimeout(npTimer);npTimer=null;np.phase='stopped';np.previewRevision=null;np.confirmed=false;render();icons();feedback('模拟作业已停止 · 修改后需重新预览');npRemember();}break;
         }
       }));
@@ -1042,7 +1075,7 @@
       function npPoint(event){const svg=$('#np-art'),point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;const matrix=svg.getScreenCTM();return matrix?point.matrixTransform(matrix.inverse()):{x:0,y:0};}
       $('#np-art').addEventListener('pointerdown',e=>{
         if(np.phase!=='edit'||e.button!==0)return;const id=e.target.closest('[data-np-object]')?.dataset.npObject;
-        if(!id){np.selected=null;render();return;}np.selected=id;const o=npSelected(),p=npPoint(e);npDrag={pointer:e.pointerId,start:p,x:o.x,y:o.y,before:npSnapshot(),changed:false};e.currentTarget.setPointerCapture(e.pointerId);render();
+        if(!id){np.selected=null;render();return;}np.selected=id;state.inspectorTab='edit';const o=npSelected(),p=npPoint(e);npDrag={pointer:e.pointerId,start:p,x:o.x,y:o.y,before:npSnapshot(),changed:false};e.currentTarget.setPointerCapture(e.pointerId);render();
       });
       $('#np-art').addEventListener('pointermove',e=>{
         const p=npPoint(e);$('#np-cursor').textContent=p.x>=0&&p.x<=400&&p.y>=0&&p.y<=400?'X '+p.x.toFixed(1)+'　Y '+p.y.toFixed(1)+' mm':'X —　Y — mm';
@@ -1068,12 +1101,29 @@
         if((e.key==='Delete'||e.key==='Backspace')&&state.view==='studio'&&npActive()&&np.phase==='edit'&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){e.preventDefault();canvasCommand('delete');return;}
         if(command&&!e.altKey&&e.shiftKey&&key==='h')target=$('.cv-logo');
         else if(command&&!e.altKey&&!e.shiftKey&&key==='j'&&state.view==='studio')target=$('[data-group="ai"]');
-        else if(command&&e.altKey&&!e.shiftKey&&key==='l'&&state.view==='studio')target=$('[data-group="layers"]');
+        else if(command&&e.altKey&&!e.shiftKey&&key==='l'&&state.view==='studio'){e.preventDefault();inspector('edit');return;}
         else if(command&&!e.altKey&&!e.shiftKey&&key===',')target=$('[data-action="palette"]');
         else if(command&&!e.altKey&&key==='z'&&state.view==='studio'&&npActive()&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){e.preventDefault();npUndo(e.shiftKey);return;}
         else if(!command&&!e.altKey&&!e.shiftKey&&key==='f'&&state.view==='studio'&&!e.target.closest('input,textarea,select,[contenteditable="true"]'))target=$('[data-action="fit"]');
         if(target){e.preventDefault();target.click();}
       });
+            function inspector(name){state.inspectorTab=name;render();}
+      function syncInspector(){
+        const processing=state.inspectorTab==='process';
+        $$('[data-inspector-tab]').forEach(b=>b.setAttribute('aria-selected',String((b.dataset.inspectorTab==='process')===processing)));
+        $('#g3-edit-panel').hidden=processing;$('#g3-process-panel').hidden=!processing;
+        $('#cv-properties').hidden=processing;$('#cv-template-editor').hidden=npActive();$('#np-object-editor').hidden=!npActive();
+        $('#cv-process').hidden=!processing||npActive();$('#np-panel').hidden=!processing||!npActive();$('.cv-device').hidden=!processing;
+        if(npActive()){
+          $$('#np-object-editor input,[data-np="add-text"],[data-np="add-logo"],#np-delete').forEach(el=>{el.disabled=np.phase!=='edit';});
+          npLayers();
+        }
+      }
+      $$('[data-inspector-tab]').forEach(b=>b.addEventListener('click',()=>inspector(b.dataset.inspectorTab)));
+      $$('.cv-inspector-tabs').forEach(list=>list.addEventListener('keydown',e=>{
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const tabs=Array.from(list.querySelectorAll('[role="tab"]')),index=tabs.indexOf(document.activeElement);const next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(index+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].click();tabs[next].focus();
+      }));
+
       const g3={created:false,model:false,selected:'model',x:0,y:0,z:40,rx:0,ry:0,rz:0,scale:100,w:60,d:40,h:80,margin:3,spacing:0.5,phase:'edit',revision:0,planRevision:null,yaw:0.65,pitch:0.32,zoom:100,view:'iso',tool:'orbit',glass:true,slice:80,progress:100,playing:false,history:[],future:[],chat:null};
       const g3Keys=['model','x','y','z','rx','ry','rz','scale','w','d','h','margin','spacing'];
       let g3Timer=null,g3Drag=null;
@@ -1099,7 +1149,7 @@
         if(g3.phase!=='edit')return;const from=redo?g3.future:g3.history,to=redo?g3.history:g3.future;if(!from.length)return;
         to.push(g3Snapshot());Object.assign(g3,from.pop());g3.revision++;g3.planRevision=null;g3.slice=g3.h;render();g3Remember();
       }
-      function g3Open(){g3.created=true;openProject('glass');openMenu('layers');$('#cv-prompt').value='把小树缩小一点，放到玻璃中心';render();feedback('玻璃内雕 · 先放入模型，再调整与预览');}
+      function g3Open(){g3.created=true;openProject('glass');closeMenu();openMenu('layers');$('#cv-prompt').value='把小树缩小一点，放到玻璃中心';render();feedback('玻璃内雕 · 先放入模型，再调整与预览');}
       function g3Import(){g3Change(()=>{g3.model=true;g3.selected='model';g3.x=0;g3.y=0;g3.z=g3.h/2;g3.scale=100;g3.rx=g3.ry=g3.rz=0;});openMenu('layers');feedback('已放入内置小树示例 · 本稿不读取本地模型文件');}
       function g3Rotate(p){
         let [x,y,z]=p;const ax=g3.rx*Math.PI/180,ay=g3.ry*Math.PI/180,az=g3.rz*Math.PI/180;
@@ -1143,16 +1193,16 @@
         ctx.font='11px "Avenir Next",sans-serif';ctx.fillStyle=soft;ctx.fillText('mm',12,h-15);const center=[w-42,h-39];for(const [p,label] of [[[11,0,0],'X'],[[0,11,0],'Y'],[[0,0,11],'Z']]){const a=project([0,0,0]),b=project(p),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;ctx.strokeStyle=soft;ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(center[0]+dx/len*23,center[1]+dy/len*23);ctx.stroke();ctx.fillText(label,center[0]+dx/len*31-3,center[1]+dy/len*31+3);}
       }
       function g3Render(){
-        const active=g3Active();root.classList.toggle('g3-mode',active);$('.cv-canvas').hidden=active;$('.cv-inspector').hidden=active;$('#g3-canvas').hidden=!active;$('#g3-inspector').hidden=!active;$('#g3-objects').hidden=!(active&&state.menu==='layers');
+        const active=g3Active();root.classList.toggle('g3-mode',active);$('.cv-canvas').hidden=active;$('.cv-inspector').hidden=active;$('#g3-canvas').hidden=!active;$('#g3-inspector').hidden=!active;$('#g3-objects').hidden=!active;
         $$('.cv-rail [data-group]').filter(b=>floatingGroups.includes(b.dataset.group)).forEach(b=>{b.hidden=active;});
         if(!active){g3Stop();return;}
-        const preview=g3.phase==='preview',check=g3Check();$('#cv-flyout-items').hidden=state.menu==='ai'||state.menu==='layers';$('#np-object-editor').hidden=true;
-        $('#g3-model-row').hidden=!g3.model;$('#g3-delete').hidden=!g3.model||preview;$('#g3-model-fields').hidden=!g3.model||g3.selected!=='model';$('#g3-left-help').hidden=g3.model&&g3.selected==='model';$('#g3-left-help').textContent=g3.selected==='glass'?'在右侧设置玻璃尺寸。玻璃体作为参考，不参与内雕。':'添加示例模型后，可调整位置、尺寸与旋转。';
+        const preview=g3.phase==='preview',check=g3Check();$('#g3-edit-warning').hidden=check.ok||check.empty;$('#g3-edit-warning').textContent=check.text;$('#cv-flyout-items').hidden=state.menu==='ai'||state.menu==='layers';$('#np-object-editor').hidden=true;
+        $('#g3-model-row').hidden=!g3.model;$('#g3-delete').hidden=!g3.model||preview;$('#g3-model-fields').hidden=!g3.model||g3.selected!=='model';$('#g3-left-help').hidden=g3.model&&g3.selected==='model';$('#g3-glass-fields').hidden=g3.selected!=='glass';$('#g3-left-help').textContent=g3.selected==='glass'?'玻璃体作为定位参考，不参与内雕。':'添加示例模型后，可调整位置、尺寸与旋转。';$('#g3-material-summary').textContent='透明玻璃 · '+g3.w+' × '+g3.d+' × '+g3.h+' mm';
         $$('[data-g3="select-model"]').forEach(b=>b.setAttribute('aria-pressed',String(g3.selected==='model')));$$('[data-g3="select-glass"]').forEach(b=>b.setAttribute('aria-pressed',String(g3.selected==='glass')));
         $$('[data-g3-field]').forEach(el=>{el.value=g3[el.dataset.g3Field];el.disabled=preview;});$('#g3-model-w').value=(30*g3.scale/100).toFixed(1);$('#g3-model-d').value=(26*g3.scale/100).toFixed(1);$('#g3-model-h').value=(43*g3.scale/100).toFixed(1);$('#g3-model-w').disabled=preview;
         $$('[data-g3="import"],[data-g3="center"],[data-g3="move"]').forEach(b=>b.disabled=preview);$('[data-g3="move"]').disabled=preview||!g3.model;
         $('[data-g3="undo"]').disabled=preview||!g3.history.length;$('[data-g3="redo"]').disabled=preview||!g3.future.length;$$('[data-g3="orbit"],[data-g3="move"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g3===g3.tool)));$('[data-g3="glass"]').setAttribute('aria-pressed',String(g3.glass));
-        $('#g3-empty').hidden=g3.model;$('#g3-stage-title').textContent=preview?'内雕预览':'玻璃内雕';$('#g3-stage-subtitle').textContent=g3.w+' × '+g3.d+' × '+g3.h+' mm';$('#g3-zoom-value').textContent=g3.zoom+'%';$('#g3-view-help').textContent=g3.tool==='move'&&!preview?'拖动移动模型 · Z 高度在左侧调整':'拖动旋转视角 · 滚轮缩放';
+        $('#g3-empty').hidden=g3.model;$('#g3-stage-title').textContent=preview?'内雕预览':'玻璃内雕';$('#g3-stage-subtitle').textContent=g3.w+' × '+g3.d+' × '+g3.h+' mm';$('#g3-zoom-value').textContent=g3.zoom+'%';$('#g3-view-help').textContent=g3.tool==='move'&&!preview?'拖动移动模型 · Z 高度在右侧调整':'拖动旋转视角 · 滚轮缩放';
         $('#g3-check-text').textContent=check.text;$('#g3-check').dataset.error=String(!check.ok&&!check.empty);$('#g3-preview').disabled=!check.ok;$('#g3-preview-label').textContent=preview?'导出预览计划':'内雕预览';$('#g3-preview-info').hidden=!preview;$('#g3-back').hidden=!preview;$('#g3-playback').hidden=!preview;
         $('#g3-point-count').textContent=g3Points().length.toLocaleString();$('#g3-plan-version').textContent='r'+g3.planRevision;$('#g3-slice').max=g3.h;$('#g3-slice').value=g3.slice;$('#g3-slice-value').textContent=g3.slice+' mm';$('#g3-progress').value=g3.progress;$('#g3-progress-value').textContent=g3.progress+'%';$('#g3-play').setAttribute('aria-label',g3.playing?'暂停点序预览':'播放点序预览');$('#g3-play').innerHTML='<i data-lucide="'+(g3.playing?'pause':'play')+'" aria-hidden="true"></i>';
         $$('[data-g3-view]').forEach(b=>b.setAttribute('aria-pressed',String(g3.view===b.dataset.g3View)));
@@ -1175,10 +1225,10 @@
         if(command==='glass'){g3.glass=!g3.glass;render();return;}
         if(command==='fit'){g3.zoom=100;g3.yaw=.65;g3.pitch=.32;g3.view='iso';render();return;}
         if(command==='zoom-in'||command==='zoom-out'){g3.zoom=Math.max(50,Math.min(180,g3.zoom+(command==='zoom-in'?10:-10)));render();return;}
-        if(command==='edit'){g3Stop();g3.phase='edit';g3.planRevision=null;g3.progress=100;g3.tool='orbit';render();g3Remember();return;}
+        if(command==='edit'){state.inspectorTab='edit';g3Stop();g3.phase='edit';g3.planRevision=null;g3.progress=100;g3.tool='orbit';render();g3Remember();return;}
         if(command==='preview'){
           if(!g3Check().ok)return;
-          if(g3.phase==='edit'){g3.phase='preview';g3.tool='orbit';g3.planRevision=g3.revision;g3.progress=100;g3.slice=g3.h;render();g3Remember();feedback('内雕点阵与顺序示意 · 不是实际 CAM 产物');return;}
+          if(g3.phase==='edit'){state.inspectorTab='process';g3.phase='preview';g3.tool='orbit';g3.planRevision=g3.revision;g3.progress=100;g3.slice=g3.h;render();g3Remember();feedback('内雕点阵与顺序示意 · 不是实际 CAM 产物');return;}
           const plan={format:'cavo-glass-interaction-preview',prototype:true,physicalMachine:false,sourceRevision:g3.planRevision,unit:'mm',coordinateSystem:'right-handed-Z-up',materialMm:[g3.w,g3.d,g3.h],points:g3Points().map(p=>p.map(v=>Math.round(v*1000)/1000)),note:'Illustrative points only; not a CAM result, machine profile or executable job.'};
           const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='glass-preview-demo.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);feedback('已导出交互预览 JSON · 不可用于设备加工');return;
         }
@@ -1200,7 +1250,7 @@
       });
       function g3EndDrag(e,cancel=false){if(!g3Drag||g3Drag.pointer!==e.pointerId)return;const drag=g3Drag;g3Drag=null;if(cancel)Object.assign(g3,drag.before);else if(drag.changed&&JSON.stringify(drag.before)!==JSON.stringify(g3Snapshot())){g3.history.push(drag.before);g3.history=g3.history.slice(-30);g3.future=[];g3.revision++;g3.planRevision=null;g3Remember();}render();}
       $('#g3-art').addEventListener('pointerup',e=>g3EndDrag(e));$('#g3-art').addEventListener('pointercancel',e=>g3EndDrag(e,true));$('#g3-art').addEventListener('wheel',e=>{e.preventDefault();g3.zoom=Math.max(50,Math.min(180,g3.zoom+(e.deltaY>0?-5:5)));g3Render();},{passive:false});
-      $('#g3-art').addEventListener('contextmenu',e=>{e.preventDefault();g3.selected='model';openMenu('layers');feedback('对象操作在左侧，可删除、调整或撤销。');});
+      $('#g3-art').addEventListener('contextmenu',e=>{e.preventDefault();g3.selected='model';openMenu('layers');feedback('对象操作在右侧编辑面板，可删除、调整或撤销。');});
       root.addEventListener('keydown',e=>{
         if(!g3Active()||state.view!=='studio'||e.target.closest('input,textarea,select,[contenteditable="true"]')||!$('#cv-confirm-overlay').hidden||!$('#cv-device-overlay').hidden)return;
         if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();g3Undo(e.shiftKey);}
