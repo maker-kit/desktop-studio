@@ -456,7 +456,7 @@
           <div id="np-editor">
             <div class="np-selection-title"><span id="np-selected-name">放上你的内容</span><button data-np="delete" id="np-delete" aria-label="删除选中内容" data-tooltip="删除选中内容"><i data-lucide="trash-2" aria-hidden="true"></i></button></div>
             <p class="np-help" id="np-empty-help">先拍一张底板照片，再把文字或图案放到空白铭牌上。也可以先设计。</p>
-            <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>示例图案</button></div>
+            <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>添加图案</button></div>
             <div id="np-object-fields" hidden>
               <label class="np-text-field" id="np-text-label">文字内容<input id="np-text" maxlength="24" value="林间工作室"></label>
               <div class="np-fields"><label>位置 X · mm<input id="np-x" type="number" step="1" min="0" max="400"></label><label>位置 Y · mm<input id="np-y" type="number" step="1" min="0" max="400"></label><label>宽度 W · mm<input id="np-width" type="number" min="12" max="300" step="1"></label><label>旋转 · °<input id="np-angle" type="number" min="-180" max="180" step="1"></label></div>
@@ -474,8 +474,7 @@
           </div>
           <div id="np-job-panel" hidden>
             <div class="np-job-title" id="np-job-title"></div><div class="np-job-sub" id="np-job-sub"></div>
-            <div class="np-meter"><div class="np-meter-label"><span id="np-app-label">应用端 · 作业传输</span><span id="np-app-value">0%</span></div><div class="np-track" role="progressbar" aria-label="应用端作业进度示意" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="np-app-progress"><div class="np-fill" id="np-app-fill"></div></div></div>
-            <div class="np-meter"><div class="np-meter-label"><span id="np-device-label">设备端 · 等待接收</span><span id="np-device-value">0%</span></div><div class="np-track" role="progressbar" aria-label="设备端进度示意" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="np-device-progress"><div class="np-fill" id="np-device-fill"></div></div></div>
+            <div class="np-meter"><div class="np-meter-label"><span id="np-progress-label">下载进度</span><span id="np-progress-value">0%</span></div><div class="np-track" role="progressbar" aria-label="设备作业进度示意" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="np-job-progress"><div class="np-fill" id="np-progress-fill"></div></div></div>
             <div id="np-job-stages"></div><div class="np-actions"><button data-np="stop" id="np-stop">停止</button><button data-np="edit" id="np-job-edit" hidden>返回编辑</button></div>
           </div>
           <p class="np-error" id="np-error" role="alert" hidden></p>
@@ -516,6 +515,7 @@
       const palettes={blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
       const groups={shape:{title:'图形',items:[['minus','直线','L'],['square','矩形','R'],['circle','圆形','C'],['hexagon','多边形',''],['star','星形','']]},image:{title:'图片',items:[['image-plus','导入图片',''],['sliders-horizontal','图片调整',''],['scan-line','提取轮廓','']]},text:{title:'文字',items:[['type','添加文字','T'],['case-sensitive','字体与排版','']]},layers:{title:'对象',items:[['type','MAKE ROOM',''],['mountain','山形图案',''],['image','设备参考底图','']]}};
       const feedback=text=>{$('#cv-feedback').textContent=text;};
+      groups.image.items.unshift(['mountain','添加图案','']);
       function icons(){if(globalThis.lucide)globalThis.lucide.createIcons({attrs:{width:16,height:16}});}
       const plates=[{x:54,y:84,w:220,h:90},{x:62,y:221,w:125,h:59},{x:226,y:216,w:117,h:67}];
       const np={created:false,captured:false,visible:true,objects:[],selected:null,revision:0,previewRevision:null,phase:'edit',confirmed:false,transfer:0,progress:0,method:'fill',power:25,history:[],future:[],chat:null,error:''};
@@ -554,7 +554,7 @@
       function npAdd(kind,text='林间工作室'){
         if(np.objects.length>=12){feedback('本轮原型最多添加 12 个内容对象。');return;}
         npCommit(()=>{const o={id:'np-'+Date.now()+'-'+(++npCounter),kind,text:kind==='text'?text:'山形图案',x:kind==='text'?102:143,y:kind==='text'?126:101,w:kind==='text'?120:40,angle:0};np.objects.push(o);np.selected=o.id;});
-        if(!npBusy())feedback('已添加'+(kind==='text'?'文字':'示例图案')+' · 拖动到铭牌上，或在右侧修改');
+        if(!npBusy())feedback('已添加'+(kind==='text'?'文字':'山形图案（示例）')+' · 拖动到铭牌上，或在右侧修改');
       }
       function npOpen(){np.created=true;openProject('nameplate');closeMenu();render();feedback('打铭牌 · 先获取底板照片，也可以直接添加内容');npRemember();}
       function npCapture(){
@@ -614,14 +614,13 @@
         $('#cv-mode').textContent=np.phase==='edit'?(selected?'已选择 '+(selected.kind==='text'?'文字':'图案'):'未选择内容'):preview?'加工路径示意':$('#np-context-label').textContent;
         if(state.menu==='layers')npLayers();
         $('#cv-ai-intro').textContent='可以先添加内容，再手动摆放。这里用本地规则演示 AI 与画布的交接。';$('#cv-user-message').textContent=np.chat?.user||'给这块铭牌加上「林间工作室」';$('#cv-ai-result').textContent=np.chat?.result||'试试下面的指令，或用左侧文字入口添加。未调用真实模型。';
-        const status={download:['正在下载作业文件','示例作业 · 空白铭牌'],load:['正在装载作业','文件接收完成，准备加工内容'],ready:['作业已就绪','传输和装载完成，点击「开始加工」'],running:['正在雕刻铭牌','应用与模拟设备显示同一份进度'],done:['这块铭牌，完成了','模拟加工完成 · 可以返回修改并再次预览'],stopped:['作业已停止','模拟设备已停止；修改后需要重新预览']}[np.phase];
+        const status={download:['正在下载作业文件','示例作业 · 空白铭牌'],load:['正在装载作业','文件接收完成，准备加工内容'],ready:['作业已就绪','传输和装载完成，点击「开始加工」'],running:['正在雕刻铭牌','设备加工进度 · 本地模拟'],done:['这块铭牌，完成了','模拟加工完成 · 可以返回修改并再次预览'],stopped:['作业已停止','模拟设备已停止；修改后需要重新预览']}[np.phase];
         if(status){$('#np-job-title').textContent=status[0];$('#np-job-sub').textContent=status[1];}
         const deviceProgress=['download','load','ready'].includes(np.phase)?np.transfer:np.progress;
-        $('#np-app-label').textContent=np.phase==='download'?'应用端 · 作业传输':np.phase==='load'?'应用端 · 等待装载':np.phase==='ready'?'应用端 · 已就绪':np.phase==='done'?'应用端 · 加工完成':np.phase==='stopped'?'应用端 · 已停止':'应用端 · 加工进度';
-        $('#np-app-value').textContent=deviceProgress+'%';$('#np-app-fill').style.width=deviceProgress+'%';$('#np-app-progress').setAttribute('aria-valuenow',deviceProgress);
-        $('#np-device-label').textContent=np.phase==='download'?'设备端 · 正在下载':np.phase==='load'?'设备端 · 正在装载':np.phase==='ready'?'设备端 · 已就绪':np.phase==='done'?'设备端 · 加工完成':np.phase==='stopped'?'设备端 · 已停止':'设备端 · 加工进度';
-        $('#np-device-value').textContent=deviceProgress+'%';$('#np-device-fill').style.width=deviceProgress+'%';$('#np-device-progress').setAttribute('aria-valuenow',deviceProgress);
-        ['app','device'].forEach(side=>{const track=$('#np-'+side+'-progress');track.dataset.indeterminate=String(np.phase==='load');track.setAttribute('aria-busy',String(np.phase==='load'));if(np.phase==='load'){track.removeAttribute('aria-valuenow');track.setAttribute('aria-valuetext','正在装载作业');$('#np-'+side+'-value').textContent='装载中';}else track.removeAttribute('aria-valuetext');});
+        $('#np-progress-label').textContent={download:'下载进度',load:'正在装载',ready:'文件已就绪',done:'加工完成',stopped:'加工已停止'}[np.phase]||'加工进度';
+        $('#np-progress-value').textContent=deviceProgress+'%';$('#np-progress-fill').style.width=deviceProgress+'%';
+        const track=$('#np-job-progress');track.setAttribute('aria-valuenow',deviceProgress);track.dataset.indeterminate=String(np.phase==='load');track.setAttribute('aria-busy',String(np.phase==='load'));
+        if(np.phase==='load'){track.removeAttribute('aria-valuenow');track.setAttribute('aria-valuetext','正在装载作业');$('#np-progress-value').textContent='装载中';}else track.removeAttribute('aria-valuetext');
         $('#np-stop').hidden=!npBusy();$('#np-job-edit').hidden=!['done','stopped'].includes(np.phase);
         const stages=['下载文件','装载作业','加工铭牌'];$('#np-job-stages').replaceChildren();stages.forEach((label,index)=>{const item=document.createElement('div');item.className='np-job-stage';const current=np.phase==='download'?0:np.phase==='load'?1:2;item.dataset.current=String(index===current);const i=document.createElement('i');i.dataset.lucide=index<current||np.phase==='done'?'check':'circle';i.setAttribute('aria-hidden','true');item.append(i,document.createTextNode(label));$('#np-job-stages').append(item);});
         npDraw();
@@ -676,6 +675,7 @@
           b.append(t,k);if(floating)b.setAttribute('aria-pressed',String(state.selectedTool===label));
           b.addEventListener('click',()=>{state.selectedTool=label;if(npActive()){
             if(label==='添加文字')npAdd('text');
+            else if(label==='添加图案'){if(np.phase==='edit')npAdd('logo');else feedback('请先返回编辑，再添加图案。');}
             else if(label==='字体与排版'){$('#np-text').focus();feedback('可以在右侧修改文字内容与尺寸；字体选型交互稍后细化。');}
             else feedback('本轮先体验文字和示例山形图案；「'+label+'」尚未展开。');
           }else{feedback('已选择「'+label+'」· 入口交互示意');$('#cv-mode').textContent=label;}if(floating)closePopup(true);});
@@ -879,7 +879,7 @@
         if(o){
           if(o.kind==='text')add('编辑文字','text-cursor-input','edit',!editable);
           add('创建副本','copy','duplicate',!editable);add('置于顶层','bring-to-front','front',!editable);add('置于底层','send-to-back','back',!editable);add('删除','trash-2','delete',!editable,'⌫');menu.append(document.createElement('hr'));
-        }else{add('添加文字','type','add-text',!editable);add('添加示例图案','shapes','add-logo',!editable);menu.append(document.createElement('hr'));}
+        }else{add('添加文字','type','add-text',!editable);add('添加图案','shapes','add-logo',!editable);menu.append(document.createElement('hr'));}
         add('撤销','undo-2','undo',!npActive()||npBusy()||!np.history.length,'⌘Z');add('重做','redo-2','redo',!npActive()||npBusy()||!np.future.length,'⇧⌘Z');add('适应视口','scan','fit',false,'F');
         menu.hidden=false;icons();const app=$('.cv-app').getBoundingClientRect();menu.style.left=Math.max(8,Math.min(x-app.left,app.width-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(y-app.top,app.height-menu.offsetHeight-8))+'px';menu.querySelector('button:not(:disabled)')?.focus();
       }
