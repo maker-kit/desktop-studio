@@ -1,0 +1,23 @@
+{
+    "artifacts": [
+        {
+            "formatVersion": 3,
+            "kind": "project",
+            "path": "."
+        },
+        {
+            "kind": "thumbnail",
+            "path": "cover.svg"
+        }
+    ],
+    "cover": "cover.svg",
+    "description": "木质门牌 · 2D 可编辑",
+    "media_kind": "project-2d",
+    "sort_order": 1,
+    "source": "local-example",
+    "subtitle": "木质门牌 · 2D 可编辑",
+    "support": "editable",
+    "supportNote": "可复制为独立本地工程，选择、摆放并编辑实际对象。",
+    "title": "门牌",
+    "work_id": "doorplate"
+}

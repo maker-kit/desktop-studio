@@ -50,6 +50,14 @@ public:
         return PortResult::failure(QStringLiteral("unsupported"),
                                    QStringLiteral("maker-sdk 文字能力不可用"));
     }
+    virtual PortResult updateText(std::uint64_t expectedRevision, const QJsonObject &object,
+                                  const QString &content)
+    {
+        Q_UNUSED(expectedRevision)
+        Q_UNUSED(object)
+        Q_UNUSED(content)
+        return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("文字更新不可用"));
+    }
     virtual PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                                    const QString &mimeType, double widthMm, double heightMm)
     {

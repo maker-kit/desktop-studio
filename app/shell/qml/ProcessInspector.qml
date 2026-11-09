@@ -236,6 +236,7 @@ ColumnLayout {
             implicitHeight: 41
             Layout.fillWidth: true
             enabled: root.controller.project.revision > 0 && !root.controller.workflowBusy
+                     && !root.controller.project.busy
                      && root.controller.layout.locked
                      && root.controller.process.state !== "generating"
                      && !root.jobActive

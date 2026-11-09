@@ -55,6 +55,9 @@ public:
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addMountainPattern();
     Q_INVOKABLE void addText(const QString &content);
+    Q_INVOKABLE void createText();
+    Q_INVOKABLE void updateText(const QString &id, const QString &content);
+    Q_INVOKABLE void setSceneObjectTransform(const QString &id, const QVariantList &transform);
     Q_INVOKABLE void importImage(const QUrl &source);
     Q_INVOKABLE void selectSceneObject(const QString &id);
     Q_INVOKABLE void moveSceneObject(const QString &id, qreal dxMm, qreal dyMm);
@@ -68,11 +71,15 @@ public:
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();
     Q_INVOKABLE void openSelectedCommunityWork();
+    Q_INVOKABLE void openLocalExample(const QString &workId);
     Q_INVOKABLE QString preparePublishThumbnail();
     Q_INVOKABLE void publishCurrentProject(const QString &thumbnailPath);
     Q_INVOKABLE void publishThumbnailFailed();
 
 signals:
+    void inlineTextEditRequested(const QString &id);
+    void localExampleOpening();
+    void localExamplePreviewRequested(const QVariantMap &work);
     void darkModeChanged();
     void toastChanged();
     void workflowChanged();
@@ -114,6 +121,7 @@ private:
     void clearWorkflowFiles();
     void executeHostTool(const QString &requestId, const QString &tool, const QJsonObject &arguments);
     [[nodiscard]] QJsonObject selectedSceneObject() const;
+    [[nodiscard]] QJsonObject sceneObject(const QString &id) const;
     bool replaceSelectedTransform(qreal scale, qreal degrees);
 
     project::ProjectSession m_project;
@@ -144,6 +152,8 @@ private:
     Workflow m_workflow = Workflow::Idle;
     bool m_darkMode = false;
     QString m_selectedObjectId;
+    QString m_pendingSelectionId;
+    bool m_editCreatedText = false;
 };
 
 } // namespace cavo::shell

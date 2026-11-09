@@ -26,6 +26,8 @@ public slots:
     void checkoutProject(quint64 requestId, quint64 expectedRevision);
     void addText(quint64 requestId, quint64 expectedRevision, const QString &content,
                  const QString &fontPath, const QString &postscriptName);
+    void updateText(quint64 requestId, quint64 expectedRevision, const QJsonObject &object,
+                    const QString &content);
     void importImage(quint64 requestId, quint64 expectedRevision, const QString &path,
                      const QString &mimeType, double widthMm, double heightMm);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);

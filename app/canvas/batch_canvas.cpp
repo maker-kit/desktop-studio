@@ -1,6 +1,7 @@
 #include "app/canvas/batch_canvas.h"
 
 #include <QMouseEvent>
+#include <QLineF>
 #include <QMatrix4x4>
 #include <QPainterPath>
 #include <QRegularExpression>
@@ -11,6 +12,7 @@
 #include <QSGTransformNode>
 #include <QUrl>
 #include <QtMath>
+#include <cmath>
 
 namespace cavo::canvas {
 namespace {
@@ -180,13 +182,11 @@ void BatchCanvas::setEditingEnabled(bool enabled)
     if (m_editingEnabled == enabled)
         return;
     m_editingEnabled = enabled;
-    if (!enabled) {
-        m_dragIndex = -1;
-        m_objectDragIndex = -1;
-        m_dragOffset = {};
-    }
+    if (!enabled)
+        cancelInteraction();
     update();
     emit editingEnabledChanged();
+    emit selectionGeometryChanged();
 }
 
 QColor BatchCanvas::canvasColor() const { return m_canvasColor; }
@@ -229,6 +229,7 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
     if (m_sceneObjects == objects)
         return;
     m_sceneObjects = objects;
+    cancelInteraction();
     m_sceneImages.clear();
     for (const auto &value : m_sceneObjects) {
         const auto object = value.toMap();
@@ -241,6 +242,7 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
     }
     update();
     emit sceneObjectsChanged();
+    emit selectionGeometryChanged();
 }
 
 QString BatchCanvas::selectedObjectId() const { return m_selectedObjectId; }
@@ -252,6 +254,7 @@ void BatchCanvas::setSelectedObjectId(const QString &id)
     m_selectedObjectId = id;
     update();
     emit selectedObjectIdChanged();
+    emit selectionGeometryChanged();
 }
 
 qreal BatchCanvas::workspaceScale() const { return scale(); }
@@ -259,6 +262,73 @@ qreal BatchCanvas::workspaceOriginX() const { return origin().x(); }
 qreal BatchCanvas::workspaceOriginY() const { return origin().y(); }
 
 int BatchCanvas::batchNodeCount() const { return m_batchNodeCount; }
+
+int BatchCanvas::selectedObjectIndex() const
+{
+    if (m_selectedObjectId.isEmpty())
+        return -1;
+    for (int i = 0; i < m_sceneObjects.size(); ++i)
+        if (m_sceneObjects[i].toMap().value(QStringLiteral("id")).toString() == m_selectedObjectId)
+            return i;
+    return -1;
+}
+
+QVariantList BatchCanvas::selectionCorners() const
+{
+    const int index = selectedObjectIndex();
+    if (index < 0)
+        return {};
+    const auto rect = localObjectBounds(index);
+    const auto transform = sceneObjectTransform(index, true);
+    QVariantList corners;
+    for (const auto &point : {rect.topLeft(), rect.topRight(), rect.bottomRight(), rect.bottomLeft()})
+        corners.append(origin() + transform.map(point) * scale());
+    return corners;
+}
+
+QPointF BatchCanvas::rotationHandle() const
+{
+    const auto corners = selectionCorners();
+    if (corners.size() != 4)
+        return {};
+    const auto top = (corners[0].toPointF() + corners[1].toPointF()) / 2;
+    const auto bottom = (corners[2].toPointF() + corners[3].toPointF()) / 2;
+    const auto direction = top - bottom;
+    const auto length = std::hypot(direction.x(), direction.y());
+    return length > 0 ? top + direction * (26 / length) : top - QPointF(0, 26);
+}
+
+QVariantMap BatchCanvas::selectionGeometry() const
+{
+    const auto index = selectedObjectIndex();
+    if (index < 0)
+        return {};
+    const auto rect = localObjectBounds(index);
+    const auto transform = sceneObjectTransform(index, true);
+    const auto topLeft = origin() + transform.map(rect.topLeft()) * scale();
+    const auto factor = std::hypot(transform.m11(), transform.m12()) * scale();
+    return {{QStringLiteral("x"), topLeft.x()}, {QStringLiteral("y"), topLeft.y()},
+            {QStringLiteral("width"), rect.width() * factor},
+            {QStringLiteral("height"), rect.height() * factor},
+            {QStringLiteral("rotation"), qRadiansToDegrees(std::atan2(transform.m12(), transform.m11()))},
+            {QStringLiteral("scale"), factor}};
+}
+
+bool BatchCanvas::cancelInteraction()
+{
+    const bool active = m_dragIndex >= 0 || m_objectDragIndex >= 0;
+    m_dragIndex = -1;
+    m_objectDragIndex = -1;
+    m_dragOffset = {};
+    refreshInteractionGeometry();
+    return active;
+}
+
+void BatchCanvas::refreshInteractionGeometry()
+{
+    update();
+    emit selectionGeometryChanged();
+}
 
 QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 {
@@ -336,20 +406,33 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
                                                QColor("#24786E"), objectText));
 
-    if (!m_selectedObjectId.isEmpty()) {
-        for (int index = 0; index < m_sceneObjects.size(); ++index) {
-            if (m_sceneObjects.at(index).toMap().value(QStringLiteral("id")).toString()
-                != m_selectedObjectId)
-                continue;
-            auto bounds = sceneObjectBounds(index, true);
-            bounds.adjust(-2.0, -2.0, 2.0, 2.0);
-            bounds = QRectF(o + bounds.topLeft() * s, bounds.size() * s);
-            QVector<QPointF> selection;
-            appendRectLines(selection, bounds);
-            root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
-                                                   QColor("#176B87"), selection));
-            break;
+    const auto corners = selectionCorners();
+    if (corners.size() == 4) {
+        QVector<QPointF> selection;
+        for (int i = 0; i < 4; ++i)
+            selection << corners[i].toPointF() << corners[(i + 1) % 4].toPointF();
+        if (m_editingEnabled) {
+            const auto handle = rotationHandle();
+            selection << (corners[0].toPointF() + corners[1].toPointF()) / 2 << handle;
+            QVector<QPointF> handleFills;
+            for (const auto &corner : corners) {
+                const QRectF box(corner.toPointF() - QPointF(4, 4), QSizeF(8, 8));
+                appendRectTriangles(handleFills, box);
+                appendRectLines(selection, box);
+            }
+            for (int i = 0; i < 16; ++i) {
+                const auto a = i * 2 * M_PI / 16;
+                const auto b = (i + 1) * 2 * M_PI / 16;
+                handleFills << handle << handle + QPointF(qCos(a), qSin(a)) * 5
+                            << handle + QPointF(qCos(b), qSin(b)) * 5;
+                selection << handle + QPointF(qCos(a), qSin(a)) * 5
+                          << handle + QPointF(qCos(b), qSin(b)) * 5;
+            }
+            root->appendChildNode(makeGeometryNode(QSGGeometry::DrawTriangles,
+                                                   QColor("#FFFFFF"), handleFills));
         }
+        root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
+                                               QColor("#087E8B"), selection));
     }
 
     QVector<QPointF> moveSegments;
@@ -393,10 +476,35 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 
 void BatchCanvas::mousePressEvent(QMouseEvent *event)
 {
+    forceActiveFocus(Qt::MouseFocusReason);
     const auto pointMm = itemToMm(event->position());
+    const auto corners = selectionCorners();
+    const auto selected = selectedObjectIndex();
+    if (m_editingEnabled && selected >= 0 && corners.size() == 4) {
+        int corner = -1;
+        for (int i = 0; i < 4; ++i)
+            if (QLineF(event->position(), corners[i].toPointF()).length() <= 11)
+                corner = i;
+        const bool rotate = QLineF(event->position(), rotationHandle()).length() <= 11;
+        if (corner >= 0 || rotate) {
+            m_objectDragIndex = selected;
+            m_initialTransform = sceneObjectTransform(selected, false);
+            m_dragTransform = m_initialTransform;
+            m_objectDrag = rotate ? ObjectDrag::Rotate : ObjectDrag::Scale;
+            m_transformAnchor = rotate
+                ? m_initialTransform.map(localObjectBounds(selected).center())
+                : itemToMm(corners[(corner + 2) % 4].toPointF());
+            m_transformStart = pointMm - m_transformAnchor;
+            event->accept();
+            return;
+        }
+    }
     const auto objectIndex = sceneObjectIndexAt(pointMm);
     if (objectIndex >= 0) {
         m_objectDragIndex = m_editingEnabled ? objectIndex : -1;
+        m_objectDrag = ObjectDrag::Move;
+        m_initialTransform = sceneObjectTransform(objectIndex, false);
+        m_dragTransform = m_initialTransform;
         m_dragStart = event->position();
         m_dragOffset = {};
         const auto id = m_sceneObjects.at(objectIndex).toMap()
@@ -426,8 +534,33 @@ void BatchCanvas::mouseMoveEvent(QMouseEvent *event)
 {
     if (m_dragIndex < 0 && m_objectDragIndex < 0)
         return;
-    m_dragOffset = (event->position() - m_dragStart) / scale();
-    update();
+    if (m_objectDragIndex >= 0 && m_objectDrag != ObjectDrag::Move) {
+        const auto current = itemToMm(event->position()) - m_transformAnchor;
+        const auto &t = m_initialTransform;
+        if (m_objectDrag == ObjectDrag::Scale) {
+            const auto denominator = QPointF::dotProduct(m_transformStart, m_transformStart);
+            const auto originalScale = std::hypot(t.m11(), t.m12());
+            const auto factor = qBound(0.001 / originalScale,
+                denominator > 0 ? QPointF::dotProduct(current, m_transformStart) / denominator : 1.0,
+                100.0 / originalScale);
+            const auto offset = m_transformAnchor + (QPointF(t.dx(), t.dy()) - m_transformAnchor) * factor;
+            m_dragTransform = QTransform(t.m11() * factor, t.m12() * factor,
+                                        t.m21() * factor, t.m22() * factor, offset.x(), offset.y());
+        } else {
+            const auto angle = std::atan2(current.y(), current.x())
+                - std::atan2(m_transformStart.y(), m_transformStart.x());
+            const auto c = qCos(angle);
+            const auto s = qSin(angle);
+            const auto offset = QPointF(t.dx(), t.dy()) - m_transformAnchor;
+            m_dragTransform = QTransform(c * t.m11() - s * t.m12(), s * t.m11() + c * t.m12(),
+                c * t.m21() - s * t.m22(), s * t.m21() + c * t.m22(),
+                m_transformAnchor.x() + c * offset.x() - s * offset.y(),
+                m_transformAnchor.y() + s * offset.x() + c * offset.y());
+        }
+    } else {
+        m_dragOffset = (event->position() - m_dragStart) / scale();
+    }
+    refreshInteractionGeometry();
     event->accept();
 }
 
@@ -438,10 +571,16 @@ void BatchCanvas::mouseReleaseEvent(QMouseEvent *event)
         const auto delta = m_dragOffset;
         const auto id = m_sceneObjects.at(index).toMap()
                             .value(QStringLiteral("id")).toString();
+        const auto transform = m_dragTransform;
+        const bool transformed = m_objectDrag != ObjectDrag::Move && transform != m_initialTransform;
         m_objectDragIndex = -1;
         m_dragOffset = {};
-        update();
-        if (!id.isEmpty() && (!qFuzzyIsNull(delta.x()) || !qFuzzyIsNull(delta.y())))
+        refreshInteractionGeometry();
+        if (!id.isEmpty() && transformed)
+            emit objectTransformCommitted(id, {transform.m11(), transform.m12(), transform.m21(),
+                                               transform.m22(), transform.dx(), transform.dy()});
+        else if (!id.isEmpty() && m_objectDrag == ObjectDrag::Move
+                 && (!qFuzzyIsNull(delta.x()) || !qFuzzyIsNull(delta.y())))
             emit objectMoveCommitted(id, delta.x(), delta.y());
         event->accept();
         return;
@@ -458,11 +597,35 @@ void BatchCanvas::mouseReleaseEvent(QMouseEvent *event)
     event->accept();
 }
 
+void BatchCanvas::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    const auto index = sceneObjectIndexAt(itemToMm(event->position()));
+    if (m_editingEnabled && index >= 0) {
+        const auto object = m_sceneObjects[index].toMap();
+        if (object.value(QStringLiteral("kind")).toString() == QStringLiteral("text")) {
+            cancelInteraction();
+            const auto id = object.value(QStringLiteral("id")).toString();
+            emit objectSelected(id);
+            emit textEditRequested(id);
+            event->accept();
+            return;
+        }
+    }
+    QQuickItem::mouseDoubleClickEvent(event);
+}
+
+void BatchCanvas::mouseUngrabEvent()
+{
+    cancelInteraction();
+    QQuickItem::mouseUngrabEvent();
+}
+
 void BatchCanvas::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     update();
     emit workspaceTransformChanged();
+    emit selectionGeometryChanged();
 }
 
 qreal BatchCanvas::scale() const
@@ -499,6 +662,8 @@ QTransform BatchCanvas::sceneObjectTransform(int index, bool includeDrag) const
                             .value(QStringLiteral("transform")).toList();
     auto transform = objectTransform(values);
     if (includeDrag && index == m_objectDragIndex) {
+        if (m_objectDrag != ObjectDrag::Move)
+            return m_dragTransform;
         transform = QTransform(transform.m11(), transform.m12(),
                                transform.m21(), transform.m22(),
                                transform.dx() + m_dragOffset.x(),
@@ -507,7 +672,7 @@ QTransform BatchCanvas::sceneObjectTransform(int index, bool includeDrag) const
     return transform;
 }
 
-QRectF BatchCanvas::sceneObjectBounds(int index, bool includeDrag) const
+QRectF BatchCanvas::localObjectBounds(int index) const
 {
     const auto object = m_sceneObjects.value(index).toMap();
     QRectF localBounds;
@@ -520,15 +685,24 @@ QRectF BatchCanvas::sceneObjectBounds(int index, bool includeDrag) const
         localBounds = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString())
                           .boundingRect();
     }
-    return sceneObjectTransform(index, includeDrag).mapRect(localBounds);
+    return localBounds;
+}
+
+QRectF BatchCanvas::sceneObjectBounds(int index, bool includeDrag) const
+{
+    return sceneObjectTransform(index, includeDrag).mapRect(localObjectBounds(index));
 }
 
 int BatchCanvas::sceneObjectIndexAt(const QPointF &pointMm) const
 {
     for (int index = m_sceneObjects.size() - 1; index >= 0; --index) {
-        auto bounds = sceneObjectBounds(index, false);
-        bounds.adjust(-2.0, -2.0, 2.0, 2.0);
-        if (bounds.contains(pointMm))
+        const auto transform = sceneObjectTransform(index, false);
+        bool invertible = false;
+        const auto inverse = transform.inverted(&invertible);
+        const auto tolerance = 5.0 / (scale() * qMax(0.001, std::hypot(transform.m11(), transform.m12())));
+        auto bounds = localObjectBounds(index);
+        bounds.adjust(-tolerance, -tolerance, tolerance, tolerance);
+        if (invertible && bounds.contains(inverse.map(pointMm)))
             return index;
     }
     return -1;

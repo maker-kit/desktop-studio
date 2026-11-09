@@ -1,0 +1,23 @@
+{
+  "work_id": "desk-chair",
+  "title": "板式桌装配",
+  "subtitle": "1:10 板式桌 · 2D 可编辑",
+  "description": "一块桌板、两块侧腿板、两根连接横梁，按1:10模型比例展示二维板件排布。",
+  "source": "local-example",
+  "sort_order": 2,
+  "cover": "cover.svg",
+  "support": "editable",
+  "media_kind": "project-2d",
+  "supportNote": "复制为独立二维工程，可选择与摆放五块实际板件。当前展示1:10板式桌模型；连接和承载未经工程验证，尚无三维装配编辑。",
+  "artifacts": [
+    {
+      "kind": "project",
+      "path": ".",
+      "formatVersion": 3
+    },
+    {
+      "kind": "thumbnail",
+      "path": "cover.svg"
+    }
+  ]
+}

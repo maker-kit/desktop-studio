@@ -60,6 +60,12 @@ void MakerSdkWorker::addText(quint64 requestId, quint64 expectedRevision, const 
            m_port->addText(expectedRevision, content, fontPath, postscriptName));
 }
 
+void MakerSdkWorker::updateText(quint64 requestId, quint64 expectedRevision,
+                                const QJsonObject &object, const QString &content)
+{
+    finish(requestId, QStringLiteral("apply"), m_port->updateText(expectedRevision, object, content));
+}
+
 void MakerSdkWorker::importImage(quint64 requestId, quint64 expectedRevision,
                                  const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm)

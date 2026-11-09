@@ -16,6 +16,7 @@ class CommunityService final : public QObject {
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString statusLabel READ statusLabel NOTIFY stateChanged)
     Q_PROPERTY(QVariantList works READ works NOTIFY worksChanged)
+    Q_PROPERTY(QVariantList localExamples READ localExamples CONSTANT)
     Q_PROPERTY(QVariantMap workDetail READ workDetail NOTIFY workDetailChanged)
     Q_PROPERTY(QString lastPublishedWorkId READ lastPublishedWorkId NOTIFY lastPublishedWorkIdChanged)
     Q_PROPERTY(bool configured READ configured NOTIFY endpointChanged)
@@ -28,6 +29,8 @@ public:
     [[nodiscard]] QString state() const;
     [[nodiscard]] QString statusLabel() const;
     [[nodiscard]] QVariantList works() const;
+    [[nodiscard]] QVariantList localExamples() const;
+    [[nodiscard]] QVariantMap localExample(const QString &workId) const;
     [[nodiscard]] QVariantMap workDetail() const;
     [[nodiscard]] QString lastPublishedWorkId() const;
     [[nodiscard]] bool configured() const;
@@ -69,6 +72,7 @@ private:
     QNetworkAccessManager m_network;
     QUrl m_endpoint;
     QVariantList m_works;
+    QVariantList m_localExamples;
     QVariantMap m_workDetail;
     QString m_lastPublishedWorkId;
     QString m_accessToken;

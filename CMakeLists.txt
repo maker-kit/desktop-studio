@@ -62,9 +62,11 @@ configure_file(cmake/runtime-manifest.txt.in runtime-manifest.txt @ONLY)
 set(CAVO_APP_SOURCES
     app/shell/main.cpp
     app/shell/app_controller.cpp
+    app/shell/app_controller_examples.cpp
     app/shell/app_controller.h
     app/project/maker_sdk_port.h
     app/project/maker_sdk_adapter.cpp
+    app/project/maker_sdk_text.cpp
     app/project/maker_sdk_adapter.h
     app/project/maker_sdk_worker.cpp
     app/project/maker_sdk_worker.h
@@ -77,6 +79,7 @@ set(CAVO_APP_SOURCES
     app/canvas/batch_canvas.cpp
     app/canvas/batch_canvas.h
     app/community/community_service.cpp
+    app/community/example_projects.cpp
     app/community/community_service.h
     app/community/asset_service.cpp
     app/community/asset_service.h
@@ -99,6 +102,9 @@ qt_add_qml_module(cavo-studio
     VERSION 1.0
     QML_FILES
         app/shell/qml/Main.qml
+        app/shell/qml/HomePage.qml
+        app/shell/qml/ExampleCard.qml
+        app/shell/qml/InlineTextEditor.qml
         app/shell/qml/ObjectInspector.qml
         app/shell/qml/ProcessInspector.qml
         app/shell/qml/ActionButton.qml
@@ -149,6 +155,7 @@ target_include_directories(cavo-studio PRIVATE
 )
 target_compile_definitions(cavo-studio PRIVATE
     CAVO_DEFAULT_MAKER_SDK_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
+    CAVO_DEFAULT_EXAMPLES_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/example/proj"
     CAVO_MAKER_SDK_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}maker_sdk${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
@@ -176,6 +183,7 @@ install(TARGETS cavo-studio
 if(APPLE)
     set(CAVO_BUNDLE_FRAMEWORKS "cavo-studio.app/Contents/Frameworks")
     set(CAVO_BUNDLE_RESOURCES "cavo-studio.app/Contents/Resources")
+    install(DIRECTORY example/proj DESTINATION "${CAVO_BUNDLE_RESOURCES}/example")
     install(FILES
         "${CAVO_MAKER_SDK_LIBRARY}"
         "${CAVO_IOT_APP_LIBRARY}"

@@ -1,0 +1,46 @@
+{
+  "app": "cavo",
+  "formatVersion": 3,
+  "createdAtUnixMs": 1794096000000,
+  "canvas": {
+    "width": 400.0,
+    "height": 280.0,
+    "unit": "mm",
+    "background": "#E9EDF2"
+  },
+  "assets": [
+    {
+      "hash": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+      "name": "NotoSans[wdth,wght].ttf",
+      "mime": "font/ttf",
+      "purpose": "font"
+    },
+    {
+      "hash": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+      "name": "OFL.txt",
+      "mime": "text/plain",
+      "purpose": "license"
+    },
+    {
+      "hash": "9fd9566184e9833ae3a33b8950e2782a8abb1f0a9d6fb2c51b3fb615f2d78cfe",
+      "name": "METADATA.pb",
+      "mime": "text/plain",
+      "purpose": "license"
+    },
+    {
+      "hash": "b060e2399fa5c5e3363ab8d85319a1f6f6cd9f6910dde6b6633ab202e09f3afb",
+      "name": "font-provenance.json",
+      "mime": "application/json",
+      "purpose": "license"
+    }
+  ],
+  "workspaceReference": null,
+  "fontLicenses": [
+    {
+      "fontAssetHash": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d",
+      "license": "SIL-OFL-1.1",
+      "noticeAssetHash": "cee9892f9f0cc8fe882c9e9537ee6a89621d86ee7ceaf70b02e2b2b1c25c061a",
+      "provenanceAssetHash": "b060e2399fa5c5e3363ab8d85319a1f6f6cd9f6910dde6b6633ab202e09f3afb"
+    }
+  ]
+}

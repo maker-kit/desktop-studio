@@ -1,0 +1,13 @@
+{
+  "app": "cavo",
+  "formatVersion": 3,
+  "createdAtUnixMs": 1794096000000,
+  "canvas": {
+    "width": 400.0,
+    "height": 280.0,
+    "unit": "mm",
+    "background": "#E9EDF2"
+  },
+  "assets": [],
+  "workspaceReference": null
+}

@@ -3,6 +3,7 @@
 #include "app/project/maker_sdk_port.h"
 
 #include <QLibrary>
+#include <QJsonArray>
 
 #include <maker_sdk.h>
 
@@ -26,6 +27,8 @@ public:
     PortResult checkoutProject(std::uint64_t expectedRevision) override;
     PortResult addText(std::uint64_t expectedRevision, const QString &content,
                        const QString &fontPath, const QString &postscriptName) override;
+    PortResult updateText(std::uint64_t expectedRevision, const QJsonObject &object,
+                          const QString &content) override;
     PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, double widthMm, double heightMm) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
@@ -65,6 +68,9 @@ private:
     PortResult importAsset(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, const QString &purpose);
     PortResult runJsonTask();
+    PortResult shapeTextObject(const QJsonObject &request);
+    PortResult applyRaw(std::uint64_t expectedRevision, const QJsonObject &batch);
+    PortResult applyHistory(std::uint64_t expectedRevision, bool undo);
     PortResult jsonResult(maker_status status, maker_buffer &buffer);
     PortResult takePreview(QJsonObject &payload);
     PortResult readTaskReader(TaskTakeReaderFn takeReader, QByteArray &output,
@@ -87,6 +93,13 @@ private:
     TaskKind m_taskKind = TaskKind::None;
     QString m_taskPath;
     QString m_importRoot;
+    struct HistoryEntry {
+        bool refresh = false;
+        QJsonArray before;
+        QJsonArray after;
+    };
+    QList<HistoryEntry> m_undo;
+    QList<HistoryEntry> m_redo;
     AbiVersionFn m_getAbiVersion = nullptr;
     SdkCreateFn m_sdkCreate = nullptr;
     SdkReleaseFn m_sdkRelease = nullptr;

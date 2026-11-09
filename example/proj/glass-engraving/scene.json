@@ -1,0 +1,80 @@
+{
+  "canvas": {
+    "width": 400.0,
+    "height": 280.0,
+    "unit": "mm",
+    "background": "#E9EDF2"
+  },
+  "layers": [
+    {
+      "id": "layer-default",
+      "name": "Design",
+      "visible": true,
+      "locked": false
+    }
+  ],
+  "objects": [],
+  "space3d": {
+    "schemaVersion": 1,
+    "unit": "mm",
+    "handedness": "right",
+    "upAxis": "z",
+    "definitions": [
+      {
+        "id": "mountain",
+        "name": "山景点集",
+        "kind": "pointSet",
+        "assetHash": "06a8dc4b268fb4e85c989ebdd50e52c9023c330d8ab0d80e6e35f7f2d7a7e7f1",
+        "sourceAssetHash": "06a8dc4b268fb4e85c989ebdd50e52c9023c330d8ab0d80e6e35f7f2d7a7e7f1",
+        "pointCount": 420,
+        "boundsMm": {
+          "min": [
+            -17.0,
+            -2.0,
+            5.0
+          ],
+          "max": [
+            17.0,
+            2.0,
+            26.0
+          ]
+        },
+        "extensions": {}
+      }
+    ],
+    "nodes": [
+      {
+        "id": "mountain-instance",
+        "name": "玻璃内山景",
+        "parentId": null,
+        "definitionId": "mountain",
+        "localTransform": [
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ],
+        "extensions": {}
+      }
+    ],
+    "extensions": {
+      "glassSizeMm": [
+        60,
+        60,
+        80
+      ]
+    }
+  }
+}

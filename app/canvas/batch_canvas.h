@@ -25,6 +25,9 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(qreal workspaceOriginX READ workspaceOriginX NOTIFY workspaceTransformChanged)
     Q_PROPERTY(qreal workspaceOriginY READ workspaceOriginY NOTIFY workspaceTransformChanged)
     Q_PROPERTY(int batchNodeCount READ batchNodeCount NOTIFY batchNodeCountChanged)
+    Q_PROPERTY(QVariantList selectionCorners READ selectionCorners NOTIFY selectionGeometryChanged)
+    Q_PROPERTY(QPointF rotationHandle READ rotationHandle NOTIFY selectionGeometryChanged)
+    Q_PROPERTY(QVariantMap selectionGeometry READ selectionGeometry NOTIFY selectionGeometryChanged)
 
 public:
     explicit BatchCanvas(QQuickItem *parent = nullptr);
@@ -49,6 +52,10 @@ public:
     [[nodiscard]] qreal workspaceOriginX() const;
     [[nodiscard]] qreal workspaceOriginY() const;
     [[nodiscard]] int batchNodeCount() const;
+    [[nodiscard]] QVariantList selectionCorners() const;
+    [[nodiscard]] QPointF rotationHandle() const;
+    [[nodiscard]] QVariantMap selectionGeometry() const;
+    Q_INVOKABLE bool cancelInteraction();
 
 signals:
     void materialRectsChanged();
@@ -64,12 +71,17 @@ signals:
     void materialMoveCommitted(int index, qreal dxMm, qreal dyMm);
     void objectSelected(const QString &id);
     void objectMoveCommitted(const QString &id, qreal dxMm, qreal dyMm);
+    void objectTransformCommitted(const QString &id, const QVariantList &transform);
+    void textEditRequested(const QString &id);
+    void selectionGeometryChanged();
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void mouseUngrabEvent() override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
 
 private:
@@ -81,6 +93,9 @@ private:
     [[nodiscard]] QTransform sceneObjectTransform(int index, bool includeDrag) const;
     [[nodiscard]] QRectF sceneObjectBounds(int index, bool includeDrag) const;
     [[nodiscard]] int sceneObjectIndexAt(const QPointF &pointMm) const;
+    [[nodiscard]] QRectF localObjectBounds(int index) const;
+    [[nodiscard]] int selectedObjectIndex() const;
+    void refreshInteractionGeometry();
 
     QVariantList m_materialRects;
     QVariantList m_previewSegments;
@@ -94,6 +109,12 @@ private:
     int m_objectDragIndex = -1;
     QPointF m_dragStart;
     QPointF m_dragOffset;
+    enum class ObjectDrag { Move, Scale, Rotate };
+    ObjectDrag m_objectDrag = ObjectDrag::Move;
+    QTransform m_initialTransform;
+    QTransform m_dragTransform;
+    QPointF m_transformAnchor;
+    QPointF m_transformStart;
     QString m_selectedObjectId;
     int m_batchNodeCount = 0;
 };

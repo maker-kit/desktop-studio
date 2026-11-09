@@ -1,0 +1,20 @@
+{
+  "app": "cavo",
+  "formatVersion": 3,
+  "createdAtUnixMs": 1794096000000,
+  "canvas": {
+    "width": 400.0,
+    "height": 280.0,
+    "unit": "mm",
+    "background": "#E9EDF2"
+  },
+  "assets": [
+    {
+      "hash": "06a8dc4b268fb4e85c989ebdd50e52c9023c330d8ab0d80e6e35f7f2d7a7e7f1",
+      "name": "mountain-points.csv",
+      "mime": "text/csv",
+      "purpose": "points3d"
+    }
+  ],
+  "workspaceReference": null
+}

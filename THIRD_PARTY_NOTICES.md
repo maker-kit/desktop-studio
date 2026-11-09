@@ -31,5 +31,17 @@ icons additionally covered by MIT. The complete combined notice is retained in
 Original and adapted icon hashes are in `app/shell/assets/icons/lucide-manifest.json`.
 Only stroke color and width are adapted; no JavaScript or icon font is used.
 
+The independently bundled studio-nameplate and doorplate example projects use
+the original Noto Sans variable TTF, version 2.015, under SIL Open Font License
+1.1. Source: https://github.com/google/fonts, commit
+`8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5`, directory `ofl/notosans`.
+The font is unmodified, SHA-256
+`bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d`.
+Each project retains the complete copyright and license in `licenses/OFL.txt`,
+upstream `METADATA.pb`, and `licenses/font-provenance.json`. These notices are
+also manifest-listed assets so SDK archive export retains them with the font.
+This font is used for editable example artwork; interface fonts remain system
+fonts matching the prototype.
+
 Cavo Studio itself is licensed under the MIT license in the adjacent `LICENSE`
 file.

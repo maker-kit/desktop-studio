@@ -1,0 +1,155 @@
+{
+  "canvas": {
+    "width": 400.0,
+    "height": 280.0,
+    "unit": "mm",
+    "background": "#E9EDF2"
+  },
+  "layers": [
+    {
+      "id": "layer-default",
+      "name": "Design",
+      "visible": true,
+      "locked": false
+    }
+  ],
+  "objects": [
+    {
+      "id": "desktop",
+      "layerId": "layer-default",
+      "name": "桌板",
+      "transform": [
+        1.0,
+        0.0,
+        0.0,
+        1.0,
+        30.0,
+        35.0
+      ],
+      "output": true,
+      "laser": {
+        "mode": "cut",
+        "powerPercent": 18.0,
+        "feedMmMin": 1200.0,
+        "repeat": 1,
+        "airAssist": false,
+        "lineIntervalMm": null
+      },
+      "kind": "path",
+      "d": "M0 0 L120 0 L120 70 L0 70 Z",
+      "fillRule": "nonzero",
+      "extensions": {}
+    },
+    {
+      "id": "side-a",
+      "layerId": "layer-default",
+      "name": "左侧腿板",
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        175,
+        35
+      ],
+      "output": true,
+      "laser": {
+        "mode": "cut",
+        "powerPercent": 18.0,
+        "feedMmMin": 1200.0,
+        "repeat": 1,
+        "airAssist": false,
+        "lineIntervalMm": null
+      },
+      "kind": "path",
+      "d": "M0 0 L70 0 L70 72.2 L58 72.2 L58 14 L12 14 L12 72.2 L0 72.2 Z",
+      "fillRule": "nonzero",
+      "extensions": {}
+    },
+    {
+      "id": "side-b",
+      "layerId": "layer-default",
+      "name": "右侧腿板",
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        260,
+        35
+      ],
+      "output": true,
+      "laser": {
+        "mode": "cut",
+        "powerPercent": 18.0,
+        "feedMmMin": 1200.0,
+        "repeat": 1,
+        "airAssist": false,
+        "lineIntervalMm": null
+      },
+      "kind": "path",
+      "d": "M0 0 L70 0 L70 72.2 L58 72.2 L58 14 L12 14 L12 72.2 L0 72.2 Z",
+      "fillRule": "nonzero",
+      "extensions": {}
+    },
+    {
+      "id": "beam-front",
+      "layerId": "layer-default",
+      "name": "前连接横梁",
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        40,
+        145
+      ],
+      "output": true,
+      "laser": {
+        "mode": "cut",
+        "powerPercent": 18.0,
+        "feedMmMin": 1200.0,
+        "repeat": 1,
+        "airAssist": false,
+        "lineIntervalMm": null
+      },
+      "kind": "path",
+      "d": "M0 0 L100 0 L100 12 L0 12 Z",
+      "fillRule": "nonzero",
+      "extensions": {}
+    },
+    {
+      "id": "beam-back",
+      "layerId": "layer-default",
+      "name": "后连接横梁",
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        40,
+        177
+      ],
+      "output": true,
+      "laser": {
+        "mode": "cut",
+        "powerPercent": 18.0,
+        "feedMmMin": 1200.0,
+        "repeat": 1,
+        "airAssist": false,
+        "lineIntervalMm": null
+      },
+      "kind": "path",
+      "d": "M0 0 L100 0 L100 12 L0 12 Z",
+      "fillRule": "nonzero",
+      "extensions": {}
+    }
+  ],
+  "extensions": {
+    "example": {
+      "modelScale": 0.1,
+      "nominalBoardThicknessMm": 1.8,
+      "note": "板式桌1:10二维板件演示，连接与承载未经工程验证"
+    }
+  }
+}

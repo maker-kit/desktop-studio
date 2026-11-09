@@ -383,6 +383,7 @@ private slots:
     void canvasNodeCountIsIndependentOfMaterialCount();
     void canvasRendersSceneAndCamBatches();
     void canvasSelectsAndMovesSceneObject();
+    void canvasHandlePreviewCancelsAndCommits();
     void communityUsesStatefulMcpSession();
     void assetServiceTransfersVerifiedArtifacts();
     void appControllerDownloadsVerifiedPhotoBackground();
@@ -397,6 +398,7 @@ private slots:
     void makerSdkCreatesAndReadsRealProject();
     void makerSdkGeneratesVirtualCam();
     void makerSdkImportsTextAndImage();
+    void makerSdkUpdatesTextWithoutLosingObjectProperties();
     void makerSdkReplacesObjectTransform();
     void projectSessionSyncsManualAndAiScene();
     void makerSdkRoundTripsArchive();
@@ -583,6 +585,58 @@ void SessionTests::canvasSelectsAndMovesSceneObject()
     canvas.mouseMoveEvent(&move);
     canvas.mouseReleaseEvent(&release);
     QCOMPARE(moved.size(), 2);
+}
+
+void SessionTests::canvasHandlePreviewCancelsAndCommits()
+{
+    TestBatchCanvas canvas;
+    canvas.setWidth(1000);
+    canvas.setHeight(700);
+    const QVariantList objects{QVariantMap{
+        {QStringLiteral("id"), QStringLiteral("path-1")},
+        {QStringLiteral("kind"), QStringLiteral("path")},
+        {QStringLiteral("pathData"), QStringLiteral("M0 0 L80 0 L80 40 L0 40 Z")},
+        {QStringLiteral("transform"), QVariantList{1.0, 0.0, 0.0, 1.0, 30.0, 40.0}}}};
+    canvas.setSceneObjects(objects);
+    canvas.setSelectedObjectId(QStringLiteral("path-1"));
+    QSignalSpy committed(&canvas, &cavo::canvas::BatchCanvas::objectTransformCommitted);
+    const auto corners = canvas.selectionCorners();
+    const auto start = corners.at(2).toPointF();
+    const auto anchor = corners.at(0).toPointF();
+    const auto end = anchor + (start - anchor) * 1.5;
+    const auto drag = [&] {
+        QMouseEvent press(QEvent::MouseButtonPress, start, start, Qt::LeftButton,
+                          Qt::LeftButton, Qt::NoModifier);
+        canvas.mousePressEvent(&press);
+        QMouseEvent move(QEvent::MouseMove, end, end, Qt::NoButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        canvas.mouseMoveEvent(&move);
+    };
+    const auto release = [&] {
+        QMouseEvent event(QEvent::MouseButtonRelease, end, end, Qt::LeftButton,
+                          Qt::NoButton, Qt::NoModifier);
+        canvas.mouseReleaseEvent(&event);
+    };
+    drag();
+    QVERIFY(canvas.selectionCorners() != corners);
+    QCOMPARE(canvas.sceneObjects(), objects);
+    QCOMPARE(committed.size(), 0);
+    canvas.cancelInteraction();
+    release();
+    QCOMPARE(canvas.selectionCorners(), corners);
+    QCOMPARE(committed.size(), 0);
+    drag();
+    canvas.setEditingEnabled(false);
+    release();
+    QCOMPARE(canvas.selectionCorners(), corners);
+    QCOMPARE(committed.size(), 0);
+    canvas.setEditingEnabled(true);
+    drag();
+    release();
+    QCOMPARE(committed.size(), 1);
+    const auto matrix = committed.first().at(1).toList();
+    QVERIFY(qAbs(matrix.at(0).toDouble() - 1.5) < 0.001);
+    QCOMPARE(canvas.sceneObjects(), objects);
 }
 
 void SessionTests::communityUsesStatefulMcpSession()
@@ -1319,6 +1373,55 @@ void SessionTests::makerSdkImportsTextAndImage()
     QVERIFY(QFileInfo(jobPath).size() > 0);
 }
 
+void SessionTests::makerSdkUpdatesTextWithoutLosingObjectProperties()
+{
+    const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY);
+    if (!QFileInfo::exists(libraryPath))
+        QSKIP("maker-sdk release library is not built");
+    const auto font = QStringLiteral(CAVO_DEFAULT_EXAMPLES_ROOT)
+        + QStringLiteral("/studio-nameplate/assets/bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d");
+    QTemporaryDir directory;
+    cavo::project::MakerSdkAdapter adapter(libraryPath);
+    QVERIFY(adapter.createProject(directory.filePath(QStringLiteral("text-project"))).ok);
+    const auto added = adapter.addText(1, QStringLiteral("original"), font, QStringLiteral("NotoSans-Regular"));
+    QVERIFY2(added.ok, qPrintable(added.message));
+    auto snapshot = adapter.snapshot();
+    auto original = snapshot.payload.value(QStringLiteral("scene")).toObject()
+                        .value(QStringLiteral("objects")).toArray().first().toObject();
+    original.insert(QStringLiteral("transform"), QJsonArray{0.0, 1.5, -1.5, 0.0, 70.0, 35.0});
+    original.insert(QStringLiteral("extensions"), QJsonObject{{QStringLiteral("custom"), true}});
+    const auto revision = added.payload.value(QStringLiteral("revision")).toInteger();
+    const auto placed = adapter.applyCommands(revision, {{QStringLiteral("edits"), QJsonArray{
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
+                    {QStringLiteral("ids"), QJsonArray{original.value(QStringLiteral("id"))}}},
+        QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                    {QStringLiteral("object"), original}}}}});
+    QVERIFY2(placed.ok, qPrintable(placed.message));
+    const auto before = placed.payload.value(QStringLiteral("revision")).toInteger();
+    const auto updated = adapter.updateText(before, original, QStringLiteral("new text"));
+    QVERIFY2(updated.ok, qPrintable(updated.message));
+    QCOMPARE(updated.payload.value(QStringLiteral("revision")).toInteger(), before + 1);
+    snapshot = adapter.snapshot();
+    const auto objects = snapshot.payload.value(QStringLiteral("scene")).toObject()
+                             .value(QStringLiteral("objects")).toArray();
+    QCOMPARE(objects.size(), 1);
+    const auto edited = objects.first().toObject();
+    QCOMPARE(edited.value(QStringLiteral("content")).toString(), QStringLiteral("new text"));
+    QVERIFY(edited.value(QStringLiteral("outlineD")) != original.value(QStringLiteral("outlineD")));
+    for (const auto *key : {"id", "layerId", "transform", "output", "fontRef", "laser", "extensions"})
+        QCOMPARE(edited.value(QLatin1String(key)), original.value(QLatin1String(key)));
+    const auto undone = adapter.applyCommands(before + 1, {{QStringLiteral("action"), QStringLiteral("undoRefresh")}});
+    QVERIFY2(undone.ok, qPrintable(undone.message));
+    snapshot = adapter.snapshot();
+    QCOMPARE(snapshot.payload.value(QStringLiteral("scene")).toObject()
+                 .value(QStringLiteral("objects")).toArray().first().toObject(), original);
+    const auto redone = adapter.applyCommands(before + 2, {{QStringLiteral("action"), QStringLiteral("redoRefresh")}});
+    QVERIFY2(redone.ok, qPrintable(redone.message));
+    snapshot = adapter.snapshot();
+    QCOMPARE(snapshot.payload.value(QStringLiteral("scene")).toObject()
+                 .value(QStringLiteral("objects")).toArray().first().toObject(), edited);
+}
+
 void SessionTests::makerSdkReplacesObjectTransform()
 {
     const QString libraryPath = QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY);
@@ -1440,6 +1543,17 @@ void SessionTests::projectSessionSyncsManualAndAiScene()
     QTRY_COMPARE_WITH_TIMEOUT(session.sceneObjects().size(), 2, 5000);
     QCOMPARE(session.sceneObjects().last().toMap().value(QStringLiteral("id")).toString(),
              QStringLiteral("ai-refresh"));
+    session.undo();
+    QTRY_COMPARE_WITH_TIMEOUT(session.sceneObjects().size(), 1, 5000);
+    QTRY_VERIFY(!session.busy());
+    session.undo();
+    QTRY_COMPARE_WITH_TIMEOUT(session.sceneObjects().size(), 0, 5000);
+    QTRY_VERIFY(!session.busy());
+    session.redo();
+    QTRY_COMPARE_WITH_TIMEOUT(session.sceneObjects().size(), 1, 5000);
+    QTRY_VERIFY(!session.busy());
+    session.redo();
+    QTRY_COMPARE_WITH_TIMEOUT(session.sceneObjects().size(), 2, 5000);
 }
 
 void SessionTests::makerSdkRoundTripsArchive()

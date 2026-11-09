@@ -13,6 +13,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <QtMath>
+#include <utility>
 
 namespace {
 
@@ -77,13 +78,23 @@ AppController::AppController(QObject *parent)
             m_selectedObjectId.clear();
             emit selectedObjectChanged();
         }
+        if (!m_pendingSelectionId.isEmpty() && !sceneObject(m_pendingSelectionId).isEmpty()) {
+            const auto id = std::exchange(m_pendingSelectionId, {});
+            selectSceneObject(id);
+            if (std::exchange(m_editCreatedText, false))
+                emit inlineTextEditRequested(id);
+        }
     });
+    connect(&m_project, &project::ProjectSession::objectAdded, this,
+            [this](const QString &id) { m_pendingSelectionId = id; });
     connect(&m_project, &project::ProjectSession::camGenerated,
             &m_process, &process::ProcessSession::markReady);
     connect(&m_project, &project::ProjectSession::camGenerationFailed,
             &m_process, &process::ProcessSession::setUnavailable);
     connect(&m_project, &project::ProjectSession::commandFailed, this,
             [this](const QString &, const QString &message) {
+        m_pendingSelectionId.clear();
+        m_editCreatedText = false;
         if (m_workflow == Workflow::CommunityImporting
             || (m_workflow >= Workflow::PublishSaving
                 && m_workflow <= Workflow::PublishExporting))
@@ -365,8 +376,9 @@ void AppController::addRectangle()
                                                              {QStringLiteral("feedMmMin"), 800.0},
                                                              {QStringLiteral("repeat"), 1},
                                                              {QStringLiteral("airAssist"), false}}}};
-    if (!m_project.applyCommand(QStringLiteral("addObject"),
-                                {{QStringLiteral("object"), object}}))
+    if (m_project.applyCommand(QStringLiteral("addObject"), {{QStringLiteral("object"), object}}))
+        m_pendingSelectionId = id;
+    else
         showToast(m_project.statusMessage());
 }
 
@@ -396,24 +408,59 @@ void AppController::addMountainPattern()
                      {QStringLiteral("airAssist"), false},
                      {QStringLiteral("lineIntervalMm"), 0.2}}},
         {QStringLiteral("extensions"), QJsonObject{}}};
-    if (!m_project.applyCommand(QStringLiteral("addObject"),
-                                {{QStringLiteral("object"), object}}))
+    if (m_project.applyCommand(QStringLiteral("addObject"), {{QStringLiteral("object"), object}}))
+        m_pendingSelectionId = id;
+    else
         showToast(m_project.statusMessage());
 }
 
 void AppController::addText(const QString &content)
 {
     if (m_project.revision() == 0) {
+        m_editCreatedText = false;
         showToast(QStringLiteral("请先创建工程"));
         return;
     }
     const auto fontPath = defaultFontPath();
     if (!QFileInfo::exists(fontPath)) {
+        m_editCreatedText = false;
         showToast(QStringLiteral("请通过 CAVO_DEFAULT_FONT_PATH 配置可用的 TTF 字体"));
         return;
     }
-    if (!m_project.addText(content, fontPath, defaultFontPostscriptName()))
+    if (!m_project.addText(content, fontPath, defaultFontPostscriptName())) {
+        m_editCreatedText = false;
         showToast(QStringLiteral("文字内容无效或 maker-sdk 当前不可用"));
+    }
+}
+
+void AppController::createText()
+{
+    m_editCreatedText = true;
+    addText(QStringLiteral("文字"));
+}
+
+void AppController::updateText(const QString &id, const QString &content)
+{
+    const auto object = sceneObject(id);
+    if (object.value(QStringLiteral("content")).toString() == content)
+        return;
+    if (!m_project.updateText(object, content))
+        showToast(QStringLiteral("无法更新这段文字"));
+}
+
+void AppController::setSceneObjectTransform(const QString &id, const QVariantList &values)
+{
+    if (values.size() != 6)
+        return;
+    for (const auto &value : values)
+        if (!qIsFinite(value.toDouble()))
+            return;
+    auto object = sceneObject(id);
+    if (object.isEmpty())
+        return;
+    object.insert(QStringLiteral("transform"), QJsonArray::fromVariantList(values));
+    if (!m_project.replaceObject(object))
+        showToast(QStringLiteral("无法提交画布变换"));
 }
 
 void AppController::importImage(const QUrl &source)
@@ -541,12 +588,18 @@ void AppController::deleteSelectedObject()
 
 QJsonObject AppController::selectedSceneObject() const
 {
+    return sceneObject(m_selectedObjectId);
+}
+
+QJsonObject AppController::sceneObject(const QString &id) const
+{
     for (const auto &value : m_project.sceneObjects()) {
         auto object = QJsonObject::fromVariantMap(value.toMap());
-        if (object.value(QStringLiteral("id")).toString() != m_selectedObjectId)
+        if (object.value(QStringLiteral("id")).toString() != id)
             continue;
         object.remove(QStringLiteral("pathData"));
         object.remove(QStringLiteral("assetSource"));
+        object.remove(QStringLiteral("fontSource"));
         return object;
     }
     return {};

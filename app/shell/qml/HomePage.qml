@@ -1,0 +1,243 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Cavo.Studio
+
+Item {
+    id: root
+    required property AppController controller
+    required property string page
+    signal navigateRequested(string page)
+    signal newProjectRequested(string prompt)
+    signal openProjectRequested()
+    signal openCloudProjectRequested()
+    signal enterWorkspaceRequested()
+    signal settingsRequested()
+    property var previewWork: ({})
+    property int suggestionIndex: 0
+    property int suggestionChars: 0
+    property bool suggestionHolding: false
+    readonly property var suggestions: ["做一块 80 × 32 mm 的工作室铭牌，带山形图案", "设计一套桌椅装配方案", "做一个玻璃内雕作品"]
+    readonly property string suggestion: suggestions[suggestionIndex]
+
+    function submit() {
+        if (!homePrompt.text.trim()) {
+            homePrompt.text = suggestion
+            homePrompt.forceActiveFocus()
+            return
+        }
+        newProjectRequested(homePrompt.text.trim())
+    }
+    function showPreview(work) {
+        previewWork = work
+        previewDialog.open()
+    }
+
+    Timer {
+        interval: root.suggestionHolding ? 2000 : 70
+        repeat: true
+        running: root.visible && root.page === "home" && !homePrompt.text.length
+        onTriggered: {
+            if (root.suggestionHolding) {
+                root.suggestionIndex = (root.suggestionIndex + 1) % root.suggestions.length
+                root.suggestionChars = 0
+                root.suggestionHolding = false
+            } else if (root.suggestionChars < root.suggestion.length) {
+                ++root.suggestionChars
+            } else {
+                root.suggestionHolding = true
+            }
+        }
+    }
+
+    Rectangle { width: 420; height: 420; radius: 210; x: root.width - 250; y: -210; color: Theme.accentSoft; opacity: 0.42 }
+    Rectangle {
+        width: 64
+        height: parent.height
+        color: Theme.surface
+        Rectangle { anchors.right: parent.right; height: parent.height; width: 1; color: Theme.border }
+        RailButton { anchors.top: parent.top; anchors.topMargin: 13; anchors.horizontalCenter: parent.horizontalCenter; iconName: "house"; text: "首页"; active: root.page === "home"; onClicked: root.navigateRequested("home") }
+        RailButton { anchors.bottom: parent.bottom; anchors.bottomMargin: 10; anchors.horizontalCenter: parent.horizontalCenter; iconName: "settings-2"; text: "设置"; onClicked: root.settingsRequested() }
+    }
+    StudioScrollView {
+        id: homeScroll
+        anchors.fill: parent
+        anchors.leftMargin: 64
+        contentWidth: availableWidth
+        readonly property real sidePadding: Math.max(24, Math.min(64, availableWidth * 0.04))
+        ColumnLayout {
+            id: content
+            objectName: "homeContent"
+            width: Math.floor(Math.min(1440, homeScroll.availableWidth - homeScroll.sidePadding * 2) / 2) * 2
+            x: (homeScroll.availableWidth - width) / 2
+            y: Math.max(24, Math.min(48, homeScroll.height * 0.05))
+            spacing: 18
+
+            ActionButton { visible: root.page !== "home"; text: "返回首页"; iconName: "arrow-left"; flat: true; compact: true; onClicked: root.navigateRequested("home") }
+            Text { visible: root.page !== "home"; text: root.page === "community" ? "社区灵感" : "最近的工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 28; font.weight: Font.DemiBold; font.letterSpacing: -1 }
+            RowLayout {
+                visible: root.page === "home"
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "新建作品"; iconName: "plus"; compact: true; enabled: root.controller.project.sdkAvailable && !root.controller.project.busy; onClicked: root.newProjectRequested("") }
+                ActionButton { text: "打开工程"; iconName: "folder-open"; compact: true; enabled: root.controller.project.sdkAvailable && !root.controller.workflowBusy; onClicked: root.openProjectRequested() }
+            }
+            Item {
+                objectName: "homeHero"
+                visible: root.page === "home"
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                Layout.bottomMargin: 10
+                implicitHeight: greeting.height + 8 + question.implicitHeight
+                Text {
+                    id: greeting
+                    objectName: "homeGreeting"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.alignWhenCentered: false
+                    height: 39
+                    verticalAlignment: Text.AlignVCenter
+                    rotation: -3
+                    textFormat: Text.RichText
+                    text: '<span style="color:' + Theme.accent + '">hi </span>'
+                        + '<span style="color:' + (Theme.dark ? '#FF9AAA' : '#CC586A') + '">m</span>'
+                        + '<span style="color:' + (Theme.dark ? '#9FC6FF' : '#407EC4') + '">a</span>'
+                        + '<span style="color:' + Theme.accent + '">k</span>'
+                        + '<span style="color:' + (Theme.dark ? '#E7BC79' : '#C17D26') + '">e</span>'
+                        + '<span style="color:' + Theme.success + '">r</span>'
+                    font.family: Theme.greetingFontFamily
+                    font.pixelSize: 30
+                    font.weight: Font.Normal
+                    font.letterSpacing: -1
+                    Accessible.name: "hi maker"
+                }
+                Text { id: question; objectName: "homeQuestion"; anchors.top: greeting.bottom; anchors.topMargin: 8; anchors.horizontalCenter: parent.horizontalCenter; anchors.alignWhenCentered: false; text: "今天想做点儿什么？"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14 }
+            }
+            Rectangle {
+                objectName: "homePromptCard"
+                visible: root.page === "home"
+                Layout.preferredWidth: Math.floor(Math.min(1120, Math.max(640, content.width * 0.78)) / 2) * 2
+                Layout.maximumWidth: content.width
+                Layout.alignment: Qt.AlignHCenter
+                Layout.bottomMargin: 24
+                implicitHeight: Math.max(148, Math.min(230, homeScroll.height * 0.2))
+                radius: 14
+                color: Theme.surface
+                border.color: homePrompt.activeFocus ? Theme.accent : Theme.border
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    TextArea {
+                        id: homePrompt
+                        objectName: "homePrompt"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        padding: 0
+                        placeholderText: root.suggestion.slice(0, root.suggestionChars)
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 14
+                        color: Theme.text
+                        placeholderTextColor: Theme.textMuted
+                        wrapMode: TextEdit.Wrap
+                        background: null
+                        Keys.onPressed: function(event) {
+                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier) && !inputMethodComposing) {
+                                root.submit()
+                                event.accepted = true
+                            }
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { Layout.fillWidth: true; text: root.controller.agent.statusLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight }
+                        ActionButton { text: "开始创作"; iconName: "arrow-up-right"; iconTrailing: true; compact: true; accent: true; implicitHeight: 34; enabled: root.controller.project.sdkAvailable && !root.controller.project.busy; onClicked: root.submit() }
+                    }
+                }
+            }
+            RowLayout {
+                visible: root.page === "home"
+                Layout.fillWidth: true
+                Text { text: "继续创作"; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.text }
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "最近的工程"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; font.pixelSize: 11; onClicked: root.navigateRequested("recents") }
+            }
+            Button {
+                objectName: "recentProjectCard"
+                visible: root.page === "home" || root.page === "recents"
+                Layout.preferredWidth: Math.min(420, content.width * 0.32)
+                implicitHeight: Math.max(122, Math.min(160, homeScroll.height * 0.16))
+                enabled: root.controller.project.revision > 0
+                padding: 16
+                contentItem: Column {
+                    spacing: 8
+                    Text { text: "最近工程"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                    Text { width: parent.width; text: root.controller.project.revision > 0 ? root.controller.project.title : "尚无打开的工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                    Text { width: parent.width; text: root.controller.project.revision > 0 ? "继续编辑本地工程" : "新建或打开工程后会出现在这里"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; wrapMode: Text.WordWrap }
+                }
+                background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border }
+                onClicked: root.enterWorkspaceRequested()
+            }
+            RowLayout {
+                visible: root.page !== "recents"
+                Layout.fillWidth: true
+                Layout.topMargin: 12
+                Text { text: "社区灵感"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+                Text { text: "本地范例"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                Item { Layout.fillWidth: true }
+                ActionButton { visible: root.page === "home"; text: "查看社区"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; onClicked: { root.navigateRequested("community"); if (root.controller.community.configured) root.controller.community.listWorks() } }
+            }
+            GridLayout {
+                id: examples
+                objectName: "localExampleGrid"
+                visible: root.page !== "recents"
+                Layout.fillWidth: true
+                columns: content.width >= 1040 ? 4 : content.width >= 520 ? 2 : 1
+                columnSpacing: 16
+                rowSpacing: 16
+                Repeater {
+                    model: root.controller.community.localExamples
+                    ExampleCard {
+                        required property var modelData
+                        objectName: "localExampleCard"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: (content.width - (examples.columns - 1) * 16) / examples.columns
+                        work: modelData
+                        onClicked: root.controller.openLocalExample(modelData.work_id)
+                    }
+                }
+            }
+            Text { visible: root.page === "community"; Layout.fillWidth: true; text: root.controller.community.configured ? root.controller.community.statusLabel : "云社区尚未连接，可先体验本地范例。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Flow {
+                visible: root.page === "community" && root.controller.community.works.length > 0
+                Layout.fillWidth: true
+                spacing: 16
+                Repeater {
+                    model: root.controller.community.works
+                    ExampleCard { required property var modelData; width: (content.width - 48) / 4; work: modelData; onClicked: root.controller.community.getWork(modelData.work_id) }
+                }
+            }
+            ColumnLayout {
+                visible: root.page === "community" && !!root.controller.community.workDetail.work_id
+                Layout.fillWidth: true
+                Text { text: root.controller.community.workDetail.title || ""; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14 }
+                Text { Layout.fillWidth: true; text: root.controller.community.workDetail.description || ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12; wrapMode: Text.WordWrap }
+                ActionButton { text: "打开为本地工程"; enabled: root.controller.assets.configured && !root.controller.workflowBusy; onClicked: root.openCloudProjectRequested() }
+            }
+            Item { implicitHeight: 32 }
+        }
+    }
+    Dialog {
+        id: previewDialog
+        anchors.centerIn: parent
+        width: Math.min(640, root.width - 80)
+        modal: true
+        padding: 20
+        title: root.previewWork.title || "范例预览"
+        standardButtons: Dialog.Close
+        background: Rectangle { color: Theme.surface; radius: 14; border.color: Theme.border }
+        contentItem: ColumnLayout {
+            spacing: 14
+            Image { Layout.fillWidth: true; Layout.preferredHeight: 300; source: root.previewWork.coverSource || ""; fillMode: Image.PreserveAspectFit }
+            Text { Layout.fillWidth: true; text: root.previewWork.supportNote || ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12; wrapMode: Text.WordWrap }
+        }
+    }
+}

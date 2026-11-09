@@ -30,6 +30,7 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(QString workspaceState READ workspaceState NOTIFY workspaceStateChanged)
     Q_PROPERTY(QVariantList sceneObjects READ sceneObjects NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap sceneCanvas READ sceneCanvas NOTIFY sceneChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
     explicit ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *parent = nullptr);
@@ -47,6 +48,7 @@ public:
     [[nodiscard]] QString workspaceState() const;
     [[nodiscard]] QVariantList sceneObjects() const;
     [[nodiscard]] QVariantMap sceneCanvas() const;
+    [[nodiscard]] bool busy() const;
 
     Q_INVOKABLE bool createProject(const QString &directory);
     Q_INVOKABLE bool applyCommand(const QString &kind, const QJsonObject &arguments = {});
@@ -62,6 +64,7 @@ public:
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm);
     bool replaceObject(const QJsonObject &object);
+    bool updateText(const QJsonObject &object, const QString &content);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     bool applyHostEdits(const QString &hostRequestId, quint64 expectedRevision,
@@ -74,6 +77,8 @@ public:
 
 signals:
     void sdkAvailableChanged();
+    void busyChanged();
+    void objectAdded(const QString &id);
     void titleChanged();
     void projectRootChanged();
     void revisionChanged();
@@ -107,6 +112,8 @@ signals:
     void checkoutRequested(quint64 requestId, quint64 expectedRevision);
     void textRequested(quint64 requestId, quint64 expectedRevision, const QString &content,
                        const QString &fontPath, const QString &postscriptName);
+    void textUpdateRequested(quint64 requestId, quint64 expectedRevision, const QJsonObject &object,
+                             const QString &content);
     void imageRequested(quint64 requestId, quint64 expectedRevision, const QString &path,
                         const QString &mimeType, double widthMm, double heightMm);
     void camRequested(quint64 requestId, quint64 revision, const QJsonObject &context);

@@ -3,6 +3,7 @@
 
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QScopeGuard>
 #include <QUrl>
 
 namespace cavo::project {
@@ -24,6 +25,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::saveRequested, m_worker, &MakerSdkWorker::saveProject);
     connect(this, &ProjectSession::checkoutRequested, m_worker, &MakerSdkWorker::checkoutProject);
     connect(this, &ProjectSession::textRequested, m_worker, &MakerSdkWorker::addText);
+    connect(this, &ProjectSession::textUpdateRequested, m_worker, &MakerSdkWorker::updateText);
     connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
     connect(this, &ProjectSession::camRequested, m_worker, &MakerSdkWorker::generateCam);
     connect(this, &ProjectSession::exportRequested, m_worker, &MakerSdkWorker::exportArchive);
@@ -61,8 +63,12 @@ QVariantList ProjectSession::sceneObjects() const
         const auto kind = object.value(QStringLiteral("kind")).toString();
         if (kind == QStringLiteral("path"))
             object.insert(QStringLiteral("pathData"), object.value(QStringLiteral("d")));
-        else if (kind == QStringLiteral("text"))
+        else if (kind == QStringLiteral("text")) {
             object.insert(QStringLiteral("pathData"), object.value(QStringLiteral("outlineD")));
+            const auto hash = object.value(QStringLiteral("fontRef")).toMap().value(QStringLiteral("assetHash")).toString();
+            if (!hash.isEmpty())
+                object.insert(QStringLiteral("fontSource"), QUrl::fromLocalFile(m_projectRoot + QStringLiteral("/assets/") + hash));
+        }
         else if (kind == QStringLiteral("image")) {
             const auto hash = object.value(QStringLiteral("assetHash")).toString();
             if (!m_projectRoot.isEmpty() && !hash.isEmpty()) {
@@ -80,12 +86,17 @@ QVariantMap ProjectSession::sceneCanvas() const
     return m_scene.value(QStringLiteral("canvas")).toObject().toVariantMap();
 }
 
+bool ProjectSession::busy() const { return !m_pendingKinds.isEmpty(); }
+
 quint64 ProjectSession::beginOperation(const QString &kind, const QString &hostRequestId)
 {
+    const bool wasBusy = busy();
     const auto requestId = ++m_nextRequestId;
     m_pendingKinds.insert(requestId, kind);
     if (!hostRequestId.isEmpty())
         m_hostRequests.insert(requestId, hostRequestId);
+    if (!wasBusy)
+        emit busyChanged();
     return requestId;
 }
 
@@ -217,6 +228,17 @@ bool ProjectSession::addText(const QString &content, const QString &fontPath,
     return true;
 }
 
+bool ProjectSession::updateText(const QJsonObject &object, const QString &content)
+{
+    if (!m_sdkAvailable || m_revision == 0 || content.trimmed().isEmpty()
+        || object.value(QStringLiteral("kind")).toString() != QStringLiteral("text"))
+        return false;
+    const auto requestId = beginOperation(QStringLiteral("text.update"));
+    setStatusMessage(QStringLiteral("正在更新文字轮廓"));
+    emit textUpdateRequested(requestId, m_revision, object, content);
+    return true;
+}
+
 bool ProjectSession::importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm)
 {
@@ -319,6 +341,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
 {
     const auto pending = m_pendingKinds.take(requestId);
     const auto hostRequestId = m_hostRequests.take(requestId);
+    const auto notifyBusy = qScopeGuard([this] { emit busyChanged(); });
     if (!ok) {
         setStatusMessage(message);
         if (pending == QStringLiteral("cam"))
@@ -378,6 +401,9 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                              ? QStringLiteral("AI 修改已由 maker-sdk 原子应用")
                              : QStringLiteral("修改已由 maker-sdk 原子应用"));
         requestSceneRefresh();
+        const auto objectId = payload.value(QStringLiteral("sceneObjectId")).toString();
+        if (!objectId.isEmpty())
+            emit objectAdded(objectId);
     } else if (operation == QStringLiteral("snapshot")) {
         const auto scene = payload.value(QStringLiteral("scene")).toObject();
         if (!scene.isEmpty() && scene != m_scene) {

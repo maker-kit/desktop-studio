@@ -1,4 +1,5 @@
 #include "app/community/community_service.h"
+#include "app/community/example_projects.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -118,10 +119,18 @@ bool validStudioArtifacts(const QVariantList &artifacts)
 
 namespace cavo::community {
 
-CommunityService::CommunityService(QObject *parent) : QObject(parent) {}
+CommunityService::CommunityService(QObject *parent) : QObject(parent), m_localExamples(readExampleProjects()) {}
 QString CommunityService::state() const { return m_state; }
 QString CommunityService::statusLabel() const { return m_statusLabel; }
 QVariantList CommunityService::works() const { return m_works; }
+QVariantList CommunityService::localExamples() const { return m_localExamples; }
+QVariantMap CommunityService::localExample(const QString &workId) const
+{
+    for (const auto &value : m_localExamples)
+        if (value.toMap().value(QStringLiteral("work_id")).toString() == workId)
+            return value.toMap();
+    return {};
+}
 QVariantMap CommunityService::workDetail() const { return m_workDetail; }
 QString CommunityService::lastPublishedWorkId() const { return m_lastPublishedWorkId; }
 bool CommunityService::configured() const { return m_endpoint.isValid() && !m_endpoint.isEmpty(); }
