@@ -1,0 +1,22 @@
+import QtQuick
+import QtQuick.Controls
+
+TextField {
+    id: control
+    implicitHeight: 34
+    leftPadding: 10
+    rightPadding: 10
+    color: Theme.text
+    placeholderTextColor: Theme.textMuted
+    selectionColor: Theme.accent
+    selectedTextColor: Theme.onAccent
+    font.family: Theme.fontFamily
+    font.pixelSize: 11
+
+    background: Rectangle {
+        radius: 7
+        color: control.enabled ? Theme.surfaceRaised : Qt.rgba(Theme.surfaceRaised.r, Theme.surfaceRaised.g, Theme.surfaceRaised.b, 0.55)
+        border.color: control.activeFocus ? Theme.focusRing : Theme.border
+        border.width: control.activeFocus ? 2 : 1
+    }
+}

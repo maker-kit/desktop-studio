@@ -5,13 +5,13 @@ QtObject {
     property bool dark: false
     property string accentName: "teal"
 
-    readonly property color background: dark ? "#15171B" : "#F2F4F7"
-    readonly property color surface: dark ? "#1E2127" : "#FFFFFF"
-    readonly property color surfaceRaised: dark ? "#282C34" : "#F8F9FB"
-    readonly property color surfaceHover: dark ? "#303540" : "#EEF1F5"
-    readonly property color text: dark ? "#F1F4F8" : "#202733"
-    readonly property color textMuted: dark ? "#9EA8B7" : "#687283"
-    readonly property color border: dark ? "#373C46" : "#E1E6ED"
+    readonly property color background: dark ? "#17191E" : "#F1F3F6"
+    readonly property color surface: dark ? "#23262D" : "#FFFFFF"
+    readonly property color surfaceRaised: dark ? "#2E333C" : "#F4F6F9"
+    readonly property color surfaceHover: dark ? "#343A44" : "#EEF1F5"
+    readonly property color text: dark ? "#EDF1F8" : "#202733"
+    readonly property color textMuted: dark ? "#A0AABA" : "#687283"
+    readonly property color border: dark ? "#383D47" : "#E5E9EF"
     readonly property color accent: accentName === "teal" ? (dark ? "#61C9D2" : "#087E8B")
                                   : accentName === "green" ? (dark ? "#72CDA1" : "#16784B")
                                   : accentName === "coral" ? (dark ? "#FF95A6" : "#C44458")
@@ -24,8 +24,10 @@ QtObject {
     readonly property color success: dark ? "#6ED6AF" : "#16805C"
     readonly property color warning: dark ? "#F2C66D" : "#94651F"
     readonly property color danger: dark ? "#FF9A9A" : "#B93A3A"
-    readonly property color canvas: dark ? "#181B20" : "#E9EDF2"
+    readonly property color canvas: dark ? "#1C1F25" : "#E9EDF2"
     readonly property color grid: dark ? "#FFFFFF18" : "#27364A18"
     readonly property color ruler: dark ? "#8D98A8" : "#697586"
+    readonly property color focusRing: accent
+    readonly property color shadow: dark ? "#660D1118" : "#20101C30"
     readonly property string fontFamily: "Avenir Next"
 }

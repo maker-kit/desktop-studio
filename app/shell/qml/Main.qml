@@ -30,6 +30,16 @@ ApplicationWindow {
     property bool settingsOpen: false
     property bool projectTabOpen: false
     property string pendingConfirmation: ""
+    property int homeSuggestionIndex: 0
+    property int homeSuggestionChars: 0
+    property bool homeSuggestionHolding: false
+    readonly property var homeSuggestions: [
+        "做一块 80 × 32 mm 的工作室铭牌，带山形图案",
+        "设计一套桌椅装配方案",
+        "做一个玻璃内雕作品"
+    ]
+    readonly property string currentHomeSuggestion: homeSuggestions[homeSuggestionIndex]
+    readonly property string animatedHomeSuggestion: currentHomeSuggestion.slice(0, homeSuggestionChars)
 
     readonly property var selectedObject: {
         const objects = app.project.sceneObjects
@@ -90,6 +100,17 @@ ApplicationWindow {
         awaitingProjectOpen = true
         projectTabOpen = true
         app.createProject()
+    }
+
+    function acceptOrSubmitHomePrompt() {
+        const text = homePrompt.text.trim()
+        if (!text) {
+            homePrompt.text = currentHomeSuggestion
+            homePrompt.forceActiveFocus()
+            homePrompt.cursorPosition = homePrompt.length
+            return
+        }
+        beginNewProject(text)
     }
 
     function shortcutLabel(key, withAlt) {
@@ -178,6 +199,24 @@ ApplicationWindow {
         interval: 180
         onTriggered: floatingMenu = ""
     }
+    Timer {
+        id: homeSuggestionTimer
+        interval: homeSuggestionHolding ? 2000 : 70
+        running: window.page === "home" && homePrompt.text.length === 0
+        repeat: true
+        onTriggered: {
+            if (homeSuggestionHolding) {
+                homeSuggestionIndex = (homeSuggestionIndex + 1) % homeSuggestions.length
+                homeSuggestionChars = 0
+                homeSuggestionHolding = false
+            } else if (homeSuggestionChars < currentHomeSuggestion.length) {
+                homeSuggestionChars += 1
+            } else {
+                homeSuggestionHolding = true
+            }
+            interval = homeSuggestionHolding ? 2000 : 70
+        }
+    }
 
     Shortcut {
         sequence: "Escape"
@@ -209,23 +248,40 @@ ApplicationWindow {
     Dialog {
         id: textDialog
         anchors.centerIn: parent
-        title: "添加文字"
+        width: 380
+        padding: 18
         modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        standardButtons: Dialog.NoButton
+        closePolicy: Popup.CloseOnEscape
+        background: Rectangle {
+            radius: 14
+            color: Theme.surface
+            border.color: Theme.border
+        }
         onOpened: {
             textInput.forceActiveFocus()
             textInput.selectAll()
         }
-        onAccepted: {
-            app.addText(textInput.text)
-            textInput.clear()
-        }
-        TextField {
-            id: textInput
-            width: 320
-            placeholderText: "输入铭牌文字"
-            color: Theme.text
-            maximumLength: 128
+        contentItem: ColumnLayout {
+            spacing: 14
+            Text { text: "添加文字"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
+            StudioField { id: textInput; Layout.fillWidth: true; placeholderText: "输入铭牌文字"; maximumLength: 128 }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "取消"; compact: true; onClicked: textDialog.reject() }
+                ActionButton {
+                    text: "添加"
+                    compact: true
+                    accent: true
+                    enabled: textInput.text.trim().length > 0
+                    onClicked: {
+                        app.addText(textInput.text)
+                        textInput.clear()
+                        textDialog.accept()
+                    }
+                }
+            }
         }
     }
 
@@ -233,16 +289,17 @@ ApplicationWindow {
         id: confirmationDialog
         anchors.centerIn: parent
         width: 390
+        padding: 18
         modal: true
-        title: pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        standardButtons: Dialog.NoButton
         closePolicy: Popup.CloseOnEscape
-        onOpened: {
-            const cancelButton = standardButton(Dialog.Cancel)
-            if (cancelButton)
-                cancelButton.forceActiveFocus()
+        background: Rectangle {
+            radius: 14
+            color: Theme.surface
+            border.color: Theme.border
         }
-        onAccepted: {
+        onOpened: confirmationCancel.forceActiveFocus()
+        function confirmAction() {
             if (pendingConfirmation === "deleteObject")
                 app.deleteSelectedObject()
             else if (pendingConfirmation === "closeProject") {
@@ -252,17 +309,34 @@ ApplicationWindow {
                 closeFloatingMenu()
             }
             pendingConfirmation = ""
+            confirmationDialog.accept()
         }
         onRejected: pendingConfirmation = ""
-        contentItem: Text {
-            text: pendingConfirmation === "deleteObject"
-                  ? "对象将从当前 maker-sdk 工程中删除，可通过撤销恢复。"
-                  : "仅关闭当前视图，不会删除工程文件；之后可从最近工程重新打开。"
-            color: Theme.text
-            font.family: Theme.fontFamily
-            font.pixelSize: 12
-            wrapMode: Text.WordWrap
-            width: confirmationDialog.availableWidth
+        contentItem: ColumnLayout {
+            spacing: 13
+            Text {
+                text: pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
+                color: Theme.text
+                font.family: Theme.fontFamily
+                font.pixelSize: 15
+                font.weight: Font.DemiBold
+            }
+            Text {
+                text: pendingConfirmation === "deleteObject"
+                      ? "对象将从当前 maker-sdk 工程中删除，可通过撤销恢复。"
+                      : "仅关闭当前视图，不会删除工程文件；之后可从最近工程重新打开。"
+                color: Theme.textMuted
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { id: confirmationCancel; text: "取消"; compact: true; onClicked: confirmationDialog.reject() }
+                ActionButton { text: pendingConfirmation === "deleteObject" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
+            }
         }
     }
 
@@ -336,7 +410,7 @@ ApplicationWindow {
                     text: logoButton.text
                     color: Theme.text
                     font.family: Theme.fontFamily
-                    font.pixelSize: 20
+                    font.pixelSize: 21
                     font.weight: Font.Bold
                     font.letterSpacing: -1
                     verticalAlignment: Text.AlignVCenter
@@ -347,20 +421,29 @@ ApplicationWindow {
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 Accessible.name: "返回首页"
-                ToolTip.visible: hovered
-                ToolTip.text: "首页   " + (Qt.platform.os === "osx" ? "⇧⌘H" : "Ctrl+Shift+H")
+                ToolTip {
+                    id: logoToolTip
+                    visible: logoButton.hovered
+                    delay: 420
+                    text: "首页   " + (Qt.platform.os === "osx" ? "⇧⌘H" : "Ctrl+Shift+H")
+                    background: Rectangle { color: "#11151B"; radius: 6; border.color: "#28FFFFFF" }
+                    contentItem: Text { text: logoToolTip.text; color: "#FFFFFF"; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                }
             }
 
             Rectangle {
+                id: projectTab
                 visible: app.project.revision > 0 && projectTabOpen
-                Layout.preferredWidth: Math.min(250, projectTabLabel.implicitWidth + 38)
-                Layout.preferredHeight: 32
-                radius: 8
-                color: window.page === "workspace" ? Theme.accentSoft : Theme.surfaceRaised
-                border.color: window.page === "workspace" ? Theme.accent : Theme.border
+                activeFocusOnTab: visible
+                Layout.preferredWidth: Math.min(210, projectTabLabel.implicitWidth + 58)
+                Layout.preferredHeight: 44
+                color: window.page === "workspace" ? Theme.surfaceRaised
+                                                    : projectTabHover.hovered ? Theme.surfaceHover : "transparent"
 
                 RowLayout {
-                    anchors.centerIn: parent
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 6
                     spacing: 7
                     Rectangle {
                         Layout.alignment: Qt.AlignVCenter
@@ -377,11 +460,14 @@ ApplicationWindow {
                         font.pixelSize: 12
                         elide: Text.ElideRight
                         width: Math.min(190, implicitWidth)
+                        Layout.fillWidth: true
                     }
                     Button {
                         id: closeProjectButton
                         implicitWidth: 22
                         implicitHeight: 22
+                        visible: projectTabHover.hovered || projectTab.activeFocus || closeProjectButton.activeFocus
+                                 || closeProjectButton.hovered
                         text: "×"
                         hoverEnabled: true
                         onClicked: {
@@ -404,8 +490,19 @@ ApplicationWindow {
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                 }
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    height: 2
+                    color: window.page === "workspace" ? Theme.accent : "transparent"
+                }
                 TapHandler { acceptedButtons: Qt.LeftButton; onTapped: window.enterWorkspace() }
-                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                HoverHandler { id: projectTabHover; cursorShape: Qt.PointingHandCursor }
+                Keys.onReturnPressed: window.enterWorkspace()
+                Keys.onSpacePressed: window.enterWorkspace()
+                Accessible.role: Accessible.PageTab
+                Accessible.name: app.project.title
             }
 
             Item { Layout.fillWidth: true }
@@ -433,8 +530,7 @@ ApplicationWindow {
                          && app.community.authenticated
                          && app.assets.configured
                          && !app.workflowBusy
-                ToolTip.visible: hovered
-                ToolTip.text: enabled ? "发布真实工程归档与画布缩略图" : "需要工程、社区账号与对象存储配置"
+                hoverTip: enabled ? "发布真实工程归档与画布缩略图" : "需要工程、社区账号与对象存储配置"
                 onClicked: showPublishDialog()
             }
         }
@@ -448,7 +544,8 @@ ApplicationWindow {
         Item {
             id: homeView
             anchors.fill: parent
-            visible: window.page === "home"
+            visible: window.page === "home" || window.page === "community"
+                     || window.page === "recents"
 
             Rectangle {
                 width: 420
@@ -469,21 +566,62 @@ ApplicationWindow {
                 opacity: Theme.dark ? 0.12 : 0.42
             }
 
-            ScrollView {
+            Rectangle {
+                id: homeRail
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 64
+                color: Theme.surface
+                border.color: Theme.border
+                z: 4
+
+                RailButton {
+                    anchors.top: parent.top
+                    anchors.topMargin: 13
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    glyph: "⌂"
+                    text: window.page === "home" ? "首页" : "返回首页"
+                    shortcutText: Qt.platform.os === "osx" ? "⇧⌘H" : "Ctrl+Shift+H"
+                    active: window.page === "home"
+                    onClicked: window.page = "home"
+                }
+                RailButton {
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 10
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    glyph: "⚙"
+                    text: "设置"
+                    shortcutText: shortcutLabel(",", false)
+                    active: settingsOpen
+                    onClicked: settingsOpen = !settingsOpen
+                }
+            }
+
+            StudioScrollView {
+                id: homeScroll
                 anchors.fill: parent
-                anchors.leftMargin: 48
-                anchors.rightMargin: 48
-                anchors.topMargin: 28
-                anchors.bottomMargin: 28
+                anchors.leftMargin: homeRail.width
+                anchors.topMargin: 0
                 contentWidth: availableWidth
 
                 ColumnLayout {
-                    width: Math.min(980, homeView.width - 96)
-                    x: Math.max(0, (homeView.width - 96 - width) / 2)
+                    width: Math.min(936, homeScroll.availableWidth - 84)
+                    x: Math.max(42, (homeScroll.availableWidth - width) / 2)
+                    y: 34
                     spacing: 18
 
+                    ActionButton {
+                        visible: window.page !== "home"
+                        text: "← 返回首页"
+                        compact: true
+                        Layout.alignment: Qt.AlignLeft
+                        onClicked: window.page = "home"
+                    }
+
                     Text {
-                        text: "从一个想法开始"
+                        visible: window.page !== "home"
+                        text: window.page === "community" ? "社区灵感" : "最近的工程"
                         color: Theme.text
                         font.family: Theme.fontFamily
                         font.pixelSize: 31
@@ -491,16 +629,75 @@ ApplicationWindow {
                         font.letterSpacing: -0.7
                     }
                     Text {
-                        text: "描述你想做的作品，Cavo 会在同一份 maker-sdk 工程里继续协作。"
+                        visible: window.page !== "home"
+                        text: window.page === "community"
+                              ? "发现真实云端作品，把喜欢的灵感变成自己的创作。"
+                              : "接着当前本地工程继续创作。"
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
                         font.pixelSize: 13
                     }
 
-                    Rectangle {
+                    RowLayout {
+                        visible: window.page === "home"
                         Layout.fillWidth: true
-                        implicitHeight: 128
-                        radius: 18
+                        spacing: 8
+                        Item { Layout.fillWidth: true }
+                        ActionButton {
+                            text: "+  新建作品"
+                            compact: true
+                            enabled: app.project.sdkAvailable
+                            onClicked: beginNewProject("")
+                        }
+                        ActionButton {
+                            text: "打开工程"
+                            compact: true
+                            enabled: app.project.sdkAvailable && !app.workflowBusy
+                            onClicked: projectDialog.open()
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: window.page === "home"
+                        Layout.fillWidth: true
+                        Layout.topMargin: 4
+                        Layout.bottomMargin: 10
+                        spacing: 0
+                        Item {
+                            Layout.alignment: Qt.AlignHCenter
+                            implicitWidth: greetingRow.implicitWidth
+                            implicitHeight: 42
+                            Row {
+                                id: greetingRow
+                                anchors.centerIn: parent
+                                rotation: -3
+                                spacing: 0
+                                Text { text: "hi "; color: Theme.accent; font.family: "Bradley Hand"; font.pixelSize: 30; font.weight: Font.Normal }
+                                Text { text: "m"; color: Theme.dark ? "#FF9AAA" : "#CC586A"; font.family: "Bradley Hand"; font.pixelSize: 30 }
+                                Text { text: "a"; color: Theme.dark ? "#9FC6FF" : "#407EC4"; font.family: "Bradley Hand"; font.pixelSize: 30 }
+                                Text { text: "k"; color: Theme.accent; font.family: "Bradley Hand"; font.pixelSize: 30 }
+                                Text { text: "e"; color: Theme.dark ? "#E7BC79" : "#C17D26"; font.family: "Bradley Hand"; font.pixelSize: 30 }
+                                Text { text: "r"; color: Theme.success; font.family: "Bradley Hand"; font.pixelSize: 30 }
+                            }
+                        }
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: "今天想做点儿什么？"
+                            color: Theme.text
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 14
+                            font.weight: Font.Normal
+                            Layout.topMargin: 5
+                        }
+                    }
+
+                    Rectangle {
+                        visible: window.page === "home"
+                        Layout.preferredWidth: Math.min(720, parent.width)
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.bottomMargin: 26
+                        implicitHeight: 148
+                        radius: 14
                         color: Theme.surface
                         border.color: homePrompt.activeFocus ? Theme.accent : Theme.border
 
@@ -512,13 +709,21 @@ ApplicationWindow {
                                 id: homePrompt
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                placeholderText: "例如：做一块 80 × 32 mm 的工作室铭牌，带山形图案"
+                                placeholderText: animatedHomeSuggestion
                                 wrapMode: TextEdit.Wrap
                                 color: Theme.text
                                 placeholderTextColor: Theme.textMuted
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 14
                                 background: null
+                                Keys.onPressed: function(event) {
+                                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                            && !(event.modifiers & Qt.ShiftModifier)
+                                            && !inputMethodComposing) {
+                                        event.accepted = true
+                                        acceptOrSubmitHomePrompt()
+                                    }
+                                }
                             }
                             RowLayout {
                                 Layout.fillWidth: true
@@ -530,33 +735,34 @@ ApplicationWindow {
                                 }
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
-                                    text: "进入工作区"
+                                    text: homePrompt.text.trim().length > 0 ? "开始创作" : "采用建议"
                                     accent: true
                                     compact: true
-                                    enabled: app.project.sdkAvailable && homePrompt.text.trim().length > 0
-                                    onClicked: beginNewProject(homePrompt.text)
+                                    enabled: app.project.sdkAvailable
+                                    onClicked: acceptOrSubmitHomePrompt()
                                 }
                             }
                         }
                     }
 
-                    Text {
-                        text: "工程与灵感"
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 16
-                        font.weight: Font.DemiBold
+                    RowLayout {
+                        visible: window.page === "home"
+                        Layout.fillWidth: true
                         Layout.topMargin: 4
+                        Text { text: "继续创作"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold }
+                        Item { Layout.fillWidth: true }
+                        ActionButton { text: "最近的工程  →"; compact: true; onClicked: window.page = "recents" }
                     }
 
                     GridLayout {
+                        visible: window.page === "home"
                         Layout.fillWidth: true
-                        columns: width > 760 ? 4 : 2
+                        columns: 4
                         columnSpacing: 12
                         rowSpacing: 12
 
                         Rectangle {
-                            Layout.fillWidth: true
+                            Layout.preferredWidth: 224
                             Layout.preferredHeight: 122
                             radius: 14
                             color: Theme.surface
@@ -570,11 +776,12 @@ ApplicationWindow {
                                 Text { text: app.project.revision > 0 ? app.project.title : "尚无打开的工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
                                 Text { text: app.project.revision > 0 ? "Revision " + app.project.revision + (app.project.dirty ? " · 已修改" : " · 已保存") : "创建或打开后会出现在这里"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; width: parent.width; wrapMode: Text.WordWrap }
                             }
-                            TapHandler { enabled: app.project.revision > 0; onTapped: window.enterWorkspace() }
+                            TapHandler { enabled: app.project.revision > 0; onTapped: window.page = "recents" }
                             HoverHandler { cursorShape: app.project.revision > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor }
                         }
 
                         Rectangle {
+                            visible: false
                             Layout.fillWidth: true
                             Layout.preferredHeight: 122
                             radius: 14
@@ -593,6 +800,7 @@ ApplicationWindow {
                         }
 
                         Rectangle {
+                            visible: false
                             Layout.fillWidth: true
                             Layout.preferredHeight: 122
                             radius: 14
@@ -611,6 +819,7 @@ ApplicationWindow {
                         }
 
                         Rectangle {
+                            visible: false
                             Layout.fillWidth: true
                             Layout.preferredHeight: 122
                             radius: 14
@@ -624,14 +833,38 @@ ApplicationWindow {
                                 Text { text: "Cavo 云社区"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
                                 Text { text: app.community.configured ? "加载真实社区作品与模板" : "社区端点尚未配置"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; width: parent.width; wrapMode: Text.WordWrap }
                             }
-                            TapHandler { enabled: app.community.configured; onTapped: app.community.listWorks() }
+                            TapHandler {
+                                enabled: app.community.configured
+                                onTapped: {
+                                    window.page = "community"
+                                    app.community.listWorks()
+                                }
+                            }
                             HoverHandler { id: cloudHover; cursorShape: app.community.configured ? Qt.PointingHandCursor : Qt.ArrowCursor }
                         }
                     }
 
                     RowLayout {
+                        visible: window.page === "home"
                         Layout.fillWidth: true
-                        visible: app.community.works.length > 0 || app.community.state === "loading" || app.community.state === "error"
+                        Layout.topMargin: 12
+                        Text { text: "社区灵感"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold }
+                        Item { Layout.fillWidth: true }
+                        Text { text: "来自 Cavo 云"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                        ActionButton {
+                            text: "查看社区  →"
+                            compact: true
+                            enabled: app.community.configured
+                            onClicked: {
+                                window.page = "community"
+                                app.community.listWorks()
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: window.page === "community"
                         Text {
                             text: "来自 Cavo 云"
                             color: Theme.text
@@ -651,23 +884,41 @@ ApplicationWindow {
                     Flow {
                         Layout.fillWidth: true
                         spacing: 10
-                        visible: app.community.works.length > 0
+                        visible: (window.page === "community" || window.page === "home")
+                                 && app.community.works.length > 0
                         Repeater {
                             model: app.community.works
                             delegate: Rectangle {
                                 id: cloudWork
                                 required property var modelData
-                                width: 220
-                                height: 84
+                                width: 180
+                                height: 252
                                 radius: 12
                                 color: cloudWorkHover.hovered ? Theme.surfaceHover : Theme.surface
                                 border.color: Theme.border
-                                Column {
+                                clip: true
+                                ColumnLayout {
                                     anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 5
-                                    Text { text: cloudWork.modelData.title || "未命名作品"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
-                                    Text { text: "来自 Cavo 云 · " + (cloudWork.modelData.publisher_user_id || "未知作者"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; width: parent.width; elide: Text.ElideRight }
+                                    spacing: 0
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        color: Theme.canvas
+                                        Text { anchors.centerIn: parent; text: "Cavo"; color: Theme.accent; font.family: Theme.fontFamily; font.pixelSize: 24; font.weight: Font.Bold }
+                                    }
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 65
+                                        Column {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 14
+                                            anchors.rightMargin: 14
+                                            anchors.topMargin: 10
+                                            spacing: 4
+                                            Text { text: cloudWork.modelData.title || "未命名作品"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; width: parent.width; elide: Text.ElideRight }
+                                            Text { text: "来自 Cavo 云 · " + (cloudWork.modelData.publisher_user_id || "未知作者"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; width: parent.width; elide: Text.ElideRight }
+                                        }
+                                    }
                                 }
                                 TapHandler { onTapped: app.community.getWork(cloudWork.modelData.work_id || "") }
                                 HoverHandler { id: cloudWorkHover; cursorShape: Qt.PointingHandCursor }
@@ -681,7 +932,7 @@ ApplicationWindow {
                         radius: 12
                         color: Theme.surface
                         border.color: Theme.border
-                        visible: !!app.community.workDetail.work_id
+                        visible: window.page === "community" && !!app.community.workDetail.work_id
                         ColumnLayout {
                             id: selectedCommunityColumn
                             anchors.left: parent.left
@@ -702,11 +953,58 @@ ApplicationWindow {
                         }
                     }
 
+                    Text {
+                        visible: window.page === "community" && app.community.works.length === 0
+                                 && app.community.state !== "loading"
+                        text: app.community.configured
+                              ? app.community.statusLabel
+                              : "社区不可用：请配置 CAVO_COMMUNITY_MCP_URL。"
+                        color: app.community.state === "error" ? Theme.danger : Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        visible: window.page === "home" && app.community.works.length === 0
+                        text: app.community.configured
+                              ? "进入社区后加载真实云端作品；当前不使用本地假模板占位。"
+                              : "社区暂不可用：尚未配置社区服务。"
+                        color: Theme.textMuted
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        visible: window.page === "recents"
+                        Layout.preferredWidth: 360
+                        Layout.preferredHeight: 148
+                        radius: 14
+                        color: recentProjectHover.hovered ? Theme.surfaceHover : Theme.surface
+                        border.color: Theme.border
+                        opacity: app.project.revision > 0 ? 1 : 0.58
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            Text { text: app.project.revision > 0 ? app.project.title : "尚无当前会话工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Text { text: app.project.revision > 0 ? "Revision " + app.project.revision + (app.project.dirty ? " · 已修改" : " · 已保存") : "当前 maker-sdk 尚未打开工程"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                            Item { Layout.fillHeight: true }
+                            Text { text: "打开当前工程"; color: Theme.accent; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                        }
+                        TapHandler { enabled: app.project.revision > 0; onTapped: window.enterWorkspace() }
+                        HoverHandler { id: recentProjectHover; cursorShape: app.project.revision > 0 ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    }
+
                     Item { Layout.preferredHeight: 32 }
                 }
             }
 
             Button {
+                id: legacyHomeSettings
+                visible: false
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: 14
@@ -714,11 +1012,11 @@ ApplicationWindow {
                 Accessible.name: "设置"
                 hoverEnabled: true
                 onClicked: settingsOpen = !settingsOpen
-                contentItem: Text { text: parent.text; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 17; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                background: Rectangle { radius: 8; color: parent.hovered ? Theme.surfaceHover : Theme.surface; border.color: Theme.border }
+                contentItem: Text { text: legacyHomeSettings.text; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 17; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                background: Rectangle { radius: 8; color: legacyHomeSettings.hovered ? Theme.surfaceHover : Theme.surface; border.color: Theme.border }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 ToolTip {
-                    visible: parent.hovered
+                    visible: legacyHomeSettings.hovered
                     delay: 420
                     text: "设置   " + shortcutLabel(",", false)
                     background: Rectangle { color: "#11151B"; radius: 6; border.color: "#28FFFFFF" }
@@ -738,15 +1036,16 @@ ApplicationWindow {
 
                 Rectangle {
                     id: rail
-                    Layout.preferredWidth: 58
+                    Layout.preferredWidth: 64
                     Layout.fillHeight: true
                     color: Theme.surface
-                    border.color: Theme.border
+                    border.color: "transparent"
                     z: 4
+                    Rectangle { anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.right: parent.right; width: 1; color: Theme.border }
 
                     Column {
                         anchors.fill: parent
-                        anchors.topMargin: 8
+                        anchors.topMargin: 13
                         anchors.bottomMargin: 8
                         spacing: 3
 
@@ -818,7 +1117,7 @@ ApplicationWindow {
                 Rectangle {
                     id: aiPanel
                     visible: secondaryPanel === "ai"
-                    Layout.preferredWidth: visible ? 278 : 0
+                    Layout.preferredWidth: visible ? 244 : 0
                     Layout.fillHeight: true
                     color: Theme.surface
                     border.color: Theme.border
@@ -830,24 +1129,25 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 50
+                            Layout.preferredHeight: 57
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
                             Text { text: "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
                             Item { Layout.fillWidth: true }
                             Button {
+                                id: closeAiPanelButton
                                 text: "×"
                                 implicitWidth: 32
                                 implicitHeight: 32
                                 onClicked: secondaryPanel = ""
-                                background: Rectangle { radius: 7; color: parent.hovered ? Theme.surfaceHover : "transparent" }
-                                contentItem: Text { text: parent.text; color: Theme.textMuted; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                background: Rectangle { radius: 7; color: closeAiPanelButton.hovered ? Theme.surfaceHover : "transparent" }
+                                contentItem: Text { text: closeAiPanelButton.text; color: Theme.textMuted; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 
-                        ScrollView {
+                        StudioScrollView {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             contentWidth: availableWidth
@@ -934,7 +1234,7 @@ ApplicationWindow {
                             }
                             RowLayout {
                                 Layout.fillWidth: true
-                                ActionButton { text: "图片"; compact: true; enabled: false; ToolTip.visible: hovered; ToolTip.text: "图片对话输入尚未接入" }
+                                ActionButton { text: "图片"; compact: true; enabled: false; hoverTip: "图片对话输入尚未接入" }
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
                                     text: app.agent.state === "running" ? "停止" : "发送"
@@ -951,7 +1251,7 @@ ApplicationWindow {
                 Rectangle {
                     id: objectPanel
                     visible: secondaryPanel === "object"
-                    Layout.preferredWidth: visible ? 278 : 0
+                    Layout.preferredWidth: visible ? 244 : 0
                     Layout.fillHeight: true
                     color: Theme.surface
                     border.color: Theme.border
@@ -963,24 +1263,25 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 50
+                            Layout.preferredHeight: 57
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
                             Text { text: "对象"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
                             Item { Layout.fillWidth: true }
                             Button {
+                                id: closeObjectPanelButton
                                 text: "×"
                                 implicitWidth: 32
                                 implicitHeight: 32
                                 onClicked: secondaryPanel = ""
-                                background: Rectangle { radius: 7; color: parent.hovered ? Theme.surfaceHover : "transparent" }
-                                contentItem: Text { text: parent.text; color: Theme.textMuted; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                background: Rectangle { radius: 7; color: closeObjectPanelButton.hovered ? Theme.surfaceHover : "transparent" }
+                                contentItem: Text { text: closeObjectPanelButton.text; color: Theme.textMuted; font.pixelSize: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 
-                        ScrollView {
+                        StudioScrollView {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             contentWidth: availableWidth
@@ -1018,7 +1319,7 @@ ApplicationWindow {
                                     columnSpacing: 7
                                     rowSpacing: 7
 
-                                    TextField {
+                                    StudioField {
                                         id: objectXField
                                         Layout.fillWidth: true
                                         enabled: !!app.selectedObjectId
@@ -1027,7 +1328,7 @@ ApplicationWindow {
                                         validator: DoubleValidator { bottom: -10000; top: 10000 }
                                         onEditingFinished: applySelectedTransformFromFields()
                                     }
-                                    TextField {
+                                    StudioField {
                                         id: objectYField
                                         Layout.fillWidth: true
                                         enabled: !!app.selectedObjectId
@@ -1036,7 +1337,7 @@ ApplicationWindow {
                                         validator: DoubleValidator { bottom: -10000; top: 10000 }
                                         onEditingFinished: applySelectedTransformFromFields()
                                     }
-                                    TextField {
+                                    StudioField {
                                         id: objectScaleField
                                         Layout.fillWidth: true
                                         enabled: !!app.selectedObjectId
@@ -1045,7 +1346,7 @@ ApplicationWindow {
                                         validator: DoubleValidator { bottom: 0.001; top: 100 }
                                         onEditingFinished: applySelectedTransformFromFields()
                                     }
-                                    TextField {
+                                    StudioField {
                                         id: objectRotationField
                                         Layout.fillWidth: true
                                         enabled: !!app.selectedObjectId
@@ -1091,15 +1392,19 @@ ApplicationWindow {
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.leftMargin: 13
+                        anchors.rightMargin: 13
+                        anchors.topMargin: 14
+                        anchors.bottomMargin: 12
                         spacing: 9
 
                         Rectangle {
                             Layout.alignment: Qt.AlignHCenter
-                            Layout.maximumWidth: canvasRegion.width - 24
-                            implicitWidth: canvasToolbarRow.implicitWidth + 12
-                            implicitHeight: 40
-                            radius: 10
+                            Layout.maximumWidth: canvasRegion.width - 26
+                            implicitWidth: canvasToolbarRow.implicitWidth + 10
+                            implicitHeight: 42
+                            Layout.bottomMargin: 4
+                            radius: 11
                             color: Theme.surface
                             border.color: Theme.border
                             z: 5
@@ -1125,7 +1430,7 @@ ApplicationWindow {
                                              && !app.workflowBusy
                                     onClicked: app.capturePhoto()
                                 }
-                                ActionButton { text: "对齐"; compact: true; enabled: false; ToolTip.visible: hovered; ToolTip.text: "maker-sdk 尚未暴露对象对齐命令" }
+                                ActionButton { text: "对齐"; compact: true; enabled: false; hoverTip: "maker-sdk 尚未暴露对象对齐命令" }
                                 ActionButton {
                                     text: app.layout.locked ? "位置已确认" : "确认材料位置"
                                     compact: true
@@ -1233,10 +1538,11 @@ ApplicationWindow {
 
                 Rectangle {
                     id: inspector
-                    Layout.preferredWidth: 302
+                    Layout.preferredWidth: 236
                     Layout.fillHeight: true
                     color: Theme.surface
-                    border.color: Theme.border
+                    border.color: "transparent"
+                    Rectangle { anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left; width: 1; color: Theme.border; z: 2 }
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -1269,13 +1575,13 @@ ApplicationWindow {
                             Layout.bottomMargin: 4
                         }
 
-                        ScrollView {
+                        StudioScrollView {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             contentWidth: availableWidth
                             ColumnLayout {
-                                width: inspector.width - 28
-                                x: 14
+                                width: inspector.width - 26
+                                x: 13
                                 spacing: 12
                                 Item { Layout.preferredHeight: 2 }
                                 Text { text: "同一工程修订生成预览与作业产物。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
@@ -1338,7 +1644,7 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             columnSpacing: 7
                                             rowSpacing: 7
-                                            TextField {
+                                            StudioField {
                                                 id: camPowerField
                                                 Layout.fillWidth: true
                                                 enabled: !!selectedLaser && camEditable
@@ -1347,7 +1653,7 @@ ApplicationWindow {
                                                 validator: DoubleValidator { bottom: 0; top: 100 }
                                                 onEditingFinished: applySelectedProcessFromFields()
                                             }
-                                            TextField {
+                                            StudioField {
                                                 id: camFeedField
                                                 Layout.fillWidth: true
                                                 enabled: !!selectedLaser && camEditable
@@ -1356,7 +1662,7 @@ ApplicationWindow {
                                                 validator: DoubleValidator { bottom: 1; top: 100000 }
                                                 onEditingFinished: applySelectedProcessFromFields()
                                             }
-                                            TextField {
+                                            StudioField {
                                                 id: camRepeatField
                                                 Layout.fillWidth: true
                                                 enabled: !!selectedLaser && camEditable
@@ -1365,7 +1671,7 @@ ApplicationWindow {
                                                 validator: IntValidator { bottom: 1; top: 100 }
                                                 onEditingFinished: applySelectedProcessFromFields()
                                             }
-                                            TextField {
+                                            StudioField {
                                                 id: camIntervalField
                                                 Layout.fillWidth: true
                                                 enabled: !!selectedLaser && camEditable && selectedLaser.lineIntervalMm !== undefined
@@ -1400,7 +1706,9 @@ ApplicationWindow {
                                             Text { text: app.device.jobProgress >= 0 ? app.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                                         }
                                         ProgressBar {
+                                            id: jobProgress
                                             Layout.fillWidth: true
+                                            implicitHeight: 6
                                             visible: hasDeviceJob
                                             from: 0
                                             to: 1
@@ -1410,6 +1718,24 @@ ApplicationWindow {
                                                            && app.device.jobPhase !== "failed"
                                                            && app.device.jobPhase !== "cancelled"
                                             Accessible.name: "设备权威作业进度"
+                                            background: Rectangle {
+                                                implicitHeight: 4
+                                                radius: 2
+                                                color: Theme.surfaceHover
+                                            }
+                                            contentItem: Item {
+                                                implicitHeight: 4
+                                                Rectangle {
+                                                    width: jobProgress.indeterminate
+                                                           ? Math.max(24, parent.width * 0.28)
+                                                           : parent.width * jobProgress.visualPosition
+                                                    height: 4
+                                                    radius: 2
+                                                    color: Theme.accent
+                                                    x: jobProgress.indeterminate
+                                                       ? (parent.width - width) * 0.5 : 0
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1438,8 +1764,7 @@ ApplicationWindow {
                                          && (app.process.physicalMachine || app.device.simulated)
                                          && app.assets.configured
                                          && !app.workflowBusy
-                                ToolTip.visible: hovered
-                                ToolTip.text: enabled ? "下发当前真实 CAM 产物" : "需要有效 CAM、已连接设备和对象存储"
+                                hoverTip: enabled ? "下发当前真实 CAM 产物" : "需要有效 CAM、已连接设备和对象存储"
                                 onClicked: app.startJob()
                             }
                         }
@@ -1562,17 +1887,18 @@ ApplicationWindow {
                     Text { text: "外观与语言"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
                     Item { Layout.fillWidth: true }
                     Button {
+                        id: closeSettingsButton
                         text: "×"
                         implicitWidth: 28
                         implicitHeight: 28
                         onClicked: settingsOpen = false
-                        background: Rectangle { radius: 7; color: parent.hovered ? Theme.surfaceHover : "transparent" }
-                        contentItem: Text { text: parent.text; color: Theme.textMuted; font.pixelSize: 17; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle { radius: 7; color: closeSettingsButton.hovered ? Theme.surfaceHover : "transparent" }
+                        contentItem: Text { text: closeSettingsButton.text; color: Theme.textMuted; font.pixelSize: 17; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
                 }
                 Text { text: "语言"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
-                ComboBox {
+                StudioComboBox {
                     Layout.fillWidth: true
                     model: ["简体中文", "English（入口，尚未完整翻译）"]
                     font.family: Theme.fontFamily

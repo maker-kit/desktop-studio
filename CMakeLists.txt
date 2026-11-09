@@ -100,6 +100,9 @@ qt_add_qml_module(cavo-studio
     QML_FILES
         app/shell/qml/Main.qml
         app/shell/qml/ActionButton.qml
+        app/shell/qml/StudioComboBox.qml
+        app/shell/qml/StudioField.qml
+        app/shell/qml/StudioScrollView.qml
         app/shell/qml/RailButton.qml
         app/shell/qml/CanvasRuler.qml
         app/shell/qml/StatusPill.qml

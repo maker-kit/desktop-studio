@@ -7,8 +7,8 @@ Button {
     property bool active: false
     property string shortcutText: ""
     property bool showToolTip: true
-    implicitWidth: 42
-    implicitHeight: 42
+    implicitWidth: 47
+    implicitHeight: 49
     hoverEnabled: true
     padding: 4
 
@@ -18,7 +18,7 @@ Button {
         text: control.glyph
         color: control.active ? Theme.accent : (control.enabled ? Theme.text : Theme.textMuted)
         font.family: Theme.fontFamily
-        font.pixelSize: 17
+        font.pixelSize: 19
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }
@@ -26,6 +26,8 @@ Button {
     background: Rectangle {
         radius: 9
         color: control.active ? Theme.accentSoft : control.hovered ? Theme.surfaceHover : "transparent"
+        border.color: control.visualFocus ? Theme.focusRing : "transparent"
+        border.width: control.visualFocus ? 2 : 0
         opacity: control.enabled ? 1 : 0.42
     }
 
