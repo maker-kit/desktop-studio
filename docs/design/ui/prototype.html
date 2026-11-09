@@ -1,4 +1,4 @@
-<div id="cavo-design" aria-label="Cavo Studio 铭牌与玻璃内雕交互原型">
+<div id="cavo-design" aria-label="Cavo Studio 铭牌、玻璃内雕与桌子切割装配交互原型">
   <style>
     #cavo-design .cv-app{-webkit-user-select:none;user-select:none}
     #cavo-design input,#cavo-design textarea,#cavo-design [contenteditable="true"],#cavo-design .cv-message,#cavo-design .cv-user-message,#cavo-design .cv-ai-result,#cavo-design .cv-selectable{-webkit-user-select:text;user-select:text}
@@ -345,6 +345,66 @@
     #cavo-design .g3-layer[aria-pressed=true]{box-shadow:none}
     #cavo-design .cv-inspector>.cv-pane{overflow-y:auto;min-height:0;scrollbar-width:thin}
     #cavo-design .g3-material-summary{font-size:11px;color:var(--cv-muted);padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--cv-line)}
+    #cavo-design.a3-mode .cv-flyout-items{display:none}
+    #cavo-design .a3-canvas{min-width:0;padding:14px 13px 12px;display:flex;flex-direction:column;gap:12px}
+    #cavo-design .a3-toolbar{display:flex;align-self:center;align-items:center;gap:2px;padding:4px;border:1px solid var(--cv-line);border-radius:10px;background:var(--cv-panel);max-width:100%;flex-wrap:wrap;justify-content:center}
+    #cavo-design .a3-toolbar button{font-size:11px;padding:6px 8px;min-height:30px}
+    #cavo-design .a3-modes{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
+    #cavo-design .a3-modes button[aria-pressed=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
+    #cavo-design .a3-stage{position:relative;flex:1;min-height:340px;overflow:hidden;border:1px solid var(--cv-line);border-radius:8px;background:radial-gradient(ellipse at 50% 35%,var(--cv-panel),var(--cv-bg))}
+    #cavo-design #a3-art{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+    #cavo-design #a3-art:active{cursor:grabbing}
+    #cavo-design .a3-heading{position:absolute;left:14px;top:14px;display:grid;gap:3px;pointer-events:none;font-size:11px;color:var(--cv-muted)}
+    #cavo-design .a3-heading strong{font-size:12px;font-weight:500;color:var(--cv-ink)}
+    #cavo-design .a3-view-controls{position:absolute;right:10px;top:10px;display:flex;gap:2px;background:var(--cv-panel);border:1px solid var(--cv-line);border-radius:8px;padding:2px}
+    #cavo-design .a3-view-controls button{padding:6px;min-width:28px;min-height:28px}
+    #cavo-design .a3-view-controls svg{width:14px;height:14px}
+    #cavo-design .a3-selection-label{position:absolute;left:14px;bottom:15px;color:var(--cv-blue);font-size:11px;pointer-events:none}
+    #cavo-design .a3-explode,#cavo-design .a3-assembly{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:var(--cv-panel);border:1px solid var(--cv-line);border-radius:9px;padding:8px 12px;font-size:11px;max-width:calc(100% - 24px)}
+    #cavo-design .a3-explode input{width:110px;min-width:45px;accent-color:var(--cv-blue)}
+    #cavo-design .a3-explode label,#cavo-design .a3-explode span{white-space:nowrap;color:var(--cv-muted)}
+    #cavo-design .a3-assembly{gap:14px;padding:4px 6px}
+    #cavo-design .a3-assembly>div{display:grid;min-width:120px;gap:1px;text-align:center}
+    #cavo-design .a3-assembly span{color:var(--cv-muted);font-size:11px}
+    #cavo-design .a3-assembly strong{font-size:12px;font-weight:500}
+    #cavo-design .a3-layout-note{position:absolute;bottom:12px;left:12px;color:var(--cv-muted);font-size:11px;pointer-events:none}
+    #cavo-design .a3-view-foot{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--cv-muted)}
+    #cavo-design .a3-view-foot button{min-height:26px;padding:3px 6px}
+    #cavo-design .a3-inspector{background:var(--cv-panel);border-left:1px solid var(--cv-line);min-height:0;min-width:0;display:flex;flex-direction:column}
+    #cavo-design .a3-inspector-body{padding:16px;overflow-y:auto;flex:1;min-height:0;scrollbar-width:thin}
+    #cavo-design .a3-selected-heading{display:flex;justify-content:space-between;align-items:center;gap:5px;min-height:30px;margin-bottom:8px}
+    #cavo-design .a3-selected-heading>span:first-child{display:flex;align-items:center;gap:7px}
+    #cavo-design .a3-selected-heading svg{width:16px;height:16px}
+    #cavo-design .a3-selected-heading strong{font-size:12px;font-weight:500}
+    #cavo-design .a3-selected-heading button{padding:5px;min-height:28px}
+    #cavo-design .a3-caption,#cavo-design .a3-note{font-size:11px;color:var(--cv-muted);line-height:1.7}
+    #cavo-design .a3-note{margin:7px 0 16px}
+    #cavo-design .a3-section{margin:20px 0}
+    #cavo-design .a3-section h3{font-size:12px;font-weight:500;margin:0 0 10px}
+    #cavo-design .a3-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 7px}
+    #cavo-design .a3-fields label{display:grid;gap:5px;font-size:11px;color:var(--cv-muted);min-width:0}
+    #cavo-design .a3-fields input{width:100%;min-width:0;padding:8px 7px;background:var(--cv-soft);border:1px solid var(--cv-line);border-radius:6px;color:var(--cv-ink);font-size:12px;font-variant-numeric:tabular-nums}
+    #cavo-design .a3-fields input:disabled{opacity:.6}
+    #cavo-design .a3-material{display:flex;gap:10px;align-items:center}
+    #cavo-design .a3-material-swatch{width:30px;height:34px;border-radius:5px;background:repeating-linear-gradient(92deg,#be9a70 0px,#d7b88d 2px,#d7b88d 5px,#c7a57d 6px);flex-shrink:0}
+    #cavo-design .a3-material>div,#cavo-design .a3-operation>div,#cavo-design .a3-separated-process>div{display:grid;gap:3px;min-width:0}
+    #cavo-design .a3-material strong,#cavo-design .a3-operation strong,#cavo-design .a3-separated-process strong{font-size:12px;font-weight:500}
+    #cavo-design .a3-material div>span,#cavo-design .a3-operation div>span,#cavo-design .a3-separated-process div>span{font-size:11px;color:var(--cv-muted);line-height:1.7}
+    #cavo-design .a3-operation{display:flex;gap:9px;align-items:center;padding:12px 0;border-bottom:1px solid var(--cv-line)}
+    #cavo-design .a3-operation>svg{color:var(--cv-blue);width:18px;height:18px}
+    #cavo-design .a3-check,#cavo-design .a3-inline-state{display:flex;gap:6px;font-size:11px;line-height:1.7;padding:10px 0;color:var(--cv-good)}
+    #cavo-design .a3-check[data-error=true]{color:light-dark(#b63f50,#ff9fab)}
+    #cavo-design .a3-check svg,#cavo-design .a3-inline-state svg{width:14px;height:14px;flex-shrink:0;margin-top:2px}
+    #cavo-design .a3-inline-state{color:var(--cv-muted)}
+    #cavo-design .a3-separated-process{display:flex;gap:8px;border-top:1px solid var(--cv-line);padding-top:13px;margin-top:5px}
+    #cavo-design .a3-separated-process>svg{width:17px;height:17px;flex-shrink:0;margin-top:2px;color:var(--cv-muted)}
+    #cavo-design .a3-process-foot{display:grid;gap:8px;padding:12px 15px 15px;border-top:1px solid var(--cv-line)}
+    #cavo-design .a3-process-foot button{width:100%;font-size:12px}
+    #cavo-design .a3-playback{display:flex;align-items:center;gap:9px;padding:5px 8px;border:1px solid var(--cv-line);border-radius:9px;background:var(--cv-panel);font-size:11px}
+    #cavo-design .a3-playback input{flex:1;min-width:0;accent-color:var(--cv-blue)}
+    #cavo-design .a3-playback button{min-height:28px;padding:4px 6px}
+    @media(max-width:700px){#cavo-design .a3-canvas{grid-column:2;grid-row:1;min-height:475px}#cavo-design .a3-inspector{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--cv-line)}#cavo-design .a3-inspector-body{overflow:visible}#cavo-design .a3-heading{top:53px}#cavo-design .a3-selection-label{bottom:60px}#cavo-design .a3-toolbar{gap:0}#cavo-design .a3-toolbar button{padding:6px}#cavo-design .a3-stage{min-height:320px}#cavo-design .a3-assembly>div{min-width:100px}}
+    @media(pointer:coarse){#cavo-design .a3-toolbar button,#cavo-design .a3-view-controls button,#cavo-design .a3-assembly button,#cavo-design .a3-playback button{min-width:44px;min-height:44px}#cavo-design .a3-fields input{font-size:16px;min-height:44px}}
   </style>
   <div class="cv-app">
     <header class="cv-head">
@@ -355,6 +415,7 @@
         <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-idea" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="idea"><i data-lucide="sparkles" aria-hidden="true"></i><span>AI 创作草稿</span></button><button class="cv-tab-close cursor-interaction" data-close-project="idea" aria-label="关闭 AI 创作草稿"><i data-lucide="x" aria-hidden="true"></i></button></div>
         <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-nameplate" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="nameplate"><i data-lucide="tag" aria-hidden="true"></i><span>空白铭牌</span></button><button class="cv-tab-close cursor-interaction" data-close-project="nameplate" aria-label="关闭空白铭牌"><i data-lucide="x" aria-hidden="true"></i></button></div>
         <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-glass" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="glass"><i data-lucide="cuboid" aria-hidden="true"></i><span>玻璃内雕</span></button><button class="cv-tab-close cursor-interaction" data-close-project="glass" aria-label="关闭玻璃内雕"><i data-lucide="x" aria-hidden="true"></i></button></div>
+        <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-assembly" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="assembly"><i data-lucide="armchair" aria-hidden="true"></i><span>桌子切割与装配</span></button><button class="cv-tab-close cursor-interaction" data-close-project="assembly" aria-label="关闭桌子切割与装配"><i data-lucide="x" aria-hidden="true"></i></button></div>
       </div>
     </header>
     <section class="cv-home" id="cv-home" aria-label="Cavo 首页">
@@ -492,6 +553,47 @@
         </div>
         <div class="cv-zoom"><span id="cv-mode"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i>已选择 1 个对象</span><span id="np-cursor" aria-label="光标在工作区中的坐标，单位毫米" hidden>X —　Y — mm</span><div><button class="cursor-interaction" data-action="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="cv-zoom-value">100%</span><button class="cursor-interaction" data-action="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></div></div>
       </main>
+      <main class="a3-canvas" id="a3-canvas" aria-label="桌子切割与装配视口" hidden>
+        <div class="a3-toolbar" role="toolbar" aria-label="桌子视图与编辑工具">
+          <button class="cursor-interaction" data-a3="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z"><i data-lucide="undo-2" aria-hidden="true"></i></button><button class="cursor-interaction" data-a3="redo" aria-label="重做" data-tooltip="重做"><i data-lucide="redo-2" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span>
+          <div class="a3-modes" role="group" aria-label="桌子查看方式"><button class="cursor-interaction" data-a3-mode="whole" aria-pressed="true">整体</button><button class="cursor-interaction" data-a3-mode="explode" aria-pressed="false">爆炸</button><button class="cursor-interaction" data-a3-mode="layout" aria-pressed="false">切割排版</button><button class="cursor-interaction" data-a3-mode="assembly" aria-pressed="false">装配</button></div><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-a3="fit" aria-label="适应视口" data-tooltip="适应视口 · F"><i data-lucide="scan" aria-hidden="true"></i></button>
+        </div>
+        <div class="a3-stage" id="a3-stage">
+          <canvas id="a3-art" role="img" aria-label="可旋转、点选部件的桌子；整体尺寸也可在右侧编辑">桌板与四根圆管桌腿的切割和装配预览</canvas>
+          <div class="a3-heading"><strong id="a3-stage-title">一张自己的桌子</strong><span id="a3-stage-subtitle">1200 × 700 × 740 mm</span></div>
+          <div class="a3-view-controls"><button class="cursor-interaction" data-a3="iso" aria-label="等轴视角" data-tooltip="等轴视角"><i data-lucide="box" aria-hidden="true"></i></button><button class="cursor-interaction" data-a3="top" aria-label="俯视" data-tooltip="俯视"><i data-lucide="panel-top" aria-hidden="true"></i></button></div>
+          <div class="a3-selection-label" id="a3-selection-label" hidden></div>
+          <div class="a3-explode" id="a3-explode" hidden><label for="a3-explode-value">展开</label><input id="a3-explode-value" type="range" min="0" max="100" value="70" aria-label="爆炸展开程度"><span id="a3-explode-percent">70%</span></div>
+          <div class="a3-assembly" id="a3-assembly" hidden><button class="cursor-interaction" data-a3="previous" aria-label="上一步装配"><i data-lucide="chevron-left" aria-hidden="true"></i></button><div><span id="a3-step-number">1 / 3</span><strong id="a3-step-title">准备桌板</strong></div><button class="cursor-interaction" data-a3="next" aria-label="下一步装配"><i data-lucide="chevron-right" aria-hidden="true"></i></button></div>
+          <div class="a3-layout-note" id="a3-layout-note" hidden>板材 2440 × 1220 mm · 左上角原点 · mm</div>
+        </div>
+        <div class="a3-playback" id="a3-playback" hidden><button class="cursor-interaction" data-a3="play" id="a3-play" aria-label="播放切割路径"><i data-lucide="play" aria-hidden="true"></i></button><input id="a3-progress" type="range" min="0" max="100" value="100" aria-label="切割路径预览位置"><span id="a3-progress-label">100%</span></div>
+        <div class="a3-view-foot"><span id="a3-view-help">拖动旋转 · 点选部件 · 滚轮缩放</span><span><button class="cursor-interaction" data-a3="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="a3-zoom">100%</span><button class="cursor-interaction" data-a3="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></span></div>
+      </main>
+      <aside class="a3-inspector" id="a3-inspector" aria-label="桌子编辑与加工" hidden>
+        <div class="cv-inspector-tabs" role="tablist" aria-label="桌子编辑与加工"><button class="cursor-interaction" id="a3-edit-tab" role="tab" aria-controls="a3-edit-panel" aria-selected="true" data-inspector-tab="edit">编辑</button><button class="cursor-interaction" id="a3-process-tab" role="tab" aria-controls="a3-process-panel" aria-selected="false" data-inspector-tab="process">加工</button></div>
+        <div class="a3-inspector-body">
+          <section id="a3-edit-panel" role="tabpanel" aria-labelledby="a3-edit-tab">
+            <div class="a3-selected-heading"><span><i data-lucide="armchair" aria-hidden="true"></i><strong id="a3-selected-title">整桌</strong></span><button class="cursor-interaction" data-a3="deselect" id="a3-deselect" aria-label="返回整桌属性" data-tooltip="返回整桌属性" hidden><i data-lucide="arrow-up-left" aria-hidden="true"></i></button></div>
+            <p class="a3-note" id="a3-selection-description">一块桌板，四根圆管桌腿。点选部件，查看细节。</p>
+            <section class="a3-section" id="a3-dimensions"><h3 id="a3-dimension-title">整体尺寸 · mm</h3><div class="a3-fields"><label>长度 X<input id="a3-length" data-a3-field="length" type="number" min="600" max="2000" step="10"></label><label>深度 Y<input id="a3-depth" data-a3-field="depth" type="number" min="400" max="1000" step="10"></label><label id="a3-height-label">高度 Z<input id="a3-height" data-a3-field="height" type="number" min="600" max="1000" step="10"></label><label>板厚<input id="a3-thickness" data-a3-field="thickness" type="number" min="12" max="40" step="1"></label></div></section>
+            <section class="a3-section" id="a3-leg-fields" hidden><h3>圆管桌腿 · mm</h3><div class="a3-fields"><label>外径<input id="a3-diameter" data-a3-field="diameter" type="number" min="25" max="80" step="1"></label><label>长度<input id="a3-leg-length" readonly></label></div><p class="a3-note">同规格 × 4 · 长度随整桌高度联动</p></section>
+            <section class="a3-section"><h3 id="a3-material-title">用料</h3><div class="a3-material"><span class="a3-material-swatch"></span><div><strong id="a3-material-name">浅色胶合板</strong><span id="a3-material-detail">桌板 × 1 · 圆管桌腿 × 4</span></div></div></section>
+            <div class="a3-inline-state" id="a3-readonly" hidden><i data-lucide="lock-keyhole" aria-hidden="true"></i>路径预览中，返回编辑后修改。</div>
+          </section>
+          <section id="a3-process-panel" role="tabpanel" aria-labelledby="a3-process-tab" hidden>
+            <div class="a3-selected-heading"><span><i data-lucide="layers" aria-hidden="true"></i><strong>桌板加工</strong></span><span class="a3-caption">1 件</span></div>
+            <div class="a3-operation"><i data-lucide="scan-line" aria-hidden="true"></i><div><strong>定位孔 → 外轮廓</strong><span>先内部，后外部</span></div></div>
+            <section class="a3-section"><h3>板材 · mm</h3><div class="a3-material"><span class="a3-material-swatch"></span><div><strong>浅色胶合板</strong><span id="a3-board-detail">2440 × 1220 × 18</span></div></div></section>
+            <section class="a3-section"><h3>排版位置 · mm</h3><div class="a3-fields"><label>X<input id="a3-layout-x" data-a3-field="layoutX" type="number" min="10" max="2400" step="10"></label><label>Y<input id="a3-layout-y" data-a3-field="layoutY" type="number" min="10" max="1200" step="10"></label></div><p class="a3-note">也可在排版视图直接拖动桌板。</p></section>
+            <section class="a3-section"><h3>加工参数</h3><div class="a3-fields"><label>铣刀直径 · mm<input id="a3-tool" data-a3-field="tool" type="number" min="1" max="8" step="1"></label><label>每层深度 · mm<input id="a3-pass" data-a3-field="pass" type="number" min="1" max="5" step="1"></label></div></section>
+            <div class="a3-check" id="a3-check" role="status"><i data-lucide="check" aria-hidden="true"></i><span id="a3-check-text">桌板位于板材内</span></div>
+            <div class="a3-separated-process"><i data-lucide="cylinder" aria-hidden="true"></i><div><strong>圆管桌腿 × 4</strong><span>独立圆管工序，不包含在本次板材刀路。</span></div></div>
+            <p class="a3-note">示例板材加工方案 · 尚未绑定设备</p>
+          </section>
+        </div>
+        <div class="a3-process-foot" id="a3-process-foot" hidden><button class="cursor-interaction" data-a3="edit" id="a3-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>返回编辑</button><button class="cv-primary cursor-interaction" data-a3="preview" id="a3-preview"><i data-lucide="scan-line" aria-hidden="true"></i><span id="a3-preview-label">加工预览</span></button></div>
+      </aside>
       <main class="g3-canvas" id="g3-canvas" aria-label="玻璃内雕三维视口" hidden>
         <div class="g3-toolbar" role="toolbar" aria-label="三维视口工具">
           <button class="cursor-interaction" data-g3="orbit" aria-label="旋转视角" data-tooltip="旋转视角" aria-pressed="true"><i data-lucide="orbit" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="move" aria-label="移动模型" data-tooltip="移动模型" aria-pressed="false"><i data-lucide="move-3d" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z"><i data-lucide="undo-2" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="redo" aria-label="重做" data-tooltip="重做 · ⇧⌘Z"><i data-lucide="redo-2" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="glass" aria-pressed="true" aria-label="显示玻璃体" data-tooltip="显示玻璃体"><i data-lucide="box" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="fit" aria-label="适应视口" data-tooltip="适应视口 · F"><i data-lucide="scan" aria-hidden="true"></i></button>
@@ -623,7 +725,7 @@
       const root=document.getElementById('cavo-design');
       const $=s=>root.querySelector(s), $$=s=>Array.from(root.querySelectorAll(s));
       const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,color:'teal',view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',inspectorTab:'edit',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
-      const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null};
+      const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null,assembly:null};
       const closedProjects=new Set();
       const projectFields=['inspectorTab','preview','moved','canRedo','photo','zoom','locked','homePrompt'];
       const floatingGroups=['shape','image','text'];
@@ -648,7 +750,7 @@
       const npOnPlate=o=>{const b=npBounds(o);return plates.some(p=>b.left>=p.x+6&&b.right<=p.x+p.w-6&&b.top>=p.y+6&&b.bottom<=p.y+p.h-6);};
       function npRemember(){
         if(!window.openai?.setWidgetState)return;
-        window.openai.setWidgetState({modelContent:{scenario:'空白铭牌',objects:np.objects.length,photo:np.captured,phase:np.phase,prototype:true},privateContent:{glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+        window.openai.setWidgetState({modelContent:{scenario:'空白铭牌',objects:np.objects.length,photo:np.captured,phase:np.phase,prototype:true},privateContent:{assembly:{...a3Snapshot(),created:a3.created,mode:a3.mode,explode:a3.explode,step:a3.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
       }
       function npRestore(saved){
         const draft=saved?.privateContent?.nameplate;if(!draft||!Array.isArray(draft.objects))return;
@@ -828,13 +930,13 @@
         $('[data-action="undo"]').disabled=!state.moved;$('[data-action="redo"]').disabled=!state.canRedo;
         root.style.colorScheme=state.dark?'dark':'light';root.style.setProperty('--cv-blue',state.dark?palette.dark:palette.light);root.style.setProperty('--cv-blue-soft',state.dark?palette.softDark:palette.softLight);root.style.setProperty('--cv-button',palette.light);
         $('#cv-palette-current').textContent=palette.name;$$('[data-color]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===state.color)));$$('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.theme==='dark')===state.dark)));
-        $$('[data-project]').forEach(b=>{b.setAttribute('aria-selected',String(state.view==='studio'&&b.dataset.project===state.project));b.closest('.cv-project-tab').hidden=closedProjects.has(b.dataset.project)||(b.dataset.project==='idea'&&!state.ideaCreated)||(b.dataset.project==='nameplate'&&!np.created)||(b.dataset.project==='glass'&&!g3.created);});$('#cv-workspace').setAttribute('aria-labelledby','cv-project-'+state.project);
+        $$('[data-project]').forEach(b=>{b.setAttribute('aria-selected',String(state.view==='studio'&&b.dataset.project===state.project));b.closest('.cv-project-tab').hidden=closedProjects.has(b.dataset.project)||(b.dataset.project==='idea'&&!state.ideaCreated)||(b.dataset.project==='nameplate'&&!np.created)||(b.dataset.project==='glass'&&!g3.created)||(b.dataset.project==='assembly'&&!a3.created);});$('#cv-workspace').setAttribute('aria-labelledby','cv-project-'+state.project);
         const title=state.project==='door'?'WELCOME':'MAKE ROOM';$('#cv-title-art').textContent=title;$('#cv-object-name').textContent=title;groups.layers.items[0][1]=title;$('#cv-project-source').textContent=state.project==='idea'?'AI 创作 · 预设作品交互示意':state.project==='studio'?'来自 Cavo 云 · 铭牌模板':'来自 Cavo 云 · 门牌模板';
         $('#cv-ai-intro').textContent=state.homePrompt?'我们就在这份工程里继续创作，你的想法已带到这里。':'图案已经放到铭牌上了。想调整布局，直接告诉我。';
         $('#cv-user-message').textContent=state.homePrompt||'把图案整体往下移一点';
         $('#cv-ai-result').textContent=state.moved?'已向下移动 3 mm · 可撤销（编辑示意）':state.canRedo?'已撤销示意编辑 · 可重做':state.homePrompt?'当前画布为预设铭牌示例，本稿未调用模型生成。':'点击发送，查看画布编辑示意。';
         $('#cv-bed').classList.toggle('cv-preview',state.preview);$('#cv-engraving').style.transform=state.moved?'translateY(12px)':'';$('.cv-selection').style.transform=state.moved?'translateY(12px)':'';$('#cv-position-y').textContent=state.moved?'28.0':'25.0';$('#cv-reference').style.opacity=state.photo?'1':'.08';$('#cv-zoom-value').textContent=state.zoom+'%';$('.cv-bed-art').style.transform='scale('+(state.zoom/100)+')';
-        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();syncInspector();
+        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();syncInspector();a3Render();
       }
       function openProject(project){
         closedProjects.delete(project);
@@ -892,7 +994,7 @@
         $('#cv-community-art').replaceChildren(b.querySelector('.cv-template-art').cloneNode(true));$('#cv-community-overlay').hidden=false;$('#cv-community-close').focus();
       }));
       $$('[data-scene-preview]').forEach(b=>b.addEventListener('click',()=>{
-        if(b.dataset.scenePreview==='glass'){g3Open();return;}
+        if(b.dataset.scenePreview==='glass'){g3Open();return;}if(b.dataset.scenePreview==='assembly'){a3Open();return;}
         communityTrigger=b;const assembly=b.dataset.scenePreview==='assembly';$('#cv-community-title').textContent=assembly?'桌椅装配':'玻璃内雕';
         const art=document.createElement('div');art.className='cv-template-art cv-scene-cover '+(assembly?'cv-scene-assembly':'cv-scene-glass');art.append(sceneArt(b.dataset.scenePreview));$('#cv-community-art').replaceChildren(art);
         $('#cv-community-description').textContent=assembly?'3D 场景示意 · 部件、装配与爆炸预览，交互待细化。':'3D 场景示意 · 玻璃内的立体点阵，路径与加工交互待细化。';$('.cv-community-actions').hidden=true;
@@ -925,6 +1027,7 @@
       $('#cv-home-chat').addEventListener('submit',e=>{
         e.preventDefault();if(suggestionComposing)return;const prompt=homeInput.value.trim();
         if(!prompt){homeInput.value=homeSuggestions[suggestionIndex];homeInput.focus();homeInput.setSelectionRange(homeInput.value.length,homeInput.value.length);feedback('建议已填入 · 可以修改，再提交开始创作');return;}
+        if(/桌|装配/.test(prompt)){a3Open();openMenu('ai');$('#cv-prompt').value=prompt;a3.chat={user:prompt,result:'已打开桌子切割与装配示例，本轮未调用真实模型。'};render();return;}
         if(/内雕|玻璃/.test(prompt)){g3Open();openMenu('ai');$('#cv-prompt').value=prompt;g3.chat={user:prompt,result:'已打开玻璃内雕工程。可以先放入示例模型，再调整和预览；此处未调用真实模型。'};render();return;}
         state.ideaCreated=true;openProject('idea');state.homePrompt=prompt;openMenu('ai');render();feedback('首页想法已带入左侧对话 · 画布使用预设示例');
       });
@@ -1005,6 +1108,7 @@
         if(npActive()){np.selected=id||null;render();}showContext(e.clientX,e.clientY);
       });
       $$('[data-action]').forEach(b=>b.addEventListener('click',()=>{
+        if(a3Active()&&state.view==='studio'){const action=b.dataset.action;if(action==='send'){a3AI();return;}if(['undo','redo','fit','zoom-in','zoom-out'].includes(action)){a3Command(action);return;}}
         if(g3Active()&&state.view==='studio'){
           const mapped={send:'ai',undo:'undo',redo:'redo',fit:'fit','zoom-in':'zoom-in','zoom-out':'zoom-out'};
           if(mapped[b.dataset.action]){if(b.dataset.action==='send')g3AI();else g3Command(mapped[b.dataset.action]);return;}
@@ -1121,7 +1225,7 @@
       const g3Snapshot=()=>Object.fromEntries(g3Keys.map(k=>[k,g3[k]]));
       function g3Remember(){
         if(!window.openai?.setWidgetState)return;
-        window.openai.setWidgetState({modelContent:{scenario:'玻璃内雕',phase:g3.phase,model:g3.model?'立体小树':null,materialMm:[g3.w,g3.d,g3.h],prototype:true},privateContent:{glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+        window.openai.setWidgetState({modelContent:{scenario:'玻璃内雕',phase:g3.phase,model:g3.model?'立体小树':null,materialMm:[g3.w,g3.d,g3.h],prototype:true},privateContent:{assembly:{...a3Snapshot(),created:a3.created,mode:a3.mode,explode:a3.explode,step:a3.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
       }
       function g3Restore(saved){
         const data=saved?.privateContent?.glass;if(!data)return;
@@ -1251,8 +1355,151 @@
       if(globalThis.ResizeObserver){const glassObserver=new ResizeObserver(g3Draw);glassObserver.observe($('#g3-stage'));}
 
       $('#cv-prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&g3Active()){e.preventDefault();g3AI();}});
+      const a3={created:false,length:1200,depth:700,height:740,thickness:18,diameter:38,layoutX:50,layoutY:50,tool:4,pass:3,mode:'whole',selected:null,explode:70,step:0,yaw:.64,pitch:.46,zoom:100,phase:'edit',progress:100,playing:false,revision:0,planRevision:null,history:[],future:[],chat:null};
+      const a3Keys=['length','depth','height','thickness','diameter','layoutX','layoutY','tool','pass'];
+      const a3Active=()=>state.project==='assembly';
+      const a3Snapshot=()=>Object.fromEntries(a3Keys.map(k=>[k,a3[k]]));
+      let a3Timer=null,a3Drag=null,a3Hits=[],a3Layout=null;
+      function a3Stop(){clearInterval(a3Timer);a3Timer=null;a3.playing=false;}
+      function a3Remember(){
+        if(!window.openai?.setWidgetState)return;
+        window.openai.setWidgetState({modelContent:{scenario:'桌子切割与装配',view:a3.mode,selected:a3.selected,dimensionsMm:[a3.length,a3.depth,a3.height],phase:a3.phase,prototype:true},privateContent:{assembly:{...a3Snapshot(),created:a3.created,mode:a3.mode,explode:a3.explode,step:a3.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+      }
+      function a3Restore(saved){
+        const data=saved?.privateContent?.assembly;if(!data)return;
+        $$('[data-a3-field]').forEach(el=>{const k=el.dataset.a3Field,n=data[k];if(typeof n==='number'&&Number.isFinite(n)&&n>=Number(el.min)&&n<=Number(el.max))a3[k]=n;});
+        a3.created=data.created===true;if(['whole','explode','layout','assembly'].includes(data.mode))a3.mode=data.mode;if(Number.isFinite(data.explode))a3.explode=Math.max(0,Math.min(100,data.explode));if(Number.isInteger(data.step))a3.step=Math.max(0,Math.min(2,data.step));
+      }
+      function a3Change(change){
+        if(a3.phase!=='edit'){feedback('先返回编辑，再修改桌子或排版。');return;}
+        const before=a3Snapshot();change();if(JSON.stringify(before)!==JSON.stringify(a3Snapshot())){a3.history.push(before);a3.history=a3.history.slice(-30);a3.future=[];a3.revision++;a3.planRevision=null;}render();a3Remember();
+      }
+      function a3Undo(redo=false){if(a3.phase!=='edit')return;const from=redo?a3.future:a3.history,to=redo?a3.history:a3.future;if(!from.length)return;to.push(a3Snapshot());Object.assign(a3,from.pop());a3.revision++;render();a3Remember();}
+      function a3Open(remember=true){a3.created=true;openProject('assembly');closeMenu();state.inspectorTab='edit';$('#cv-prompt').value='把桌子加长到 1400 mm';render();if(remember)a3Remember();}
+      function a3Check(){const inside=a3.layoutX>=10&&a3.layoutY>=10&&a3.layoutX+a3.length<=2430&&a3.layoutY+a3.depth<=1210;return {ok:inside,text:inside?'桌板位于板材内，边距至少 10 mm':'桌板超出板材可用范围，请调整排版'};}
+      function a3Color(name){const span=document.createElement('span');span.style.color='var('+name+')';root.append(span);const c=getComputedStyle(span).color;span.remove();return c;}
+      function a3Draw(){
+        if(!a3Active()||state.view!=='studio')return;const canvas=$('#a3-art'),stage=$('#a3-stage'),w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
+        const dpr=Math.min(2,window.devicePixelRatio||1);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);a3Hits=[];
+        const ink=a3Color('--cv-ink'),muted=a3Color('--cv-muted'),line=a3Color('--cv-line'),panel=a3Color('--cv-panel'),accent=a3Color('--cv-blue'),wood=state.dark?'#bc9871':'#dbbd93',woodSide=state.dark?'#997651':'#bc956b',steel=state.dark?'#7f8c95':'#647482';
+        ctx.lineJoin='round';ctx.lineCap='round';ctx.font='11px "Avenir Next",sans-serif';
+        if(a3.mode==='layout'){a3DrawLayout(ctx,w,h,{ink,muted,line,panel,accent,wood});return;}
+        a3Layout=null;const exploded=a3.mode==='explode'?a3.explode/100:0,assembly=a3.mode==='assembly',spread=exploded*95;
+        const scale=Math.min((w-55)/(a3.length*.88+a3.depth*.75+250),(h-115)/(a3.height+exploded*210+a3.depth*.25))*a3.zoom/100;
+        const centerZ=(a3.height+exploded*220)*.5;
+        const project=p=>{const u=p[0]*Math.cos(a3.yaw)-p[1]*Math.sin(a3.yaw),v=p[0]*Math.sin(a3.yaw)+p[1]*Math.cos(a3.yaw),z=p[2]-centerZ;return [w*.5+u*scale,h*.51+(v*Math.sin(a3.pitch)-z*Math.cos(a3.pitch))*scale,v*Math.cos(a3.pitch)+z*Math.sin(a3.pitch)];};
+        function path(points,color,alpha=1,width=1,close=false,fill=null){ctx.beginPath();points.forEach((p,i)=>{const q=project(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});if(close)ctx.closePath();ctx.globalAlpha=alpha;if(fill){ctx.fillStyle=fill;ctx.fill();}if(color){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();}ctx.globalAlpha=1;}
+        const extent=Math.max(a3.length,a3.depth)*.75;
+        for(let v=-Math.ceil(extent/200)*200;v<=extent;v+=200){path([[v,-extent,0],[v,extent,0]],line,.55);path([[-extent,v,0],[extent,v,0]],line,.55);}
+        const shadow=Array.from({length:49},(_,i)=>{const t=i/48*Math.PI*2;return [Math.cos(t)*a3.length*.55,Math.sin(t)*a3.depth*.62,0];});path(shadow,null,state.dark?.16:.07,1,true,ink);
+        const faces=[];
+        const face=(pts,id,fill,alpha=1)=>{const screen=pts.map(project);faces.push({pts:screen,id,fill,alpha,depth:screen.reduce((n,p)=>n+p[2],0)/screen.length});};
+        function cylinder(x,y,z,r,height,id,fill,alpha=1){const n=24;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,b=(i+1)/n*Math.PI*2;const pts=[[x+r*Math.cos(a),y+r*Math.sin(a),z],[x+r*Math.cos(b),y+r*Math.sin(b),z],[x+r*Math.cos(b),y+r*Math.sin(b),z+height],[x+r*Math.cos(a),y+r*Math.sin(a),z+height]];const shade=.8+.2*Math.cos(a+a3.yaw+.5);face(pts,id,fill,alpha*shade);}face(Array.from({length:n},(_,i)=>[x+r*Math.cos(i/n*Math.PI*2),y+r*Math.sin(i/n*Math.PI*2),z+height]),id,fill,alpha);}
+        const topZ=a3.height+exploded*210+(assembly&&a3.step<2?90:0),bottomZ=topZ-a3.thickness;
+        const l=a3.length/2,d=a3.depth/2,r=24;
+        const rim=[];[[l-r,d-r,0],[-l+r,d-r,90],[-l+r,-d+r,180],[l-r,-d+r,270]].forEach(([x,y,start])=>{for(let j=0;j<=6;j++){const t=(start+j*15)*Math.PI/180;rim.push([x+Math.cos(t)*r,y+Math.sin(t)*r]);}});
+        for(let i=0;i<rim.length;i++){const a=rim[i],b=rim[(i+1)%rim.length];face([[a[0],a[1],bottomZ],[b[0],b[1],bottomZ],[b[0],b[1],topZ],[a[0],a[1],topZ]],'top',woodSide);}
+        face(rim.map(p=>[...p,topZ]),'top',wood);
+        const legs=[[-1,-1],[1,-1],[-1,1],[1,1]];
+        legs.forEach(([sx,sy],i)=>{const x=sx*(l-90+spread),y=sy*(d-90+spread),id='leg'+i;const showLeg=!assembly||a3.step===2;const showMount=!assembly||a3.step>=1;
+          if(showLeg){cylinder(x,y,6,a3.diameter/2,a3.height-a3.thickness-15,id,steel);cylinder(x,y,0,a3.diameter/2+1.5,7,id,state.dark?'#3c454d':'#3c454d');}
+          if(showMount)cylinder(x,y,a3.height-a3.thickness-9+exploded*95,38,7,'mount',state.dark?'#9aabb7':'#8598a6');
+          if(exploded){ctx.setLineDash([4,5]);path([[sx*(l-90),sy*(d-90),bottomZ],[x,y,a3.height-a3.thickness]],muted,.65);ctx.setLineDash([]);}
+        });
+        faces.sort((a,b)=>a.depth-b.depth);faces.forEach(f=>{ctx.beginPath();f.pts.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=f.fill;ctx.globalAlpha=f.alpha;ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=f.id===a3.selected?accent:state.dark?'#151b2038':'#5c493320';ctx.lineWidth=f.id===a3.selected?1.8:.5;ctx.stroke();a3Hits.push(f);});
+        for(let i=-4;i<=4;i++){const y=i*a3.depth/10;path([[-l+40,y,topZ+.2],[l-40,y+9,topZ+.2]],woodSide,.24,.6);}
+        // Projected dimensions follow the same camera transform as the model.
+        const da=[-l,-d-85,topZ],db=[l,-d-85,topZ];path([da,db],muted,.6,.7);path([[-l,-d-97,topZ],[-l,-d-73,topZ]],muted,.7);path([[l,-d-97,topZ],[l,-d-73,topZ]],muted,.7);const label=project([0,-d-85,topZ]);ctx.fillStyle=panel;ctx.fillRect(label[0]-29,label[1]-9,58,18);ctx.fillStyle=muted;ctx.textAlign='center';ctx.fillText(a3.length+' mm',label[0],label[1]+4);ctx.textAlign='left';
+        const axis=[w-46,h-40];for(const [p,name] of [[[160,0,0],'X'],[[0,160,0],'Y'],[[0,0,160],'Z']]){const a=project([0,0,0]),b=project(p),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(...axis);ctx.lineTo(axis[0]+dx/len*20,axis[1]+dy/len*20);ctx.stroke();ctx.fillStyle=muted;ctx.fillText(name,axis[0]+dx/len*29-3,axis[1]+dy/len*29+3);}
+      }
+      function a3DrawLayout(ctx,w,h,c){
+        const s=Math.min((w-54)/2440,(h-125)/1220)*a3.zoom/100,ox=(w-2440*s)/2,oy=(h-1220*s)/2+10;
+        a3Layout={s,ox,oy};ctx.fillStyle=c.panel;ctx.fillRect(ox,oy,2440*s,1220*s);ctx.strokeStyle=c.line;ctx.lineWidth=1;ctx.strokeRect(ox,oy,2440*s,1220*s);
+        ctx.font='10px "Avenir Next",sans-serif';ctx.fillStyle=c.muted;for(let x=0;x<=2440;x+=400){ctx.beginPath();ctx.moveTo(ox+x*s,oy-4);ctx.lineTo(ox+x*s,oy);ctx.stroke();ctx.fillText(String(x),ox+x*s-4,oy-10);}for(let y=400;y<=1220;y+=400){ctx.fillText(String(y),ox-26,oy+y*s+3);}
+        const x=ox+a3.layoutX*s,y=oy+a3.layoutY*s,l=a3.length*s,d=a3.depth*s;
+        ctx.beginPath();ctx.roundRect(x,y,l,d,24*s);ctx.fillStyle=c.wood;ctx.fill();ctx.strokeStyle=a3Check().ok?c.accent:a3Color('--cv-ink');ctx.lineWidth=1.4;ctx.stroke();
+        for(let i=1;i<8;i++){ctx.globalAlpha=.16;ctx.strokeStyle=c.muted;ctx.lineWidth=.5;ctx.beginPath();ctx.moveTo(x+12,y+d*i/8);ctx.lineTo(x+l-12,y+d*i/8+3);ctx.stroke();}ctx.globalAlpha=1;
+        ctx.fillStyle=c.ink;ctx.font='11px "Avenir Next",sans-serif';ctx.fillText('桌板 × 1',x+12,y+23);ctx.fillStyle=c.muted;ctx.font='10px "Avenir Next",sans-serif';ctx.fillText(a3.length+' × '+a3.depth+' mm',x+12,y+40);
+        const holes=[];[[90,90],[a3.length-90,90],[90,a3.depth-90],[a3.length-90,a3.depth-90]].forEach(([hx,hy])=>{for(const [dx,dy] of [[-18,-18],[18,-18],[-18,18],[18,18]])holes.push([x+(hx+dx)*s,y+(hy+dy)*s]);});
+        holes.forEach(p=>{ctx.beginPath();ctx.arc(...p,Math.max(1.3,2.5*s),0,Math.PI*2);ctx.fillStyle=c.panel;ctx.fill();ctx.strokeStyle=c.muted;ctx.lineWidth=.7;ctx.stroke();});
+        if(a3.phase==='preview'){
+          const sequence=holes.map(p=>({kind:'hole',p})).concat([{kind:'outline',p:[x,y]}]);const total=sequence.length,limit=a3.progress/100*total;
+          ctx.strokeStyle=c.accent;ctx.lineWidth=2;
+          holes.forEach((p,i)=>{if(limit<=i)return;ctx.beginPath();ctx.arc(...p,3.5,0,Math.PI*2*Math.min(1,limit-i));ctx.stroke();if(i&&i<limit){ctx.save();ctx.setLineDash([3,4]);ctx.globalAlpha=.45;ctx.beginPath();ctx.moveTo(...holes[i-1]);ctx.lineTo(...p);ctx.stroke();ctx.restore();}});
+          if(limit>16){ctx.save();ctx.beginPath();ctx.roundRect(x-2,y-2,l+4,d+4,24*s+2);const perimeter=(a3.length+a3.depth)*2*s;ctx.setLineDash([perimeter*Math.min(1,limit-16),perimeter]);ctx.stroke();ctx.restore();}
+          const cursor=limit<16?holes[Math.min(15,Math.floor(limit))]:[x,y];ctx.beginPath();ctx.arc(...cursor,5,0,Math.PI*2);ctx.fillStyle=c.accent;ctx.fill();ctx.strokeStyle=c.panel;ctx.lineWidth=2;ctx.stroke();
+        }
+        ctx.fillStyle=c.muted;ctx.font='11px "Avenir Next",sans-serif';ctx.textAlign='right';ctx.fillText('剩余板材',ox+2440*s-14,oy+1220*s-14);ctx.textAlign='left';
+      }
+      function a3Render(){
+        const active=a3Active();root.classList.toggle('a3-mode',active);$('#a3-canvas').hidden=!active;$('#a3-inspector').hidden=!active;if(!active){a3Stop();return;}
+        $('.cv-canvas').hidden=true;$('.cv-inspector').hidden=true;$('#g3-canvas').hidden=true;$('#g3-inspector').hidden=true;$$('.cv-rail [data-group]').filter(b=>floatingGroups.includes(b.dataset.group)).forEach(b=>{b.hidden=true;});
+        const processing=state.inspectorTab==='process',preview=a3.phase==='preview',leg=a3.selected?.startsWith('leg'),mount=a3.selected==='mount',top=a3.selected==='top';
+        $('#a3-edit-panel').hidden=processing;$('#a3-process-panel').hidden=!processing;$('#a3-process-foot').hidden=!processing;$('#a3-deselect').hidden=!a3.selected;$('#a3-dimensions').hidden=leg||mount;$('#a3-leg-fields').hidden=!leg;$('#a3-height-label').hidden=top;
+        $('#a3-selected-title').textContent=leg?'圆管桌腿 '+(Number(a3.selected.slice(3))+1):mount?'安装法兰':top?'桌板':'整桌';$('#a3-dimension-title').textContent=top?'桌板尺寸 · mm':'整体尺寸 · mm';$('#a3-selection-description').textContent=leg?'同规格圆管桌腿，单独准备与装配。':mount?'通过法兰把圆管桌腿固定到桌板。':top?'板材切割部件 · 单独排版与生成路径。':'一块桌板，四根圆管桌腿。点选部件，查看细节。';
+        $('#a3-material-name').textContent=leg||mount?'金属圆管与安装法兰':'浅色胶合板';$('#a3-material-detail').textContent=leg?'外径 '+a3.diameter+' mm · 同规格 × 4':mount?'同规格 × 4 · 示意连接件':'桌板 × 1 · '+a3.thickness+' mm';
+        $$('[data-a3-field]').forEach(el=>{if(document.activeElement!==el)el.value=a3[el.dataset.a3Field];el.disabled=preview;});$('#a3-leg-length').value=a3.height-a3.thickness;$('#a3-board-detail').textContent='2440 × 1220 × '+a3.thickness;$('#a3-readonly').hidden=!preview;
+        $$('[data-a3-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.a3Mode===a3.mode)));$('[data-a3="undo"]').disabled=preview||!a3.history.length;$('[data-a3="redo"]').disabled=preview||!a3.future.length;
+        $('#a3-stage-title').textContent=preview?'桌板 · 切割路径预览':({whole:'一张自己的桌子',explode:'每个部件，各就各位',layout:'桌板 · 切割排版',assembly:'把它装成一张桌子'}[a3.mode]);$('#a3-stage-subtitle').textContent=a3.mode==='layout'?'1 件板材部件 · 16 个定位孔':a3.length+' × '+a3.depth+' × '+a3.height+' mm';
+        $('#a3-explode').hidden=a3.mode!=='explode';$('#a3-explode-value').value=a3.explode;$('#a3-explode-percent').textContent=a3.explode+'%';$('#a3-assembly').hidden=a3.mode!=='assembly';$('#a3-layout-note').hidden=a3.mode!=='layout';$('#a3-step-number').textContent=(a3.step+1)+' / 3';$('#a3-step-title').textContent=['准备桌板','固定安装法兰','安装桌腿，完成'][a3.step];$('[data-a3="previous"]').disabled=a3.step===0;$('[data-a3="next"]').disabled=a3.step===2;
+        $('#a3-view-help').textContent=a3.mode==='layout'?(preview?'定位孔 → 外轮廓 · 路径顺序示意':'拖动桌板调整排版 · mm'):'拖动旋转 · 点选部件 · 滚轮缩放';$('#a3-zoom').textContent=a3.zoom+'%';$('#a3-selection-label').hidden=!a3.selected||a3.mode==='layout';$('#a3-selection-label').textContent='已选择 · '+$('#a3-selected-title').textContent;
+        const check=a3Check();$('#a3-check').dataset.error=String(!check.ok);$('#a3-check-text').textContent=check.text;$('#a3-preview').disabled=!check.ok;$('#a3-preview-label').textContent=preview?'导出预览方案':'加工预览';$('#a3-back').hidden=!preview;$('#a3-playback').hidden=!preview||a3.mode!=='layout';$('#a3-progress').value=a3.progress;$('#a3-progress-label').textContent=a3.progress+'%';$('#a3-play').setAttribute('aria-label',a3.playing?'暂停切割路径':'播放切割路径');$('#a3-play').innerHTML='<i data-lucide="'+(a3.playing?'pause':'play')+'" aria-hidden="true"></i>';
+        $('#cv-ai-intro').textContent='可以直接调整桌子，也可以描述想要的变化。';$('#cv-user-message').textContent=a3.chat?.user||'把桌子加长到 1400 mm';$('#cv-ai-result').textContent=a3.chat?.result||'可体验：改尺寸、展开部件、查看切割和装配。本地规则演示，未调用模型。';requestAnimationFrame(a3Draw);icons();
+      }
+      function a3AI(){
+        const prompt=$('#cv-prompt').value.trim();if(!prompt)return;let result='可以试试：桌子加长到 1400 mm、展开部件、查看切割排版、查看装配。';
+        const n=Number(prompt.match(/\d{3,4}/)?.[0]);
+        if(/爆炸|展开|拆开/.test(prompt)){a3.mode='explode';result='已展开部件，可以拖动下方滑块。';}
+        else if(/装配|组装/.test(prompt)){a3.mode='assembly';a3.step=0;result='已进入装配查看，从准备桌板开始。';}
+        else if(/排版|切割/.test(prompt)){a3.mode='layout';state.inspectorTab='process';result='已切换桌板排版；圆管桌腿属于独立工序。';}
+        else if(n&&/加长|长度|宽度|高度|深度/.test(prompt)){if(a3.phase!=='edit'){result='请先返回编辑，再修改尺寸。';}else {const k=/高度/.test(prompt)?'height':/深度/.test(prompt)?'depth':'length',el=$('[data-a3-field="'+k+'"]');if(n>=Number(el.min)&&n<=Number(el.max)){a3Change(()=>{a3[k]=n;});result='已更新尺寸与部件，可撤销。';}else result='尺寸超出本示例范围，请在右侧调整。';}}
+        a3.chat={user:prompt,result:result+'（本地规则示意）'};render();a3Remember();
+      }
+      function a3Command(command){
+        if(command==='undo'||command==='redo'){a3Undo(command==='redo');return;}
+        if(command==='deselect'){a3.selected=null;render();return;}
+        if(command==='fit'||command==='iso'){a3.yaw=.64;a3.pitch=.46;a3.zoom=100;render();return;}
+        if(command==='top'){a3.pitch=Math.PI/2;a3.yaw=0;render();return;}
+        if(command==='zoom-in'||command==='zoom-out'){a3.zoom=Math.max(55,Math.min(160,a3.zoom+(command==='zoom-in'?10:-10)));render();return;}
+        if(command==='previous'||command==='next'){a3.step=Math.max(0,Math.min(2,a3.step+(command==='next'?1:-1)));render();a3Remember();return;}
+        if(command==='edit'){a3Stop();a3.phase='edit';a3.planRevision=null;state.inspectorTab='edit';render();a3Remember();return;}
+        if(command==='preview'){
+          if(!a3Check().ok)return;
+          if(a3.phase==='edit'){a3.phase='preview';a3.planRevision=a3.revision;a3.mode='layout';a3.selected='top';a3.progress=100;state.inspectorTab='process';render();a3Remember();return;}
+          const data={format:'cavo-table-interaction-preview',prototype:true,physicalMachine:false,unit:'mm',sourceRevision:a3.planRevision,table:a3Snapshot(),boardMm:[2440,1220,a3.thickness],operationOrder:['mounting-hole-markers','outer-profile'],excluded:'Round tube legs; independent process',note:'Interaction plan only. Not CAM, G-code or an executable machine job.'};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='table-preview-demo.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;
+        }
+        if(command==='play'){
+          if(a3.playing){a3Stop();render();return;}if(a3.phase!=='preview')return;if(a3.progress>=100)a3.progress=0;a3.playing=true;
+          a3Timer=setInterval(()=>{if(!a3Active()||state.view!=='studio'){a3Stop();return;}a3.progress=Math.min(100,a3.progress+1);if(a3.progress===100)a3Stop();a3Render();icons();},90);a3Render();icons();
+        }
+      }
+      $$('[data-a3]').forEach(b=>b.addEventListener('click',()=>{a3Command(b.dataset.a3);icons();}));
+      $$('[data-a3-mode]').forEach(b=>b.addEventListener('click',()=>{a3.mode=b.dataset.a3Mode;if(a3.mode==='layout'){state.inspectorTab='process';a3.selected='top';}else state.inspectorTab='edit';a3Stop();render();a3Remember();}));
+      $$('[data-a3-field]').forEach(el=>el.addEventListener('change',()=>{const n=Number(el.value);if(el.value===''||!Number.isFinite(n)||n<Number(el.min)||n>Number(el.max)){render();return;}a3Change(()=>{a3[el.dataset.a3Field]=n;});}));
+      $('#a3-explode-value').addEventListener('input',e=>{a3.explode=Number(e.target.value);a3Render();});$('#a3-explode-value').addEventListener('change',a3Remember);
+      $('#a3-progress').addEventListener('input',e=>{a3Stop();a3.progress=Number(e.target.value);a3Render();icons();});
+      $('#a3-art').addEventListener('pointerdown',e=>{if(e.button!==0)return;const box=e.currentTarget.getBoundingClientRect();a3Drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,lx:e.clientX-box.left,ly:e.clientY-box.top,yaw:a3.yaw,pitch:a3.pitch,before:a3Snapshot(),moved:false};if(a3.mode==='layout'&&a3Layout){const p=a3Layout,x=(a3Drag.lx-p.ox)/p.s,y=(a3Drag.ly-p.oy)/p.s;a3Drag.part=x>=a3.layoutX&&x<=a3.layoutX+a3.length&&y>=a3.layoutY&&y<=a3.layoutY+a3.depth;}e.currentTarget.setPointerCapture(e.pointerId);});
+      $('#a3-art').addEventListener('pointermove',e=>{
+        const drag=a3Drag;if(!drag||drag.pointer!==e.pointerId)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>3)drag.moved=true;
+        if(a3.mode==='layout'){if(a3.phase==='edit'&&drag.part&&a3Layout){a3.layoutX=Math.max(10,Math.round((drag.before.layoutX+dx/a3Layout.s)/5)*5);a3.layoutY=Math.max(10,Math.round((drag.before.layoutY+dy/a3Layout.s)/5)*5);}}
+        else{a3.yaw=drag.yaw+dx*.007;a3.pitch=Math.max(.12,Math.min(1.57,drag.pitch+dy*.006));}a3Render();
+      });
+      function a3EndDrag(e,cancel=false){
+        const drag=a3Drag;if(!drag||drag.pointer!==e.pointerId)return;a3Drag=null;
+        if(cancel)Object.assign(a3,drag.before);
+        else if(!drag.moved){if(a3.mode==='layout')a3.selected=drag.part?'top':null;else{const ctx=$('#a3-art').getContext('2d');a3.selected=null;for(let i=a3Hits.length-1;i>=0;i--){const f=a3Hits[i];ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.beginPath();f.pts.forEach((p,j)=>j?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();const hit=ctx.isPointInPath(drag.lx,drag.ly);ctx.restore();if(hit){a3.selected=f.id;break;}}}state.inspectorTab='edit';}
+        else if(a3.mode==='layout'&&a3.phase==='edit'&&JSON.stringify(drag.before)!==JSON.stringify(a3Snapshot())){a3.history.push(drag.before);a3.history=a3.history.slice(-30);a3.future=[];a3.revision++;a3.planRevision=null;}
+        render();a3Remember();
+      }
+      $('#a3-art').addEventListener('pointerup',e=>a3EndDrag(e));$('#a3-art').addEventListener('pointercancel',e=>a3EndDrag(e,true));$('#a3-art').addEventListener('wheel',e=>{e.preventDefault();a3.zoom=Math.max(55,Math.min(160,a3.zoom+(e.deltaY>0?-5:5)));a3Render();},{passive:false});
+      root.addEventListener('keydown',e=>{if(!a3Active()||state.view!=='studio'||e.target.closest('input,textarea,select,[contenteditable="true"]'))return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();a3Undo(e.shiftKey);}});
+      $('#cv-prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&a3Active()){e.preventDefault();a3AI();}});
+      a3Restore(window.openai?.widgetState);
+      window.addEventListener('openai:set_globals',e=>{const saved=e.detail?.globals?.widgetState,data=saved?.privateContent?.assembly;if(!a3Drag&&data&&a3Keys.some(k=>data[k]!==a3[k])){a3Stop();a3Restore(saved);a3.phase='edit';a3.planRevision=null;a3.history=[];a3.future=[];render();}});
+      if(globalThis.ResizeObserver){const tableObserver=new ResizeObserver(a3Draw);tableObserver.observe($('#a3-stage'));}
+
       $('.cv-app').append($('.cv-appearance'));
-      render();g3Open();
+      render();a3Open(false);
       if(globalThis.ResizeObserver){const observer=new ResizeObserver(drawRulers);observer.observe($('#cv-bed'));}else window.addEventListener('resize',drawRulers);
     })();
   </script>
