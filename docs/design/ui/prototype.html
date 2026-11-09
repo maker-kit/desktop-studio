@@ -199,9 +199,7 @@
     #cavo-design .np-actions{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
     #cavo-design .np-actions button{background:var(--cv-soft);font-size:11px;min-height:32px;padding:7px 9px}
     #cavo-design .np-help{font-size:11px;color:var(--cv-muted);margin:10px 0;line-height:1.7}
-    #cavo-design .np-photo-state{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--cv-line);margin-bottom:14px;font-size:11px}
-    #cavo-design .np-photo-state button{padding:5px 7px;min-height:30px;color:var(--cv-blue)}
-    #cavo-design .np-photo-state span{display:grid;gap:4px}#cavo-design .np-photo-state small{color:var(--cv-muted)}
+    #cavo-design #np-object-editor{padding-top:14px;border-top:1px solid var(--cv-line);margin-top:12px}
     #cavo-design .np-selection-title{display:flex;justify-content:space-between;align-items:center;font-weight:500;margin-bottom:13px;font-size:12px}
     #cavo-design .np-selection-title button{min-height:28px;padding:4px 6px}
     #cavo-design .np-plan{padding:11px 0;margin-top:12px;border-top:1px solid var(--cv-line);font-size:11px;color:var(--cv-muted);line-height:1.8}
@@ -210,7 +208,6 @@
     #cavo-design .np-confirm input{accent-color:var(--cv-blue);margin-top:4px;flex-shrink:0}
     #cavo-design .np-meter{margin:18px 0}#cavo-design .np-meter-label{display:flex;justify-content:space-between;gap:7px;font-size:11px;margin-bottom:7px;color:var(--cv-muted)}
     #cavo-design .np-track{height:6px;border-radius:4px;background:var(--cv-soft);overflow:hidden}#cavo-design .np-fill{height:100%;background:var(--cv-blue);width:0;transition:width 140ms linear}
-    #cavo-design .np-job-title{font-size:15px;font-weight:500;margin:10px 0}#cavo-design .np-job-sub{color:var(--cv-muted);font-size:11px;line-height:1.8}
     #cavo-design .np-job-stage{display:flex;align-items:center;gap:8px;padding:9px 0;font-size:11px;color:var(--cv-muted)}#cavo-design .np-job-stage[data-current=true]{color:var(--cv-blue)}
     #cavo-design .np-job-stage svg{width:14px;height:14px}
     #cavo-design .np-presets{display:flex;flex-wrap:wrap;gap:5px;margin-top:14px}#cavo-design .np-presets button{min-height:29px;padding:5px 8px;background:var(--cv-soft);font-size:11px}
@@ -221,7 +218,7 @@
     #cavo-design .np-layer{display:flex;align-items:center;justify-content:flex-start;width:100%;font-size:12px;text-align:left}#cavo-design .np-layer[aria-pressed=true]{color:var(--cv-blue);background:var(--cv-blue-soft)}
     @media(max-width:900px){#cavo-design.np-mode .cv-workspace{grid-template-columns:58px 190px minmax(0,1fr) 220px}#cavo-design.np-mode .cv-workspace.cv-secondary-closed{grid-template-columns:58px minmax(0,1fr) 220px}}
     @media(max-width:760px){#cavo-design.np-mode .cv-workspace,#cavo-design.np-mode .cv-workspace.cv-secondary-closed{grid-template-columns:52px minmax(0,1fr);height:auto}#cavo-design.np-mode .cv-rail{grid-column:1;grid-row:1;min-height:480px}#cavo-design.np-mode .cv-canvas,#cavo-design.np-mode .cv-workspace.cv-secondary-closed .cv-canvas{grid-column:2;grid-row:1;min-height:480px}#cavo-design.np-mode .cv-flyout{grid-column:1/-1;grid-row:2;height:300px;border-top:1px solid var(--cv-line)}#cavo-design.np-mode .cv-inspector,#cavo-design.np-mode .cv-workspace.cv-secondary-closed .cv-inspector{grid-column:1/-1;grid-row:3;border-top:1px solid var(--cv-line)}#cavo-design.np-mode .cv-secondary-scroll{max-height:none}#cavo-design .np-context{align-items:flex-start}#cavo-design .np-context button{margin-left:auto}}
-    @media(pointer:coarse){#cavo-design .np-fields input,#cavo-design .np-text-field input,#cavo-design .np-fields select{font-size:16px;min-height:44px}#cavo-design .np-actions button,#cavo-design .np-presets button,#cavo-design .np-photo-state button,#cavo-design .np-context button{min-height:44px}}
+    @media(pointer:coarse){#cavo-design .np-fields input,#cavo-design .np-text-field input,#cavo-design .np-fields select{font-size:16px;min-height:44px}#cavo-design .np-actions button,#cavo-design .np-presets button,#cavo-design .np-context button{min-height:44px}}
     @media(prefers-reduced-motion:reduce){#cavo-design .np-fill{transition:none}}
     #cavo-design .cv-coordinate-frame{display:block;position:relative;border:0;border-radius:6px;isolation:isolate}
     #cavo-design .cv-coordinate-frame .cv-bed{position:absolute;inset:0;width:100%;height:100%}
@@ -366,6 +363,16 @@
         <div class="cv-flyout-heading"><span id="cv-flyout-title">AI 助手</span><button class="cursor-interaction" data-action="close-menu" aria-label="收起二级面板"><i data-lucide="panel-left-close" aria-hidden="true"></i></button></div>
         <div class="cv-secondary-scroll">
           <div id="cv-flyout-items" hidden></div>
+          <section id="np-object-editor" aria-label="对象编辑" hidden>
+            <div class="np-selection-title"><span id="np-selected-name">放上你的内容</span><button data-np="delete" id="np-delete" aria-label="删除选中内容" data-tooltip="删除选中内容"><i data-lucide="trash-2" aria-hidden="true"></i></button></div>
+            <p class="np-help" id="np-empty-help">先拍一张底板照片，再把文字或图案放到空白铭牌上。也可以先设计。</p>
+            <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>添加图案</button></div>
+            <div id="np-object-fields" hidden>
+              <label class="np-text-field" id="np-text-label">文字内容<input id="np-text" maxlength="24" value="林间工作室"></label>
+              <div class="np-fields"><label>位置 X · mm<input id="np-x" type="number" step="1" min="0" max="400"></label><label>位置 Y · mm<input id="np-y" type="number" step="1" min="0" max="400"></label><label>宽度 W · mm<input id="np-width" type="number" min="12" max="300" step="1"></label><label>旋转 · °<input id="np-angle" type="number" min="-180" max="180" step="1"></label></div>
+              <p class="np-help">位置以未旋转内容的左上角为锚点，原点在工作区左上角；X 向右，Y 向下。宽高按比例变化。</p>
+            </div>
+          </section>
           <section class="cv-ai-page" id="cv-ai" aria-label="AI 对话">
             <div class="cv-chat-history"><div class="cv-ai-mark"><i data-lucide="sparkles" aria-hidden="true"></i>一起把想法做出来</div><div class="cv-message" id="cv-ai-intro">图案已经放到铭牌上了。<br>想调整布局，直接告诉我。</div><div class="cv-user-message" id="cv-user-message">把图案整体往下移一点</div><div class="cv-ai-result" id="cv-ai-result">点击发送，查看画布编辑示意。</div></div>
             <div class="np-presets" id="np-presets" hidden><button data-np-prompt="添加文字：林间工作室">添加文字</button><button data-np-prompt="加一个山形图案">加山形图案</button><button data-np-prompt="往下移 5 mm">往下移 5 mm</button></div>
@@ -432,9 +439,9 @@
         </div>
         <div class="cv-zoom"><span id="cv-mode"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i>已选择 1 个对象</span><span id="np-cursor" aria-label="光标在工作区中的坐标，单位毫米" hidden>X —　Y — mm</span><div><button class="cursor-interaction" data-action="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="cv-zoom-value">100%</span><button class="cursor-interaction" data-action="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></div></div>
       </main>
-      <aside class="cv-inspector" aria-label="画布与对象属性面板">
+      <aside class="cv-inspector" aria-label="材料、CAM 与设备作业面板">
         <div class="cv-device"><span class="cv-device-icon"><i data-lucide="printer" aria-hidden="true"></i></span><div><strong>设备 A</strong><small><i class="cv-dot"></i>状态：已连接</small></div><button class="cursor-interaction" data-action="device" data-tooltip="设备管理" aria-label="设备管理" aria-haspopup="dialog" aria-controls="cv-device-dialog"><i data-lucide="settings-2" aria-hidden="true"></i></button></div>
-        <div class="cv-tabs" role="tablist" aria-label="画布面板"><button class="cursor-interaction" role="tab" id="cv-properties-tab" aria-controls="cv-properties" aria-selected="true" data-tab="properties">对象属性</button><button class="cursor-interaction" role="tab" id="cv-process-tab" aria-controls="cv-process" aria-selected="false" data-tab="process">加工</button></div>
+        <div class="cv-tabs" role="tablist" aria-label="画布面板" hidden><button class="cursor-interaction" role="tab" id="cv-properties-tab" aria-controls="cv-properties" aria-selected="true" data-tab="properties">对象属性</button><button class="cursor-interaction" role="tab" id="cv-process-tab" aria-controls="cv-process" aria-selected="false" data-tab="process">加工</button></div>
         <section class="cv-pane" id="cv-properties" role="tabpanel" aria-labelledby="cv-properties-tab">
           <div class="cv-property-head"><i data-lucide="group" aria-hidden="true"></i>铭牌图案</div>
           <div class="cv-label">位置与尺寸 · mm</div>
@@ -451,29 +458,24 @@
           <div class="cv-param"><span>功率</span><b>25<em>%</em></b></div><div class="cv-param"><span>速度</span><b>180<em>mm/s</em></b></div><div class="cv-param"><span>线间距</span><b>0.10<em>mm</em></b></div><div class="cv-param"><span>次数</span><b>1</b></div>
           <div class="cv-estimate"><span>预计用时</span><b>02:18</b></div>
         </section>
-        <section class="cv-pane" id="np-panel" aria-label="铭牌属性与加工" hidden>
-          <div class="np-photo-state"><span><b id="np-photo-title">底板照片</b><small id="np-photo-note">尚未获取</small></span><button data-np="toggle-photo" id="np-toggle-photo">隐藏</button></div>
+        <section class="cv-pane" id="np-panel" aria-label="材料与加工设置" hidden>
+          <div class="cv-label">材料</div>
+          <div class="cv-material"><span class="cv-swatch"></span><div><strong>阳极氧化铝</strong><small>黑色 · 1.0 mm · 示例材料</small></div></div>
+          <div class="cv-label">CAM · 手动设置</div>
+          <div class="np-fields"><label>加工方式<select id="np-method"><option value="fill">填充雕刻</option><option value="line">描线雕刻</option></select></label><label>功率 · %<input id="np-power" type="number" min="1" max="100" value="25"></label></div>
+          <p class="np-help">参数与路径为交互示意。</p>
           <div id="np-editor">
-            <div class="np-selection-title"><span id="np-selected-name">放上你的内容</span><button data-np="delete" id="np-delete" aria-label="删除选中内容" data-tooltip="删除选中内容"><i data-lucide="trash-2" aria-hidden="true"></i></button></div>
-            <p class="np-help" id="np-empty-help">先拍一张底板照片，再把文字或图案放到空白铭牌上。也可以先设计。</p>
-            <div class="np-actions"><button data-np="add-text"><i data-lucide="type" aria-hidden="true"></i>文字</button><button data-np="add-logo"><i data-lucide="mountain" aria-hidden="true"></i>添加图案</button></div>
-            <div id="np-object-fields" hidden>
-              <label class="np-text-field" id="np-text-label">文字内容<input id="np-text" maxlength="24" value="林间工作室"></label>
-              <div class="np-fields"><label>位置 X · mm<input id="np-x" type="number" step="1" min="0" max="400"></label><label>位置 Y · mm<input id="np-y" type="number" step="1" min="0" max="400"></label><label>宽度 W · mm<input id="np-width" type="number" min="12" max="300" step="1"></label><label>旋转 · °<input id="np-angle" type="number" min="-180" max="180" step="1"></label></div>
-              <p class="np-help">位置以未旋转内容的左上角为锚点，原点在工作区左上角；X 向右，Y 向下。宽高按比例变化。</p>
-            </div>
             <div class="np-plan" id="np-preflight">内容不会自动避开材料孔位，请在预览中检查。</div>
           </div>
           <div id="np-preview-panel" hidden>
             <div class="np-selection-title">加工预览<button data-np="edit">返回编辑</button></div>
             <p class="np-help">蓝色显示加工内容，虚线显示空走；底板照片不参与加工。</p>
             <div class="np-plan" id="np-plan-summary"></div>
-            <div class="np-fields"><label>加工方式<select id="np-method"><option value="fill">填充雕刻</option><option value="line">描线雕刻</option></select></label><label>功率 · %<input id="np-power" type="number" min="1" max="100" value="25"></label></div>
             <p class="np-help">路径、参数和耗时均为交互示意，不是实际 CAM 结果或加工建议。</p>
             <label class="np-confirm"><input id="np-confirm" type="checkbox"><span>已对准铭牌，实物自拍照后没有移动</span></label>
           </div>
+          <div class="np-plan"><strong>当前作业</strong><span id="np-job-name"> · 尚未下发</span></div>
           <div id="np-job-panel" hidden>
-            <div class="np-job-title" id="np-job-title"></div><div class="np-job-sub" id="np-job-sub"></div>
             <div class="np-meter"><div class="np-meter-label"><span id="np-progress-label">下载进度</span><span id="np-progress-value">0%</span></div><div class="np-track" role="progressbar" aria-label="设备作业进度示意" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="np-job-progress"><div class="np-fill" id="np-progress-fill"></div></div></div>
             <div id="np-job-stages"></div><div class="np-actions"><button data-np="stop" id="np-stop">停止</button><button data-np="edit" id="np-job-edit" hidden>返回编辑</button></div>
           </div>
@@ -554,7 +556,7 @@
       function npAdd(kind,text='林间工作室'){
         if(np.objects.length>=12){feedback('本轮原型最多添加 12 个内容对象。');return;}
         npCommit(()=>{const o={id:'np-'+Date.now()+'-'+(++npCounter),kind,text:kind==='text'?text:'山形图案',x:kind==='text'?102:143,y:kind==='text'?126:101,w:kind==='text'?120:40,angle:0};np.objects.push(o);np.selected=o.id;});
-        if(!npBusy())feedback('已添加'+(kind==='text'?'文字':'山形图案（示例）')+' · 拖动到铭牌上，或在右侧修改');
+        if(!npBusy())feedback('已添加'+(kind==='text'?'文字':'山形图案（示例）')+' · 拖动到铭牌上，或从左侧对象面板修改');
       }
       function npOpen(){np.created=true;openProject('nameplate');closeMenu();render();feedback('打铭牌 · 先获取底板照片，也可以直接添加内容');npRemember();}
       function npCapture(){
@@ -582,11 +584,11 @@
         const ref=document.createElement('p');ref.className='np-help';ref.textContent=np.captured?'底板照片 · 已锁定 · 不参与加工':'尚未取得底板照片';container.append(ref);
       }
       function npRender(){
-        const active=npActive();root.classList.toggle('np-mode',active);$('#np-context').hidden=!active;$('#np-panel').hidden=!active;$('#np-art').toggleAttribute('hidden',!active);$('#cv-original-art').toggleAttribute('hidden',active);$('#np-presets').hidden=!active;$('#np-cursor').hidden=!active;
+        const active=npActive();root.classList.toggle('np-mode',active);$('#np-context').hidden=!active;$('#np-panel').hidden=!active;$('#np-object-editor').hidden=!(active&&state.menu==='layers'&&np.phase==='edit');$('#np-art').toggleAttribute('hidden',!active);$('#cv-original-art').toggleAttribute('hidden',active);$('#np-presets').hidden=!active;$('#np-cursor').hidden=!active;
         $('#cv-device-job').textContent=active?({edit:'空闲',preview:'预览中',download:'正在下载作业',load:'正在装载作业',ready:'作业就绪',running:'正在加工 · '+np.progress+'%',done:'加工完成',stopped:'已停止'}[np.phase]):'空闲';
         $('.cv-bed-caption').textContent=active?'工作区 400 × 400 mm':'400 × 400 mm';
         $('.cv-device strong').textContent=active?'模拟设备 A':'设备 A';
-        if(!active){$$('[data-action="photo"]').forEach(b=>{b.setAttribute('aria-label','显示或隐藏参考底图');b.setAttribute('data-tooltip','参考底图');b.disabled=false;});$('[data-action="preview"]').disabled=false;$('.cv-toolbar-state-label').textContent='已校准';$('.cv-toolbar-state .cv-dot').style.opacity='1';const dims=$$('.cv-inline-dimensions b');['40.0',state.moved?'28.0':'25.0','80.0','32.0','0°'].forEach((v,i)=>{if(dims[i])dims[i].textContent=v;});const compact=$$('.cv-size-compact b');['40.0 mm',(state.moved?'28.0':'25.0')+' mm','80.0 mm','32.0 mm','0°'].forEach((v,i)=>{if(compact[i])compact[i].textContent=v;});return;}
+        if(!active){$('#cv-properties').hidden=true;$('#cv-process').hidden=false;$$('[data-action="photo"]').forEach(b=>{b.setAttribute('aria-label','显示或隐藏参考底图');b.setAttribute('data-tooltip','参考底图');b.disabled=false;});$('[data-action="preview"]').disabled=false;$('.cv-toolbar-state-label').textContent='已校准';$('.cv-toolbar-state .cv-dot').style.opacity='1';const dims=$$('.cv-inline-dimensions b');['40.0',state.moved?'28.0':'25.0','80.0','32.0','0°'].forEach((v,i)=>{if(dims[i])dims[i].textContent=v;});const compact=$$('.cv-size-compact b');['40.0 mm',(state.moved?'28.0':'25.0')+' mm','80.0 mm','32.0 mm','0°'].forEach((v,i)=>{if(compact[i])compact[i].textContent=v;});return;}
         $('#cv-properties').hidden=true;$('#cv-process').hidden=true;
         const selected=npSelected(),job=['download','load','ready','running','done','stopped'].includes(np.phase),preview=np.phase==='preview';
         $('#np-editor').hidden=np.phase!=='edit';$('#np-preview-panel').hidden=!preview;$('#np-job-panel').hidden=!job;
@@ -594,14 +596,12 @@
         $('#np-art').classList.toggle('np-busy',np.phase!=='edit');$('#np-art').style.transform='scale('+(state.zoom/100)+')';
         $('#np-context-label').textContent=job?'空白铭牌 · '+(np.phase==='done'?'加工完成':np.phase==='stopped'?'加工已停止':'作业执行'):'空白铭牌 · '+(preview?'加工预览':'编辑');
         $('#np-capture-label').textContent=np.captured?'重新拍照':'获取底板照片';$('[data-np="capture"]').disabled=npBusy();
-        $('#np-photo-note').textContent=np.captured?'示例照片 · 已校准 · 锁定背景':'尚未获取 · 可先设计';
-        $('#np-toggle-photo').hidden=!np.captured;$('#np-toggle-photo').textContent=np.visible?'隐藏':'显示';
         $('#np-selected-name').textContent=selected?selected.kind==='text'?'文字':'山形图案':'放上你的内容';$('#np-delete').hidden=!selected;$('#np-empty-help').hidden=!!selected;$('#np-object-fields').hidden=!selected;
         if(selected){$('#np-text-label').hidden=selected.kind!=='text';$('#np-text').value=selected.text;$('#np-x').value=selected.x.toFixed(1);$('#np-y').value=selected.y.toFixed(1);$('#np-width').value=selected.w.toFixed(1);$('#np-angle').value=selected.angle;}
         const misplaced=np.objects.filter(o=>!npOnPlate(o)).length;
         $('#np-preflight').textContent=!np.captured?'拍照后可对照实物摆放；底板照片不会参与加工。':!np.objects.length?'添加文字或图案，直接放到照片里的铭牌上。':misplaced?misplaced+' 个内容未完全落在示例铭牌的可用区域内，请调整。':'内容位于示例铭牌内；预览前请检查孔位及实物位置。';
         $('#np-plan-summary').replaceChildren();const summary=document.createElement('strong');summary.textContent=np.objects.length+' 个加工内容 · '+(np.method==='fill'?'填充雕刻':'描线雕刻');$('#np-plan-summary').append(summary,document.createElement('br'),document.createTextNode('预览版本 r'+np.previewRevision+' · 不包含背景照片'));
-        $('#np-confirm').checked=np.confirmed;$('#np-method').value=np.method;$('#np-power').value=np.power;
+        $('#np-confirm').checked=np.confirmed;$('#np-method').value=np.method;$('#np-power').value=np.power;$('#np-method').disabled=np.phase!=='edit';$('#np-power').disabled=np.phase!=='edit';$('#np-job-name').textContent=job?' · 空白铭牌':' · 尚未下发';
         $('#np-error').hidden=!np.error;$('#np-error').textContent=np.error;
         const foot=$('[data-action="preview"]');foot.disabled=np.phase==='edit'?!np.objects.length:preview?!np.confirmed:!['ready','done','stopped'].includes(np.phase);
         $('#cv-preview-label').textContent=np.phase==='edit'?'加工预览':preview?'下发作业':np.phase==='ready'?'开始加工':['done','stopped'].includes(np.phase)?'继续编辑':np.phase==='running'?'正在加工…':'正在下发…';
@@ -614,8 +614,6 @@
         $('#cv-mode').textContent=np.phase==='edit'?(selected?'已选择 '+(selected.kind==='text'?'文字':'图案'):'未选择内容'):preview?'加工路径示意':$('#np-context-label').textContent;
         if(state.menu==='layers')npLayers();
         $('#cv-ai-intro').textContent='可以先添加内容，再手动摆放。这里用本地规则演示 AI 与画布的交接。';$('#cv-user-message').textContent=np.chat?.user||'给这块铭牌加上「林间工作室」';$('#cv-ai-result').textContent=np.chat?.result||'试试下面的指令，或用左侧文字入口添加。未调用真实模型。';
-        const status={download:['正在下载作业文件','示例作业 · 空白铭牌'],load:['正在装载作业','文件接收完成，准备加工内容'],ready:['作业已就绪','传输和装载完成，点击「开始加工」'],running:['正在雕刻铭牌','设备加工进度 · 本地模拟'],done:['这块铭牌，完成了','模拟加工完成 · 可以返回修改并再次预览'],stopped:['作业已停止','模拟设备已停止；修改后需要重新预览']}[np.phase];
-        if(status){$('#np-job-title').textContent=status[0];$('#np-job-sub').textContent=status[1];}
         const deviceProgress=['download','load','ready'].includes(np.phase)?np.transfer:np.progress;
         $('#np-progress-label').textContent={download:'下载进度',load:'正在装载',ready:'文件已就绪',done:'加工完成',stopped:'加工已停止'}[np.phase]||'加工进度';
         $('#np-progress-value').textContent=deviceProgress+'%';$('#np-progress-fill').style.width=deviceProgress+'%';
@@ -676,7 +674,7 @@
           b.addEventListener('click',()=>{state.selectedTool=label;if(npActive()){
             if(label==='添加文字')npAdd('text');
             else if(label==='添加图案'){if(np.phase==='edit')npAdd('logo');else feedback('请先返回编辑，再添加图案。');}
-            else if(label==='字体与排版'){$('#np-text').focus();feedback('可以在右侧修改文字内容与尺寸；字体选型交互稍后细化。');}
+            else if(label==='字体与排版'){if(np.phase==='edit'){openMenu('layers');$('#np-text').focus();feedback('在左侧对象面板修改文字内容与尺寸。');}else feedback('请先返回编辑。');}
             else feedback('本轮先体验文字和示例山形图案；「'+label+'」尚未展开。');
           }else{feedback('已选择「'+label+'」· 入口交互示意');$('#cv-mode').textContent=label;}if(floating)closePopup(true);});
           container.append(b);
@@ -690,7 +688,7 @@
       function openMenu(name){
         const group=groups[name];if(!group&&name!=='ai')return;closePopup();state.menu=name;$('#cv-flyout').hidden=false;$('.cv-workspace').classList.remove('cv-secondary-closed');
         $('#cv-flyout-title').textContent=name==='ai'?'AI 助手':group.title;$('#cv-flyout').setAttribute('aria-label',(name==='ai'?'AI 对话':group.title)+'二级面板');
-        $('#cv-ai').hidden=name!=='ai';$('#cv-flyout-items').hidden=name==='ai';if(group){if(npActive()&&name==='layers')npLayers();else buildItems($('#cv-flyout-items'),group,false);}syncGroups();icons();
+        $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group){if(npActive()&&name==='layers')npLayers();else buildItems($('#cv-flyout-items'),group,false);}syncGroups();icons();
       }
       function tab(name){state.tab=name;$$('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));$('#cv-process').hidden=name!=='process';$('#cv-properties').hidden=name!=='properties';}
       function drawRulers(){
@@ -863,7 +861,7 @@
         if(command==='undo'||command==='redo'){npUndo(command==='redo');return;}
         if(command==='add-text'||command==='add-logo'){npAdd(command==='add-text'?'text':'logo');return;}
         if(np.phase!=='edit')return;
-        if(command==='edit'&&o?.kind==='text'){$('#np-text').focus();$('#np-text').select();return;}
+        if(command==='edit'&&o?.kind==='text'){openMenu('layers');$('#np-text').focus();$('#np-text').select();return;}
         if(!o)return;
         if(command==='duplicate'){
           if(np.objects.length>=12){feedback('本轮原型最多添加 12 个内容对象。');return;}
@@ -933,7 +931,6 @@
         switch(b.dataset.np){
           case'open':npOpen();break;
           case'capture':npCapture();break;
-          case'toggle-photo':np.visible=!np.visible;render();npRemember();break;
           case'add-text':npAdd('text');break;
           case'add-logo':npAdd('logo');break;
           case'delete':canvasCommand('delete');break;
