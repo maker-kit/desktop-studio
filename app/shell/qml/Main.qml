@@ -657,47 +657,51 @@ ApplicationWindow {
                         }
                     }
 
-                    ColumnLayout {
+                    Item {
+                        objectName: "homeHero"
                         visible: window.page === "home"
                         Layout.fillWidth: true
                         Layout.topMargin: 4
                         Layout.bottomMargin: 10
-                        spacing: 0
-                        Item {
-                            Layout.alignment: Qt.AlignHCenter
-                            implicitWidth: greetingText.implicitWidth
-                            implicitHeight: 39
-                            Text {
-                                id: greetingText
-                                anchors.centerIn: parent
-                                rotation: -3
-                                textFormat: Text.RichText
-                                text: '<span style="color:' + Theme.accent + '">hi </span>'
-                                      + '<span style="color:' + (Theme.dark ? '#FF9AAA' : '#CC586A') + '">m</span>'
-                                      + '<span style="color:' + (Theme.dark ? '#9FC6FF' : '#407EC4') + '">a</span>'
-                                      + '<span style="color:' + Theme.accent + '">k</span>'
-                                      + '<span style="color:' + (Theme.dark ? '#E7BC79' : '#C17D26') + '">e</span>'
-                                      + '<span style="color:' + Theme.success + '">r</span>'
-                                font.family: Theme.greetingFontFamily
-                                font.pixelSize: 30
-                                font.weight: Font.Normal
-                                font.letterSpacing: -1
-                                lineHeight: 1.3
-                                Accessible.name: "hi maker"
-                            }
+                        implicitHeight: greetingText.height + 8 + homeQuestion.implicitHeight
+                        Text {
+                            id: greetingText
+                            objectName: "homeGreeting"
+                            anchors.top: parent.top
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            height: 39
+                            verticalAlignment: Text.AlignVCenter
+                            rotation: -3
+                            textFormat: Text.RichText
+                            text: '<span style="color:' + Theme.accent + '">hi </span>'
+                                  + '<span style="color:' + (Theme.dark ? '#FF9AAA' : '#CC586A') + '">m</span>'
+                                  + '<span style="color:' + (Theme.dark ? '#9FC6FF' : '#407EC4') + '">a</span>'
+                                  + '<span style="color:' + Theme.accent + '">k</span>'
+                                  + '<span style="color:' + (Theme.dark ? '#E7BC79' : '#C17D26') + '">e</span>'
+                                  + '<span style="color:' + Theme.success + '">r</span>'
+                            font.family: Theme.greetingFontFamily
+                            font.pixelSize: 30
+                            font.weight: Font.Normal
+                            font.letterSpacing: -1
+                            lineHeight: 1.3
+                            Accessible.name: "hi maker"
                         }
                         Text {
-                            Layout.alignment: Qt.AlignHCenter
+                            id: homeQuestion
+                            objectName: "homeQuestion"
+                            anchors.top: greetingText.bottom
+                            anchors.topMargin: 8
+                            anchors.horizontalCenter: parent.horizontalCenter
                             text: "今天想做点儿什么？"
                             color: Theme.text
                             font.family: Theme.fontFamily
                             font.pixelSize: 14
                             font.weight: Font.Normal
-                            Layout.topMargin: 8
                         }
                     }
 
                     Rectangle {
+                        objectName: "homePromptCard"
                         visible: window.page === "home"
                         Layout.preferredWidth: Math.min(720, parent.width)
                         Layout.alignment: Qt.AlignHCenter
