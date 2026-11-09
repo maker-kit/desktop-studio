@@ -9,6 +9,7 @@ maker-desktop 正在以 **Qt 6 + Qt Quick/QML 自绘**重新实现。一期聚�
 - 一期产品、Qt 宿主和跨域接缝见 [`docs/spec/qt-nameplate-mvp/README.md`](docs/spec/qt-nameplate-mvp/README.md)。
 - maker-desktop 维护的跨端视觉与交互唯一基线见 [`docs/design/ui/README.md`](docs/design/ui/README.md)，已确认效果参考源码见 [`docs/design/ui/prototype.html`](docs/design/ui/prototype.html)。
 - Electron + React + PixiJS 旧基线已归档到 [`past/v1/`](past/v1/README.md)，不再是仓库根入口。
+- 首页与交互骨架重构前的完整旧 Qt 实现已废弃并归档到 [`past/v2/`](past/v2/README.md)，仅供历史参考，不参与当前构建或验收。
 
 ## 产品边界
 
