@@ -46,3 +46,10 @@ target_compile_definitions(cavo-unit-tests PRIVATE
 target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test)
 add_test(NAME cavo-unit-tests COMMAND cavo-unit-tests)
 set_tests_properties(cavo-unit-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")
+
+add_test(
+    NAME cavo-prototype-contract
+    COMMAND ${CMAKE_COMMAND}
+        -DPROJECT_ROOT=${CMAKE_SOURCE_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/prototype_contract.cmake
+)
