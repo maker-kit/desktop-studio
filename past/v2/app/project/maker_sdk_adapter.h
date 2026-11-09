@@ -1,0 +1,119 @@
+#pragma once
+
+#include "app/project/maker_sdk_port.h"
+
+#include <QLibrary>
+
+#include <maker_sdk.h>
+
+namespace cavo::project {
+
+class MakerSdkAdapter final : public MakerSdkPort {
+public:
+    explicit MakerSdkAdapter(QString libraryPath);
+    ~MakerSdkAdapter() override;
+
+    [[nodiscard]] bool available() const override;
+    [[nodiscard]] QString providerName() const override;
+    [[nodiscard]] std::uint32_t abiVersion() const override;
+    PortResult createProject(const QString &directory) override;
+    PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) override;
+    PortResult snapshot() override;
+    PortResult checkProject() override;
+    PortResult refreshProject(std::uint64_t expectedRevision,
+                              const QString &workspaceBaseToken) override;
+    PortResult saveProject(std::uint64_t expectedRevision) override;
+    PortResult checkoutProject(std::uint64_t expectedRevision) override;
+    PortResult addText(std::uint64_t expectedRevision, const QString &content,
+                       const QString &fontPath, const QString &postscriptName) override;
+    PortResult importImage(std::uint64_t expectedRevision, const QString &path,
+                           const QString &mimeType, double widthMm, double heightMm) override;
+    PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
+    PortResult pollCam() override;
+    PortResult cancelCam() override;
+    PortResult startExportArchive(const QString &destination) override;
+    PortResult startImportArchive(const QString &archive, const QString &root) override;
+    PortResult pollArchive() override;
+    PortResult cancelArchive() override;
+
+private:
+    using AbiVersionFn = uint32_t (*)();
+    using SdkCreateFn = maker_status (*)(maker_bytes, maker_sdk **);
+    using SdkReleaseFn = maker_status (*)(maker_sdk *);
+    using ProjectOpenFn = maker_status (*)(maker_sdk *, maker_bytes, maker_project **, maker_buffer *);
+    using ProjectReleaseFn = maker_status (*)(maker_project *);
+    using ProjectJsonFn = maker_status (*)(maker_project *, maker_buffer *);
+    using ProjectRequestFn = maker_status (*)(maker_project *, maker_bytes, maker_buffer *);
+    using ProjectStartTaskFn = maker_status (*)(maker_project *, maker_bytes, maker_task **);
+    using ProjectStartDataTaskFn = maker_status (*)(maker_project *, maker_bytes, maker_bytes,
+                                                    maker_task **);
+    using SdkStartTaskFn = maker_status (*)(maker_sdk *, maker_bytes, maker_task **);
+    using TaskPollFn = maker_status (*)(maker_task *, maker_buffer *);
+    using TaskCancelFn = maker_status (*)(maker_task *);
+    using TaskTakePlanFn = maker_status (*)(maker_task *, maker_buffer *);
+    using TaskTakeReaderFn = maker_status (*)(maker_task *, maker_reader **);
+    using ReaderReadFn = maker_status (*)(maker_reader *, maker_mut_bytes, size_t *);
+    using ReaderReleaseFn = maker_status (*)(maker_reader *);
+    using TaskReleaseFn = maker_status (*)(maker_task *);
+    using LastErrorFn = maker_status (*)(maker_buffer *);
+    using BufferFreeFn = void (*)(maker_sdk *, maker_buffer *);
+
+    bool load();
+    bool ensureSdk();
+    PortResult openProject(const QString &directory, bool create);
+    PortResult projectRequest(ProjectRequestFn function, const QJsonObject &request);
+    PortResult importAsset(std::uint64_t expectedRevision, const QString &path,
+                           const QString &mimeType, const QString &purpose);
+    PortResult runJsonTask();
+    PortResult jsonResult(maker_status status, maker_buffer &buffer);
+    PortResult takePreview(QJsonObject &payload);
+    PortResult readTaskReader(TaskTakeReaderFn takeReader, QByteArray &output,
+                              qint64 maximumBytes);
+    PortResult takeJobArtifact(const QString &path, QJsonObject &payload);
+    PortResult archivePayload(const QString &path);
+    PortResult failure(maker_status status);
+    QString lastError();
+    void releaseProject();
+    void releaseTask();
+    static maker_bytes bytes(const QByteArray &value);
+
+    QLibrary m_library;
+    QString m_loadError;
+    std::uint32_t m_abiVersion = 0;
+    maker_sdk *m_sdk = nullptr;
+    maker_project *m_project = nullptr;
+    maker_task *m_task = nullptr;
+    enum class TaskKind { None, Json, Cam, ExportArchive, ImportArchive };
+    TaskKind m_taskKind = TaskKind::None;
+    QString m_taskPath;
+    QString m_importRoot;
+    AbiVersionFn m_getAbiVersion = nullptr;
+    SdkCreateFn m_sdkCreate = nullptr;
+    SdkReleaseFn m_sdkRelease = nullptr;
+    ProjectOpenFn m_projectOpen = nullptr;
+    ProjectReleaseFn m_projectRelease = nullptr;
+    ProjectJsonFn m_projectScene = nullptr;
+    ProjectJsonFn m_projectCheck = nullptr;
+    ProjectRequestFn m_projectRefresh = nullptr;
+    ProjectRequestFn m_projectApply = nullptr;
+    ProjectRequestFn m_projectSave = nullptr;
+    ProjectRequestFn m_projectCheckout = nullptr;
+    ProjectStartTaskFn m_startCam = nullptr;
+    ProjectStartTaskFn m_startShapeText = nullptr;
+    ProjectStartDataTaskFn m_startImportAsset = nullptr;
+    ProjectStartTaskFn m_startExportArchive = nullptr;
+    SdkStartTaskFn m_startImportArchive = nullptr;
+    TaskPollFn m_taskPoll = nullptr;
+    TaskCancelFn m_taskCancel = nullptr;
+    TaskTakePlanFn m_taskTakePlan = nullptr;
+    TaskTakePlanFn m_taskTakeJsonResult = nullptr;
+    TaskTakeReaderFn m_taskTakePreviewReader = nullptr;
+    TaskTakeReaderFn m_taskTakeJobReader = nullptr;
+    ReaderReadFn m_readerRead = nullptr;
+    ReaderReleaseFn m_readerRelease = nullptr;
+    TaskReleaseFn m_taskRelease = nullptr;
+    LastErrorFn m_lastError = nullptr;
+    BufferFreeFn m_bufferFree = nullptr;
+};
+
+} // namespace cavo::project

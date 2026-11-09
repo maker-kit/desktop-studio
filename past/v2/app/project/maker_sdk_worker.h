@@ -1,0 +1,57 @@
+#pragma once
+
+#include "app/project/maker_sdk_port.h"
+
+#include <QObject>
+#include <QTimer>
+
+#include <memory>
+
+namespace cavo::project {
+
+class MakerSdkWorker final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *parent = nullptr);
+
+public slots:
+    void createProject(quint64 requestId, const QString &directory);
+    void applyCommands(quint64 requestId, quint64 expectedRevision, const QJsonObject &request);
+    void snapshot(quint64 requestId);
+    void checkProject(quint64 requestId);
+    void refreshProject(quint64 requestId, quint64 expectedRevision,
+                        const QString &workspaceBaseToken);
+    void saveProject(quint64 requestId, quint64 expectedRevision);
+    void checkoutProject(quint64 requestId, quint64 expectedRevision);
+    void addText(quint64 requestId, quint64 expectedRevision, const QString &content,
+                 const QString &fontPath, const QString &postscriptName);
+    void importImage(quint64 requestId, quint64 expectedRevision, const QString &path,
+                     const QString &mimeType, double widthMm, double heightMm);
+    void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);
+    void cancelCam();
+    void exportArchive(quint64 requestId, const QString &destination);
+    void importArchive(quint64 requestId, const QString &archive, const QString &root);
+    void cancelArchive();
+    void shutdown();
+
+signals:
+    void operationFinished(quint64 requestId, const QString &operation, bool ok,
+                           const QString &code, const QString &message, const QJsonObject &payload);
+    void camProgress(quint64 requestId, bool indeterminate, qreal value);
+
+private slots:
+    void pollCam();
+    void pollArchive();
+
+private:
+    void finish(quint64 requestId, const QString &operation, const PortResult &result);
+
+    std::unique_ptr<MakerSdkPort> m_port;
+    QTimer *m_camTimer = nullptr;
+    QTimer *m_archiveTimer = nullptr;
+    quint64 m_camRequestId = 0;
+    quint64 m_archiveRequestId = 0;
+};
+
+} // namespace cavo::project
