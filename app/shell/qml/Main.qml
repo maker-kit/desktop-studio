@@ -9,7 +9,7 @@ import Cavo.Studio
 ApplicationWindow {
     id: window
 
-    AppController { id: app }
+    AppController { id: app; objectName: "studioController" }
 
     width: 1440
     height: 900
@@ -21,6 +21,7 @@ ApplicationWindow {
 
     property string page: "home"
     property string secondaryPanel: ""
+    property string inspectorTab: "edit"
     property string floatingMenu: ""
     property string pendingFloatingMenu: ""
     property real floatingMenuY: 0
@@ -53,11 +54,6 @@ ApplicationWindow {
                                                  ? selectedObject.transform : []
     readonly property real selectedRotation: selectedTransform.length === 6
                                                  ? Math.atan2(selectedTransform[1], selectedTransform[0]) * 180 / Math.PI : 0
-    readonly property real selectedScale: selectedTransform.length === 6
-                                              ? Math.sqrt(selectedTransform[0] * selectedTransform[0]
-                                                          + selectedTransform[1] * selectedTransform[1]) : 1
-    readonly property var selectedLaser: selectedObject && selectedObject.laser
-                                            ? selectedObject.laser : null
     readonly property bool camEditable: app.project.revision > 0
                                          && app.process.state !== "ready"
                                          && app.process.state !== "generating"
@@ -65,24 +61,7 @@ ApplicationWindow {
                                          && app.device.jobPhase !== "downloaded"
                                          && app.device.jobPhase !== "loaded"
                                          && app.device.jobPhase !== "running"
-    readonly property string jobPhaseLabel: {
-        switch (app.device.jobPhase) {
-        case "downloading": return "下载进度"
-        case "downloaded": return "正在装载"
-        case "loaded": return "文件已就绪"
-        case "running": return "加工进度"
-        case "finished": return "加工完成"
-        case "cancelled": return "加工已停止"
-        case "failed": return "加工失败"
-        default: return "尚无设备作业"
-        }
-    }
-    readonly property bool hasDeviceJob: app.device.jobPhase !== "none"
-                                          && app.device.jobPhase !== "empty"
-                                          && app.device.jobPhase !== "unknown"
-    readonly property real authoritativeJobProgress: app.device.jobProgress >= 0
-                                                       ? app.device.jobProgress / 100
-                                                       : app.device.jobPhase === "finished" ? 1 : 0
+    readonly property bool editingEnabled: camEditable && !app.workflowBusy
     readonly property string selectedDimensions: {
         if (!selectedObject)
             return "未选择对象"
@@ -96,6 +75,7 @@ ApplicationWindow {
     }
 
     function beginNewProject(promptText) {
+        inspectorTab = "edit"
         pendingHomePrompt = promptText ? promptText.trim() : ""
         awaitingProjectOpen = true
         projectTabOpen = true
@@ -126,22 +106,6 @@ ApplicationWindow {
             return
         }
         beginNewProject("")
-    }
-
-    function applySelectedTransformFromFields() {
-        if (!app.selectedObjectId)
-            return
-        app.setSelectedTransform(Number(objectXField.text), Number(objectYField.text),
-                                 Number(objectScaleField.text), Number(objectRotationField.text))
-    }
-
-    function applySelectedProcessFromFields() {
-        if (!selectedLaser || !camEditable)
-            return
-        const interval = selectedLaser.lineIntervalMm !== undefined
-                         ? Number(camIntervalField.text) : 0.2
-        app.setSelectedProcess(Number(camPowerField.text), Number(camFeedField.text),
-                               Number(camRepeatField.text), interval)
     }
 
     function submitAgent(textArea) {
@@ -233,17 +197,17 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.New]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable; onActivated: beginNewProject("") }
     Shortcut { sequences: [StandardKey.Open]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable && !app.workflowBusy; onActivated: projectDialog.open() }
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; enabled: app.project.dirty; onActivated: app.project.saveProject() }
-    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.canUndo; onActivated: app.project.undo() }
-    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.canRedo; onActivated: app.project.redo() }
+    Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && app.project.canUndo; onActivated: app.project.undo() }
+    Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && app.project.canRedo; onActivated: app.project.redo() }
     Shortcut { sequences: ["Meta+J", "Ctrl+J"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: secondaryPanel = secondaryPanel === "ai" ? "" : "ai" }
     Shortcut { sequences: ["Meta+2", "Ctrl+2"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("shape", shapeRailButton.y + 2) }
     Shortcut { sequences: ["Meta+3", "Ctrl+3"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("image", imageRailButton.y + 2) }
     Shortcut { sequences: ["Meta+4", "Ctrl+4"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("text", textRailButton.y + 2) }
-    Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: secondaryPanel = secondaryPanel === "object" ? "" : "object" }
+    Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: inspectorTab = "edit" }
     Shortcut { sequences: ["Meta+,", "Ctrl+,"]; context: Qt.ApplicationShortcut; onActivated: settingsOpen = !settingsOpen }
-    Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.revision > 0; onActivated: app.addRectangle() }
-    Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.revision > 0; onActivated: imageDialog.open() }
-    Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && app.project.revision > 0; onActivated: textDialog.open() }
+    Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: app.addRectangle() }
+    Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: imageDialog.open() }
+    Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: textDialog.open() }
 
     Dialog {
         id: textDialog
@@ -274,7 +238,7 @@ ApplicationWindow {
                     text: "添加"
                     compact: true
                     accent: true
-                    enabled: textInput.text.trim().length > 0
+                    enabled: window.editingEnabled && textInput.text.trim().length > 0
                     onClicked: {
                         app.addText(textInput.text)
                         textInput.clear()
@@ -300,9 +264,10 @@ ApplicationWindow {
         }
         onOpened: confirmationCancel.forceActiveFocus()
         function confirmAction() {
-            if (pendingConfirmation === "deleteObject")
-                app.deleteSelectedObject()
-            else if (pendingConfirmation === "closeProject") {
+            if (pendingConfirmation === "deleteObject") {
+                if (window.editingEnabled)
+                    app.deleteSelectedObject()
+            } else if (pendingConfirmation === "closeProject") {
                 projectTabOpen = false
                 page = "home"
                 secondaryPanel = ""
@@ -345,7 +310,7 @@ ApplicationWindow {
         title: "导入图片"
         fileMode: FileDialog.OpenFile
         nameFilters: ["图片文件 (*.png *.jpg *.jpeg *.webp)"]
-        onAccepted: app.importImage(selectedFile)
+        onAccepted: if (window.editingEnabled) app.importImage(selectedFile)
     }
 
     FileDialog {
@@ -364,6 +329,10 @@ ApplicationWindow {
     Connections {
         target: app
         function onDarkModeChanged() { Theme.dark = app.darkMode }
+        function onSelectedObjectChanged() {
+            if (app.selectedObjectId)
+                window.inspectorTab = "edit"
+        }
     }
 
     Connections {
@@ -374,6 +343,7 @@ ApplicationWindow {
             window.awaitingProjectOpen = false
             window.projectTabOpen = true
             window.page = "workspace"
+            window.inspectorTab = "edit"
             if (window.pendingHomePrompt) {
                 const prompt = window.pendingHomePrompt
                 window.pendingHomePrompt = ""
@@ -1093,17 +1063,6 @@ ApplicationWindow {
                         Item { Layout.fillHeight: true }
                         RailButton {
                             Layout.alignment: Qt.AlignHCenter
-                            iconName: "layers-2"
-                            text: "对象"
-                            shortcutText: shortcutLabel("L", true)
-                            active: secondaryPanel === "object"
-                            onClicked: {
-                                closeFloatingMenu()
-                                secondaryPanel = secondaryPanel === "object" ? "" : "object"
-                            }
-                        }
-                        RailButton {
-                            Layout.alignment: Qt.AlignHCenter
                             iconName: "settings-2"
                             text: "设置"
                             shortcutText: shortcutLabel(",", false)
@@ -1115,6 +1074,7 @@ ApplicationWindow {
 
                 Rectangle {
                     id: aiPanel
+                    objectName: "aiPanel"
                     visible: secondaryPanel === "ai"
                     Layout.preferredWidth: visible ? 244 : 0
                     Layout.fillHeight: true
@@ -1241,144 +1201,9 @@ ApplicationWindow {
                                     iconOnly: app.agent.state !== "running"
                                     accent: true
                                     compact: true
-                                    enabled: agentPrompt.text.trim().length > 0 || app.agent.state === "running"
+                                    enabled: (window.editingEnabled && agentPrompt.text.trim().length > 0) || app.agent.state === "running"
                                     onClicked: app.agent.state === "running" ? app.agent.cancel() : submitAgent(agentPrompt)
                                 }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    id: objectPanel
-                    visible: secondaryPanel === "object"
-                    Layout.preferredWidth: visible ? 244 : 0
-                    Layout.fillHeight: true
-                    color: Theme.surface
-                    border.color: Theme.border
-                    clip: true
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 57
-                            Layout.leftMargin: 14
-                            Layout.rightMargin: 8
-                            Text { text: "对象"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
-                            Item { Layout.fillWidth: true }
-                            Button {
-                                id: closeObjectPanelButton
-                                implicitWidth: 32
-                                implicitHeight: 32
-                                onClicked: secondaryPanel = ""
-                                background: Rectangle { radius: 7; color: closeObjectPanelButton.hovered ? Theme.surfaceHover : "transparent" }
-                                contentItem: Item { StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 16; height: 16 } }
-                                HoverHandler { cursorShape: Qt.PointingHandCursor }
-                            }
-                        }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
-
-                        StudioScrollView {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            contentWidth: availableWidth
-
-                            ColumnLayout {
-                                width: objectPanel.width - 28
-                                x: 14
-                                spacing: 10
-                                Item { Layout.preferredHeight: 2 }
-                                Text {
-                                    text: app.selectedObjectId && selectedObject && selectedObject.name
-                                          ? selectedObject.name : "工程对象"
-                                    color: Theme.text
-                                    font.family: Theme.fontFamily
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Repeater {
-                                    model: app.project.sceneObjects
-                                    delegate: ActionButton {
-                                        required property var modelData
-                                        text: modelData.name || modelData.id || "未命名对象"
-                                        compact: true
-                                        Layout.fillWidth: true
-                                        accent: (modelData.id || "") === app.selectedObjectId
-                                        onClicked: app.selectSceneObject(modelData.id || "")
-                                    }
-                                }
-
-                                Text { text: "位置与变换"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; Layout.topMargin: 4 }
-                                GridLayout {
-                                    columns: 2
-                                    Layout.fillWidth: true
-                                    columnSpacing: 7
-                                    rowSpacing: 7
-
-                                    StudioField {
-                                        id: objectXField
-                                        Layout.fillWidth: true
-                                        enabled: !!app.selectedObjectId
-                                        placeholderText: "X mm"
-                                        text: selectedTransform.length === 6 ? Number(selectedTransform[4]).toFixed(1) : ""
-                                        validator: DoubleValidator { bottom: -10000; top: 10000 }
-                                        onEditingFinished: applySelectedTransformFromFields()
-                                    }
-                                    StudioField {
-                                        id: objectYField
-                                        Layout.fillWidth: true
-                                        enabled: !!app.selectedObjectId
-                                        placeholderText: "Y mm"
-                                        text: selectedTransform.length === 6 ? Number(selectedTransform[5]).toFixed(1) : ""
-                                        validator: DoubleValidator { bottom: -10000; top: 10000 }
-                                        onEditingFinished: applySelectedTransformFromFields()
-                                    }
-                                    StudioField {
-                                        id: objectScaleField
-                                        Layout.fillWidth: true
-                                        enabled: !!app.selectedObjectId
-                                        placeholderText: "缩放"
-                                        text: app.selectedObjectId ? selectedScale.toFixed(3) : ""
-                                        validator: DoubleValidator { bottom: 0.001; top: 100 }
-                                        onEditingFinished: applySelectedTransformFromFields()
-                                    }
-                                    StudioField {
-                                        id: objectRotationField
-                                        Layout.fillWidth: true
-                                        enabled: !!app.selectedObjectId
-                                        placeholderText: "旋转 °"
-                                        text: app.selectedObjectId ? selectedRotation.toFixed(1) : ""
-                                        validator: DoubleValidator { bottom: -36000; top: 36000 }
-                                        onEditingFinished: applySelectedTransformFromFields()
-                                    }
-                                }
-
-                                Text { text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                GridLayout {
-                                    columns: 2
-                                    Layout.fillWidth: true
-                                    columnSpacing: 7
-                                    rowSpacing: 7
-                                    ActionButton { text: "缩小"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(0.9) }
-                                    ActionButton { text: "放大"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.scaleSelectedObject(1.1) }
-                                    ActionButton { text: "左转 15°"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(-15) }
-                                    ActionButton { text: "右转 15°"; compact: true; Layout.fillWidth: true; enabled: !!app.selectedObjectId; onClicked: app.rotateSelectedObject(15) }
-                                }
-                                ActionButton {
-                                    text: "删除对象"
-                                    compact: true
-                                    Layout.fillWidth: true
-                                    enabled: !!app.selectedObjectId
-                                    onClicked: {
-                                        pendingConfirmation = "deleteObject"
-                                        confirmationDialog.open()
-                                    }
-                                }
-                                Item { Layout.preferredHeight: 12 }
                             }
                         }
                     }
@@ -1414,13 +1239,13 @@ ApplicationWindow {
                                 anchors.centerIn: parent
                                 spacing: 2
                                 ActionButton { text: "选择"; iconName: "mouse-pointer-2"; iconOnly: true; selected: true; hoverTip: "选择" }
-                                ActionButton { text: "撤销"; iconName: "undo-2"; iconOnly: true; hoverTip: "撤销 · " + shortcutLabel("Z", false); enabled: app.project.canUndo; onClicked: app.project.undo() }
-                                ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; hoverTip: "重做"; enabled: app.project.canRedo; onClicked: app.project.redo() }
+                                ActionButton { text: "撤销"; iconName: "undo-2"; iconOnly: true; hoverTip: "撤销 · " + shortcutLabel("Z", false); enabled: editingEnabled && app.project.canUndo; onClicked: app.project.undo() }
+                                ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; hoverTip: "重做"; enabled: editingEnabled && app.project.canRedo; onClicked: app.project.redo() }
                                 Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 18; color: Theme.border }
                                 StatusPill { text: app.layout.calibrationValid ? "照片定位有效" : "照片未校准"; tone: app.layout.calibrationValid ? Theme.success : Theme.textMuted }
                                 Text { visible: canvasRegion.width > 600; anchors.verticalCenter: parent.verticalCenter; text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                                 Text { visible: canvasRegion.width > 600; anchors.verticalCenter: parent.verticalCenter; text: app.selectedObjectId ? "旋转 " + window.selectedRotation.toFixed(1) + "°" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                                ActionButton { visible: canvasRegion.width <= 600; text: "尺寸"; flat: true; compact: true; font.pixelSize: 11; hoverTip: window.selectedDimensions; onClicked: secondaryPanel = "object" }
+                                ActionButton { visible: canvasRegion.width <= 600; text: "尺寸"; flat: true; compact: true; font.pixelSize: 11; hoverTip: window.selectedDimensions; onClicked: inspectorTab = "edit" }
                                 ActionButton { text: referencePhotoVisible ? "隐藏底图" : "显示底图"; hoverTip: text; iconName: "camera"; iconOnly: true; selected: referencePhotoVisible && app.layout.photoAvailable; enabled: app.layout.photoAvailable; onClicked: referencePhotoVisible = !referencePhotoVisible }
                                 ActionButton {
                                     text: "获取底板照片"
@@ -1430,6 +1255,7 @@ ApplicationWindow {
                                              && app.device.cameraAvailable
                                              && app.assets.configured
                                              && !app.workflowBusy
+                                             && window.editingEnabled
                                     onClicked: app.capturePhoto()
                                 }
                             }
@@ -1446,6 +1272,7 @@ ApplicationWindow {
 
                             BatchCanvas {
                                 id: canvas
+                                objectName: "workspaceCanvas"
                                 anchors.fill: parent
                                 anchors.leftMargin: 24
                                 anchors.rightMargin: 0
@@ -1453,6 +1280,7 @@ ApplicationWindow {
                                 anchors.bottomMargin: 0
                                 materialRects: app.layout.materialRects
                                 layoutLocked: app.layout.locked
+                                editingEnabled: window.editingEnabled
                                 canvasColor: Theme.canvas
                                 previewSegments: app.process.previewSegments
                                 previewRasterRows: app.process.previewRasterRows
@@ -1461,7 +1289,7 @@ ApplicationWindow {
                                 z: 2
                                 Accessible.name: "毫米工作区画布"
                                 onMaterialMoveCommitted: function(index, dxMm, dyMm) { app.layout.moveMaterial(index, dxMm, dyMm) }
-                                onObjectSelected: function(objectId) { app.selectSceneObject(objectId) }
+                                onObjectSelected: function(objectId) { app.selectSceneObject(objectId); if (objectId) window.inspectorTab = "edit" }
                                 onObjectMoveCommitted: function(objectId, dxMm, dyMm) { app.moveSceneObject(objectId, dxMm, dyMm) }
                             }
 
@@ -1532,236 +1360,73 @@ ApplicationWindow {
 
                 Rectangle {
                     id: inspector
+                    objectName: "workspaceInspector"
                     Layout.preferredWidth: 236
                     Layout.fillHeight: true
                     color: Theme.surface
-                    border.color: "transparent"
+                    clip: true
                     Rectangle { anchors.top: parent.top; anchors.bottom: parent.bottom; anchors.left: parent.left; width: 1; color: Theme.border; z: 2 }
 
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 0
-
-                        RowLayout {
+                        TabBar {
+                            id: inspectorTabs
+                            objectName: "inspectorTabs"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 54
                             Layout.leftMargin: 14
                             Layout.rightMargin: 14
-                            Rectangle { width: 34; height: 34; radius: 9; color: Theme.surfaceRaised; StudioIcon { anchors.centerIn: parent; name: "printer"; color: Theme.text; width: 20; height: 20 } }
-                            ColumnLayout {
-                                spacing: 0
-                                Text { text: "设备 A"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                Text { text: app.device.statusLabel; color: app.device.connectionState === "connected" ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.maximumWidth: 180 }
+                            implicitHeight: 43
+                            spacing: 0
+                            currentIndex: window.inspectorTab === "process" ? 1 : 0
+                            onCurrentIndexChanged: window.inspectorTab = currentIndex === 1 ? "process" : "edit"
+                            background: Item {}
+                            Repeater {
+                                model: ["编辑", "加工"]
+                                TabButton {
+                                    id: inspectorTabButton
+                                    required property string modelData
+                                    required property int index
+                                    objectName: index === 0 ? "editTab" : "processTab"
+                                    text: modelData
+                                    implicitHeight: 43
+                                    padding: 9
+                                    contentItem: Text {
+                                        text: inspectorTabButton.text
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 12
+                                        color: inspectorTabButton.checked ? Theme.accent : Theme.textMuted
+                                        horizontalAlignment: Text.AlignHCenter
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        color: inspectorTabButton.hovered ? Theme.surfaceRaised : "transparent"
+                                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: inspectorTabButton.checked ? Theme.accent : "transparent" }
+                                        border.color: inspectorTabButton.visualFocus ? Theme.focusRing : "transparent"
+                                    }
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                }
                             }
-                            Item { Layout.fillWidth: true }
-                            ActionButton { text: app.device.connectionState === "connected" ? "断开" : "连接"; compact: true; onClicked: app.device.connectionState === "connected" ? app.device.disconnectDevice() : app.device.connectDevice() }
                         }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
-
-                        Text {
-                            text: "材料与加工"
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 14
-                            font.weight: Font.DemiBold
-                            Layout.leftMargin: 14
-                            Layout.topMargin: 12
-                            Layout.bottomMargin: 4
-                        }
-
-                        StudioScrollView {
+                        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+                        ObjectInspector {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            contentWidth: availableWidth
-                            ColumnLayout {
-                                width: inspector.width - 26
-                                x: 13
-                                spacing: 12
-                                Item { Layout.preferredHeight: 2 }
-                                Text { text: "同一工程修订生成预览与作业产物。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: materialColumn.implicitHeight + 22
-                                    radius: 11
-                                    color: Theme.surfaceRaised
-                                    border.color: Theme.border
-                                    ColumnLayout {
-                                        id: materialColumn
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 11
-                                        Text { text: "材料"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                        Text { text: app.layout.materialRects.length + " 块铭牌 · " + (app.layout.locked ? "位置已确认" : "等待确认位置"); color: app.layout.locked ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                        Text { text: "材料型号选择等待 maker-sdk/设备配置契约；当前不使用本地假参数。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            ActionButton { text: "添加材料"; compact: true; Layout.fillWidth: true; enabled: !app.layout.locked; onClicked: app.layout.addMaterial() }
-                                            ActionButton { text: app.layout.locked ? "解锁" : "确认位置"; compact: true; Layout.fillWidth: true; enabled: app.layout.locked || app.layout.canLock; onClicked: app.layout.locked ? app.layout.unlockPlacement() : app.layout.confirmPlacement() }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: camParameters.implicitHeight + 22
-                                    radius: 11
-                                    color: Theme.surfaceRaised
-                                    border.color: Theme.border
-                                    ColumnLayout {
-                                        id: camParameters
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 11
-                                        spacing: 7
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Text { text: "CAM 参数"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                            Item { Layout.fillWidth: true }
-                                            ActionButton {
-                                                visible: app.process.state === "ready"
-                                                text: "返回编辑"
-                                                compact: true
-                                                enabled: app.device.jobPhase !== "downloading"
-                                                         && app.device.jobPhase !== "downloaded"
-                                                         && app.device.jobPhase !== "loaded"
-                                                         && app.device.jobPhase !== "running"
-                                                onClicked: app.beginProcessEdit()
-                                            }
-                                            StatusPill { text: camEditable ? "可编辑" : "只读"; tone: camEditable ? Theme.success : Theme.warning }
-                                        }
-                                        Text { text: selectedLaser ? ((selectedObject && selectedObject.name ? selectedObject.name : "选中对象") + " · " + (selectedLaser.mode || "未指定模式")) : "请在左侧对象面板选择可加工对象"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                        GridLayout {
-                                            columns: 2
-                                            Layout.fillWidth: true
-                                            columnSpacing: 7
-                                            rowSpacing: 7
-                                            StudioField {
-                                                id: camPowerField
-                                                Layout.fillWidth: true
-                                                enabled: !!selectedLaser && camEditable
-                                                placeholderText: "功率 %"
-                                                text: selectedLaser ? Number(selectedLaser.powerPercent).toFixed(1) : ""
-                                                validator: DoubleValidator { bottom: 0; top: 100 }
-                                                onEditingFinished: applySelectedProcessFromFields()
-                                            }
-                                            StudioField {
-                                                id: camFeedField
-                                                Layout.fillWidth: true
-                                                enabled: !!selectedLaser && camEditable
-                                                placeholderText: "速度 mm/min"
-                                                text: selectedLaser ? Number(selectedLaser.feedMmMin).toFixed(0) : ""
-                                                validator: DoubleValidator { bottom: 1; top: 100000 }
-                                                onEditingFinished: applySelectedProcessFromFields()
-                                            }
-                                            StudioField {
-                                                id: camRepeatField
-                                                Layout.fillWidth: true
-                                                enabled: !!selectedLaser && camEditable
-                                                placeholderText: "次数"
-                                                text: selectedLaser ? Number(selectedLaser.repeat).toFixed(0) : ""
-                                                validator: IntValidator { bottom: 1; top: 100 }
-                                                onEditingFinished: applySelectedProcessFromFields()
-                                            }
-                                            StudioField {
-                                                id: camIntervalField
-                                                Layout.fillWidth: true
-                                                enabled: !!selectedLaser && camEditable && selectedLaser.lineIntervalMm !== undefined
-                                                placeholderText: "线距 mm"
-                                                text: selectedLaser && selectedLaser.lineIntervalMm !== undefined ? Number(selectedLaser.lineIntervalMm).toFixed(2) : "—"
-                                                validator: DoubleValidator { bottom: 0.01; top: 10 }
-                                                onEditingFinished: applySelectedProcessFromFields()
-                                            }
-                                        }
-                                        Text { text: app.process.statusLabel; color: app.process.stale ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: jobColumn.implicitHeight + 22
-                                    radius: 11
-                                    color: Theme.surfaceRaised
-                                    border.color: Theme.border
-                                    ColumnLayout {
-                                        id: jobColumn
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 11
-                                        spacing: 7
-                                        Text { text: "当前作业"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Text { text: jobPhaseLabel; color: app.device.jobPhase === "failed" ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                            Item { Layout.fillWidth: true }
-                                            Text { text: app.device.jobProgress >= 0 ? app.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                        }
-                                        ProgressBar {
-                                            id: jobProgress
-                                            Layout.fillWidth: true
-                                            implicitHeight: 6
-                                            visible: hasDeviceJob
-                                            from: 0
-                                            to: 1
-                                            value: authoritativeJobProgress
-                                            indeterminate: app.device.jobProgress < 0
-                                                           && app.device.jobPhase !== "finished"
-                                                           && app.device.jobPhase !== "failed"
-                                                           && app.device.jobPhase !== "cancelled"
-                                            Accessible.name: "设备权威作业进度"
-                                            background: Rectangle {
-                                                implicitHeight: 4
-                                                radius: 2
-                                                color: Theme.surfaceHover
-                                            }
-                                            contentItem: Item {
-                                                implicitHeight: 4
-                                                Rectangle {
-                                                    width: jobProgress.indeterminate
-                                                           ? Math.max(24, parent.width * 0.28)
-                                                           : parent.width * jobProgress.visualPosition
-                                                    height: 4
-                                                    radius: 2
-                                                    color: Theme.accent
-                                                    x: jobProgress.indeterminate
-                                                       ? (parent.width - width) * 0.5 : 0
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                Item { Layout.preferredHeight: 12 }
-                            }
+                            visible: window.inspectorTab === "edit"
+                            controller: app
+                            selectedObject: window.selectedObject
+                            editable: window.editingEnabled
+                            dimensions: window.selectedDimensions
+                            onDeleteRequested: { window.pendingConfirmation = "deleteObject"; confirmationDialog.open() }
                         }
-
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
-                        ColumnLayout {
+                        ProcessInspector {
                             Layout.fillWidth: true
-                            Layout.margins: 12
-                            spacing: 8
-                            ActionButton {
-                                text: app.process.state === "ready" && !app.process.stale ? "重新生成加工预览" : "生成加工预览"
-                                accent: true
-                                Layout.fillWidth: true
-                                enabled: app.project.revision > 0 && !app.workflowBusy
-                                         && app.layout.locked
-                                         && app.process.state !== "generating"
-                                onClicked: app.generateCam()
-                            }
-                            ActionButton {
-                                text: "开始加工"
-                                Layout.fillWidth: true
-                                enabled: app.process.canStart
-                                         && app.device.connectionState === "connected"
-                                         && (app.process.physicalMachine || app.device.simulated)
-                                         && app.assets.configured
-                                         && !app.workflowBusy
-                                hoverTip: enabled ? "下发当前真实 CAM 产物" : "需要有效 CAM、已连接设备和对象存储"
-                                onClicked: app.startJob()
-                            }
+                            Layout.fillHeight: true
+                            visible: window.inspectorTab === "process"
+                            controller: app
+                            selectedObject: window.selectedObject
+                            editable: window.editingEnabled
+                            onEditRequested: window.inspectorTab = "edit"
                         }
                     }
                 }
@@ -1798,7 +1463,7 @@ ApplicationWindow {
                         text: "添加图案 · 山形"
                         compact: true
                         Layout.fillWidth: true
-                        enabled: app.project.revision > 0
+                        enabled: window.editingEnabled
                         onClicked: { app.addMountainPattern(); closeFloatingMenu() }
                     }
                     ActionButton {
@@ -1806,7 +1471,7 @@ ApplicationWindow {
                         text: "添加铭牌边框   " + shortcutLabel("R", true)
                         compact: true
                         Layout.fillWidth: true
-                        enabled: app.project.revision > 0
+                        enabled: window.editingEnabled
                         onClicked: { app.addRectangle(); closeFloatingMenu() }
                     }
                     Text {
@@ -1823,7 +1488,7 @@ ApplicationWindow {
                         text: "导入图片   " + shortcutLabel("I", true)
                         compact: true
                         Layout.fillWidth: true
-                        enabled: app.project.revision > 0
+                        enabled: window.editingEnabled
                         onClicked: { imageDialog.open(); closeFloatingMenu() }
                     }
                     Text {
@@ -1840,7 +1505,7 @@ ApplicationWindow {
                         text: "添加文字   " + shortcutLabel("T", true)
                         compact: true
                         Layout.fillWidth: true
-                        enabled: app.project.revision > 0
+                        enabled: window.editingEnabled
                         onClicked: { textDialog.open(); closeFloatingMenu() }
                     }
                     Text {

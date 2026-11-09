@@ -563,6 +563,26 @@ void SessionTests::canvasSelectsAndMovesSceneObject()
     QCOMPARE(moved.first().at(0).toString(), QStringLiteral("path-1"));
     QVERIFY(qAbs(moved.first().at(1).toReal() - 10.0) < 0.001);
     QVERIFY(qAbs(moved.first().at(2).toReal() - 5.0) < 0.001);
+
+    canvas.setEditingEnabled(false);
+    canvas.mousePressEvent(&press);
+    canvas.mouseMoveEvent(&move);
+    canvas.mouseReleaseEvent(&release);
+    QCOMPARE(selected.size(), 2);
+    QCOMPARE(moved.size(), 1);
+
+    canvas.setEditingEnabled(true);
+    canvas.mousePressEvent(&press);
+    canvas.mouseMoveEvent(&move);
+    canvas.setEditingEnabled(false);
+    canvas.mouseReleaseEvent(&release);
+    QCOMPARE(moved.size(), 1);
+
+    canvas.setEditingEnabled(true);
+    canvas.mousePressEvent(&press);
+    canvas.mouseMoveEvent(&move);
+    canvas.mouseReleaseEvent(&release);
+    QCOMPARE(moved.size(), 2);
 }
 
 void SessionTests::communityUsesStatefulMcpSession()

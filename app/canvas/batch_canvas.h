@@ -15,6 +15,7 @@ class BatchCanvas : public QQuickItem {
     QML_ELEMENT
     Q_PROPERTY(QVariantList materialRects READ materialRects WRITE setMaterialRects NOTIFY materialRectsChanged)
     Q_PROPERTY(bool layoutLocked READ layoutLocked WRITE setLayoutLocked NOTIFY layoutLockedChanged)
+    Q_PROPERTY(bool editingEnabled READ editingEnabled WRITE setEditingEnabled NOTIFY editingEnabledChanged)
     Q_PROPERTY(QColor canvasColor READ canvasColor WRITE setCanvasColor NOTIFY canvasColorChanged)
     Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows WRITE setPreviewRasterRows NOTIFY previewRasterRowsChanged)
@@ -32,6 +33,8 @@ public:
     void setMaterialRects(const QVariantList &rects);
     [[nodiscard]] bool layoutLocked() const;
     void setLayoutLocked(bool locked);
+    [[nodiscard]] bool editingEnabled() const;
+    void setEditingEnabled(bool enabled);
     [[nodiscard]] QColor canvasColor() const;
     void setCanvasColor(const QColor &color);
     [[nodiscard]] QVariantList previewSegments() const;
@@ -50,6 +53,7 @@ public:
 signals:
     void materialRectsChanged();
     void layoutLockedChanged();
+    void editingEnabledChanged();
     void canvasColorChanged();
     void previewSegmentsChanged();
     void previewRasterRowsChanged();
@@ -85,6 +89,7 @@ private:
     QHash<QString, QImage> m_sceneImages;
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
     bool m_layoutLocked = false;
+    bool m_editingEnabled = true;
     int m_dragIndex = -1;
     int m_objectDragIndex = -1;
     QPointF m_dragStart;

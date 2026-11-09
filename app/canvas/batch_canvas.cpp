@@ -173,6 +173,22 @@ void BatchCanvas::setLayoutLocked(bool locked)
     emit layoutLockedChanged();
 }
 
+bool BatchCanvas::editingEnabled() const { return m_editingEnabled; }
+
+void BatchCanvas::setEditingEnabled(bool enabled)
+{
+    if (m_editingEnabled == enabled)
+        return;
+    m_editingEnabled = enabled;
+    if (!enabled) {
+        m_dragIndex = -1;
+        m_objectDragIndex = -1;
+        m_dragOffset = {};
+    }
+    update();
+    emit editingEnabledChanged();
+}
+
 QColor BatchCanvas::canvasColor() const { return m_canvasColor; }
 
 void BatchCanvas::setCanvasColor(const QColor &color)
@@ -380,7 +396,7 @@ void BatchCanvas::mousePressEvent(QMouseEvent *event)
     const auto pointMm = itemToMm(event->position());
     const auto objectIndex = sceneObjectIndexAt(pointMm);
     if (objectIndex >= 0) {
-        m_objectDragIndex = objectIndex;
+        m_objectDragIndex = m_editingEnabled ? objectIndex : -1;
         m_dragStart = event->position();
         m_dragOffset = {};
         const auto id = m_sceneObjects.at(objectIndex).toMap()
@@ -390,7 +406,7 @@ void BatchCanvas::mousePressEvent(QMouseEvent *event)
         return;
     }
     emit objectSelected({});
-    if (m_layoutLocked) {
+    if (m_layoutLocked || !m_editingEnabled) {
         event->ignore();
         return;
     }

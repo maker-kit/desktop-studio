@@ -99,6 +99,8 @@ qt_add_qml_module(cavo-studio
     VERSION 1.0
     QML_FILES
         app/shell/qml/Main.qml
+        app/shell/qml/ObjectInspector.qml
+        app/shell/qml/ProcessInspector.qml
         app/shell/qml/ActionButton.qml
         app/shell/qml/StudioIcon.qml
         app/shell/qml/StudioComboBox.qml
