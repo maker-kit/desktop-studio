@@ -1,4 +1,4 @@
-<div id="cavo-design" aria-label="Cavo Studio 铭牌工作区设计提案">
+<div id="cavo-design" aria-label="Cavo Studio 铭牌与玻璃内雕交互原型">
   <style>
     #cavo-design .cv-app{-webkit-user-select:none;user-select:none}
     #cavo-design input,#cavo-design textarea,#cavo-design [contenteditable="true"],#cavo-design .cv-message,#cavo-design .cv-user-message,#cavo-design .cv-ai-result,#cavo-design .cv-selectable{-webkit-user-select:text;user-select:text}
@@ -285,6 +285,59 @@
     @keyframes cv-loading-slide{from{transform:translateX(0)}to{transform:translateX(160%)}}
     @media(pointer:coarse){#cavo-design .cv-project-tab>button.cv-tab-close{opacity:1;pointer-events:auto;min-height:44px;width:30px}#cavo-design .cv-project-tab>[role=tab]{padding-right:36px}}
     @media(prefers-reduced-motion:reduce){#cavo-design .np-track[data-indeterminate=true] .np-fill{animation:none}}
+    #cavo-design .g3-canvas{min-width:0;padding:14px 13px 12px;display:flex;flex-direction:column;gap:12px}
+    #cavo-design .g3-toolbar{align-self:center;display:flex;gap:2px;flex-wrap:wrap;padding:4px;background:var(--cv-panel);border:1px solid var(--cv-line);border-radius:10px;max-width:100%}
+    #cavo-design .g3-toolbar button{min-width:30px;min-height:30px;padding:6px}
+    #cavo-design .g3-toolbar button[aria-pressed=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
+    #cavo-design .g3-stage{position:relative;flex:1;min-height:340px;border:1px solid var(--cv-line);border-radius:8px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,var(--cv-panel),var(--cv-bg))}
+    #cavo-design #g3-art{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+    #cavo-design #g3-art:active{cursor:grabbing}
+    #cavo-design .g3-stage-heading{position:absolute;top:12px;left:12px;pointer-events:none;display:grid;gap:4px;font-size:11px;color:var(--cv-muted)}
+    #cavo-design .g3-stage-heading strong{color:var(--cv-ink);font-weight:500}
+    #cavo-design .g3-views{position:absolute;top:10px;right:10px;display:flex;gap:2px;background:var(--cv-panel);border:1px solid var(--cv-line);border-radius:7px;padding:2px}
+    #cavo-design .g3-views button{font-size:11px;min-height:28px;padding:4px 7px}
+    #cavo-design .g3-views button[aria-pressed=true]{background:var(--cv-soft);color:var(--cv-blue)}
+    #cavo-design .g3-empty{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);display:grid;gap:5px;text-align:center;width:max-content;max-width:95%}
+    #cavo-design .g3-empty small{color:var(--cv-muted);font-size:11px}
+    #cavo-design .g3-view-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--cv-muted);flex-wrap:wrap}
+    #cavo-design .g3-view-foot button{padding:2px 6px;min-height:26px}
+    #cavo-design .g3-section{margin-bottom:20px}
+    #cavo-design .g3-section h3{font-size:12px;font-weight:500;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+    #cavo-design .g3-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+    #cavo-design .g3-fields.g3-two{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #cavo-design .g3-fields label{font-size:11px;color:var(--cv-muted);display:grid;gap:5px;min-width:0}
+    #cavo-design .g3-fields input{width:100%;min-width:0;padding:8px 6px;border:1px solid var(--cv-line);border-radius:6px;background:var(--cv-soft);color:var(--cv-ink);font-variant-numeric:tabular-nums}
+    #cavo-design .g3-note{font-size:11px;color:var(--cv-muted);line-height:1.7;margin:9px 0 0}
+    #cavo-design .g3-layer{display:flex!important;width:100%;justify-content:flex-start!important;gap:9px!important;font-size:12px;min-height:42px!important}
+    #cavo-design .g3-layer[aria-pressed=true]{color:var(--cv-blue);background:var(--cv-blue-soft)}
+    #cavo-design .g3-layer small{margin-left:auto;color:var(--cv-muted);font-size:11px}
+    #cavo-design .g3-layer-actions{display:flex;justify-content:space-between;gap:7px;margin:10px 0 18px}
+    #cavo-design .g3-layer-actions button{font-size:11px;padding:6px 8px}
+    #cavo-design .g3-inspector{background:var(--cv-panel);border-left:1px solid var(--cv-line);display:flex;flex-direction:column;min-width:0}
+    #cavo-design .g3-inspector-body{padding:16px;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+    #cavo-design .g3-device{padding:14px 16px;border-bottom:1px solid var(--cv-line);display:flex;align-items:center;gap:9px;font-size:12px}
+    #cavo-design .g3-device small{display:block;color:var(--cv-muted);font-size:11px;margin-top:3px}
+    #cavo-design .g3-check{font-size:11px;padding:10px 0;border-top:1px solid var(--cv-line);display:flex;gap:7px;align-items:flex-start;color:var(--cv-good)}
+    #cavo-design .g3-check[data-error=true]{color:light-dark(#b63f50,#ff9fab)}
+    #cavo-design .g3-check svg{width:15px;height:15px;flex-shrink:0;margin-top:1px}
+    #cavo-design .g3-preview-summary{padding:10px 0;display:grid;gap:8px;font-size:11px;border-top:1px solid var(--cv-line)}
+    #cavo-design .g3-preview-summary div{display:flex;justify-content:space-between;gap:5px}
+    #cavo-design .g3-preview-summary span{color:var(--cv-muted)}
+    #cavo-design .g3-scrub{padding:0 0 8px;display:grid;gap:7px;font-size:11px}
+    #cavo-design .g3-scrub label{display:flex;justify-content:space-between;gap:5px;color:var(--cv-muted)}
+    #cavo-design .g3-scrub input{width:100%;accent-color:var(--cv-blue)}
+    #cavo-design .g3-playback{display:flex;align-items:center;gap:7px;border:1px solid var(--cv-line);border-radius:9px;background:var(--cv-panel);padding:5px 8px;font-size:11px}
+    #cavo-design .g3-playback input{min-width:0;flex:1;accent-color:var(--cv-blue)}
+    #cavo-design .g3-playback button{min-height:28px;padding:4px 6px}
+    #cavo-design .g3-chat-quick{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}
+    #cavo-design .g3-chat-quick button{font-size:11px;border:1px solid var(--cv-line);padding:5px 7px;min-height:29px}
+    #cavo-design .g3-primary-foot{padding:12px 15px 15px;border-top:1px solid var(--cv-line);display:grid;gap:8px}
+    #cavo-design .g3-primary-foot button{width:100%;font-size:12px}
+    #cavo-design .g3-primary-foot small{color:var(--cv-muted);font-size:11px;text-align:center}
+    #cavo-design.g3-mode .cv-flyout-items{display:none}
+    @media(max-width:900px){#cavo-design .g3-inspector-body{padding:13px}#cavo-design .g3-canvas{padding:12px 9px}#cavo-design .g3-stage{min-height:330px}#cavo-design .g3-stage-heading{top:49px}}
+    @media(max-width:700px){#cavo-design .g3-canvas{grid-column:1/-1;grid-row:2;min-height:470px}#cavo-design .g3-inspector{grid-column:1/-1;grid-row:3;border-left:0;border-top:1px solid var(--cv-line)}#cavo-design.g3-mode .cv-workspace.cv-secondary-closed .g3-canvas{grid-column:2;grid-row:1}#cavo-design.g3-mode .cv-workspace.cv-secondary-closed .g3-inspector{grid-row:2}#cavo-design .g3-inspector-body{overflow:visible}#cavo-design .g3-stage-heading{top:12px}}
+    @media(pointer:coarse){#cavo-design .g3-toolbar button,#cavo-design .g3-views button,#cavo-design .g3-playback button{min-width:44px;min-height:44px}#cavo-design .g3-fields input{font-size:16px}#cavo-design .g3-stage-heading{top:62px}}
   </style>
   <div class="cv-app">
     <header class="cv-head">
@@ -294,6 +347,7 @@
         <div class="cv-project-tab"><button class="cursor-interaction" id="cv-project-door" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="door"><i data-lucide="file" aria-hidden="true"></i><span>门牌草稿</span></button><button class="cv-tab-close cursor-interaction" data-close-project="door" aria-label="关闭门牌草稿"><i data-lucide="x" aria-hidden="true"></i></button></div>
         <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-idea" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="idea"><i data-lucide="sparkles" aria-hidden="true"></i><span>AI 创作草稿</span></button><button class="cv-tab-close cursor-interaction" data-close-project="idea" aria-label="关闭 AI 创作草稿"><i data-lucide="x" aria-hidden="true"></i></button></div>
         <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-nameplate" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="nameplate"><i data-lucide="tag" aria-hidden="true"></i><span>空白铭牌</span></button><button class="cv-tab-close cursor-interaction" data-close-project="nameplate" aria-label="关闭空白铭牌"><i data-lucide="x" aria-hidden="true"></i></button></div>
+        <div class="cv-project-tab" hidden><button class="cursor-interaction" id="cv-project-glass" role="tab" aria-selected="false" aria-controls="cv-workspace" data-project="glass"><i data-lucide="cuboid" aria-hidden="true"></i><span>玻璃内雕</span></button><button class="cv-tab-close cursor-interaction" data-close-project="glass" aria-label="关闭玻璃内雕"><i data-lucide="x" aria-hidden="true"></i></button></div>
       </div>
     </header>
     <section class="cv-home" id="cv-home" aria-label="Cavo 首页">
@@ -373,6 +427,15 @@
               <p class="np-help">位置以未旋转内容的左上角为锚点，原点在工作区左上角；X 向右，Y 向下。宽高按比例变化。</p>
             </div>
           </section>
+          <section id="g3-objects" aria-label="内雕对象编辑" hidden>
+            <div class="g3-section"><button class="g3-layer cursor-interaction" data-g3="select-glass" aria-pressed="false"><i data-lucide="box" aria-hidden="true"></i>玻璃体<small>参考</small></button><button class="g3-layer cursor-interaction" data-g3="select-model" id="g3-model-row" aria-pressed="true"><i data-lucide="trees" aria-hidden="true"></i>立体小树<small>模型</small></button><div class="g3-layer-actions"><button class="cursor-interaction" data-g3="import"><i data-lucide="plus" aria-hidden="true"></i>添加示例模型</button><button class="cursor-interaction" data-g3="delete" id="g3-delete" aria-label="删除模型" data-tooltip="删除模型"><i data-lucide="trash-2" aria-hidden="true"></i></button></div></div>
+            <div id="g3-model-fields">
+              <div class="g3-section"><h3>中心位置 · mm</h3><div class="g3-fields"><label>X<input type="number" id="g3-x" data-g3-field="x" min="-150" max="150" step="1"></label><label>Y<input type="number" id="g3-y" data-g3-field="y" min="-150" max="150" step="1"></label><label>Z<input type="number" id="g3-z" data-g3-field="z" min="-100" max="300" step="1"></label></div><p class="g3-note">原点在玻璃底面中心，Z 向上。</p></div>
+              <div class="g3-section"><h3>尺寸 · mm</h3><div class="g3-fields"><label>宽 X<input id="g3-model-w" type="number" min="3" max="66" step="1" aria-label="模型宽度，按比例缩放"></label><label>深 Y<input id="g3-model-d" readonly aria-label="模型深度"></label><label>高 Z<input id="g3-model-h" readonly aria-label="模型高度"></label></div><p class="g3-note"><i data-lucide="lock-keyhole" aria-hidden="true"></i> 按比例缩放</p></div>
+              <div class="g3-section"><h3>旋转 · °</h3><div class="g3-fields"><label>X<input type="number" data-g3-field="rx" min="-180" max="180" step="5"></label><label>Y<input type="number" data-g3-field="ry" min="-180" max="180" step="5"></label><label>Z<input type="number" data-g3-field="rz" min="-180" max="180" step="5"></label></div><button class="cursor-interaction" data-g3="center"><i data-lucide="align-center-horizontal" aria-hidden="true"></i>放到玻璃中心</button></div>
+            </div>
+            <p class="g3-note" id="g3-left-help">选择内置小树，体验模型放置和内雕预览。</p>
+          </section>
           <section class="cv-ai-page" id="cv-ai" aria-label="AI 对话">
             <div class="cv-chat-history"><div class="cv-ai-mark"><i data-lucide="sparkles" aria-hidden="true"></i>一起把想法做出来</div><div class="cv-message" id="cv-ai-intro">图案已经放到铭牌上了。<br>想调整布局，直接告诉我。</div><div class="cv-user-message" id="cv-user-message">把图案整体往下移一点</div><div class="cv-ai-result" id="cv-ai-result">点击发送，查看画布编辑示意。</div></div>
             <div class="np-presets" id="np-presets" hidden><button data-np-prompt="添加文字：林间工作室">添加文字</button><button data-np-prompt="加一个山形图案">加山形图案</button><button data-np-prompt="往下移 5 mm">往下移 5 mm</button></div>
@@ -439,6 +502,29 @@
         </div>
         <div class="cv-zoom"><span id="cv-mode"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i>已选择 1 个对象</span><span id="np-cursor" aria-label="光标在工作区中的坐标，单位毫米" hidden>X —　Y — mm</span><div><button class="cursor-interaction" data-action="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="cv-zoom-value">100%</span><button class="cursor-interaction" data-action="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></div></div>
       </main>
+      <main class="g3-canvas" id="g3-canvas" aria-label="玻璃内雕三维视口" hidden>
+        <div class="g3-toolbar" role="toolbar" aria-label="三维视口工具">
+          <button class="cursor-interaction" data-g3="orbit" aria-label="旋转视角" data-tooltip="旋转视角" aria-pressed="true"><i data-lucide="orbit" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="move" aria-label="移动模型" data-tooltip="移动模型" aria-pressed="false"><i data-lucide="move-3d" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z"><i data-lucide="undo-2" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="redo" aria-label="重做" data-tooltip="重做 · ⇧⌘Z"><i data-lucide="redo-2" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="glass" aria-pressed="true" aria-label="显示玻璃体" data-tooltip="显示玻璃体"><i data-lucide="box" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="fit" aria-label="适应视口" data-tooltip="适应视口 · F"><i data-lucide="scan" aria-hidden="true"></i></button>
+        </div>
+        <div class="g3-stage" id="g3-stage">
+          <canvas id="g3-art" role="img" aria-label="可旋转的透明玻璃与内部小树；位置、尺寸和旋转也可在左侧输入"></canvas>
+          <div class="g3-stage-heading"><strong id="g3-stage-title">玻璃内雕</strong><span id="g3-stage-subtitle">60 × 40 × 80 mm</span></div>
+          <div class="g3-views" role="group" aria-label="标准视角"><button class="cursor-interaction" data-g3-view="iso" aria-pressed="true">等轴</button><button class="cursor-interaction" data-g3-view="front" aria-pressed="false">正</button><button class="cursor-interaction" data-g3-view="top" aria-pressed="false">顶</button></div>
+          <div class="g3-empty" id="g3-empty"><button class="cv-primary cursor-interaction" data-g3="import"><i data-lucide="plus" aria-hidden="true"></i>放入一个模型</button><small>先用内置小树体验</small></div>
+        </div>
+        <div class="g3-playback" id="g3-playback" hidden><button class="cursor-interaction" data-g3="play" id="g3-play" aria-label="播放点序预览"><i data-lucide="play" aria-hidden="true"></i></button><input id="g3-progress" type="range" min="0" max="100" value="100" aria-label="点序预览位置"><span id="g3-progress-value">100%</span></div>
+        <div class="g3-view-foot"><span id="g3-view-help">拖动旋转视角 · 滚轮缩放</span><span><button class="cursor-interaction" data-g3="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="g3-zoom-value">100%</span><button class="cursor-interaction" data-g3="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></span></div>
+      </main>
+      <aside class="g3-inspector" id="g3-inspector" aria-label="玻璃材料和内雕预览设置" hidden>
+        <div class="g3-device"><i data-lucide="cuboid" aria-hidden="true"></i><div>玻璃内雕<small>预览模式 · 未连接设备</small></div></div>
+        <div class="g3-inspector-body">
+          <section class="g3-section"><h3>透明玻璃 · 长方体</h3><div class="g3-fields"><label>宽 X<input type="number" data-g3-field="w" min="20" max="200" step="5"></label><label>深 Y<input type="number" data-g3-field="d" min="20" max="200" step="5"></label><label>高 Z<input type="number" data-g3-field="h" min="20" max="200" step="5"></label></div><p class="g3-note">尺寸单位 mm</p></section>
+          <section class="g3-section"><h3>内雕预览设置</h3><div class="g3-fields g3-two"><label>边缘留距 · mm<input type="number" data-g3-field="margin" min="0" max="10" step="0.5"></label><label>点间距示意 · mm<input type="number" data-g3-field="spacing" min="0.2" max="2" step="0.1"></label></div></section>
+          <div class="g3-check" id="g3-check" role="status" aria-live="polite"><i data-lucide="info" aria-hidden="true"></i><span id="g3-check-text">放入模型后检查边界</span></div>
+          <section id="g3-preview-info" hidden><div class="g3-preview-summary"><div><span>预览点数</span><strong id="g3-point-count">—</strong></div><div><span>点序示意</span><strong>由低到高</strong></div><div><span>来源版本</span><strong id="g3-plan-version">—</strong></div></div><div class="g3-scrub"><label for="g3-slice">剖切高度 Z<span id="g3-slice-value">80 mm</span></label><input id="g3-slice" type="range" min="0" max="80" step="1" value="80"></div><p class="g3-note">点阵与顺序用于体验预览交互，不是实际 CAM 结果。</p></section>
+        </div>
+        <div class="g3-primary-foot"><button class="cursor-interaction" data-g3="edit" id="g3-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>返回编辑</button><button class="cv-primary cursor-interaction" data-g3="preview" id="g3-preview"><i data-lucide="scan-line" aria-hidden="true"></i><span id="g3-preview-label">内雕预览</span></button><small>交互草案 · 无设备执行</small></div>
+      </aside>
       <aside class="cv-inspector" aria-label="材料、CAM 与设备作业面板">
         <div class="cv-device"><span class="cv-device-icon"><i data-lucide="printer" aria-hidden="true"></i></span><div><strong>设备 A</strong><small><i class="cv-dot"></i>状态：已连接</small></div><button class="cursor-interaction" data-action="device" data-tooltip="设备管理" aria-label="设备管理" aria-haspopup="dialog" aria-controls="cv-device-dialog"><i data-lucide="settings-2" aria-hidden="true"></i></button></div>
         <div class="cv-tabs" role="tablist" aria-label="画布面板" hidden><button class="cursor-interaction" role="tab" id="cv-properties-tab" aria-controls="cv-properties" aria-selected="true" data-tab="properties">对象属性</button><button class="cursor-interaction" role="tab" id="cv-process-tab" aria-controls="cv-process" aria-selected="false" data-tab="process">加工</button></div>
@@ -509,7 +595,7 @@
       const root=document.getElementById('cavo-design');
       const $=s=>root.querySelector(s), $$=s=>Array.from(root.querySelectorAll(s));
       const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,color:'teal',view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
-      const drafts={studio:null,door:null,idea:null,nameplate:null};
+      const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null};
       const closedProjects=new Set();
       const projectFields=['preview','moved','canRedo','photo','zoom','locked','homePrompt'];
       const floatingGroups=['shape','image','text'];
@@ -534,7 +620,7 @@
       const npOnPlate=o=>{const b=npBounds(o);return plates.some(p=>b.left>=p.x+6&&b.right<=p.x+p.w-6&&b.top>=p.y+6&&b.bottom<=p.y+p.h-6);};
       function npRemember(){
         if(!window.openai?.setWidgetState)return;
-        window.openai.setWidgetState({modelContent:{scenario:'空白铭牌',objects:np.objects.length,photo:np.captured,phase:np.phase,prototype:true},privateContent:{nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+        window.openai.setWidgetState({modelContent:{scenario:'空白铭牌',objects:np.objects.length,photo:np.captured,phase:np.phase,prototype:true},privateContent:{glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
       }
       function npRestore(saved){
         const draft=saved?.privateContent?.nameplate;if(!draft||!Array.isArray(draft.objects))return;
@@ -688,7 +774,7 @@
       function openMenu(name){
         const group=groups[name];if(!group&&name!=='ai')return;closePopup();state.menu=name;$('#cv-flyout').hidden=false;$('.cv-workspace').classList.remove('cv-secondary-closed');
         $('#cv-flyout-title').textContent=name==='ai'?'AI 助手':group.title;$('#cv-flyout').setAttribute('aria-label',(name==='ai'?'AI 对话':group.title)+'二级面板');
-        $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group){if(npActive()&&name==='layers')npLayers();else buildItems($('#cv-flyout-items'),group,false);}syncGroups();icons();
+        $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group){if(npActive()&&name==='layers')npLayers();else buildItems($('#cv-flyout-items'),group,false);}syncGroups();g3Render();icons();
       }
       function tab(name){state.tab=name;$$('[data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===name)));$('#cv-process').hidden=name!=='process';$('#cv-properties').hidden=name!=='properties';}
       function drawRulers(){
@@ -719,13 +805,13 @@
         $('[data-action="undo"]').disabled=!state.moved;$('[data-action="redo"]').disabled=!state.canRedo;
         root.style.colorScheme=state.dark?'dark':'light';root.style.setProperty('--cv-blue',state.dark?palette.dark:palette.light);root.style.setProperty('--cv-blue-soft',state.dark?palette.softDark:palette.softLight);root.style.setProperty('--cv-button',palette.light);
         $('#cv-palette-current').textContent=palette.name;$$('[data-color]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===state.color)));$$('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.theme==='dark')===state.dark)));
-        $$('[data-project]').forEach(b=>{b.setAttribute('aria-selected',String(state.view==='studio'&&b.dataset.project===state.project));b.closest('.cv-project-tab').hidden=closedProjects.has(b.dataset.project)||(b.dataset.project==='idea'&&!state.ideaCreated)||(b.dataset.project==='nameplate'&&!np.created);});$('#cv-workspace').setAttribute('aria-labelledby','cv-project-'+state.project);
+        $$('[data-project]').forEach(b=>{b.setAttribute('aria-selected',String(state.view==='studio'&&b.dataset.project===state.project));b.closest('.cv-project-tab').hidden=closedProjects.has(b.dataset.project)||(b.dataset.project==='idea'&&!state.ideaCreated)||(b.dataset.project==='nameplate'&&!np.created)||(b.dataset.project==='glass'&&!g3.created);});$('#cv-workspace').setAttribute('aria-labelledby','cv-project-'+state.project);
         const title=state.project==='door'?'WELCOME':'MAKE ROOM';$('#cv-title-art').textContent=title;$('#cv-object-name').textContent=title;groups.layers.items[0][1]=title;$('#cv-project-source').textContent=state.project==='idea'?'AI 创作 · 预设作品交互示意':state.project==='studio'?'来自 Cavo 云 · 铭牌模板':'来自 Cavo 云 · 门牌模板';
         $('#cv-ai-intro').textContent=state.homePrompt?'我们就在这份工程里继续创作，你的想法已带到这里。':'图案已经放到铭牌上了。想调整布局，直接告诉我。';
         $('#cv-user-message').textContent=state.homePrompt||'把图案整体往下移一点';
         $('#cv-ai-result').textContent=state.moved?'已向下移动 3 mm · 可撤销（编辑示意）':state.canRedo?'已撤销示意编辑 · 可重做':state.homePrompt?'当前画布为预设铭牌示例，本稿未调用模型生成。':'点击发送，查看画布编辑示意。';
         $('#cv-bed').classList.toggle('cv-preview',state.preview);$('#cv-engraving').style.transform=state.moved?'translateY(12px)':'';$('.cv-selection').style.transform=state.moved?'translateY(12px)':'';$('#cv-position-y').textContent=state.moved?'28.0':'25.0';$('#cv-reference').style.opacity=state.photo?'1':'.08';$('#cv-zoom-value').textContent=state.zoom+'%';$('.cv-bed-art').style.transform='scale('+(state.zoom/100)+')';
-        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();
+        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();
       }
       function openProject(project){
         closedProjects.delete(project);
@@ -783,6 +869,7 @@
         $('#cv-community-art').replaceChildren(b.querySelector('.cv-template-art').cloneNode(true));$('#cv-community-overlay').hidden=false;$('#cv-community-close').focus();
       }));
       $$('[data-scene-preview]').forEach(b=>b.addEventListener('click',()=>{
+        if(b.dataset.scenePreview==='glass'){g3Open();return;}
         communityTrigger=b;const assembly=b.dataset.scenePreview==='assembly';$('#cv-community-title').textContent=assembly?'桌椅装配':'玻璃内雕';
         const art=document.createElement('div');art.className='cv-template-art cv-scene-cover '+(assembly?'cv-scene-assembly':'cv-scene-glass');art.append(sceneArt(b.dataset.scenePreview));$('#cv-community-art').replaceChildren(art);
         $('#cv-community-description').textContent=assembly?'3D 场景示意 · 部件、装配与爆炸预览，交互待细化。':'3D 场景示意 · 玻璃内的立体点阵，路径与加工交互待细化。';$('.cv-community-actions').hidden=true;
@@ -815,6 +902,7 @@
       $('#cv-home-chat').addEventListener('submit',e=>{
         e.preventDefault();if(suggestionComposing)return;const prompt=homeInput.value.trim();
         if(!prompt){homeInput.value=homeSuggestions[suggestionIndex];homeInput.focus();homeInput.setSelectionRange(homeInput.value.length,homeInput.value.length);feedback('建议已填入 · 可以修改，再提交开始创作');return;}
+        if(/内雕|玻璃/.test(prompt)){g3Open();openMenu('ai');$('#cv-prompt').value=prompt;g3.chat={user:prompt,result:'已打开玻璃内雕工程。可以先放入示例模型，再调整和预览；此处未调用真实模型。'};render();return;}
         state.ideaCreated=true;openProject('idea');state.homePrompt=prompt;openMenu('ai');render();feedback('首页想法已带入左侧对话 · 画布使用预设示例');
       });
       $$('[data-theme]').forEach(b=>b.addEventListener('click',()=>{state.dark=b.dataset.theme==='dark';render();}));
@@ -894,6 +982,10 @@
         if(npActive()){np.selected=id||null;render();}showContext(e.clientX,e.clientY);
       });
       $$('[data-action]').forEach(b=>b.addEventListener('click',()=>{
+        if(g3Active()&&state.view==='studio'){
+          const mapped={send:'ai',undo:'undo',redo:'redo',fit:'fit','zoom-in':'zoom-in','zoom-out':'zoom-out'};
+          if(mapped[b.dataset.action]){if(b.dataset.action==='send')g3AI();else g3Command(mapped[b.dataset.action]);return;}
+        }
         if(npActive()&&state.view==='studio'){
           if(b.dataset.action==='preview'){npFoot();return;}
           if(b.dataset.action==='send'){npAI();return;}
@@ -982,8 +1074,145 @@
         else if(!command&&!e.altKey&&!e.shiftKey&&key==='f'&&state.view==='studio'&&!e.target.closest('input,textarea,select,[contenteditable="true"]'))target=$('[data-action="fit"]');
         if(target){e.preventDefault();target.click();}
       });
+      const g3={created:false,model:false,selected:'model',x:0,y:0,z:40,rx:0,ry:0,rz:0,scale:100,w:60,d:40,h:80,margin:3,spacing:0.5,phase:'edit',revision:0,planRevision:null,yaw:0.65,pitch:0.32,zoom:100,view:'iso',tool:'orbit',glass:true,slice:80,progress:100,playing:false,history:[],future:[],chat:null};
+      const g3Keys=['model','x','y','z','rx','ry','rz','scale','w','d','h','margin','spacing'];
+      let g3Timer=null,g3Drag=null;
+      const g3Active=()=>state.project==='glass';
+      const g3Snapshot=()=>Object.fromEntries(g3Keys.map(k=>[k,g3[k]]));
+      function g3Remember(){
+        if(!window.openai?.setWidgetState)return;
+        window.openai.setWidgetState({modelContent:{scenario:'玻璃内雕',phase:g3.phase,model:g3.model?'立体小树':null,materialMm:[g3.w,g3.d,g3.h],prototype:true},privateContent:{glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+      }
+      function g3Restore(saved){
+        const data=saved?.privateContent?.glass;if(!data)return;
+        const limits={x:[-150,150],y:[-150,150],z:[-100,300],rx:[-180,180],ry:[-180,180],rz:[-180,180],scale:[10,220],w:[20,200],d:[20,200],h:[20,200],margin:[0,10],spacing:[0.2,2]};
+        Object.entries(limits).forEach(([k,[min,max]])=>{if(typeof data[k]==='number'&&Number.isFinite(data[k])&&data[k]>=min&&data[k]<=max)g3[k]=data[k];});
+        g3.model=data.model===true;g3.created=data.created===true;g3.slice=g3.h;
+      }
+      function g3Stop(){clearInterval(g3Timer);g3Timer=null;g3.playing=false;}
+      function g3Change(change){
+        if(g3.phase!=='edit'){feedback('先返回编辑，再修改模型或材料。');return;}
+        const before=g3Snapshot();change();if(JSON.stringify(before)!==JSON.stringify(g3Snapshot())){g3.history.push(before);g3.history=g3.history.slice(-30);g3.future=[];g3.revision++;g3.planRevision=null;g3Stop();g3.slice=g3.h;}
+        render();g3Remember();
+      }
+      function g3Undo(redo=false){
+        if(g3.phase!=='edit')return;const from=redo?g3.future:g3.history,to=redo?g3.history:g3.future;if(!from.length)return;
+        to.push(g3Snapshot());Object.assign(g3,from.pop());g3.revision++;g3.planRevision=null;g3.slice=g3.h;render();g3Remember();
+      }
+      function g3Open(){g3.created=true;openProject('glass');openMenu('layers');$('#cv-prompt').value='把小树缩小一点，放到玻璃中心';render();feedback('玻璃内雕 · 先放入模型，再调整与预览');}
+      function g3Import(){g3Change(()=>{g3.model=true;g3.selected='model';g3.x=0;g3.y=0;g3.z=g3.h/2;g3.scale=100;g3.rx=g3.ry=g3.rz=0;});openMenu('layers');feedback('已放入内置小树示例 · 本稿不读取本地模型文件');}
+      function g3Rotate(p){
+        let [x,y,z]=p;const ax=g3.rx*Math.PI/180,ay=g3.ry*Math.PI/180,az=g3.rz*Math.PI/180;
+        [y,z]=[y*Math.cos(ax)-z*Math.sin(ax),y*Math.sin(ax)+z*Math.cos(ax)];[x,z]=[x*Math.cos(ay)+z*Math.sin(ay),-x*Math.sin(ay)+z*Math.cos(ay)];[x,y]=[x*Math.cos(az)-y*Math.sin(az),x*Math.sin(az)+y*Math.cos(az)];
+        const s=g3.scale/100;return [x*s+g3.x,y*s+g3.y,z*s+g3.z];
+      }
+      const g3Tree=(()=>{
+        const points=[];let seed=149;const rand=()=>{seed=(seed*16807)%2147483647;return(seed-1)/2147483646;};
+        for(let layer=0;layer<3;layer++){const bottom=-15+layer*10,height=22-layer*2,radius=15-layer*3;for(let i=0;i<500;i++){const z=rand()*height,a=rand()*Math.PI*2,r=radius*(1-z/height)*(0.72+rand()*0.28);points.push([r*Math.cos(a),r*Math.sin(a)*0.866,bottom+z]);}}
+        for(let i=0;i<100;i++){const a=rand()*Math.PI*2;points.push([1.9*Math.cos(a),1.9*Math.sin(a),-20+rand()*9]);}return points;
+      })();
+      function g3Bounds(){
+        const corners=[];for(const x of [-15,15])for(const y of [-13,13])for(const z of [-20,23])corners.push(g3Rotate([x,y,z]));
+        return {min:[0,1,2].map(k=>Math.min(...corners.map(p=>p[k]))),max:[0,1,2].map(k=>Math.max(...corners.map(p=>p[k])))};
+      }
+      function g3Check(){
+        if(!g3.model)return {ok:false,text:'放入模型后检查边界',empty:true};const b=g3Bounds(),lo=[-g3.w/2+g3.margin,-g3.d/2+g3.margin,g3.margin],hi=[g3.w/2-g3.margin,g3.d/2-g3.margin,g3.h-g3.margin];
+        const axes=['X','Y','Z'].filter((_,k)=>b.min[k]<lo[k]||b.max[k]>hi[k]);return {ok:!axes.length,text:axes.length?'模型在 '+axes.join(' / ')+' 方向超出预览可用范围':'模型位于预览可用范围内'};
+      }
+      function g3Points(){const step=Math.max(1,Math.round(g3.spacing/0.35));return g3Tree.filter((_,i)=>i%step===0).map(g3Rotate).sort((a,b)=>a[2]-b[2]);}
+      function g3Draw(){
+        if(!g3Active()||state.view!=='studio')return;const canvas=$('#g3-art'),box=$('#g3-stage'),w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;
+        const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext('2d');if(!ctx)return;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+        const css=getComputedStyle(root),ink=css.getPropertyValue('--cv-ink').trim(),muted=css.getPropertyValue('--cv-muted').trim(),accent=css.getPropertyValue('--cv-blue').trim();
+        const color=(key,fallback)=>{const el=document.createElement('span');el.style.color='var('+key+')';root.append(el);const value=getComputedStyle(el).color;el.remove();return value||fallback;};
+        const line=color('--cv-line','#b0b8c0'),fg=color('--cv-ink',ink),soft=color('--cv-muted',muted);const scale=Math.min(w/(g3.w+g3.d+50),h/(g3.h+g3.d+45))*g3.zoom/100;
+        const project=p=>{const a=g3.yaw,b=g3.pitch,xx=p[0]*Math.cos(a)-p[1]*Math.sin(a),yy=p[0]*Math.sin(a)+p[1]*Math.cos(a),zz=p[2]-g3.h/2;return [w/2+xx*scale,h*.53+(yy*Math.sin(b)-zz*Math.cos(b))*scale,yy*Math.cos(b)+zz*Math.sin(b)];};
+        const path=(pts,stroke,alpha=1,fill=null)=>{ctx.beginPath();pts.forEach((p,i)=>{const q=project(p);i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);});if(fill){ctx.closePath();ctx.globalAlpha=alpha;ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.globalAlpha=alpha;ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}ctx.globalAlpha=1;};
+        const ext=Math.max(g3.w,g3.d)/2+12;
+        for(let i=-Math.ceil(ext/10)*10;i<=ext;i+=10){path([[i,-ext,0],[i,ext,0]],line,.6);path([[-ext,i,0],[ext,i,0]],line,.6);}
+        const corners=[[-g3.w/2,-g3.d/2,0],[g3.w/2,-g3.d/2,0],[g3.w/2,g3.d/2,0],[-g3.w/2,g3.d/2,0],[-g3.w/2,-g3.d/2,g3.h],[g3.w/2,-g3.d/2,g3.h],[g3.w/2,g3.d/2,g3.h],[-g3.w/2,g3.d/2,g3.h]];
+        if(g3.glass){path([corners[0],corners[1],corners[5],corners[4]],null,.055,accent);path([corners[1],corners[2],corners[6],corners[5]],null,.08,accent);path([corners[4],corners[5],corners[6],corners[7]],accent,.12,accent);}
+        if(g3.model){
+          const preview=g3.phase==='preview',points=preview?g3Points():g3Tree.map(g3Rotate),limit=preview?Math.ceil(points.length*g3.progress/100):points.length,ok=g3Check().ok;
+          const sorted=points.map((p,i)=>({p,i,q:project(p)})).sort((a,b)=>a.q[2]-b.q[2]);
+          for(const {p,i,q} of sorted){if(preview&&(i>=limit||p[2]>g3.slice))continue;ctx.globalAlpha=preview?.85:.3+(i%7)*.075;ctx.fillStyle=ok?(preview?accent:fg):(state.dark?'#ff9fab':'#b63f50');ctx.beginPath();ctx.arc(q[0],q[1],preview?1.15:1.05,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
+          if(!preview&&g3.selected==='model'){const b=g3Bounds(),m=b.min,M=b.max,cs=[[m[0],m[1],m[2]],[M[0],m[1],m[2]],[M[0],M[1],m[2]],[m[0],M[1],m[2]],[m[0],m[1],M[2]],[M[0],m[1],M[2]],[M[0],M[1],M[2]],[m[0],M[1],M[2]]];ctx.setLineDash([3,4]);for(const [a,b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]])path([cs[a],cs[b]],accent,.5);ctx.setLineDash([]);}
+        }
+        if(g3.glass)for(const [a,b] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]])path([corners[a],corners[b]],accent,.4);
+        if(g3.phase==='preview'&&g3.slice<g3.h)path([[-g3.w/2,-g3.d/2,g3.slice],[g3.w/2,-g3.d/2,g3.slice],[g3.w/2,g3.d/2,g3.slice],[-g3.w/2,g3.d/2,g3.slice]],accent,.14,accent);
+        ctx.font='11px "Avenir Next",sans-serif';ctx.fillStyle=soft;ctx.fillText('mm',12,h-15);const center=[w-42,h-39];for(const [p,label] of [[[11,0,0],'X'],[[0,11,0],'Y'],[[0,0,11],'Z']]){const a=project([0,0,0]),b=project(p),dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)||1;ctx.strokeStyle=soft;ctx.beginPath();ctx.moveTo(...center);ctx.lineTo(center[0]+dx/len*23,center[1]+dy/len*23);ctx.stroke();ctx.fillText(label,center[0]+dx/len*31-3,center[1]+dy/len*31+3);}
+      }
+      function g3Render(){
+        const active=g3Active();root.classList.toggle('g3-mode',active);$('.cv-canvas').hidden=active;$('.cv-inspector').hidden=active;$('#g3-canvas').hidden=!active;$('#g3-inspector').hidden=!active;$('#g3-objects').hidden=!(active&&state.menu==='layers');
+        $$('.cv-rail [data-group]').filter(b=>floatingGroups.includes(b.dataset.group)).forEach(b=>{b.hidden=active;});
+        if(!active){g3Stop();return;}
+        const preview=g3.phase==='preview',check=g3Check();$('#cv-flyout-items').hidden=state.menu==='ai'||state.menu==='layers';$('#np-object-editor').hidden=true;
+        $('#g3-model-row').hidden=!g3.model;$('#g3-delete').hidden=!g3.model||preview;$('#g3-model-fields').hidden=!g3.model||g3.selected!=='model';$('#g3-left-help').hidden=g3.model&&g3.selected==='model';$('#g3-left-help').textContent=g3.selected==='glass'?'在右侧设置玻璃尺寸。玻璃体作为参考，不参与内雕。':'添加示例模型后，可调整位置、尺寸与旋转。';
+        $$('[data-g3="select-model"]').forEach(b=>b.setAttribute('aria-pressed',String(g3.selected==='model')));$$('[data-g3="select-glass"]').forEach(b=>b.setAttribute('aria-pressed',String(g3.selected==='glass')));
+        $$('[data-g3-field]').forEach(el=>{el.value=g3[el.dataset.g3Field];el.disabled=preview;});$('#g3-model-w').value=(30*g3.scale/100).toFixed(1);$('#g3-model-d').value=(26*g3.scale/100).toFixed(1);$('#g3-model-h').value=(43*g3.scale/100).toFixed(1);$('#g3-model-w').disabled=preview;
+        $$('[data-g3="import"],[data-g3="center"],[data-g3="move"]').forEach(b=>b.disabled=preview);$('[data-g3="move"]').disabled=preview||!g3.model;
+        $('[data-g3="undo"]').disabled=preview||!g3.history.length;$('[data-g3="redo"]').disabled=preview||!g3.future.length;$$('[data-g3="orbit"],[data-g3="move"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g3===g3.tool)));$('[data-g3="glass"]').setAttribute('aria-pressed',String(g3.glass));
+        $('#g3-empty').hidden=g3.model;$('#g3-stage-title').textContent=preview?'内雕预览':'玻璃内雕';$('#g3-stage-subtitle').textContent=g3.w+' × '+g3.d+' × '+g3.h+' mm';$('#g3-zoom-value').textContent=g3.zoom+'%';$('#g3-view-help').textContent=g3.tool==='move'&&!preview?'拖动移动模型 · Z 高度在左侧调整':'拖动旋转视角 · 滚轮缩放';
+        $('#g3-check-text').textContent=check.text;$('#g3-check').dataset.error=String(!check.ok&&!check.empty);$('#g3-preview').disabled=!check.ok;$('#g3-preview-label').textContent=preview?'导出预览计划':'内雕预览';$('#g3-preview-info').hidden=!preview;$('#g3-back').hidden=!preview;$('#g3-playback').hidden=!preview;
+        $('#g3-point-count').textContent=g3Points().length.toLocaleString();$('#g3-plan-version').textContent='r'+g3.planRevision;$('#g3-slice').max=g3.h;$('#g3-slice').value=g3.slice;$('#g3-slice-value').textContent=g3.slice+' mm';$('#g3-progress').value=g3.progress;$('#g3-progress-value').textContent=g3.progress+'%';$('#g3-play').setAttribute('aria-label',g3.playing?'暂停点序预览':'播放点序预览');$('#g3-play').innerHTML='<i data-lucide="'+(g3.playing?'pause':'play')+'" aria-hidden="true"></i>';
+        $$('[data-g3-view]').forEach(b=>b.setAttribute('aria-pressed',String(g3.view===b.dataset.g3View)));
+        $('#cv-ai-intro').textContent='可以直接调整小树，也可以在这里描述想要的变化。';$('#cv-user-message').textContent=g3.chat?.user||'把小树缩小一点，放到玻璃中心';$('#cv-ai-result').textContent=g3.chat?.result||'本轮用本地规则演示 AI 与画布协作，未调用模型。';
+        requestAnimationFrame(g3Draw);
+      }
+      function g3AI(){
+        const prompt=$('#cv-prompt').value.trim();if(!prompt)return;if(g3.phase!=='edit'){feedback('返回编辑后再修改。');return;}
+        if(!g3.model){g3Import();}let result='本轮可体验：缩小、放大、居中、上移 5 mm。';
+        if(/缩小|放大|居中|中心|上移|下移/.test(prompt)){g3Change(()=>{if(/缩小/.test(prompt))g3.scale=Math.max(10,g3.scale-15);if(/放大/.test(prompt))g3.scale=Math.min(220,g3.scale+15);if(/居中|中心/.test(prompt)){g3.x=0;g3.y=0;g3.z=g3.h/2;}if(/上移/.test(prompt))g3.z+=5;if(/下移/.test(prompt))g3.z-=5;});result='已更新小树 · 可撤销 · 本地规则演示';}
+        g3.chat={user:prompt,result};render();g3Remember();
+      }
+      function g3Command(command){
+        if(command==='import'){g3Import();return;}
+        if(command==='select-model'||command==='select-glass'){g3.selected=command==='select-model'?'model':'glass';openMenu('layers');render();return;}
+        if(command==='undo'||command==='redo'){g3Undo(command==='redo');return;}
+        if(command==='delete'){if(!g3.model||g3.phase!=='edit')return;requestConfirmation('删除「立体小树」？','从当前玻璃内雕工程移除模型，玻璃体保留；删除后可撤销。','删除',()=>{if(g3Active())g3Change(()=>{g3.model=false;});},$('#g3-delete'));return;}
+        if(command==='center'){g3Change(()=>{g3.x=0;g3.y=0;g3.z=g3.h/2;});return;}
+        if(command==='orbit'||command==='move'){g3.tool=command;render();return;}
+        if(command==='glass'){g3.glass=!g3.glass;render();return;}
+        if(command==='fit'){g3.zoom=100;g3.yaw=.65;g3.pitch=.32;g3.view='iso';render();return;}
+        if(command==='zoom-in'||command==='zoom-out'){g3.zoom=Math.max(50,Math.min(180,g3.zoom+(command==='zoom-in'?10:-10)));render();return;}
+        if(command==='edit'){g3Stop();g3.phase='edit';g3.planRevision=null;g3.progress=100;g3.tool='orbit';render();g3Remember();return;}
+        if(command==='preview'){
+          if(!g3Check().ok)return;
+          if(g3.phase==='edit'){g3.phase='preview';g3.tool='orbit';g3.planRevision=g3.revision;g3.progress=100;g3.slice=g3.h;render();g3Remember();feedback('内雕点阵与顺序示意 · 不是实际 CAM 产物');return;}
+          const plan={format:'cavo-glass-interaction-preview',prototype:true,physicalMachine:false,sourceRevision:g3.planRevision,unit:'mm',coordinateSystem:'right-handed-Z-up',materialMm:[g3.w,g3.d,g3.h],points:g3Points().map(p=>p.map(v=>Math.round(v*1000)/1000)),note:'Illustrative points only; not a CAM result, machine profile or executable job.'};
+          const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='glass-preview-demo.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);feedback('已导出交互预览 JSON · 不可用于设备加工');return;
+        }
+        if(command==='play'){
+          if(g3.playing){g3Stop();render();return;}if(g3.phase!=='preview')return;if(g3.progress>=100)g3.progress=0;g3.playing=true;
+          g3Timer=setInterval(()=>{if(!g3Active()||state.view!=='studio'||g3.phase!=='preview'){g3Stop();return;}g3.progress=Math.min(100,g3.progress+2);if(g3.progress===100)g3Stop();g3Render();icons();},90);g3Render();icons();
+        }
+      }
+      $$('[data-g3]').forEach(b=>b.addEventListener('click',()=>{g3Command(b.dataset.g3);icons();}));
+      $$('[data-g3-field]').forEach(el=>el.addEventListener('change',()=>{const n=Number(el.value),min=Number(el.min),max=Number(el.max);if(!el.value||!Number.isFinite(n)||n<min||n>max){feedback('请输入 '+min+' 到 '+max+' 之间的数值。');render();return;}g3Change(()=>{g3[el.dataset.g3Field]=n;});}));
+      $('#g3-model-w').addEventListener('change',e=>{const n=Number(e.target.value);if(!Number.isFinite(n)||n<3||n>66){render();return;}g3Change(()=>{g3.scale=n/30*100;});});
+      $$('[data-g3-view]').forEach(b=>b.addEventListener('click',()=>{g3.view=b.dataset.g3View;g3.yaw=g3.view==='front'?0:.65;g3.pitch=g3.view==='top'?Math.PI/2:g3.view==='front'?0:.32;render();}));
+      $('#g3-slice').addEventListener('input',e=>{g3.slice=Number(e.target.value);g3Render();});$('#g3-progress').addEventListener('input',e=>{g3Stop();g3.progress=Number(e.target.value);g3Render();icons();});
+      $('#g3-art').addEventListener('pointerdown',e=>{if(e.button!==0)return;g3Drag={pointer:e.pointerId,x:e.clientX,y:e.clientY,yaw:g3.yaw,pitch:g3.pitch,ox:g3.x,oy:g3.y,before:g3Snapshot(),changed:false};e.currentTarget.setPointerCapture(e.pointerId);});
+      $('#g3-art').addEventListener('pointermove',e=>{
+        if(!g3Drag||g3Drag.pointer!==e.pointerId)return;const dx=e.clientX-g3Drag.x,dy=e.clientY-g3Drag.y;
+        if(g3.tool==='move'&&g3.phase==='edit'&&g3.model){const factor=100/Math.max(200,$('#g3-stage').clientWidth);g3.x=Math.max(-150,Math.min(150,Math.round((g3Drag.ox+(dx*Math.cos(g3.yaw)+dy*Math.sin(g3.yaw))*factor)*10)/10));g3.y=Math.max(-150,Math.min(150,Math.round((g3Drag.oy+(-dx*Math.sin(g3.yaw)+dy*Math.cos(g3.yaw))*factor)*10)/10));g3.selected='model';g3Drag.changed=true;}
+        else{g3.yaw=g3Drag.yaw+dx*.008;g3.pitch=Math.max(-.65,Math.min(1.57,g3Drag.pitch+dy*.006));g3.view='custom';}g3Render();
+      });
+      function g3EndDrag(e,cancel=false){if(!g3Drag||g3Drag.pointer!==e.pointerId)return;const drag=g3Drag;g3Drag=null;if(cancel)Object.assign(g3,drag.before);else if(drag.changed&&JSON.stringify(drag.before)!==JSON.stringify(g3Snapshot())){g3.history.push(drag.before);g3.history=g3.history.slice(-30);g3.future=[];g3.revision++;g3.planRevision=null;g3Remember();}render();}
+      $('#g3-art').addEventListener('pointerup',e=>g3EndDrag(e));$('#g3-art').addEventListener('pointercancel',e=>g3EndDrag(e,true));$('#g3-art').addEventListener('wheel',e=>{e.preventDefault();g3.zoom=Math.max(50,Math.min(180,g3.zoom+(e.deltaY>0?-5:5)));g3Render();},{passive:false});
+      $('#g3-art').addEventListener('contextmenu',e=>{e.preventDefault();g3.selected='model';openMenu('layers');feedback('对象操作在左侧，可删除、调整或撤销。');});
+      root.addEventListener('keydown',e=>{
+        if(!g3Active()||state.view!=='studio'||e.target.closest('input,textarea,select,[contenteditable="true"]')||!$('#cv-confirm-overlay').hidden||!$('#cv-device-overlay').hidden)return;
+        if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();g3Undo(e.shiftKey);}
+        else if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();g3Command('delete');}
+      });
+      g3Restore(window.openai?.widgetState);
+      window.addEventListener('openai:set_globals',e=>{const saved=e.detail?.globals?.widgetState,data=saved?.privateContent?.glass;if(!g3Drag&&data&&g3Keys.some(k=>data[k]!==g3[k])){g3Stop();g3Restore(saved);g3.phase='edit';g3.planRevision=null;g3.history=[];g3.future=[];render();}});
+      if(globalThis.ResizeObserver){const glassObserver=new ResizeObserver(g3Draw);glassObserver.observe($('#g3-stage'));}
+
+      $('#cv-prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&g3Active()){e.preventDefault();g3AI();}});
       $('.cv-app').append($('.cv-appearance'));
-      render();openMenu('ai');
+      render();g3Open();
       if(globalThis.ResizeObserver){const observer=new ResizeObserver(()=>{drawRulers();root.style.setProperty('--cv-footer-height',$('.cv-status').offsetHeight+'px');});observer.observe($('#cv-bed'));observer.observe($('.cv-status'));}else window.addEventListener('resize',drawRulers);
     })();
   </script>
