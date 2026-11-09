@@ -4,7 +4,7 @@
 
 2026-11-09 UI 实施边界：当前实现称为 maker-desktop v3.1。首页、整体交互骨架和最小铭牌竖向闭环已经完成原型确认并获准实现。本期按“新建空白铭牌或打开真实社区工程 -> 设备底板照片与毫米画布 -> 文字/图案/图片编辑 -> 材料与 CAM 参数 -> maker-sdk 同源预览和产物 -> IoT 下载/装载/启动 -> 单一设备权威进度与结果”推进。两个 3D 场景仍只作设计示意，不进入本期实现或验收。重构前完整旧 Qt 实现已废弃并归档于 [`past/v2/`](../../../past/v2/README.md)，不参与当前构建或验收。
 
-共享视觉规则统一引用 [`docs/design/ui/README.md`](../../design/ui/README.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
+共享视觉规则统一引用 [`docs/design/ui/视觉与交互准则.md`](../../design/ui/视觉与交互准则.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
 
 maker-desktop v3.1 必须严格复现已批准的 `docs/design/ui/prototype.html`，不得自行改变视觉语言；Qt 可复用输入、布局和 Scene Graph 等基础能力，但所有应用内可见控件必须使用自绘外观，禁止暴露 Qt 或系统默认皮肤。
 
