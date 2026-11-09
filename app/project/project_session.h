@@ -84,6 +84,7 @@ signals:
     void sceneChanged();
     void projectChanged(qulonglong revision);
     void commandFailed(const QString &code, const QString &message);
+    void camGenerationFailed(const QString &message);
     void camGenerated(const QString &planId, const QString &artifactHash,
                       bool physicalMachine, const QString &validation,
                       const QString &jobPath, const QString &jobMime,

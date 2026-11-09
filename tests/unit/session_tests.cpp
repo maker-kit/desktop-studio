@@ -387,6 +387,7 @@ private slots:
     void assetServiceTransfersVerifiedArtifacts();
     void appControllerDownloadsVerifiedPhotoBackground();
     void appControllerInvalidatesPlacementAcrossProjects();
+    void appControllerCamRecoversAndGeneratesRoundedNameplate();
     void appControllerRejectsInvalidLocalArchive();
     void realIotCameraAndJobFlow();
     void deviceJobFlowFollowsAuthoritativeStates();
@@ -841,6 +842,75 @@ void SessionTests::appControllerInvalidatesPlacementAcrossProjects()
     QTRY_COMPARE_WITH_TIMEOUT(app.project()->projectRoot(), secondRoot, 10000);
     QVERIFY(!app.layout()->locked());
     QVERIFY(!app.process()->canStart());
+}
+
+void SessionTests::appControllerCamRecoversAndGeneratesRoundedNameplate()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::shell::AppController app;
+    if (!app.project()->sdkAvailable())
+        QSKIP("maker-sdk release library is unavailable");
+    QSignalSpy failures(app.project(), &cavo::project::ProjectSession::commandFailed);
+
+    QVERIFY(app.project()->createProject(directory.filePath(QStringLiteral("cam-nameplate"))));
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 1ULL, 10000);
+    app.layout()->setPhoto(QStringLiteral("CAM test fixture"), true);
+    app.layout()->addMaterial();
+    app.layout()->confirmPlacement();
+    QVERIFY(app.layout()->locked());
+
+    // An empty project must leave the generating state and allow a corrected retry.
+    app.generateCam();
+    QTRY_COMPARE_WITH_TIMEOUT(failures.size(), 1, 5000);
+    QCOMPARE(app.process()->state(), QStringLiteral("unavailable"));
+    QVERIFY(app.process()->statusLabel().contains(QStringLiteral("no output operations")));
+    QVERIFY(!app.process()->canStart());
+
+    app.addRectangle();
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 2ULL, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->sceneObjects().size(), 1, 5000);
+    app.addMountainPattern();
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 3ULL, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->sceneObjects().size(), 2, 5000);
+
+    app.generateCam();
+    QTRY_VERIFY_WITH_TIMEOUT(app.process()->state() != QStringLiteral("generating"), 5000);
+    QVERIFY2(app.process()->state() == QStringLiteral("ready"),
+             qPrintable(app.process()->statusLabel()));
+    QCOMPARE(failures.size(), 1);
+    QVERIFY(!app.process()->physicalMachine());
+    QCOMPARE(app.process()->validation(), QStringLiteral("virtual-runtime-only"));
+    QVERIFY(app.process()->canStart());
+    QVERIFY(!app.process()->previewSegments().isEmpty());
+    const auto firstPlan = app.process()->planId();
+    const auto firstJob = app.process()->jobPath();
+    QVERIFY(firstPlan.startsWith(QStringLiteral("sha256:")));
+    QFile job(firstJob);
+    QVERIFY(job.open(QIODevice::ReadOnly));
+    const auto bytes = job.readAll();
+    QVERIFY(bytes.startsWith("; Cavo virtual runtime profile"));
+    QCOMPARE(bytes.size(), app.process()->jobSizeBytes());
+    job.close();
+
+    const auto objectId = app.project()->sceneObjects().first().toMap()
+                              .value(QStringLiteral("id")).toString();
+    app.moveSceneObject(objectId, 1.0, 0.0);
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 4ULL, 5000);
+    QCOMPARE(app.process()->state(), QStringLiteral("stale"));
+    QVERIFY(!app.process()->canStart());
+    QVERIFY(app.process()->previewSegments().isEmpty());
+    QVERIFY(!QFileInfo::exists(firstJob));
+
+    app.generateCam();
+    QTRY_COMPARE_WITH_TIMEOUT(app.process()->state(), QStringLiteral("ready"), 5000);
+    QVERIFY(app.process()->planId() != firstPlan);
+    QVERIFY(app.process()->jobPath() != firstJob);
+    QVERIFY(QFileInfo(app.process()->jobPath()).size() > 0);
+    QCOMPARE(failures.size(), 1);
+    app.beginProcessEdit();
+    QVERIFY(!app.process()->canStart());
+    QVERIFY(app.process()->jobPath().isEmpty());
 }
 
 void SessionTests::realIotCameraAndJobFlow()

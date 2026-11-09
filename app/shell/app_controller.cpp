@@ -80,6 +80,8 @@ AppController::AppController(QObject *parent)
     });
     connect(&m_project, &project::ProjectSession::camGenerated,
             &m_process, &process::ProcessSession::markReady);
+    connect(&m_project, &project::ProjectSession::camGenerationFailed,
+            &m_process, &process::ProcessSession::setUnavailable);
     connect(&m_project, &project::ProjectSession::commandFailed, this,
             [this](const QString &, const QString &message) {
         if (m_workflow == Workflow::CommunityImporting

@@ -321,6 +321,8 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     const auto hostRequestId = m_hostRequests.take(requestId);
     if (!ok) {
         setStatusMessage(message);
+        if (pending == QStringLiteral("cam"))
+            emit camGenerationFailed(message);
         if (!hostRequestId.isEmpty())
             emit hostOperationFinished(hostRequestId, false, code, message, {});
         emit commandFailed(code, message);
