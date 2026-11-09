@@ -537,7 +537,7 @@
           <section id="g3-preview-info" hidden><div class="g3-preview-summary"><div><span>预览点数</span><strong id="g3-point-count">—</strong></div><div><span>点序示意</span><strong>由低到高</strong></div><div><span>来源版本</span><strong id="g3-plan-version">—</strong></div></div><div class="g3-scrub"><label for="g3-slice">剖切高度 Z<span id="g3-slice-value">80 mm</span></label><input id="g3-slice" type="range" min="0" max="80" step="1" value="80"></div><p class="g3-note">点阵与顺序用于体验预览交互，不是实际 CAM 结果。</p></section>
           </section>
         </div>
-        <div class="g3-primary-foot"><button class="cursor-interaction" data-g3="edit" id="g3-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>返回编辑</button><button class="cv-primary cursor-interaction" data-g3="preview" id="g3-preview"><i data-lucide="scan-line" aria-hidden="true"></i><span id="g3-preview-label">内雕预览</span></button><small>交互草案 · 无设备执行</small></div>
+        <div class="g3-primary-foot" hidden><button class="cursor-interaction" data-g3="edit" id="g3-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>返回编辑</button><button class="cv-primary cursor-interaction" data-g3="preview" id="g3-preview"><i data-lucide="scan-line" aria-hidden="true"></i><span id="g3-preview-label">加工预览</span></button></div>
       </aside>
       <aside class="cv-inspector" aria-label="对象编辑与加工面板">
         <div class="cv-inspector-tabs" role="tablist" aria-label="画布编辑与加工">
@@ -620,7 +620,7 @@
       </section>
     </div>
     <div class="cv-confirm-overlay" id="cv-confirm-overlay" hidden><section class="cv-device-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cv-confirm-title" aria-describedby="cv-confirm-description"><h2 id="cv-confirm-title">确认操作</h2><p id="cv-confirm-description"></p><div class="cv-confirm-actions"><button class="cursor-interaction" id="cv-confirm-cancel">取消</button><button class="cursor-interaction cv-confirm-destructive" id="cv-confirm-accept">删除</button></div></section></div>
-    <footer class="cv-status"><span><b>设计提案</b> · 交互均为本地示意</span><span id="cv-feedback" aria-live="polite">左侧 AI 对话 · 右侧画布属性</span></footer>
+    <div id="cv-feedback" class="cv-sr-only" aria-live="polite"></div>
   </div>
   <script>
     (()=>{
@@ -831,7 +831,7 @@
       }
       function render(){
         const palette=palettes[state.color];
-        $('#cv-home').hidden=state.view!=='home';$('#cv-community-page').hidden=state.view!=='community';$('#cv-recents-page').hidden=state.view!=='recents';$('#cv-workspace').hidden=state.view!=='studio';root.style.setProperty('--cv-footer-height',$('.cv-status').offsetHeight+'px');
+        $('#cv-home').hidden=state.view!=='home';$('#cv-community-page').hidden=state.view!=='community';$('#cv-recents-page').hidden=state.view!=='recents';$('#cv-workspace').hidden=state.view!=='studio';root.style.setProperty('--cv-footer-height','0px');
         $('[data-action="lock"]').setAttribute('aria-pressed',String(state.locked));
         $$('[data-action="photo"]').forEach(b=>b.setAttribute('aria-pressed',String(state.photo)));
         $('[data-action="lock"]').setAttribute('aria-label',state.locked?'解锁宽高比例':'锁定宽高比例');
@@ -1110,6 +1110,7 @@
             function inspector(name){state.inspectorTab=name;render();}
       function syncInspector(){
         const processing=state.inspectorTab==='process';
+        $('.g3-primary-foot').hidden=!processing;$('.cv-inspector-foot').hidden=!processing;
         $$('[data-inspector-tab]').forEach(b=>b.setAttribute('aria-selected',String((b.dataset.inspectorTab==='process')===processing)));
         $('#g3-edit-panel').hidden=processing;$('#g3-process-panel').hidden=!processing;
         $('#cv-properties').hidden=processing;$('#cv-template-editor').hidden=npActive();$('#np-object-editor').hidden=!npActive();
@@ -1203,7 +1204,7 @@
         $$('[data-g3="import"],[data-g3="center"],[data-g3="move"]').forEach(b=>b.disabled=preview);$('[data-g3="move"]').disabled=preview||!g3.model;
         $('[data-g3="undo"]').disabled=preview||!g3.history.length;$('[data-g3="redo"]').disabled=preview||!g3.future.length;$$('[data-g3="orbit"],[data-g3="move"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.g3===g3.tool)));$('[data-g3="glass"]').setAttribute('aria-pressed',String(g3.glass));
         $('#g3-empty').hidden=g3.model;$('#g3-stage-title').textContent=preview?'内雕预览':'玻璃内雕';$('#g3-stage-subtitle').textContent=g3.w+' × '+g3.d+' × '+g3.h+' mm';$('#g3-zoom-value').textContent=g3.zoom+'%';$('#g3-view-help').textContent=g3.tool==='move'&&!preview?'拖动移动模型 · Z 高度在右侧调整':'拖动旋转视角 · 滚轮缩放';
-        $('#g3-check-text').textContent=check.text;$('#g3-check').dataset.error=String(!check.ok&&!check.empty);$('#g3-preview').disabled=!check.ok;$('#g3-preview-label').textContent=preview?'导出预览计划':'内雕预览';$('#g3-preview-info').hidden=!preview;$('#g3-back').hidden=!preview;$('#g3-playback').hidden=!preview;
+        $('#g3-check-text').textContent=check.text;$('#g3-check').dataset.error=String(!check.ok&&!check.empty);$('#g3-preview').disabled=!check.ok;$('#g3-preview-label').textContent=preview?'导出预览计划':'加工预览';$('#g3-preview-info').hidden=!preview;$('#g3-back').hidden=!preview;$('#g3-playback').hidden=!preview;
         $('#g3-point-count').textContent=g3Points().length.toLocaleString();$('#g3-plan-version').textContent='r'+g3.planRevision;$('#g3-slice').max=g3.h;$('#g3-slice').value=g3.slice;$('#g3-slice-value').textContent=g3.slice+' mm';$('#g3-progress').value=g3.progress;$('#g3-progress-value').textContent=g3.progress+'%';$('#g3-play').setAttribute('aria-label',g3.playing?'暂停点序预览':'播放点序预览');$('#g3-play').innerHTML='<i data-lucide="'+(g3.playing?'pause':'play')+'" aria-hidden="true"></i>';
         $$('[data-g3-view]').forEach(b=>b.setAttribute('aria-pressed',String(g3.view===b.dataset.g3View)));
         $('#cv-ai-intro').textContent='可以直接调整小树，也可以在这里描述想要的变化。';$('#cv-user-message').textContent=g3.chat?.user||'把小树缩小一点，放到玻璃中心';$('#cv-ai-result').textContent=g3.chat?.result||'本轮用本地规则演示 AI 与画布协作，未调用模型。';
@@ -1263,7 +1264,7 @@
       $('#cv-prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&g3Active()){e.preventDefault();g3AI();}});
       $('.cv-app').append($('.cv-appearance'));
       render();g3Open();
-      if(globalThis.ResizeObserver){const observer=new ResizeObserver(()=>{drawRulers();root.style.setProperty('--cv-footer-height',$('.cv-status').offsetHeight+'px');});observer.observe($('#cv-bed'));observer.observe($('.cv-status'));}else window.addEventListener('resize',drawRulers);
+      if(globalThis.ResizeObserver){const observer=new ResizeObserver(drawRulers);observer.observe($('#cv-bed'));}else window.addEventListener('resize',drawRulers);
     })();
   </script>
 </div>
