@@ -124,7 +124,6 @@
     @container(max-width:360px){#cavo-design .cv-toolbar-extra,#cavo-design .cv-toolbar-state{display:none}#cavo-design .cv-tools-overflow{display:block}}
     @media(pointer:coarse){#cavo-design .cv-canvas-toolbar .cv-toolbar-divider{margin:0}#cavo-design .cv-tools-overflow summary{min-width:36px;min-height:44px}}
     #cavo-design .cv-tool-popup:before{content:'';position:absolute;top:0;bottom:0;left:-7px;width:7px}
-    #cavo-design .cv-tool-popup.cv-art-popup{width:224px;padding:10px}
     #cavo-design .cv-art-tabs{display:flex;gap:4px;border-bottom:1px solid var(--cv-line);padding-bottom:7px;margin-bottom:10px}
     #cavo-design .cv-art-tabs button{flex:1;width:auto;min-height:32px;padding:6px 10px;font-size:12px;flex-direction:row}
     #cavo-design .cv-art-tabs button[aria-selected=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
@@ -478,7 +477,7 @@
     </section>
     <div class="cv-workspace" id="cv-workspace" role="tabpanel" aria-labelledby="cv-project-studio">
       <nav class="cv-rail" aria-label="一级工具菜单">
-        <button class="cursor-interaction" data-group="shape" aria-label="图形" aria-expanded="false" aria-controls="cv-tool-popup"><i data-lucide="shapes" aria-hidden="true"></i></button>
+        <button class="cursor-interaction" data-group="shape" aria-label="图形" data-rail-hint="图形" aria-expanded="false" aria-controls="cv-flyout"><i data-lucide="shapes" aria-hidden="true"></i></button>
         <button class="cursor-interaction" data-group="image" aria-label="图片" aria-expanded="false" aria-controls="cv-tool-popup"><i data-lucide="image" aria-hidden="true"></i></button>
         <button class="cursor-interaction" data-group="text" aria-label="文字" aria-expanded="false" aria-controls="cv-tool-popup"><i data-lucide="type" aria-hidden="true"></i></button>
         <hr>
@@ -506,6 +505,7 @@
         <div class="cv-flyout-heading"><span id="cv-flyout-title">AI 助手</span><button class="cursor-interaction" data-action="close-menu" aria-label="收起二级面板"><i data-lucide="panel-left-close" aria-hidden="true"></i></button></div>
         <div class="cv-secondary-scroll">
           <div id="cv-flyout-items" hidden></div>
+          <div id="cv-art-picker" hidden></div>
 
 
           <section class="cv-ai-page" id="cv-ai" aria-label="AI 对话">
@@ -757,7 +757,7 @@
       const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null,assembly:null};
       const closedProjects=new Set();
       const projectFields=['inspectorTab','preview','moved','canRedo','photo','zoom','locked','homePrompt'];
-      const floatingGroups=['shape','image','text'];
+      const floatingGroups=['image','text'];
       let popupOpenTimer=null,popupCloseTimer=null;
       const palettes={blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
       const groups={shape:{title:'图形',items:[['minus','直线','L'],['square','矩形','R'],['circle','圆形','C'],['hexagon','多边形',''],['star','星形','']]},image:{title:'图片',items:[['image-plus','导入图片',''],['sliders-horizontal','图片调整',''],['scan-line','提取轮廓','']]},text:{title:'文字',items:[['type','添加文字','T'],['case-sensitive','字体与排版','']]},layers:{title:'对象',items:[['type','MAKE ROOM',''],['mountain','山形图案',''],['image','设备参考底图','']]}};
@@ -843,7 +843,7 @@
         if(current?.kind==='shape')npCommit(()=>{current.shape=shape;current.text=label;});
         else if(np.objects.length<12)npCommit(()=>{const o={id:'np-'+Date.now()+'-'+(++npCounter),kind:'shape',shape,text:label,x:143,y:103,w:40,angle:0};np.objects.push(o);np.selected=o.id;});
         else feedback('本轮原型最多添加 12 个内容对象。');
-        buildArtPicker($('#cv-tool-popup'));icons();
+        buildArtPicker($('#cv-art-picker'));icons();
       }
       function buildArtPicker(container){
         container.replaceChildren();
@@ -977,7 +977,7 @@
           b.append(t,k);if(floating)b.setAttribute('aria-pressed',String(state.selectedTool===label));
           b.addEventListener('click',()=>{state.selectedTool=label;if(npActive()){
             if(label==='添加文字')npAdd('text');
-            else if(label==='添加图案'){openPopup('shape');return;}
+            else if(label==='添加图案'){openMenu('shape');return;}
             else if(label==='字体与排版'){if(np.phase==='edit'){openMenu('layers');$('#np-text').focus();feedback('在右侧编辑面板修改文字内容与尺寸。');}else feedback('请先返回编辑。');}
             else feedback('本轮先体验文字和示例山形图案；「'+label+'」尚未展开。');
           }else{feedback('已选择「'+label+'」· 入口交互示意');$('#cv-mode').textContent=label;}if(floating)closePopup(true);});
@@ -987,13 +987,13 @@
       function openPopup(name){
         clearPopupTimers();
         const group=groups[name];state.popup=name;const popup=$('#cv-tool-popup');popup.hidden=false;popup.setAttribute('aria-label',group.title+'工具');
-        popup.classList.toggle('cv-art-popup',name==='shape');if(name==='shape')buildArtPicker(popup);else buildItems(popup,group,true);const trigger=$('[data-group="'+name+'"]');popup.style.top=Math.max(5,Math.min(trigger.offsetTop,$('.cv-rail').clientHeight-popup.offsetHeight-8))+'px';syncGroups();
+        buildItems(popup,group,true);const trigger=$('[data-group="'+name+'"]');popup.style.top=Math.max(5,Math.min(trigger.offsetTop,$('.cv-rail').clientHeight-popup.offsetHeight-8))+'px';syncGroups();
       }
       function openMenu(name){
         if(name==='layers'){state.inspectorTab='edit';render();return;}
         const group=groups[name];if(!group&&name!=='ai')return;closePopup();state.menu=name;$('#cv-flyout').hidden=false;$('.cv-workspace').classList.remove('cv-secondary-closed');
         $('#cv-flyout-title').textContent=name==='ai'?'AI 助手':group.title;$('#cv-flyout').setAttribute('aria-label',(name==='ai'?'AI 对话':group.title)+'二级面板');
-        $('#cv-ai').hidden=name!=='ai';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai';if(group)buildItems($('#cv-flyout-items'),group,false);syncGroups();g3Render();icons();
+        $('#cv-ai').hidden=name!=='ai';$('#cv-art-picker').hidden=name!=='shape';$('#np-object-editor').hidden=!(npActive()&&name==='layers'&&np.phase==='edit');$('#cv-flyout-items').hidden=name==='ai'||name==='shape';if(name==='shape')buildArtPicker($('#cv-art-picker'));else if(group)buildItems($('#cv-flyout-items'),group,false);syncGroups();g3Render();icons();
       }
       function tab(name){state.tab=name;state.inspectorTab=name==='process'?'process':'edit';}
       function drawRulers(){
@@ -1030,7 +1030,7 @@
         $('#cv-user-message').textContent=state.homePrompt||'把图案整体往下移一点';
         $('#cv-ai-result').textContent=state.moved?'已向下移动 3 mm · 可撤销（编辑示意）':state.canRedo?'已撤销示意编辑 · 可重做':state.homePrompt?'当前画布为预设铭牌示例，本稿未调用模型生成。':'点击发送，查看画布编辑示意。';
         $('#cv-bed').classList.toggle('cv-preview',state.preview);$('#cv-engraving').style.transform=state.moved?'translateY(12px)':'';$('.cv-selection').style.transform=state.moved?'translateY(12px)':'';$('#cv-position-y').textContent=state.moved?'28.0':'25.0';$('#cv-reference').style.opacity=state.photo?'1':'.08';$('#cv-zoom-value').textContent=state.zoom+'%';$('.cv-bed-art').style.transform='scale('+(state.zoom/100)+')';
-        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();syncInspector();a3Render();if(state.popup==='shape')buildArtPicker($('#cv-tool-popup'));
+        $('#cv-preview-label').textContent=state.preview?'返回编辑':'加工预览';$('#cv-bed-tag').textContent=state.preview?'路径显示示意 · 非实际 CAM 产物':'参考底图 · 不参与加工';$('#cv-mode').textContent=state.preview?'加工路径预览':'已选择 1 个对象';npRender();drawRulers();g3Render();syncInspector();a3Render();if(state.menu==='shape')buildArtPicker($('#cv-art-picker'));
       }
       function openProject(project){
         closedProjects.delete(project);
@@ -1168,7 +1168,7 @@
         const o=npSelected();
         if(command==='undo'||command==='redo'){npUndo(command==='redo');return;}
         if(command==='add-text'){npAdd('text');return;}
-        if(command==='add-logo'){openPopup('shape');return;}
+        if(command==='add-logo'){openMenu('shape');return;}
         if(np.phase!=='edit')return;
         if(command==='edit'&&o?.kind==='text'){openMenu('layers');$('#np-text').focus();$('#np-text').select();return;}
         if(!o)return;
@@ -1246,7 +1246,7 @@
           case'open':npOpen();break;
           case'capture':npCapture();break;
           case'add-text':npAdd('text');break;
-          case'add-logo':openPopup('shape');break;
+          case'add-logo':openMenu('shape');break;
           case'delete':canvasCommand('delete');break;
           case'edit':if(!npBusy()){state.inspectorTab='edit';np.phase='edit';np.previewRevision=null;np.confirmed=false;np.error='';render();npRemember();}break;
           case'stop':if(npBusy()){clearInterval(npTimer);clearTimeout(npTimer);npTimer=null;np.phase='stopped';np.previewRevision=null;np.confirmed=false;render();icons();feedback('模拟作业已停止 · 修改后需重新预览');npRemember();}break;
@@ -1383,7 +1383,7 @@
       }
       function g3Render(){
         const active=g3Active();root.classList.toggle('g3-mode',active);$('.cv-canvas').hidden=active;$('.cv-inspector').hidden=active;$('#g3-canvas').hidden=!active;$('#g3-inspector').hidden=!active;$('#g3-objects').hidden=!active;
-        $$('.cv-rail [data-group]').filter(b=>floatingGroups.includes(b.dataset.group)).forEach(b=>{b.hidden=active;});
+        $$('.cv-rail [data-group]').filter(b=>['shape',...floatingGroups].includes(b.dataset.group)).forEach(b=>{b.hidden=active;});
         if(!active){g3Stop();return;}
         const preview=g3.phase==='preview',check=g3Check();$('#g3-edit-warning').hidden=check.ok||check.empty;$('#g3-edit-warning').textContent=check.text;$('#cv-flyout-items').hidden=state.menu==='ai'||state.menu==='layers';$('#np-object-editor').hidden=true;
         $('#g3-model-row').hidden=!g3.model;$('#g3-delete').hidden=!g3.model||preview;$('#g3-model-fields').hidden=!g3.model||g3.selected!=='model';$('#g3-left-help').hidden=g3.model&&g3.selected==='model';$('#g3-glass-fields').hidden=g3.selected!=='glass';$('#g3-left-help').textContent=g3.selected==='glass'?'玻璃体作为定位参考，不参与内雕。':'添加示例模型后，可调整位置、尺寸与旋转。';$('#g3-material-summary').textContent='透明玻璃 · '+g3.w+' × '+g3.d+' × '+g3.h+' mm';
@@ -1549,7 +1549,7 @@
       }
       function a3Render(){
         const active=a3Active();root.classList.toggle('a3-mode',active);$('#a3-canvas').hidden=!active;$('#a3-inspector').hidden=!active;if(!active){a3Stop();return;}
-        $('#a3-view-controls').hidden=a3.mode==='layout';$('.cv-canvas').hidden=true;$('.cv-inspector').hidden=true;$('#g3-canvas').hidden=true;$('#g3-inspector').hidden=true;$$('.cv-rail [data-group]').filter(b=>floatingGroups.includes(b.dataset.group)).forEach(b=>{b.hidden=true;});
+        $('#a3-view-controls').hidden=a3.mode==='layout';$('.cv-canvas').hidden=true;$('.cv-inspector').hidden=true;$('#g3-canvas').hidden=true;$('#g3-inspector').hidden=true;$$('.cv-rail [data-group]').filter(b=>['shape',...floatingGroups].includes(b.dataset.group)).forEach(b=>{b.hidden=true;});
         const processing=state.inspectorTab==='process',preview=a3.phase==='preview',part=a3FlatParts().find(p=>p.id===a3.selected),side=part?.kind==='leg',beam=part?.kind==='beam';
         $('#a3-edit-panel').hidden=processing;$('#a3-process-panel').hidden=!processing;$('#a3-process-foot').hidden=!processing;$('#a3-dimensions').hidden=!!(side||beam);$('#a3-leg-fields').hidden=!side;$('#a3-beam-fields').hidden=!beam;$('#a3-height-label').hidden=part?.id==='top';
         $$('[data-a3-part]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.a3Part===(a3.selected||'all'))));if(side)$('#a3-legs-group').open=true;if(beam)$('#a3-beams-group').open=true;
@@ -1623,7 +1623,7 @@
       if(globalThis.ResizeObserver){const tableObserver=new ResizeObserver(a3Draw);tableObserver.observe($('#a3-stage'));}
 
       $('.cv-app').append($('.cv-appearance'));
-      render();npOpen();openPopup('shape');
+      render();npOpen();openMenu('shape');
       if(globalThis.ResizeObserver){const observer=new ResizeObserver(drawRulers);observer.observe($('#cv-bed'));}else window.addEventListener('resize',drawRulers);
     })();
   </script>
