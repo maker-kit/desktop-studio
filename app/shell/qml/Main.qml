@@ -115,8 +115,8 @@ ApplicationWindow {
     }
 
     function openPatternPicker() {
-        artworkPicker.currentTab = "pattern"
-        openFloatingMenu("shape", shapeRailButton.y + 2)
+        closeFloatingMenu()
+        secondaryPanel = "shape"
     }
 
     function showPublishDialog() {
@@ -140,8 +140,7 @@ ApplicationWindow {
         id: floatingCloseTimer
         interval: 180
         onTriggered: {
-            if (!floatingHover.hovered && !shapeRailButton.hovered
-                && !imageRailButton.hovered && !textRailButton.hovered)
+            if (!floatingHover.hovered && !imageRailButton.hovered && !textRailButton.hovered)
                 floatingMenu = ""
         }
     }
@@ -165,8 +164,8 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; enabled: app.project.dirty; onActivated: app.project.saveProject() }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && app.project.canUndo; onActivated: app.project.undo() }
     Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && app.project.canRedo; onActivated: app.project.redo() }
-    Shortcut { sequences: ["Meta+J", "Ctrl+J"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: secondaryPanel = secondaryPanel === "ai" ? "" : "ai" }
-    Shortcut { sequences: ["Meta+2", "Ctrl+2"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("shape", shapeRailButton.y + 2) }
+    Shortcut { sequences: ["Meta+J", "Ctrl+J"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: { closeFloatingMenu(); secondaryPanel = secondaryPanel === "ai" ? "" : "ai" } }
+    Shortcut { sequences: ["Meta+2", "Ctrl+2"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openPatternPicker() }
     Shortcut { sequences: ["Meta+3", "Ctrl+3"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("image", imageRailButton.y + 2) }
     Shortcut { sequences: ["Meta+4", "Ctrl+4"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("text", textRailButton.y + 2) }
     Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: inspectorTab = "edit" }
@@ -507,9 +506,13 @@ ApplicationWindow {
                             iconName: "shapes"
                             text: "图形"
                             showToolTip: false
-                            active: floatingMenu === "shape"
-                            onHoveredChanged: hovered ? scheduleFloatingMenu("shape", y + 2) : closeFloatingMenuSoon()
-                            onClicked: openFloatingMenu("shape", y + 2)
+                            active: secondaryPanel === "shape"
+                            onClicked: {
+                                if (secondaryPanel === "shape")
+                                    secondaryPanel = ""
+                                else
+                                    openPatternPicker()
+                            }
                         }
                         RailButton {
                             id: imageRailButton
@@ -535,6 +538,7 @@ ApplicationWindow {
                         Rectangle { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 6; Layout.bottomMargin: 6; width: 26; height: 1; color: Theme.border }
                         RailButton {
                             id: aiRailButton
+                            objectName: "aiToolButton"
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "sparkles"
                             text: "AI 助手"
@@ -558,9 +562,9 @@ ApplicationWindow {
                 }
 
                 Rectangle {
-                    id: aiPanel
-                    objectName: "aiPanel"
-                    visible: secondaryPanel === "ai"
+                    id: secondaryPanelView
+                    objectName: "secondaryPanelView"
+                    visible: secondaryPanel === "ai" || secondaryPanel === "shape"
                     Layout.preferredWidth: visible ? 244 : 0
                     Layout.fillHeight: true
                     color: Theme.surface
@@ -576,14 +580,15 @@ ApplicationWindow {
                             Layout.preferredHeight: 57
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
-                            Text { text: "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
+                            Text { text: secondaryPanel === "shape" ? "图形" : "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
                             Item { Layout.fillWidth: true }
                             Button {
-                                id: closeAiPanelButton
+                                id: closeSecondaryPanelButton
+                                objectName: "closeSecondaryPanel"
                                 implicitWidth: 32
                                 implicitHeight: 32
                                 onClicked: secondaryPanel = ""
-                                background: Rectangle { radius: 7; color: closeAiPanelButton.hovered ? Theme.surfaceHover : "transparent" }
+                                background: Rectangle { radius: 7; color: closeSecondaryPanelButton.hovered ? Theme.surfaceHover : "transparent" }
                                 contentItem: Item { StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 16; height: 16 } }
                                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                             }
@@ -591,11 +596,33 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 
                         StudioScrollView {
+                            id: artworkScroll
+                            objectName: "artworkPanelScroll"
+                            visible: secondaryPanel === "shape"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: availableWidth
+                            ArtworkPicker {
+                                id: artworkPicker
+                                width: artworkScroll.availableWidth - 28
+                                x: 14
+                                y: 14
+                                controller: app
+                                selectedObject: window.selectedObject
+                                selectionGeometry: canvas.selectionGeometry
+                                editable: window.editingEnabled
+                            }
+                            contentHeight: artworkPicker.implicitHeight + 28
+                        }
+
+                        StudioScrollView {
+                            objectName: "aiPanel"
+                            visible: secondaryPanel === "ai"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             contentWidth: availableWidth
                             Column {
-                                width: aiPanel.width - 28
+                                width: secondaryPanelView.width - 28
                                 x: 14
                                 spacing: 10
                                 topPadding: 14
@@ -659,8 +686,9 @@ ApplicationWindow {
                             }
                         }
 
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
+                        Rectangle { visible: secondaryPanel === "ai"; Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
                         ColumnLayout {
+                            visible: secondaryPanel === "ai"
                             Layout.fillWidth: true
                             Layout.margins: 12
                             spacing: 8
@@ -924,7 +952,7 @@ ApplicationWindow {
                 visible: floatingMenu !== ""
                 x: rail.width - 1
                 y: Math.max(5, Math.min(workspaceView.height - height - 8, floatingMenuY))
-                width: floatingMenu === "shape" ? 224 : 190
+                width: 190
                 implicitHeight: floatingContent.implicitHeight + 20
                 radius: 11
                 color: Theme.surface
@@ -944,17 +972,7 @@ ApplicationWindow {
                     anchors.top: parent.top
                     anchors.margins: 10
                     spacing: 7
-                    Text { visible: floatingMenu !== "shape"; text: floatingMenu === "image" ? "图片" : "文字"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-
-                    ArtworkPicker {
-                        id: artworkPicker
-                        visible: floatingMenu === "shape"
-                        Layout.fillWidth: true
-                        controller: app
-                        selectedObject: window.selectedObject
-                        selectionGeometry: canvas.selectionGeometry
-                        editable: window.editingEnabled
-                    }
+                    Text { text: floatingMenu === "image" ? "图片" : "文字"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
                     ActionButton {
                         objectName: "imageMenuPatternEntry"
                         visible: floatingMenu === "image"

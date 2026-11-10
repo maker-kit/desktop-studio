@@ -7,6 +7,10 @@ ScrollView {
 
     ScrollBar.vertical: ScrollBar {
         id: verticalBar
+        parent: control
+        x: control.mirrored ? 0 : control.width - width
+        y: control.topPadding
+        height: control.availableHeight
         policy: ScrollBar.AsNeeded
         implicitWidth: 8
         contentItem: Rectangle {
@@ -20,6 +24,10 @@ ScrollView {
 
     ScrollBar.horizontal: ScrollBar {
         id: horizontalBar
+        parent: control
+        x: control.leftPadding
+        y: control.height - height
+        width: control.availableWidth
         policy: ScrollBar.AsNeeded
         implicitHeight: 8
         contentItem: Rectangle {
