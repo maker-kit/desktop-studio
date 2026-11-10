@@ -51,14 +51,66 @@ QVariantList AppController::borderPreviews() const
     return catalogEntries(QStringLiteral("borderPreviews"), true);
 }
 
-void AppController::applyPattern(const QString &key, const QVariantMap &geometry)
+bool AppController::artworkEditable() const
 {
     const auto phase = m_device.jobPhase();
     const bool readOnly = m_process.state() == QStringLiteral("ready")
         || m_process.state() == QStringLiteral("generating")
         || phase == QStringLiteral("downloading") || phase == QStringLiteral("downloaded")
         || phase == QStringLiteral("loaded") || phase == QStringLiteral("running");
-    if (m_project.revision() == 0 || m_project.busy() || workflowBusy() || readOnly) {
+    return m_project.revision() > 0 && !m_project.busy() && !workflowBusy() && !readOnly;
+}
+
+bool AppController::setSelectedBorder(const QVariantMap &design)
+{
+    if (!artworkEditable()) {
+        showToast(QStringLiteral("请先返回编辑，再修改边框"));
+        return false;
+    }
+    const auto object = selectedSceneObject();
+    const auto kind = object.value("kind").toString();
+    if (kind != QStringLiteral("path") && kind != QStringLiteral("text") && kind != QStringLiteral("image")) {
+        showToast(QStringLiteral("请选择有面积的二维对象"));
+        return false;
+    }
+    const auto requested = QJsonObject::fromVariantMap(design);
+    const auto style = requested.value("style").toObject().value("kind").toString();
+    if (style != QStringLiteral("solid") || !m_project.supportedBorderStyles().contains(style)) {
+        showToast(QStringLiteral("此版本暂不支持该边框样式"));
+        return false;
+    }
+    const auto padding = requested.value("paddingMm");
+    const auto laser = requested.value("laser");
+    const auto mode = laser.toObject().value("mode").toString();
+    if (!padding.isDouble() || !qIsFinite(padding.toDouble()) || padding.toDouble() < 0
+        || (requested.value("output").toBool() && !laser.isObject())
+        || (laser.isObject() && mode != QStringLiteral("engraveLine") && mode != QStringLiteral("cut"))) {
+        showToast(QStringLiteral("边框间距或加工参数无效"));
+        return false;
+    }
+    const QJsonObject border{{"style", QJsonObject{{"kind", style}}}, {"paddingMm", padding},
+        {"output", requested.value("output").toBool()}, {"laser", laser.isObject() ? laser : QJsonValue::Null}};
+    const auto current = object.value("border").toObject();
+    if (current.value("style") == border.value("style") && current.value("paddingMm") == border.value("paddingMm")
+        && current.value("output") == border.value("output") && current.value("laser") == border.value("laser"))
+        return true;
+    return m_project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", m_selectedObjectId}, {"border", border}});
+}
+
+bool AppController::removeSelectedBorder(const QString &id, qulonglong revision, const QString &root)
+{
+    if (!artworkEditable() || id != m_selectedObjectId || root != m_project.projectRoot()
+        || revision != m_project.revision() || !selectedSceneObject().value("border").isObject()
+        || !m_project.supportedBorderStyles().contains(QStringLiteral("solid"))) {
+        showToast(QStringLiteral("对象或编辑状态已变化，请重新选择要移除的边框"));
+        return false;
+    }
+    return m_project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", id}, {"border", QJsonValue::Null}});
+}
+
+void AppController::applyPattern(const QString &key, const QVariantMap &geometry)
+{
+    if (!artworkEditable()) {
         showToast(QStringLiteral("请先返回编辑，再修改图案"));
         return;
     }

@@ -32,6 +32,7 @@ ApplicationWindow {
     property bool settingsOpen: false
     property bool projectTabOpen: false
     property string pendingConfirmation: ""
+    property var pendingBorderTarget: ({})
     property var pendingRecentRecord: ({})
     property string relocatingProjectId: ""
     property bool renameOnOpen: false
@@ -184,6 +185,7 @@ ApplicationWindow {
 
     Dialog {
         id: confirmationDialog
+        objectName: "confirmationDialog"
         anchors.centerIn: parent
         width: 390
         padding: 18
@@ -200,6 +202,9 @@ ApplicationWindow {
             if (pendingConfirmation === "deleteObject") {
                 if (window.editingEnabled)
                     app.deleteSelectedObject()
+            } else if (pendingConfirmation === "removeBorder") {
+                app.removeSelectedBorder(window.pendingBorderTarget.id, window.pendingBorderTarget.revision,
+                                         window.pendingBorderTarget.root)
             } else if (pendingConfirmation === "closeProject") {
                 projectTabOpen = false
                 page = "home"
@@ -209,13 +214,15 @@ ApplicationWindow {
                 app.projectLibrary.removeConfirmed(window.pendingRecentRecord.id)
             }
             pendingConfirmation = ""
+            window.pendingBorderTarget = ({})
             confirmationDialog.accept()
         }
-        onRejected: pendingConfirmation = ""
+        onRejected: { pendingConfirmation = ""; window.pendingBorderTarget = ({}) }
         contentItem: ColumnLayout {
             spacing: 13
             Text {
                 text: pendingConfirmation === "removeRecent" ? "移除最近工程记录？"
+                      : pendingConfirmation === "removeBorder" ? "移除边框？"
                       : pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
                 color: Theme.text
                 font.family: Theme.fontFamily
@@ -225,6 +232,8 @@ ApplicationWindow {
             Text {
                 text: pendingConfirmation === "removeRecent"
                       ? "移除「" + window.pendingRecentRecord.title + "」的列表记录，磁盘工程文件会保留。"
+                      : pendingConfirmation === "removeBorder"
+                      ? "移除「" + window.pendingBorderTarget.name + "」的边框，保留对象内容，可通过撤销恢复。"
                       : pendingConfirmation === "deleteObject"
                       ? "对象将从当前 maker-sdk 工程中删除，可通过撤销恢复。"
                       : "仅关闭当前视图，不会删除工程文件；之后可从最近工程重新打开。"
@@ -238,7 +247,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { id: confirmationCancel; text: "取消"; compact: true; onClicked: confirmationDialog.reject() }
-                ActionButton { text: pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "deleteObject" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
+                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
             }
         }
     }
@@ -721,6 +730,12 @@ ApplicationWindow {
                                 selectedObject: window.selectedObject
                                 selectionGeometry: canvas.selectionGeometry
                                 editable: window.editingEnabled
+                                onRemoveBorderRequested: {
+                                    window.pendingBorderTarget = {id: app.selectedObjectId, revision: app.project.revision,
+                                        root: app.project.projectRoot, name: window.selectedObject.name || "选中对象"}
+                                    window.pendingConfirmation = "removeBorder"
+                                    confirmationDialog.open()
+                                }
                             }
                             contentHeight: artworkPicker.implicitHeight + 28
                         }

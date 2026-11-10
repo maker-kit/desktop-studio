@@ -47,6 +47,7 @@ private:
     using AbiVersionFn = uint32_t (*)();
     using SdkCreateFn = maker_status (*)(maker_bytes, maker_sdk **);
     using SdkReleaseFn = maker_status (*)(maker_sdk *);
+    using SdkCapabilitiesFn = maker_status (*)(maker_sdk *, maker_buffer *);
     using ProjectOpenFn = maker_status (*)(maker_sdk *, maker_bytes, maker_project **, maker_buffer *);
     using ProjectReleaseFn = maker_status (*)(maker_project *);
     using ProjectJsonFn = maker_status (*)(maker_project *, maker_buffer *);
@@ -101,6 +102,7 @@ private:
     QString m_taskPath;
     QString m_importRoot;
     QString m_projectRoot;
+    QJsonObject m_capabilities;
     struct HistoryEntry {
         bool refresh = false;
         QJsonArray before;
@@ -108,12 +110,14 @@ private:
         QJsonValue beforeTitle = QJsonValue::Undefined;
         QJsonValue afterTitle = QJsonValue::Undefined;
         bool metadataOnly = false;
+        bool borderOnly = false;
     };
     QList<HistoryEntry> m_undo;
     QList<HistoryEntry> m_redo;
     AbiVersionFn m_getAbiVersion = nullptr;
     SdkCreateFn m_sdkCreate = nullptr;
     SdkReleaseFn m_sdkRelease = nullptr;
+    SdkCapabilitiesFn m_sdkCapabilities = nullptr;
     ProjectOpenFn m_projectOpen = nullptr;
     ProjectReleaseFn m_projectRelease = nullptr;
     ProjectJsonFn m_projectScene = nullptr;

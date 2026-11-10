@@ -38,6 +38,14 @@ QString statusCode(maker_status status)
     }
 }
 
+QJsonValue borderDesign(const QJsonValue &value)
+{
+    if (!value.isObject()) return QJsonValue::Null;
+    const auto border = value.toObject();
+    return QJsonObject{{"style", border.value("style")}, {"paddingMm", border.value("paddingMm")},
+                       {"output", border.value("output")}, {"laser", border.value("laser")}};
+}
+
 } // namespace
 
 MakerSdkAdapter::MakerSdkAdapter(QString libraryPath) : m_library(std::move(libraryPath))
@@ -129,6 +137,7 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, c
     m_projectRoot = QFileInfo(directory).canonicalFilePath();
     m_undo.clear();
     m_redo.clear();
+    result.payload.insert("supportedBorderStyles", m_capabilities.value("geometry").toObject().value("objectBorders"));
     cacheCover(result.payload);
     return result;
 }
@@ -148,10 +157,13 @@ PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const 
         const bool metadataOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
             return edit.toObject().value("kind").toString() == QStringLiteral("setProjectTitle");
         });
+        const bool borderOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            return edit.toObject().value("kind").toString() == QStringLiteral("setObjectBorder");
+        });
         m_undo.append({false,
             before.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
             after.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
-            before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly});
+            before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly, borderOnly});
         result.payload.insert("metadataOnly", metadataOnly);
         m_redo.clear();
     }
@@ -184,13 +196,22 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
         const auto restoredTitle = undo ? entry.beforeTitle : entry.afterTitle;
         if (!restoredTitle.isUndefined() && (entry.metadataOnly || restoredTitle != expectedTitle))
             edits.append(QJsonObject{{"kind", "setProjectTitle"}, {"title", restoredTitle}});
+        if (entry.borderOnly) {
+            const auto restored = undo ? entry.before : entry.after;
+            for (qsizetype i = 0; i < restored.size(); ++i) {
+                const auto object = restored.at(i).toObject();
+                if (object.value("border") == objects.at(i).toObject().value("border")) continue;
+                edits.append(QJsonObject{{"kind", "setObjectBorder"}, {"id", object.value("id")},
+                                         {"border", borderDesign(object.value("border"))}});
+            }
+        }
         QJsonArray ids;
         for (const auto &object : objects)
             ids.append(object.toObject().value(QStringLiteral("id")));
-        if (!entry.metadataOnly && !ids.isEmpty())
+        if (!entry.metadataOnly && !entry.borderOnly && !ids.isEmpty())
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
                                       {QStringLiteral("ids"), ids}});
-        for (const auto &object : entry.metadataOnly ? QJsonArray{} : undo ? entry.before : entry.after)
+        for (const auto &object : entry.metadataOnly || entry.borderOnly ? QJsonArray{} : undo ? entry.before : entry.after)
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
                                       {QStringLiteral("object"), object}});
         result = applyRaw(expectedRevision, {{QStringLiteral("edits"), edits}});
@@ -781,6 +802,7 @@ bool MakerSdkAdapter::load()
     }
     resolve(m_library, "maker_project_start_set_cover", m_startSetCover);
     resolve(m_library, "maker_project_open_cover_reader", m_openCoverReader);
+    resolve(m_library, "maker_sdk_capabilities", m_sdkCapabilities);
     return true;
 }
 
@@ -794,6 +816,11 @@ bool MakerSdkAdapter::ensureSdk()
     if (m_sdkCreate(bytes(config), &m_sdk) != MAKER_STATUS_OK) {
         m_loadError = lastError();
         return false;
+    }
+    if (m_sdkCapabilities) {
+        maker_buffer output{};
+        const auto result = jsonResult(m_sdkCapabilities(m_sdk, &output), output);
+        if (result.ok) m_capabilities = result.payload;
     }
     return true;
 }

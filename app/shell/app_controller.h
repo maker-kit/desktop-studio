@@ -69,6 +69,8 @@ public:
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addMountainPattern();
     Q_INVOKABLE void applyPattern(const QString &key, const QVariantMap &geometry);
+    Q_INVOKABLE bool setSelectedBorder(const QVariantMap &design);
+    Q_INVOKABLE bool removeSelectedBorder(const QString &id, qulonglong revision, const QString &root);
     Q_INVOKABLE void addText(const QString &content);
     Q_INVOKABLE void createText();
     Q_INVOKABLE void updateText(const QString &id, const QString &content);
@@ -126,6 +128,7 @@ private:
     };
 
     void showToast(const QString &message);
+    bool artworkEditable() const;
     void setWorkflow(Workflow workflow, const QString &status);
     void failWorkflow(const QString &message);
     void finishWorkflow(const QString &message);

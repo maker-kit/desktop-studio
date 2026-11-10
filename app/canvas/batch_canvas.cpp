@@ -4,6 +4,7 @@
 #include <QLineF>
 #include <QMatrix4x4>
 #include <QPainterPath>
+#include <QPainterPathStroker>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QQuickWindow>
@@ -277,10 +278,18 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
     m_sceneObjects = objects;
     // Transform-only revisions reuse parsed paths and immutable image assets.
     QHash<QString, CachedPath> paths;
+    QHash<QString, CachedPath> borders;
     QHash<QString, QImage> images;
     for (const auto &value : m_sceneObjects) {
         const auto object = value.toMap();
         const auto kind = object.value(QStringLiteral("kind")).toString();
+        const auto objectId = object.value(QStringLiteral("id")).toString();
+        const auto borderPath = object.value("border").toMap().value("pathD").toString();
+        if (!borderPath.isEmpty()) {
+            const auto found = m_borderPaths.constFind(objectId);
+            borders.insert(objectId, found != m_borderPaths.cend() && found->source == borderPath
+                ? *found : CachedPath{borderPath, parseCanonicalPath(borderPath)});
+        }
         if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
             const auto id = object.value(QStringLiteral("id")).toString();
             const auto source = object.value(QStringLiteral("pathData")).toString();
@@ -296,6 +305,7 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
             images.insert(path, m_sceneImages.contains(path) ? m_sceneImages.value(path) : QImage(path));
     }
     m_scenePaths = std::move(paths);
+    m_borderPaths = std::move(borders);
     m_sceneImages = std::move(images);
     cancelInteraction();
     update();
@@ -432,7 +442,8 @@ QRectF BatchCanvas::artworkBounds() const
 {
     QRectF bounds;
     for (int i = 0; i < m_sceneObjects.size(); ++i) {
-        const auto rect = sceneObjectTransform(i, false).mapRect(localObjectBounds(i));
+        const auto border = m_borderPaths.value(m_sceneObjects.at(i).toMap().value("id").toString()).path;
+        const auto rect = sceneObjectTransform(i, false).mapRect(localObjectBounds(i).united(border.boundingRect()));
         if (rect.isNull()) continue;
         bounds = bounds.united(rect.adjusted(-0.01, -0.01, 0.01, 0.01));
     }
@@ -469,6 +480,11 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
             for (int i = 0; i < m_sceneObjects.size(); ++i)
                 if (displayedObject(i).value("kind").toString() == kind)
                     painter.drawPath((sceneObjectTransform(i, false) * view).map(displayedPath(i)));
+        }
+        painter.setPen(QPen(QColor("#D95D48"), 1));
+        for (int i = 0; i < m_sceneObjects.size(); ++i) {
+            const auto border = m_borderPaths.value(m_sceneObjects.at(i).toMap().value("id").toString()).path;
+            painter.drawPath((sceneObjectTransform(i, false) * view).map(border));
         }
         painter.end();
         auto *node = window()->createImageNode();
@@ -508,6 +524,8 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         const auto object = displayedObject(objectIndex);
         const auto kind = object.value(QStringLiteral("kind")).toString();
         const auto transform = sceneObjectTransform(objectIndex, true);
+        const auto border = m_borderPaths.value(object.value("id").toString()).path;
+        appendPathLines(objectPaths, border, transform, o, s);
         if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
             appendPathLines(kind == QStringLiteral("text") ? objectText : objectPaths,
                             displayedPath(objectIndex), transform, o, s);
@@ -874,6 +892,13 @@ int BatchCanvas::sceneObjectIndexAt(const QPointF &pointMm) const
         bounds.adjust(-tolerance, -tolerance, tolerance, tolerance);
         if (invertible && bounds.contains(inverse.map(pointMm)))
             return index;
+        if (invertible) {
+            const auto border = m_borderPaths.value(m_sceneObjects.at(index).toMap().value("id").toString()).path;
+            QPainterPathStroker stroke;
+            stroke.setWidth(2 * tolerance);
+            if (stroke.createStroke(border).contains(inverse.map(pointMm)))
+                return index;
+        }
     }
     return -1;
 }

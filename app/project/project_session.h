@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QThread>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -22,6 +23,7 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(QString providerName READ providerName NOTIFY sdkAvailableChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
     Q_PROPERTY(bool canRename READ canRename NOTIFY titleChanged)
+    Q_PROPERTY(QStringList supportedBorderStyles READ supportedBorderStyles NOTIFY capabilitiesChanged)
     Q_PROPERTY(QString projectRoot READ projectRoot NOTIFY projectRootChanged)
     Q_PROPERTY(qulonglong revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
@@ -41,6 +43,7 @@ public:
     [[nodiscard]] QString providerName() const;
     [[nodiscard]] QString title() const;
     bool canRename() const { return m_titleSupported; }
+    QStringList supportedBorderStyles() const { return m_supportedBorderStyles; }
     [[nodiscard]] QString projectRoot() const;
     [[nodiscard]] qulonglong revision() const;
     [[nodiscard]] bool dirty() const;
@@ -96,6 +99,7 @@ signals:
     void textPreviewFinished(quint64 requestId, bool ok, const QString &message,
                              const QJsonObject &payload);
     void sdkAvailableChanged();
+    void capabilitiesChanged();
     void busyChanged();
     void objectAdded(const QString &id);
     void titleChanged();
@@ -148,6 +152,7 @@ private:
     void setStatusMessage(const QString &message);
     void requestSceneRefresh();
     void acceptMetadata(const QJsonObject &payload);
+    void acceptCapabilities(const QJsonObject &payload);
     void cancelCover();
     QVariantList sceneObjectsFor(const QJsonObject &scene) const;
     quint64 beginOperation(const QString &kind, const QString &hostRequestId = {});
@@ -160,6 +165,7 @@ private:
     QHash<quint64, QString> m_hostRequests;
     QString m_title = QStringLiteral("未打开工程");
     QString m_projectRoot;
+    QStringList m_supportedBorderStyles;
     QString m_savedHeadToken, m_coverRoot, m_coverToken;
     quint64 m_coverCaptureId = 0, m_coverRevision = 0;
     QHash<quint64, QString> m_coverOutputs;

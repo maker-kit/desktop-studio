@@ -261,6 +261,16 @@ void ProjectSession::acceptMetadata(const QJsonObject &payload)
     if (changed) emit titleChanged();
 }
 
+void ProjectSession::acceptCapabilities(const QJsonObject &payload)
+{
+    QStringList styles;
+    for (const auto &style : payload.value("supportedBorderStyles").toArray())
+        styles.append(style.toString());
+    if (m_supportedBorderStyles == styles) return;
+    m_supportedBorderStyles = styles;
+    emit capabilitiesChanged();
+}
+
 bool ProjectSession::checkWorkspace()
 {
     if (!m_sdkAvailable || m_revision == 0)
@@ -523,6 +533,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         if (m_title.isEmpty())
             m_title = QStringLiteral("未命名工程");
         m_titleSupported = false;
+        acceptCapabilities(payload);
         acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
         m_undoDepth = 0;
@@ -666,6 +677,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         m_savedHeadToken = payload.value("headToken").toString();
         m_title = QFileInfo(m_projectRoot).fileName();
         m_titleSupported = false;
+        acceptCapabilities(payload);
         acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);

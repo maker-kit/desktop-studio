@@ -26,6 +26,7 @@
 #include <QSaveFile>
 #include <QSignalSpy>
 #include <QSGNode>
+#include <QSGGeometryNode>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -378,6 +379,7 @@ class SessionTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void objectBorderUsesSdkGeometryHistoryAndIndependentCam();
     void makerSdkPersistsTitleAndPortableCover();
     void projectCoverRejectsLateCaptureAndKeepsSuccessfulSave();
     void projectLibrarySurvivesRestartAndRelocation();
@@ -413,6 +415,142 @@ private slots:
     void projectSessionSyncsManualAndAiScene();
     void makerSdkRoundTripsArchive();
 };
+
+void SessionTests::objectBorderUsesSdkGeometryHistoryAndIndependentCam()
+{
+    QTemporaryDir directory;
+    cavo::shell::AppController app;
+    auto *project = app.project();
+    QVERIFY(project->createProject(directory.filePath("border")));
+    QTRY_VERIFY(!project->busy());
+    QVERIFY(project->supportedBorderStyles().contains(QStringLiteral("solid")));
+    QCOMPARE(project->supportedBorderStyles().size(), 1);
+    QVariantMap design{{"style", QVariantMap{{"kind", "solid"}}}, {"paddingMm", 3.0},
+                        {"output", false}, {"laser", QVariant()}};
+    QVERIFY(!app.setSelectedBorder(design));
+    app.addRectangle();
+    QTRY_VERIFY(!project->busy());
+    const auto id = app.selectedObjectId();
+    app.addRectangle();
+    QTRY_VERIFY(!project->busy());
+    app.selectSceneObject(id);
+    const auto before = project->sceneObjects();
+    auto unsupported = design;
+    unsupported["style"] = QVariantMap{{"kind", "wave"}};
+    QVERIFY(!app.setSelectedBorder(unsupported));
+    QVERIFY(app.setSelectedBorder(design));
+    QTRY_VERIFY(!project->busy());
+    const auto withBorder = project->sceneObjects();
+    const auto border = withBorder.first().toMap().value("border").toMap();
+    QVERIFY(!border.value("pathD").toString().isEmpty());
+    QVERIFY(!border.value("output").toBool());
+    QVERIFY(border.value("laser").isNull());
+    QCOMPARE(withBorder.size(), before.size());
+    project->undo(); QTRY_VERIFY(!project->busy()); QCOMPARE(project->sceneObjects(), before);
+    project->redo(); QTRY_VERIFY(!project->busy()); QCOMPARE(project->sceneObjects(), withBorder);
+    const auto revision = project->revision();
+    QVERIFY(app.setSelectedBorder(design));
+    QCOMPARE(project->revision(), revision);
+    QVERIFY(project->applyCommand(QStringLiteral("replacePath"),
+        {{"id", id}, {"d", "M0 0 L60 0 L60 20 L0 20 Z"}, {"fillRule", "nonzero"}}));
+    QTRY_VERIFY(!project->busy());
+    const auto changed = project->sceneObjects().first().toMap();
+    const auto linked = changed.value("border").toMap();
+    QVERIFY(linked.value("pathD") != border.value("pathD"));
+    QVERIFY(linked.value("sourceGeometryHash") != border.value("sourceGeometryHash"));
+    QCOMPARE(linked.value("paddingMm").toDouble(), 3.0);
+    QVERIFY(project->applyCommand(QStringLiteral("setObjectTransform"),
+        {{"id", id}, {"transform", QJsonArray{-0.5, 0.1, 0.1, 0.6, 90, 70}}}));
+    QTRY_VERIFY(!project->busy());
+    class BorderCanvas : public cavo::canvas::BatchCanvas {
+    public:
+        using BatchCanvas::updatePaintNode;
+    } canvas;
+    canvas.setWidth(1200);
+    canvas.setHeight(900);
+    canvas.setSceneObjects({project->sceneObjects().first()});
+    const QTransform transform(-0.5, 0.1, 0.1, 0.6, 90, 70);
+    QCOMPARE(canvas.artworkBounds(), transform.mapRect(QRectF(-3, -3, 66, 26)).adjusted(-0.01, -0.01, 0.01, 0.01));
+    const std::unique_ptr<QSGNode> render(canvas.updatePaintNode(nullptr, nullptr));
+    auto *paths = static_cast<QSGGeometryNode *>(render->childAtIndex(1));
+    QCOMPARE(paths->geometry()->vertexCount(), 16);
+    const auto *vertices = paths->geometry()->vertexDataAsPoint2D();
+    const QPointF origin(canvas.workspaceOriginX(), canvas.workspaceOriginY());
+    const QList<QPointF> borderCorners{{-3, -3}, {63, -3}, {63, 23}, {-3, 23}};
+    for (int i = 0; i < 8; ++i) {
+        const auto expected = origin + transform.map(borderCorners[((i + 1) / 2) % 4]) * canvas.workspaceScale();
+        QVERIFY(QLineF(QPointF(vertices[i].x, vertices[i].y), expected).length() < 0.001);
+    }
+    QVERIFY(project->saveProject()); QTRY_VERIFY(!project->busy());
+    cavo::project::MakerSdkAdapter adapter(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    QVERIFY(adapter.openProject(project->projectRoot()).ok);
+    QCOMPARE(adapter.snapshot().payload.value("scene").toObject().value("objects").toArray().first().toObject()
+                 .value("border").toObject(), QJsonObject::fromVariantMap(project->sceneObjects().first().toMap().value("border").toMap()));
+    auto generate = [&] {
+        const auto snapshot = adapter.snapshot();
+        auto result = adapter.startCam(snapshot.payload.value("revision").toInteger(),
+            {{"profileId", "cavo-virtual-c-v1"}, {"profileVersion", "1"}, {"toleranceMm", 0.05},
+             {"jobOutputPath", directory.filePath("border.gcode")}});
+        if (!result.ok) return result;
+        for (int attempt = 0; attempt < 1000; ++attempt) {
+            result = adapter.pollCam();
+            if (!result.ok || result.payload.value("state").toString() == QStringLiteral("succeeded")) return result;
+            QTest::qWait(1);
+        }
+        return result;
+    };
+    auto cam = generate(); QVERIFY2(cam.ok, qPrintable(cam.message));
+    QCOMPARE(cam.payload.value("state").toString(), QStringLiteral("succeeded"));
+    for (const auto &operation : cam.payload.value("plan").toObject().value("operations").toArray())
+        QVERIFY(operation.toObject().value("sourceComponent").toString() != QStringLiteral("border"));
+    design["output"] = true;
+    design["laser"] = QVariantMap{{"mode", "engraveLine"}, {"powerPercent", 12.5},
+        {"feedMmMin", 1700}, {"repeat", 2}, {"airAssist", false}};
+    QVERIFY(app.setSelectedBorder(design)); QTRY_VERIFY(!project->busy());
+    QCOMPARE(project->sceneObjects().first().toMap().value("laser"), before.first().toMap().value("laser"));
+    QVERIFY(project->saveProject()); QTRY_VERIFY(!project->busy());
+    QVERIFY(adapter.openProject(project->projectRoot()).ok);
+    cam = generate(); QVERIFY2(cam.ok, qPrintable(cam.message));
+    QCOMPARE(cam.payload.value("state").toString(), QStringLiteral("succeeded"));
+    int borderOperations = 0;
+    for (const auto &value : cam.payload.value("plan").toObject().value("operations").toArray()) {
+        const auto operation = value.toObject();
+        if (operation.value("sourceComponent").toString() != QStringLiteral("border")) continue;
+        ++borderOperations;
+        QCOMPARE(operation.value("sourceObjectId").toString(), id);
+        QCOMPARE(operation.value("mode").toString(), QStringLiteral("engraveLine"));
+        QCOMPARE(operation.value("powerPercent").toDouble(), 12.5);
+        QCOMPARE(operation.value("feedMmMin").toDouble(), 1700.0);
+        QCOMPARE(operation.value("repeat").toInt(), 2);
+    }
+    QCOMPARE(borderOperations, 1);
+    auto invalid = design;
+    auto laser = design.value("laser").toMap();
+    laser["mode"] = "raster";
+    invalid["laser"] = laser;
+    QVERIFY(!app.setSelectedBorder(invalid));
+    laser["mode"] = "cut";
+    design["laser"] = laser;
+    QVERIFY(app.setSelectedBorder(design)); QTRY_VERIFY(!project->busy());
+    QCOMPARE(project->sceneObjects().first().toMap().value("border").toMap()
+                 .value("laser").toMap().value("mode").toString(), QStringLiteral("cut"));
+    app.process()->markReady("test-plan", {}, false, "virtual-runtime-only");
+    QVERIFY(!app.setSelectedBorder(design));
+    QVERIFY(!app.removeSelectedBorder(id, project->revision(), project->projectRoot()));
+    app.beginProcessEdit();
+    const auto savedBorder = project->sceneObjects();
+    QVERIFY(!app.removeSelectedBorder(id, project->revision() - 1, project->projectRoot()));
+    QVERIFY(app.removeSelectedBorder(id, project->revision(), project->projectRoot()));
+    QTRY_VERIFY(!project->busy());
+    QVERIFY(project->sceneObjects().first().toMap().value("border").isNull());
+    QCOMPARE(project->sceneObjects().size(), before.size());
+    project->undo(); QTRY_VERIFY(!project->busy()); QCOMPARE(project->sceneObjects(), savedBorder);
+    project->redo(); QTRY_VERIFY(!project->busy());
+    QVERIFY(project->saveProject()); QTRY_VERIFY(!project->busy());
+    QVERIFY(project->openProject(project->projectRoot())); QTRY_VERIFY(!project->busy());
+    QVERIFY(project->sceneObjects().first().toMap().value("border").isNull());
+    QVERIFY(project->supportedBorderStyles().contains(QStringLiteral("solid")));
+}
 
 void SessionTests::makerSdkPersistsTitleAndPortableCover()
 {
