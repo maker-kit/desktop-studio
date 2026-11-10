@@ -20,6 +20,9 @@ qt_add_executable(cavo-unit-tests
     ../app/process/process_session.h
     ../app/canvas/batch_canvas.cpp
     ../app/canvas/batch_canvas.h
+    ../app/canvas/inline_text_input.cpp
+    ../app/canvas/inline_text_layout.cpp
+    ../app/canvas/inline_text_input.h
     ../app/community/community_service.cpp
     ../app/community/example_projects.cpp
     ../app/community/community_service.h

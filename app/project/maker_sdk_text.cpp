@@ -6,6 +6,11 @@
 
 namespace cavo::project {
 
+PortResult MakerSdkAdapter::shapeText(const QJsonObject &request)
+{
+    return shapeTextObject(request);
+}
+
 PortResult MakerSdkAdapter::shapeTextObject(const QJsonObject &request)
 {
     if (!m_project || m_task)

@@ -66,6 +66,8 @@ public:
                                  double widthMm, double heightMm);
     bool replaceObject(const QJsonObject &object);
     bool updateText(const QJsonObject &object, const QString &content);
+    quint64 previewText(quint64 sourceRevision, const QJsonObject &object, const QString &content);
+    bool commitTextPreview(quint64 sourceRevision, const QString &id, const QJsonObject &text);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     bool applyHostEdits(const QString &hostRequestId, quint64 expectedRevision,
@@ -77,6 +79,9 @@ public:
                               const QString &workspaceBaseToken);
 
 signals:
+    void textPreviewRequested(quint64 requestId, const QJsonObject &request);
+    void textPreviewFinished(quint64 requestId, bool ok, const QString &message,
+                             const QJsonObject &payload);
     void sdkAvailableChanged();
     void busyChanged();
     void objectAdded(const QString &id);

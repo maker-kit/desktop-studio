@@ -29,6 +29,7 @@ public:
                        const QString &fontPath, const QString &postscriptName) override;
     PortResult updateText(std::uint64_t expectedRevision, const QJsonObject &object,
                           const QString &content) override;
+    PortResult shapeText(const QJsonObject &request) override;
     PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, double widthMm, double heightMm) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;

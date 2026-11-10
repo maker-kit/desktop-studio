@@ -3,6 +3,7 @@
 #include <QPointF>
 #include <QHash>
 #include <QImage>
+#include <QPainterPath>
 #include <QQuickItem>
 #include <QTransform>
 #include <QVariantList>
@@ -21,6 +22,7 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows WRITE setPreviewRasterRows NOTIFY previewRasterRowsChanged)
     Q_PROPERTY(QVariantList sceneObjects READ sceneObjects WRITE setSceneObjects NOTIFY sceneObjectsChanged)
+    Q_PROPERTY(QVariantMap textPreview READ textPreview WRITE setTextPreview NOTIFY textPreviewChanged)
     Q_PROPERTY(QString selectedObjectId READ selectedObjectId WRITE setSelectedObjectId NOTIFY selectedObjectIdChanged)
     Q_PROPERTY(qreal workspaceScale READ workspaceScale NOTIFY workspaceTransformChanged)
     Q_PROPERTY(qreal workspaceOriginX READ workspaceOriginX NOTIFY workspaceTransformChanged)
@@ -51,6 +53,8 @@ public:
     void setPreviewRasterRows(const QVariantList &rows);
     [[nodiscard]] QVariantList sceneObjects() const;
     void setSceneObjects(const QVariantList &objects);
+    [[nodiscard]] QVariantMap textPreview() const;
+    void setTextPreview(const QVariantMap &object);
     [[nodiscard]] QString selectedObjectId() const;
     void setSelectedObjectId(const QString &id);
     [[nodiscard]] qreal workspaceScale() const;
@@ -75,6 +79,7 @@ signals:
     void previewSegmentsChanged();
     void previewRasterRowsChanged();
     void sceneObjectsChanged();
+    void textPreviewChanged();
     void selectedObjectIdChanged();
     void workspaceTransformChanged();
     void batchNodeCountChanged();
@@ -104,6 +109,8 @@ private:
     [[nodiscard]] QRectF sceneObjectBounds(int index, bool includeDrag) const;
     [[nodiscard]] int sceneObjectIndexAt(const QPointF &pointMm) const;
     [[nodiscard]] QRectF localObjectBounds(int index) const;
+    [[nodiscard]] QVariantMap displayedObject(int index) const;
+    [[nodiscard]] const QPainterPath &displayedPath(int index) const;
     [[nodiscard]] int selectedObjectIndex() const;
     void refreshInteractionGeometry();
 
@@ -111,6 +118,10 @@ private:
     QVariantList m_previewSegments;
     QVariantList m_previewRasterRows;
     QVariantList m_sceneObjects;
+    QVariantMap m_textPreview;
+    QPainterPath m_previewPath;
+    struct CachedPath { QString source; QPainterPath path; };
+    QHash<QString, CachedPath> m_scenePaths;
     QHash<QString, QImage> m_sceneImages;
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
     bool m_layoutLocked = false;

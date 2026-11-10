@@ -1,3 +1,6 @@
+#include <QInputMethodEvent>
+#include <QQuickWindow>
+#include "app/canvas/inline_text_input.h"
 #include "app/agent/mako_worker.h"
 #include "app/canvas/batch_canvas.h"
 #include "app/community/asset_service.h"
@@ -401,6 +404,7 @@ private slots:
     void makerSdkGeneratesVirtualCam();
     void makerSdkImportsTextAndImage();
     void makerSdkUpdatesTextWithoutLosingObjectProperties();
+    void inlineTextPreviewUsesSdkLayoutAndOneTransaction();
     void makerSdkReplacesObjectTransform();
     void projectSessionSyncsManualAndAiScene();
     void makerSdkRoundTripsArchive();
@@ -1617,6 +1621,112 @@ void SessionTests::makerSdkUpdatesTextWithoutLosingObjectProperties()
     snapshot = adapter.snapshot();
     QCOMPARE(snapshot.payload.value(QStringLiteral("scene")).toObject()
                  .value(QStringLiteral("objects")).toArray().first().toObject(), edited);
+}
+
+void SessionTests::inlineTextPreviewUsesSdkLayoutAndOneTransaction()
+{
+    const auto font = QStringLiteral("/System/Library/Fonts/Supplemental/Arial Unicode.ttf");
+    if (!QFileInfo::exists(font))
+        QSKIP("Unicode text fixture font is unavailable");
+    QTemporaryDir directory;
+    cavo::project::ProjectSession session(std::make_unique<cavo::project::MakerSdkAdapter>(
+        QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY)));
+    if (!session.sdkAvailable()) QSKIP("maker-sdk release library is unavailable");
+    QVERIFY(session.createProject(directory.filePath(QStringLiteral("inline-text"))));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    QVERIFY(session.addText(QStringLiteral("A ffi"), font, QStringLiteral("ArialUnicodeMS")));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy() && session.sceneObjects().size() == 1, 5000);
+    auto original = QJsonObject::fromVariantMap(session.sceneObjects().first().toMap());
+    original.remove(QStringLiteral("pathData")); original.remove(QStringLiteral("fontSource"));
+    const QVariantList matrix{-0.8, 0.35, 0.2, 1.15, 180.0, 110.0};
+    original.insert(QStringLiteral("transform"), QJsonArray::fromVariantList(matrix));
+    QVERIFY(session.replaceObject(original));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    const auto before = session.revision();
+    const auto id = original.value(QStringLiteral("id")).toString();
+    QQuickWindow window;
+    window.resize(900, 600);
+    cavo::canvas::BatchCanvas canvas(window.contentItem());
+    canvas.setWidth(900); canvas.setHeight(600);
+    canvas.setSceneObjects(session.sceneObjects());
+    canvas.setSelectedObjectId(id);
+    connect(&session, &cavo::project::ProjectSession::sceneChanged, &canvas,
+            [&] { canvas.setSceneObjects(session.sceneObjects()); });
+    cavo::canvas::InlineTextInput editor(&canvas);
+    editor.setWidth(900); editor.setHeight(600);
+    editor.setProject(&session); editor.setCanvas(&canvas); editor.setEditable(true);
+    connect(&session, &cavo::project::ProjectSession::busyChanged, &editor,
+            [&] { editor.setEditable(!session.busy()); });
+    window.show();
+    editor.begin(id);
+    QVERIFY(editor.editing());
+    QSignalSpy busy(&session, &cavo::project::ProjectSession::busyChanged);
+    QInputMethodEvent preedit(QStringLiteral("铭牌"), {
+        QInputMethodEvent::Attribute(QInputMethodEvent::Cursor, 1, 1, {})});
+    QCoreApplication::sendEvent(&editor, &preedit);
+    QTRY_VERIFY_WITH_TIMEOUT(editor.layoutReady(), 5000);
+    QCOMPARE(editor.preeditText(), QStringLiteral("铭牌"));
+    QCOMPARE(canvas.textPreview().value(QStringLiteral("content")).toString(), QStringLiteral("铭牌"));
+    QCOMPARE(canvas.textPreview().value(QStringLiteral("transform")).toList(), matrix);
+    QCOMPARE(canvas.textPreview().value(QStringLiteral("fontRef")), original.value(QStringLiteral("fontRef")).toVariant());
+    QCOMPARE(session.revision(), before);
+    QCOMPARE(busy.size(), 0);
+    QCOMPARE(session.sceneObjects().first().toMap().value(QStringLiteral("content")).toString(), QStringLiteral("A ffi"));
+    QVERIFY(editor.cursorRectangle().width() > 1);
+    QCOMPARE(editor.inputMethodQuery(Qt::ImSurroundingText).toString(), QStringLiteral("A ffi"));
+    QCOMPARE(editor.inputMethodQuery(Qt::ImCursorPosition).toInt(), 0);
+
+    QInputMethodEvent committed;
+    committed.setCommitString(QStringLiteral("铭牌A"));
+    QCoreApplication::sendEvent(&editor, &committed);
+    QTRY_VERIFY_WITH_TIMEOUT(editor.layoutReady(), 5000);
+    QCOMPARE(editor.text(), QStringLiteral("铭牌A"));
+    QVERIFY(editor.preeditText().isEmpty());
+    QCOMPARE(session.revision(), before);
+    const auto preview = canvas.textPreview();
+    const auto corners = canvas.selectionCorners();
+    editor.finish();
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy() && !editor.editing(), 5000);
+    QCOMPARE(session.revision(), before + 1);
+    QVERIFY(canvas.textPreview().isEmpty());
+    const auto result = session.sceneObjects().first().toMap();
+    QCOMPARE(result.value(QStringLiteral("outlineD")), preview.value(QStringLiteral("outlineD")));
+    QCOMPARE(result.value(QStringLiteral("glyphs")), preview.value(QStringLiteral("glyphs")));
+    QCOMPARE(result.value(QStringLiteral("transform")).toList(), matrix);
+    QCOMPARE(canvas.selectionCorners(), corners);
+    session.undo();
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    QCOMPARE(session.sceneObjects().first().toMap().value(QStringLiteral("content")).toString(), QStringLiteral("A ffi"));
+    session.redo();
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    QCOMPARE(session.sceneObjects().first().toMap().value(QStringLiteral("content")).toString(), QStringLiteral("铭牌A"));
+
+    QSignalSpy requests(&session, &cavo::project::ProjectSession::textPreviewRequested);
+    editor.begin(id);
+    QInputMethodEvent pending;
+    pending.setCommitString(QStringLiteral("取消的新文字"));
+    QCoreApplication::sendEvent(&editor, &pending);
+    QTRY_VERIFY_WITH_TIMEOUT(!requests.isEmpty(), 5000);
+    const auto obsoleteRequest = requests.last().first().toULongLong();
+    const auto cancelRevision = session.revision();
+    editor.cancel();
+    session.textPreviewFinished(obsoleteRequest, true, {}, {
+        {QStringLiteral("sourceRevision"), static_cast<qint64>(cancelRevision)},
+        {QStringLiteral("text"), QJsonObject::fromVariantMap(preview)}});
+    QTest::qWait(150);
+    QVERIFY(!editor.editing());
+    QVERIFY(canvas.textPreview().isEmpty());
+    QCOMPARE(session.revision(), cancelRevision);
+
+    editor.begin(id);
+    QInputMethodEvent spaces;
+    spaces.setCommitString(QStringLiteral("   "));
+    QCoreApplication::sendEvent(&editor, &spaces);
+    QTRY_VERIFY_WITH_TIMEOUT(!editor.errorMessage().isEmpty(), 5000);
+    editor.finish();
+    QCOMPARE(session.revision(), cancelRevision);
+    QCOMPARE(session.sceneObjects().first().toMap().value(QStringLiteral("content")).toString(), QStringLiteral("铭牌A"));
+    editor.cancel();
 }
 
 void SessionTests::makerSdkReplacesObjectTransform()

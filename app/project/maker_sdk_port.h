@@ -58,6 +58,11 @@ public:
         Q_UNUSED(content)
         return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("文字更新不可用"));
     }
+    virtual PortResult shapeText(const QJsonObject &request)
+    {
+        Q_UNUSED(request)
+        return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("文字排版不可用"));
+    }
     virtual PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                                    const QString &mimeType, double widthMm, double heightMm)
     {

@@ -28,6 +28,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::checkoutRequested, m_worker, &MakerSdkWorker::checkoutProject);
     connect(this, &ProjectSession::textRequested, m_worker, &MakerSdkWorker::addText);
     connect(this, &ProjectSession::textUpdateRequested, m_worker, &MakerSdkWorker::updateText);
+    connect(this, &ProjectSession::textPreviewRequested, m_worker, &MakerSdkWorker::shapeText);
     connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
     connect(this, &ProjectSession::camRequested, m_worker, &MakerSdkWorker::generateCam);
     connect(this, &ProjectSession::exportRequested, m_worker, &MakerSdkWorker::exportArchive);
@@ -266,6 +267,33 @@ bool ProjectSession::importImage(const QString &path, const QString &mimeType,
     return true;
 }
 
+quint64 ProjectSession::previewText(quint64 sourceRevision, const QJsonObject &object,
+                                    const QString &content)
+{
+    if (!m_sdkAvailable || !sourceRevision || sourceRevision != m_revision || busy())
+        return 0;
+    QJsonObject request{{QStringLiteral("schemaVersion"), 1},
+                        {QStringLiteral("sourceRevision"), static_cast<qint64>(sourceRevision)},
+                        {QStringLiteral("content"), content}};
+    for (const auto &key : {"fontRef", "sizeMm", "lineHeight", "letterSpacingMm", "alignment",
+                            "direction", "language", "fillRule"})
+        if (object.contains(QLatin1String(key)))
+            request.insert(QLatin1String(key), object.value(QLatin1String(key)));
+    const auto requestId = ++m_nextRequestId;
+    emit textPreviewRequested(requestId, request);
+    return requestId;
+}
+
+bool ProjectSession::commitTextPreview(quint64 sourceRevision, const QString &id,
+                                      const QJsonObject &text)
+{
+    if (busy() || sourceRevision != m_revision || id.isEmpty()
+        || text.value(QStringLiteral("kind")).toString() != QStringLiteral("text"))
+        return false;
+    return applyCommand(QStringLiteral("replaceText"),
+                        {{QStringLiteral("id"), id}, {QStringLiteral("text"), text}});
+}
+
 bool ProjectSession::replaceObject(const QJsonObject &object)
 {
     const auto id = object.value(QStringLiteral("id")).toString();
@@ -367,6 +395,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                                      const QString &code, const QString &message,
                                      const QJsonObject &payload)
 {
+    if (operation == QStringLiteral("text.preview")) {
+        emit textPreviewFinished(requestId, ok, message, payload);
+        return;
+    }
     const auto pending = m_pendingKinds.take(requestId);
     const auto hostRequestId = m_hostRequests.take(requestId);
     const auto notifyBusy = qScopeGuard([this] { emit busyChanged(); });

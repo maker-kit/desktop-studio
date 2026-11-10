@@ -113,6 +113,11 @@ void MakerSdkWorker::importImage(quint64 requestId, quint64 expectedRevision,
            m_port->importImage(expectedRevision, path, mimeType, widthMm, heightMm));
 }
 
+void MakerSdkWorker::shapeText(quint64 requestId, const QJsonObject &request)
+{
+    finish(requestId, QStringLiteral("text.preview"), m_port->shapeText(request));
+}
+
 void MakerSdkWorker::generateCam(quint64 requestId, quint64 revision, const QJsonObject &context)
 {
     if (m_camRequestId != 0) {

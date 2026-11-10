@@ -235,22 +235,66 @@ void BatchCanvas::setPreviewRasterRows(const QVariantList &rows)
 
 QVariantList BatchCanvas::sceneObjects() const { return m_sceneObjects; }
 
+QVariantMap BatchCanvas::textPreview() const { return m_textPreview; }
+
+void BatchCanvas::setTextPreview(const QVariantMap &object)
+{
+    if (m_textPreview == object)
+        return;
+    if (m_textPreview.value(QStringLiteral("pathData")) != object.value(QStringLiteral("pathData")))
+        m_previewPath = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString());
+    m_textPreview = object;
+    emit textPreviewChanged();
+    refreshInteractionGeometry();
+}
+
+QVariantMap BatchCanvas::displayedObject(int index) const
+{
+    const auto object = m_sceneObjects.value(index).toMap();
+    if (!m_textPreview.isEmpty() && object.value(QStringLiteral("id"))
+        == m_textPreview.value(QStringLiteral("id")))
+        return m_textPreview;
+    return object;
+}
+
+const QPainterPath &BatchCanvas::displayedPath(int index) const
+{
+    const auto id = m_sceneObjects.value(index).toMap().value(QStringLiteral("id")).toString();
+    if (!m_textPreview.isEmpty() && m_textPreview.value(QStringLiteral("id")).toString() == id)
+        return m_previewPath;
+    const auto found = m_scenePaths.constFind(id);
+    static const QPainterPath empty;
+    return found == m_scenePaths.cend() ? empty : found->path;
+}
+
 void BatchCanvas::setSceneObjects(const QVariantList &objects)
 {
     if (m_sceneObjects == objects)
         return;
     m_sceneObjects = objects;
-    cancelInteraction();
-    m_sceneImages.clear();
+    // Transform-only revisions reuse parsed paths and immutable image assets.
+    QHash<QString, CachedPath> paths;
+    QHash<QString, QImage> images;
     for (const auto &value : m_sceneObjects) {
         const auto object = value.toMap();
+        const auto kind = object.value(QStringLiteral("kind")).toString();
+        if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
+            const auto id = object.value(QStringLiteral("id")).toString();
+            const auto source = object.value(QStringLiteral("pathData")).toString();
+            const auto found = m_scenePaths.constFind(id);
+            paths.insert(id, found != m_scenePaths.cend() && found->source == source
+                ? *found : CachedPath{source, parseCanonicalPath(source)});
+        }
         if (object.value(QStringLiteral("kind")).toString() != QStringLiteral("image"))
             continue;
         const auto source = object.value(QStringLiteral("assetSource")).toUrl();
         const auto path = source.toLocalFile();
         if (!path.isEmpty())
-            m_sceneImages.insert(path, QImage(path));
+            images.insert(path, m_sceneImages.contains(path) ? m_sceneImages.value(path) : QImage(path));
     }
+    m_scenePaths = std::move(paths);
+    m_sceneImages = std::move(images);
+    cancelInteraction();
     update();
     emit sceneObjectsChanged();
     emit selectionGeometryChanged();
@@ -405,14 +449,12 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     QVector<QPointF> objectPaths;
     QVector<QPointF> objectText;
     for (int objectIndex = 0; objectIndex < m_sceneObjects.size(); ++objectIndex) {
-        const auto value = m_sceneObjects.at(objectIndex);
-        const auto object = value.toMap();
+        const auto object = displayedObject(objectIndex);
         const auto kind = object.value(QStringLiteral("kind")).toString();
         const auto transform = sceneObjectTransform(objectIndex, true);
         if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
-            const auto path = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString());
             appendPathLines(kind == QStringLiteral("text") ? objectText : objectPaths,
-                            path, transform, o, s);
+                            displayedPath(objectIndex), transform, o, s);
             continue;
         }
         if (kind != QStringLiteral("image") || !window())
@@ -737,7 +779,7 @@ QTransform BatchCanvas::sceneObjectTransform(int index, bool includeDrag) const
 
 QRectF BatchCanvas::localObjectBounds(int index) const
 {
-    const auto object = m_sceneObjects.value(index).toMap();
+    const auto object = displayedObject(index);
     QRectF localBounds;
     const auto kind = object.value(QStringLiteral("kind")).toString();
     if (kind == QStringLiteral("image")) {
@@ -745,8 +787,7 @@ QRectF BatchCanvas::localObjectBounds(int index) const
                        object.value(QStringLiteral("widthMm")).toReal(),
                        object.value(QStringLiteral("heightMm")).toReal()};
     } else {
-        localBounds = parseCanonicalPath(object.value(QStringLiteral("pathData")).toString())
-                          .boundingRect();
+        localBounds = displayedPath(index).boundingRect();
     }
     return localBounds;
 }
