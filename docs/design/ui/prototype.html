@@ -863,8 +863,9 @@
             const remove=document.createElement('button');remove.type='button';remove.className='cv-art-remove cursor-interaction';remove.textContent='无边框';remove.disabled=!(editable&&selected?.border);
             remove.addEventListener('click',()=>{const o=npSelected();if(o&&np.phase==='edit')npCommit(()=>{delete o.border;});buildArtPicker(container);});section.append(remove);
           }
-          const caption=document.createElement('p');caption.className='cv-art-caption';caption.textContent=!npActive()?'在二维画布中使用':!editable?'返回编辑后可修改':kind==='pattern'?(selected?.kind==='shape'?'填充到选中的图形':'选择图形，放入画布'):(selected?'为选中图案添加边框':'先在画布上选中一个图案');
-          section.append(caption);container.append(section);
+          const hint=!npActive()?'在二维画布中使用':!editable?'返回编辑后可修改':kind==='border'&&!selected?'先在画布上选中一个图案':'';
+          if(hint){const caption=document.createElement('p');caption.className='cv-art-caption';caption.textContent=hint;section.append(caption);}
+          container.append(section);
         });
         if(scroll)scroll.scrollTop=scrollTop;
       }
