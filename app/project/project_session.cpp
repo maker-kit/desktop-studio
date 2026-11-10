@@ -2,6 +2,7 @@
 #include "app/project/maker_sdk_worker.h"
 
 #include <QFileInfo>
+#include <QDir>
 #include <QJsonArray>
 #include <QScopeGuard>
 #include <QUrl>
@@ -18,6 +19,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     m_worker->moveToThread(&m_workerThread);
     connect(&m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(this, &ProjectSession::createRequested, m_worker, &MakerSdkWorker::createProject);
+    connect(this, &ProjectSession::createNewRequested, m_worker, &MakerSdkWorker::createNewProject);
     connect(this, &ProjectSession::applyRequested, m_worker, &MakerSdkWorker::applyCommands);
     connect(this, &ProjectSession::snapshotRequested, m_worker, &MakerSdkWorker::snapshot);
     connect(this, &ProjectSession::checkRequested, m_worker, &MakerSdkWorker::checkProject);
@@ -109,6 +111,19 @@ bool ProjectSession::createProject(const QString &directory)
     const auto requestId = beginOperation(directory);
     setStatusMessage(QStringLiteral("正在打开 maker-sdk 工程"));
     emit createRequested(requestId, directory);
+    return true;
+}
+
+bool ProjectSession::createNewProject(const QString &parentDirectory, const QString &name)
+{
+    if (!m_sdkAvailable || busy()) {
+        emit projectCreationFailed(QStringLiteral("工程服务未就绪，请稍后重试"));
+        return false;
+    }
+    const auto root = QDir::cleanPath(QDir(parentDirectory).filePath(name.trimmed()));
+    const auto requestId = beginOperation(root);
+    setStatusMessage(QStringLiteral("正在创建工程"));
+    emit createNewRequested(requestId, parentDirectory, name);
     return true;
 }
 
@@ -357,6 +372,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     const auto notifyBusy = qScopeGuard([this] { emit busyChanged(); });
     if (!ok) {
         setStatusMessage(message);
+        if (operation == QStringLiteral("createNew")) {
+            emit projectCreationFailed(message);
+            return;
+        }
         if (pending == QStringLiteral("cam"))
             emit camGenerationFailed(message);
         if (!hostRequestId.isEmpty())
@@ -364,7 +383,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit commandFailed(code, message);
         return;
     }
-    if (operation == QStringLiteral("create")) {
+    if (operation == QStringLiteral("create") || operation == QStringLiteral("createNew")) {
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = pending;
@@ -389,6 +408,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit projectChanged(m_revision);
         setStatusMessage(QStringLiteral("工程已由 maker-sdk 打开"));
         requestSceneRefresh();
+        emit projectOpened();
     } else if (operation == QStringLiteral("apply")) {
         m_revision = payload.value(QStringLiteral("revision")).toInteger(m_revision + 1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(true);
@@ -509,6 +529,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit projectImported(m_projectRoot);
         setStatusMessage(QStringLiteral("社区工程已校验并作为本地副本打开"));
         requestSceneRefresh();
+        emit projectOpened();
     }
     if (!hostRequestId.isEmpty())
         emit hostOperationFinished(hostRequestId, true, {}, {}, payload);

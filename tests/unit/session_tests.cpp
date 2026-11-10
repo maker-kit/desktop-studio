@@ -376,6 +376,7 @@ class SessionTests final : public QObject {
 
 private slots:
     void projectRevisionIsMonotonic();
+    void newProjectValidationPreservesCurrentProject();
     void unavailablePortNeverReportsSuccess();
     void layoutRequiresPhotoCalibrationAndMaterial();
     void materialMoveInvalidatesLock();
@@ -413,6 +414,69 @@ void SessionTests::projectRevisionIsMonotonic()
     QVERIFY(session.applyCommand(QStringLiteral("object.add")));
     QTRY_COMPARE(session.revision(), 2ULL);
     QVERIFY(session.dirty());
+}
+
+void SessionTests::newProjectValidationPreservesCurrentProject()
+{
+    QTemporaryDir directory;
+    cavo::project::ProjectSession session(std::make_unique<cavo::project::MakerSdkAdapter>(
+        QString::fromUtf8(CAVO_TEST_MAKER_LIBRARY)));
+    if (!session.sdkAvailable())
+        QSKIP("maker-sdk release library is unavailable");
+    const auto originalRoot = directory.filePath(QStringLiteral("original"));
+    QVERIFY(session.createProject(originalRoot));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    const auto originalRevision = session.revision();
+    QSignalSpy failed(&session, &cavo::project::ProjectSession::projectCreationFailed);
+    QSignalSpy opened(&session, &cavo::project::ProjectSession::projectOpened);
+    QSignalSpy genericFailure(&session, &cavo::project::ProjectSession::commandFailed);
+    const auto futureParent = directory.filePath(QStringLiteral("not-created"));
+    for (const auto &name : {QString{}, QStringLiteral(".."), QStringLiteral("a/b"),
+                              QStringLiteral("a:b"), QStringLiteral("a\nb"), QString(241, QLatin1Char('a'))}) {
+        const auto previousFailures = failed.size();
+        QVERIFY(session.createNewProject(futureParent, name));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+        QCOMPARE(failed.size(), previousFailures + 1);
+        QCOMPARE(session.projectRoot(), originalRoot);
+        QCOMPARE(session.revision(), originalRevision);
+        QVERIFY(!QFileInfo::exists(futureParent));
+    }
+    QVERIFY(QDir(directory.path()).mkdir(QStringLiteral("collision")));
+    const auto collision = directory.filePath(QStringLiteral("collision"));
+    QFile sentinel(collision + QStringLiteral("/keep.txt"));
+    QVERIFY(sentinel.open(QIODevice::WriteOnly));
+    QCOMPARE(sentinel.write("keep"), 4LL);
+    sentinel.close();
+    for (const auto &parent : {QString{}, QStringLiteral("relative/path"), sentinel.fileName()}) {
+        const auto previousFailures = failed.size();
+        QVERIFY(session.createNewProject(parent, QStringLiteral("new")));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+        QCOMPARE(failed.size(), previousFailures + 1);
+        QCOMPARE(session.projectRoot(), originalRoot);
+    }
+    QVERIFY(session.createNewProject(directory.path(), QStringLiteral("collision")));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    QVERIFY(sentinel.open(QIODevice::ReadOnly));
+    QCOMPARE(sentinel.readAll(), QByteArray("keep"));
+    QCOMPARE(session.projectRoot(), originalRoot);
+    QCOMPARE(session.revision(), originalRevision);
+    QCOMPARE(opened.size(), 0);
+    QCOMPARE(genericFailure.size(), 0);
+
+    QVERIFY(session.createNewProject(futureParent, QStringLiteral("  我的铭牌  ")));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    const auto createdRoot = futureParent + QStringLiteral("/我的铭牌");
+    QCOMPARE(session.projectRoot(), createdRoot);
+    QCOMPARE(session.title(), QStringLiteral("我的铭牌"));
+    QCOMPARE(opened.size(), 1);
+    QVERIFY(QFileInfo(createdRoot).isDir());
+    QVERIFY(session.saveProject());
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    QVERIFY(session.createProject(createdRoot));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
+    QCOMPARE(session.projectRoot(), createdRoot);
+    QCOMPARE(session.title(), QStringLiteral("我的铭牌"));
+    QCOMPARE(opened.size(), 2);
 }
 
 void SessionTests::unavailablePortNeverReportsSuccess()

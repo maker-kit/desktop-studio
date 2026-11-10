@@ -327,13 +327,20 @@ void AppController::beginProcessEdit()
         m_process.invalidate(QStringLiteral("已返回参数编辑态"));
 }
 
-void AppController::createProject()
+QString AppController::defaultProjectDirectory() const
 {
-    const auto root = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
-        + QStringLiteral("/Cavo Projects/Untitled-")
-        + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
-    if (!m_project.createProject(root))
-        showToast(m_project.statusMessage());
+    return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
+        + QStringLiteral("/Cavo Projects");
+}
+
+QString AppController::localPath(const QUrl &url) const
+{
+    return url.toLocalFile();
+}
+
+bool AppController::createProject(const QString &name, const QString &parentDirectory)
+{
+    return m_project.createNewProject(parentDirectory, name);
 }
 
 void AppController::openProjectArchive(const QUrl &source)

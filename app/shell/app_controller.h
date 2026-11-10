@@ -29,6 +29,7 @@ class AppController : public QObject {
     Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
     Q_PROPERTY(QString workflowStatus READ workflowStatus NOTIFY workflowChanged)
     Q_PROPERTY(QString selectedObjectId READ selectedObjectId NOTIFY selectedObjectChanged)
+    Q_PROPERTY(QString defaultProjectDirectory READ defaultProjectDirectory CONSTANT)
     Q_PROPERTY(QVariantList patterns READ patterns CONSTANT)
     Q_PROPERTY(QVariantList borderPreviews READ borderPreviews CONSTANT)
 
@@ -48,13 +49,15 @@ public:
     [[nodiscard]] bool workflowBusy() const;
     [[nodiscard]] QString workflowStatus() const;
     [[nodiscard]] QString selectedObjectId() const;
+    [[nodiscard]] QString defaultProjectDirectory() const;
     [[nodiscard]] QVariantList patterns() const;
     [[nodiscard]] QVariantList borderPreviews() const;
+    Q_INVOKABLE QString localPath(const QUrl &url) const;
 
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
     Q_INVOKABLE void beginProcessEdit();
-    Q_INVOKABLE void createProject();
+    Q_INVOKABLE bool createProject(const QString &name, const QString &parentDirectory);
     Q_INVOKABLE void openProjectArchive(const QUrl &source);
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addMountainPattern();

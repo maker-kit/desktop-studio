@@ -1,8 +1,47 @@
 #include "app/project/maker_sdk_worker.h"
+#include <QDir>
+#include <QFileInfo>
+#include <QRegularExpression>
 
 #include <utility>
 
 namespace cavo::project {
+
+void MakerSdkWorker::createNewProject(quint64 requestId, const QString &parentDirectory,
+                                     const QString &name)
+{
+    const auto fail = [&](const QString &message) {
+        finish(requestId, QStringLiteral("createNew"),
+               PortResult::failure(QStringLiteral("invalid_project_path"), message));
+    };
+    static const QRegularExpression invalidName(QStringLiteral("[\\x00-\\x1f/\\\\:*?\"<>|]"));
+    const auto title = name.trimmed();
+    if (title.isEmpty() || title == QStringLiteral(".") || title == QStringLiteral("..")
+        || title.endsWith(QLatin1Char('.')) || title.toUtf8().size() > 240
+        || invalidName.match(title).hasMatch()) {
+        fail(QStringLiteral("请输入有效项目名称，不能包含斜杠、冒号或控制字符"));
+        return;
+    }
+    QDir parent(parentDirectory);
+    if (!parent.isAbsolute() || parentDirectory.trimmed().isEmpty()) {
+        fail(QStringLiteral("请选择有效的绝对存储目录"));
+        return;
+    }
+    const auto root = parent.filePath(title);
+    if (QFileInfo::exists(root)) {
+        fail(QStringLiteral("同名工程已存在，请修改名称或存储目录"));
+        return;
+    }
+    if (!parent.mkpath(QStringLiteral(".")) || !QFileInfo(parent.absolutePath()).isWritable()
+        || !parent.mkdir(title)) {
+        fail(QStringLiteral("无法在此目录创建工程，请选择可写目录"));
+        return;
+    }
+    auto result = m_port->createProject(QDir::cleanPath(root));
+    if (!result.ok)
+        parent.rmdir(title);
+    finish(requestId, QStringLiteral("createNew"), result);
+}
 
 MakerSdkWorker::MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *parent)
     : QObject(parent), m_port(std::move(port))

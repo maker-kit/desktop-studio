@@ -17,6 +17,7 @@ public:
 
 public slots:
     void createProject(quint64 requestId, const QString &directory);
+    void createNewProject(quint64 requestId, const QString &parentDirectory, const QString &name);
     void applyCommands(quint64 requestId, quint64 expectedRevision, const QJsonObject &request);
     void snapshot(quint64 requestId);
     void checkProject(quint64 requestId);

@@ -51,6 +51,7 @@ public:
     [[nodiscard]] bool busy() const;
 
     Q_INVOKABLE bool createProject(const QString &directory);
+    bool createNewProject(const QString &parentDirectory, const QString &name);
     Q_INVOKABLE bool applyCommand(const QString &kind, const QJsonObject &arguments = {});
     Q_INVOKABLE bool generateCam(const QJsonObject &context);
     Q_INVOKABLE bool saveProject();
@@ -88,7 +89,9 @@ signals:
     void workspaceStateChanged();
     void sceneChanged();
     void projectChanged(qulonglong revision);
+    void projectOpened();
     void commandFailed(const QString &code, const QString &message);
+    void projectCreationFailed(const QString &message);
     void camGenerationFailed(const QString &message);
     void camGenerated(const QString &planId, const QString &artifactHash,
                       bool physicalMachine, const QString &validation,
@@ -103,6 +106,7 @@ signals:
                                const QString &code, const QString &message,
                                const QJsonObject &payload);
     void createRequested(quint64 requestId, const QString &directory);
+    void createNewRequested(quint64 requestId, const QString &parentDirectory, const QString &name);
     void applyRequested(quint64 requestId, quint64 expectedRevision, const QJsonObject &request);
     void snapshotRequested(quint64 requestId);
     void checkRequested(quint64 requestId);

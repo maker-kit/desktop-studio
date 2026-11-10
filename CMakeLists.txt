@@ -104,6 +104,7 @@ qt_add_qml_module(cavo-studio
     QML_FILES
         app/shell/qml/Main.qml
         app/shell/qml/HomePage.qml
+        app/shell/qml/NewProjectDialog.qml
         app/shell/qml/ArtworkPicker.qml
         app/shell/qml/ExampleCard.qml
         app/shell/qml/InlineTextEditor.qml

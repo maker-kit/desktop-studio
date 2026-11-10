@@ -64,11 +64,8 @@ ApplicationWindow {
     }
 
     function beginNewProject(promptText) {
-        inspectorTab = "edit"
         pendingHomePrompt = promptText ? promptText.trim() : ""
-        awaitingProjectOpen = true
-        projectTabOpen = true
-        app.createProject()
+        newProjectDialog.begin()
     }
 
     function shortcutLabel(key, withAlt) {
@@ -162,7 +159,7 @@ ApplicationWindow {
         }
     }
     Shortcut { sequences: ["Meta+Shift+H", "Ctrl+Shift+H"]; context: Qt.ApplicationShortcut; onActivated: window.page = "home" }
-    Shortcut { sequences: [StandardKey.New]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable; onActivated: beginNewProject("") }
+    Shortcut { sequences: [StandardKey.New]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable && !app.project.busy && !app.workflowBusy; onActivated: beginNewProject("") }
     Shortcut { sequences: [StandardKey.Open]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable && !app.workflowBusy; onActivated: projectDialog.open() }
     Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; enabled: app.project.dirty; onActivated: app.project.saveProject() }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && app.project.canUndo; onActivated: app.project.undo() }
@@ -247,6 +244,7 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: ["Cavo 工程归档 (*.zip)"]
         onAccepted: {
+            pendingHomePrompt = ""
             awaitingProjectOpen = true
             app.openProjectArchive(selectedFile)
         }
@@ -254,9 +252,27 @@ ApplicationWindow {
 
     Component.onCompleted: Theme.dark = app.darkMode
 
+    NewProjectDialog {
+        id: newProjectDialog
+        objectName: "newProjectDialog"
+        controller: app
+        onCreateRequested: function(name, parentDirectory) {
+            window.awaitingProjectOpen = true
+            if (!app.createProject(name, parentDirectory))
+                window.awaitingProjectOpen = false
+        }
+        onRejected: {
+            window.awaitingProjectOpen = false
+            window.pendingHomePrompt = ""
+        }
+    }
+
     Connections {
         target: app
-        function onLocalExampleOpening() { window.awaitingProjectOpen = true }
+        function onLocalExampleOpening() {
+            window.pendingHomePrompt = ""
+            window.awaitingProjectOpen = true
+        }
         function onLocalExamplePreviewRequested(work) { homeView.showPreview(work) }
         function onInlineTextEditRequested(id) { Qt.callLater(function() { inlineEditor.begin(id) }) }
         function onDarkModeChanged() { Theme.dark = app.darkMode }
@@ -268,10 +284,13 @@ ApplicationWindow {
 
     Connections {
         target: app.project
-        function onProjectChanged() {
-            if (!window.awaitingProjectOpen && !window.pendingHomePrompt)
+        function onProjectCreationFailed(message) { window.awaitingProjectOpen = false }
+        function onCommandFailed(code, message) { window.awaitingProjectOpen = false }
+        function onProjectOpened() {
+            if (!window.awaitingProjectOpen)
                 return
             window.awaitingProjectOpen = false
+            newProjectDialog.close()
             window.projectTabOpen = true
             window.page = "workspace"
             window.inspectorTab = "edit"
@@ -279,7 +298,11 @@ ApplicationWindow {
                 const prompt = window.pendingHomePrompt
                 window.pendingHomePrompt = ""
                 window.secondaryPanel = "ai"
-                app.agent.submit(prompt)
+                agentPrompt.text = prompt
+                if (app.agent.configured) {
+                    app.agent.submit(prompt)
+                    agentPrompt.clear()
+                }
             }
         }
     }
@@ -349,6 +372,7 @@ ApplicationWindow {
                     StudioIcon { name: "file-pen-line"; color: Theme.textMuted; width: 14; height: 14 }
                     Text {
                         id: projectTabLabel
+                        objectName: "projectTabTitle"
                         text: app.project.title
                         color: Theme.text
                         font.family: Theme.fontFamily
@@ -447,7 +471,7 @@ ApplicationWindow {
             onNavigateRequested: function(page) { window.page = page }
             onNewProjectRequested: function(prompt) { window.beginNewProject(prompt) }
             onOpenProjectRequested: projectDialog.open()
-            onOpenCloudProjectRequested: { window.awaitingProjectOpen = true; app.openSelectedCommunityWork() }
+            onOpenCloudProjectRequested: { window.pendingHomePrompt = ""; window.awaitingProjectOpen = true; app.openSelectedCommunityWork() }
             onEnterWorkspaceRequested: window.enterWorkspace()
             onSettingsRequested: window.settingsOpen = !window.settingsOpen
         }
@@ -641,6 +665,7 @@ ApplicationWindow {
                             spacing: 8
                             TextArea {
                                 id: agentPrompt
+                                objectName: "agentPrompt"
                                 Layout.fillWidth: true
                                 implicitHeight: 72
                                 placeholderText: "继续修改这份工程…"
