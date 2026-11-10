@@ -54,13 +54,9 @@ ApplicationWindow {
     readonly property string selectedDimensions: {
         if (!selectedObject)
             return "未选择对象"
-        if (selectedObject.widthMm === undefined || selectedObject.heightMm === undefined)
-            return "尺寸由几何轮廓决定"
-        const transform = selectedTransform
-        const scale = transform.length === 6
-                      ? Math.sqrt(transform[0] * transform[0] + transform[1] * transform[1]) : 1
-        return (selectedObject.widthMm * scale).toFixed(1) + " × "
-                + (selectedObject.heightMm * scale).toFixed(1) + " mm"
+        const geometry = canvas.selectionGeometry
+        return Number(geometry.widthMm || 0).toFixed(1) + " × "
+                + Number(geometry.heightMm || 0).toFixed(1) + " mm"
     }
 
     function beginNewProject(promptText) {
@@ -116,6 +112,11 @@ ApplicationWindow {
         floatingOpenTimer.stop()
         floatingCloseTimer.stop()
         floatingMenu = ""
+    }
+
+    function openPatternPicker() {
+        artworkPicker.currentTab = "pattern"
+        openFloatingMenu("shape", shapeRailButton.y + 2)
     }
 
     function showPublishDialog() {
@@ -708,41 +709,28 @@ ApplicationWindow {
                         anchors.bottomMargin: 12
                         spacing: 9
 
-                        Rectangle {
+                        CanvasToolbar {
+                            objectName: "canvasToolbar"
                             Layout.alignment: Qt.AlignHCenter
                             Layout.maximumWidth: canvasRegion.width - 26
-                            implicitWidth: canvasToolbarRow.implicitWidth + 8
-                            implicitHeight: 38
                             Layout.bottomMargin: 4
-                            radius: 11
-                            color: Theme.surface
-                            border.color: Theme.border
+                            controller: app
+                            geometry: canvas.selectionGeometry
+                            editable: window.editingEnabled
+                            photoVisible: window.referencePhotoVisible
+                            availableWidth: canvasRegion.width - 26
+                            proportionalScaling: canvas.proportionalScaling
                             z: 5
-
-                            Row {
-                                id: canvasToolbarRow
-                                anchors.centerIn: parent
-                                spacing: 2
-                                ActionButton { text: "选择"; iconName: "mouse-pointer-2"; iconOnly: true; selected: true; hoverTip: "选择" }
-                                ActionButton { text: "撤销"; iconName: "undo-2"; iconOnly: true; hoverTip: "撤销 · " + shortcutLabel("Z", false); enabled: editingEnabled && app.project.canUndo; onClicked: app.project.undo() }
-                                ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; hoverTip: "重做"; enabled: editingEnabled && app.project.canRedo; onClicked: app.project.redo() }
-                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 1; height: 18; color: Theme.border }
-                                StatusPill { text: app.layout.calibrationValid ? "照片定位有效" : "照片未校准"; tone: app.layout.calibrationValid ? Theme.success : Theme.textMuted }
-                                Text { visible: canvasRegion.width > 600; anchors.verticalCenter: parent.verticalCenter; text: window.selectedDimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                                Text { visible: canvasRegion.width > 600; anchors.verticalCenter: parent.verticalCenter; text: app.selectedObjectId ? "旋转 " + window.selectedRotation.toFixed(1) + "°" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                                ActionButton { visible: canvasRegion.width <= 600; text: "尺寸"; flat: true; compact: true; font.pixelSize: 11; hoverTip: window.selectedDimensions; onClicked: inspectorTab = "edit" }
-                                ActionButton { text: referencePhotoVisible ? "隐藏底图" : "显示底图"; hoverTip: text; iconName: "camera"; iconOnly: true; selected: referencePhotoVisible && app.layout.photoAvailable; enabled: app.layout.photoAvailable; onClicked: referencePhotoVisible = !referencePhotoVisible }
-                                ActionButton {
-                                    text: "获取底板照片"
-                                    iconName: "camera"
-                                    compact: true
-                                    enabled: app.device.connectionState === "connected"
-                                             && app.device.cameraAvailable
-                                             && app.assets.configured
-                                             && !app.workflowBusy
-                                             && window.editingEnabled
-                                    onClicked: app.capturePhoto()
-                                }
+                            onPhotoVisibilityRequested: window.referencePhotoVisible = !window.referencePhotoVisible
+                            onPropertiesRequested: window.inspectorTab = "edit"
+                            onPatternRequested: window.openPatternPicker()
+                            onProportionalScalingRequested: canvas.proportionalScaling = !canvas.proportionalScaling
+                            onCenterRequested: app.moveSceneObject(app.selectedObjectId,
+                                canvas.workspaceWidthMm / 2 - canvas.selectionGeometry.centerXMm,
+                                canvas.workspaceHeightMm / 2 - canvas.selectionGeometry.centerYMm)
+                            onDeleteRequested: {
+                                window.pendingConfirmation = "deleteObject"
+                                confirmationDialog.open()
                             }
                         }
 
@@ -770,6 +758,8 @@ ApplicationWindow {
                                 previewSegments: app.process.previewSegments
                                 previewRasterRows: app.process.previewRasterRows
                                 sceneObjects: app.project.sceneObjects
+                                workspaceWidthMm: app.project.sceneCanvas.width || 400
+                                workspaceHeightMm: app.project.sceneCanvas.height || 280
                                 selectedObjectId: app.selectedObjectId
                                 z: 2
                                 Accessible.name: "毫米工作区画布"
@@ -791,8 +781,8 @@ ApplicationWindow {
                             Image {
                                 x: canvas.x + canvas.workspaceOriginX
                                 y: canvas.y + canvas.workspaceOriginY
-                                width: 400 * canvas.workspaceScale
-                                height: 280 * canvas.workspaceScale
+                                width: canvas.workspaceWidthMm * canvas.workspaceScale
+                                height: canvas.workspaceHeightMm * canvas.workspaceScale
                                 z: 1
                                 visible: referencePhotoVisible && app.layout.photoAvailable && source !== ""
                                 source: app.layout.photoSource
@@ -809,7 +799,7 @@ ApplicationWindow {
                                 height: 20
                                 workspaceScale: canvas.workspaceScale
                                 workspaceOrigin: canvas.workspaceOriginX
-                                workspaceLengthMm: 400
+                                workspaceLengthMm: canvas.workspaceWidthMm
                                 z: 4
                             }
                             CanvasRuler {
@@ -820,7 +810,7 @@ ApplicationWindow {
                                 vertical: true
                                 workspaceScale: canvas.workspaceScale
                                 workspaceOrigin: canvas.workspaceOriginY
-                                workspaceLengthMm: 280
+                                workspaceLengthMm: canvas.workspaceHeightMm
                                 z: 4
                             }
                             Rectangle {
@@ -836,7 +826,8 @@ ApplicationWindow {
                                 Text {
                                     id: canvasStatus
                                     anchors.centerIn: parent
-                                    text: app.layout.photoAvailable ? app.layout.photoLabel : "400 × 280 mm 工作区"
+                                    text: app.layout.photoAvailable ? app.layout.photoLabel
+                                        : canvas.workspaceWidthMm + " × " + canvas.workspaceHeightMm + " mm 工作区"
                                     color: app.layout.calibrationValid ? Theme.success : Theme.textMuted
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 9
@@ -972,10 +963,7 @@ ApplicationWindow {
                         compact: true
                         Layout.fillWidth: true
                         enabled: window.editingEnabled
-                        onClicked: {
-                            artworkPicker.currentTab = "pattern"
-                            openFloatingMenu("shape", shapeRailButton.y + 2)
-                        }
+                        onClicked: window.openPatternPicker()
                     }
                     ActionButton {
                         visible: floatingMenu === "image"

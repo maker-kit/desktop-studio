@@ -118,17 +118,6 @@ StudioScrollView {
         }
 
         Text { visible: !!root.selectedObject; text: root.dimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-        GridLayout {
-            visible: !!root.selectedObject
-            columns: 2
-            Layout.fillWidth: true
-            columnSpacing: 7
-            rowSpacing: 7
-            ActionButton { text: "缩小"; compact: true; Layout.fillWidth: true; enabled: !!root.controller.selectedObjectId && root.editable; onClicked: root.controller.scaleSelectedObject(0.9) }
-            ActionButton { text: "放大"; compact: true; Layout.fillWidth: true; enabled: !!root.controller.selectedObjectId && root.editable; onClicked: root.controller.scaleSelectedObject(1.1) }
-            ActionButton { text: "左转 15°"; compact: true; Layout.fillWidth: true; enabled: !!root.controller.selectedObjectId && root.editable; onClicked: root.controller.rotateSelectedObject(-15) }
-            ActionButton { text: "右转 15°"; compact: true; Layout.fillWidth: true; enabled: !!root.controller.selectedObjectId && root.editable; onClicked: root.controller.rotateSelectedObject(15) }
-        }
         ActionButton {
             objectName: "deleteObjectButton"
             visible: !!root.selectedObject

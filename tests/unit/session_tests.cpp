@@ -702,6 +702,31 @@ void SessionTests::canvasHandlePreviewCancelsAndCommits()
     const auto matrix = committed.first().at(1).toList();
     QVERIFY(qAbs(matrix.at(0).toDouble() - 1.5) < 0.001);
     QCOMPARE(canvas.sceneObjects(), objects);
+
+    auto sheared = objects.first().toMap();
+    sheared.insert(QStringLiteral("transform"), QVariantList{-0.8, 0.4, -0.3, 0.7, 130.0, 40.0});
+    canvas.setSceneObjects({sheared});
+    canvas.setProportionalScaling(false);
+    const auto affineCorners = canvas.selectionCorners();
+    const auto affineStart = affineCorners.at(2).toPointF();
+    const auto affineAnchor = affineCorners.at(0).toPointF();
+    const auto affineEnd = affineAnchor
+        + (affineCorners.at(1).toPointF() - affineAnchor) * 2
+        + (affineCorners.at(3).toPointF() - affineAnchor) * 0.5;
+    QMouseEvent affinePress(QEvent::MouseButtonPress, affineStart, affineStart, Qt::LeftButton,
+                            Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent affineMove(QEvent::MouseMove, affineEnd, affineEnd, Qt::NoButton,
+                           Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent affineRelease(QEvent::MouseButtonRelease, affineEnd, affineEnd, Qt::LeftButton,
+                              Qt::NoButton, Qt::NoModifier);
+    canvas.mousePressEvent(&affinePress);
+    canvas.mouseMoveEvent(&affineMove);
+    canvas.mouseReleaseEvent(&affineRelease);
+    QCOMPARE(committed.size(), 2);
+    const auto affine = committed.last().at(1).toList();
+    const QVariantList expected{-1.6, 0.8, -0.15, 0.35, 130.0, 40.0};
+    for (int index = 0; index < expected.size(); ++index)
+        QVERIFY(qAbs(affine.at(index).toDouble() - expected.at(index).toDouble()) < 0.001);
 }
 
 void SessionTests::communityUsesStatefulMcpSession()

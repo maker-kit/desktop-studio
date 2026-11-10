@@ -105,6 +105,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/Main.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/NewProjectDialog.qml
+        app/shell/qml/CanvasToolbar.qml
         app/shell/qml/ArtworkPicker.qml
         app/shell/qml/ExampleCard.qml
         app/shell/qml/InlineTextEditor.qml
@@ -127,6 +128,10 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/arrow-up.svg
         app/shell/assets/icons/arrow-up-right.svg
         app/shell/assets/icons/camera.svg
+        app/shell/assets/icons/ellipsis-vertical.svg
+        app/shell/assets/icons/ellipsis.svg
+        app/shell/assets/icons/lock-keyhole.svg
+        app/shell/assets/icons/align-center-horizontal.svg
         app/shell/assets/icons/chevron-down.svg
         app/shell/assets/icons/file-pen-line.svg
         app/shell/assets/icons/folder-open.svg

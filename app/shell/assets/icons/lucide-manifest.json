@@ -178,6 +178,34 @@
       "bytes": 261,
       "localPath": "arrow-up.svg",
       "localSha256": "0e17a60939291bce702993c94e620cc604e71c212c991b393451e1ecef31a6d8"
+    },
+    {
+      "path": "icons/ellipsis-vertical.svg",
+      "sha256": "655ee2104d9540cc9377c83f3b9fea628d78d9f4e1cdca7c1b36e952599944d7",
+      "bytes": 312,
+      "localPath": "ellipsis-vertical.svg",
+      "localSha256": "daf06a08e81eff03948b845271531d711433f1f7298f7eb07fdabd33c5ee56af"
+    },
+    {
+      "path": "icons/lock-keyhole.svg",
+      "sha256": "fc0b8b7590d1d9e9bb0112c5c2e15a78ade0bfeca6d6f8c79fbbe149236d74be",
+      "bytes": 337,
+      "localPath": "lock-keyhole.svg",
+      "localSha256": "2355e6d27999e180c4e3d304f3c92c4c1361aafcdf4b04b86a7819a3fae82d47"
+    },
+    {
+      "path": "icons/ellipsis.svg",
+      "sha256": "4f495cc72013ffdfec677f03b33a150f7b4dd741979283fd6853a09024bca112",
+      "bytes": 312,
+      "localPath": "ellipsis.svg",
+      "localSha256": "8c842bbee37724bdd621fb1abec65765684092047ea065769c7b8dbad5933fb6"
+    },
+    {
+      "path": "icons/align-center-horizontal.svg",
+      "sha256": "4cd4126886306d3a850286c312c1b6f6701d6c78673e836c922547521ab0295e",
+      "bytes": 457,
+      "localPath": "align-center-horizontal.svg",
+      "localSha256": "51bad34de26724b661115a58de462ea9496d2abdae2f59ddf3824f9c36978370"
     }
   ]
 }

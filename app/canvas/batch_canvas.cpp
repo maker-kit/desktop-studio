@@ -200,6 +200,17 @@ void BatchCanvas::setCanvasColor(const QColor &color)
     emit canvasColorChanged();
 }
 
+bool BatchCanvas::proportionalScaling() const { return m_proportionalScaling; }
+
+void BatchCanvas::setProportionalScaling(bool enabled)
+{
+    if (m_proportionalScaling == enabled)
+        return;
+    cancelInteraction();
+    m_proportionalScaling = enabled;
+    emit proportionalScalingChanged();
+}
+
 QVariantList BatchCanvas::previewSegments() const { return m_previewSegments; }
 
 void BatchCanvas::setPreviewSegments(const QVariantList &segments)
@@ -263,6 +274,29 @@ qreal BatchCanvas::workspaceOriginY() const { return origin().y(); }
 
 int BatchCanvas::batchNodeCount() const { return m_batchNodeCount; }
 
+qreal BatchCanvas::workspaceWidthMm() const { return m_workspaceWidthMm; }
+qreal BatchCanvas::workspaceHeightMm() const { return m_workspaceHeightMm; }
+
+void BatchCanvas::setWorkspaceWidthMm(qreal value)
+{
+    if (!qIsFinite(value) || value <= 0 || value == m_workspaceWidthMm)
+        return;
+    cancelInteraction();
+    m_workspaceWidthMm = value;
+    emit workspaceTransformChanged();
+    refreshInteractionGeometry();
+}
+
+void BatchCanvas::setWorkspaceHeightMm(qreal value)
+{
+    if (!qIsFinite(value) || value <= 0 || value == m_workspaceHeightMm)
+        return;
+    cancelInteraction();
+    m_workspaceHeightMm = value;
+    emit workspaceTransformChanged();
+    refreshInteractionGeometry();
+}
+
 int BatchCanvas::selectedObjectIndex() const
 {
     if (m_selectedObjectId.isEmpty())
@@ -313,6 +347,11 @@ QVariantMap BatchCanvas::selectionGeometry() const
             {QStringLiteral("x"), topLeft.x()}, {QStringLiteral("y"), topLeft.y()},
             {QStringLiteral("width"), rect.width() * factor},
             {QStringLiteral("height"), rect.height() * factor},
+            {QStringLiteral("widthMm"), rect.width() * std::hypot(transform.m11(), transform.m12())},
+            {QStringLiteral("heightMm"), rect.height() * std::hypot(transform.m21(), transform.m22())},
+            {QStringLiteral("objectX"), transform.dx()}, {QStringLiteral("objectY"), transform.dy()},
+            {QStringLiteral("centerXMm"), transform.map(rect.center()).x()},
+            {QStringLiteral("centerYMm"), transform.map(rect.center()).y()},
             {QStringLiteral("rotation"), qRadiansToDegrees(std::atan2(transform.m12(), transform.m11()))},
             {QStringLiteral("scale"), factor}};
 }
@@ -341,10 +380,11 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     const auto o = origin();
 
     QVector<QPointF> grid;
-    for (int x = 0; x <= 400; x += 20)
-        grid << o + QPointF(x * s, 0) << o + QPointF(x * s, 280 * s);
-    for (int y = 0; y <= 280; y += 20)
-        grid << o + QPointF(0, y * s) << o + QPointF(400 * s, y * s);
+    const auto gridStep = qPow(10.0, qCeil(qLn(20.0 / s) / qLn(10.0)));
+    for (qreal x = 0; x <= m_workspaceWidthMm; x += gridStep)
+        grid << o + QPointF(x * s, 0) << o + QPointF(x * s, m_workspaceHeightMm * s);
+    for (qreal y = 0; y <= m_workspaceHeightMm; y += gridStep)
+        grid << o + QPointF(0, y * s) << o + QPointF(m_workspaceWidthMm * s, y * s);
     root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines, QColor(127, 137, 132, 45), grid));
 
     QVector<QPointF> fills;
@@ -540,7 +580,25 @@ void BatchCanvas::mouseMoveEvent(QMouseEvent *event)
     if (m_objectDragIndex >= 0 && m_objectDrag != ObjectDrag::Move) {
         const auto current = itemToMm(event->position()) - m_transformAnchor;
         const auto &t = m_initialTransform;
-        if (m_objectDrag == ObjectDrag::Scale) {
+        if (m_objectDrag == ObjectDrag::Scale && !m_proportionalScaling) {
+            // Resolve the drag along local axes to preserve rotation, shear and mirroring.
+            bool invertible = false;
+            const auto inverse = QTransform(t.m11(), t.m12(), t.m21(), t.m22(), 0, 0).inverted(&invertible);
+            if (!invertible)
+                return;
+            const auto start = inverse.map(m_transformStart);
+            const auto target = inverse.map(current);
+            if (qFuzzyIsNull(start.x()) || qFuzzyIsNull(start.y()))
+                return;
+            const auto scaleX = std::hypot(t.m11(), t.m12());
+            const auto scaleY = std::hypot(t.m21(), t.m22());
+            const auto x = qBound(0.001 / scaleX, target.x() / start.x(), 100.0 / scaleX);
+            const auto y = qBound(0.001 / scaleY, target.y() / start.y(), 100.0 / scaleY);
+            const auto localAnchor = t.inverted().map(m_transformAnchor);
+            m_dragTransform = QTransform(t.m11() * x, t.m12() * x, t.m21() * y, t.m22() * y,
+                m_transformAnchor.x() - t.m11() * x * localAnchor.x() - t.m21() * y * localAnchor.y(),
+                m_transformAnchor.y() - t.m12() * x * localAnchor.x() - t.m22() * y * localAnchor.y());
+        } else if (m_objectDrag == ObjectDrag::Scale) {
             const auto denominator = QPointF::dotProduct(m_transformStart, m_transformStart);
             const auto originalScale = std::hypot(t.m11(), t.m12());
             const auto factor = qBound(0.001 / originalScale,
@@ -633,13 +691,15 @@ void BatchCanvas::geometryChange(const QRectF &newGeometry, const QRectF &oldGeo
 
 qreal BatchCanvas::scale() const
 {
-    return qMax<qreal>(0.01, qMin((width() - 48.0) / 400.0, (height() - 48.0) / 280.0));
+    return qMax<qreal>(0.000001, qMin((width() - 48.0) / m_workspaceWidthMm,
+                                     (height() - 48.0) / m_workspaceHeightMm));
 }
 
 QPointF BatchCanvas::origin() const
 {
     const auto s = scale();
-    return {(width() - 400.0 * s) / 2.0, (height() - 280.0 * s) / 2.0};
+    return {(width() - m_workspaceWidthMm * s) / 2.0,
+            (height() - m_workspaceHeightMm * s) / 2.0};
 }
 
 QPointF BatchCanvas::itemToMm(const QPointF &point) const { return (point - origin()) / scale(); }

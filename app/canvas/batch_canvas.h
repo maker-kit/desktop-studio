@@ -16,6 +16,7 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(QVariantList materialRects READ materialRects WRITE setMaterialRects NOTIFY materialRectsChanged)
     Q_PROPERTY(bool layoutLocked READ layoutLocked WRITE setLayoutLocked NOTIFY layoutLockedChanged)
     Q_PROPERTY(bool editingEnabled READ editingEnabled WRITE setEditingEnabled NOTIFY editingEnabledChanged)
+    Q_PROPERTY(bool proportionalScaling READ proportionalScaling WRITE setProportionalScaling NOTIFY proportionalScalingChanged)
     Q_PROPERTY(QColor canvasColor READ canvasColor WRITE setCanvasColor NOTIFY canvasColorChanged)
     Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows WRITE setPreviewRasterRows NOTIFY previewRasterRowsChanged)
@@ -28,6 +29,8 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(QVariantList selectionCorners READ selectionCorners NOTIFY selectionGeometryChanged)
     Q_PROPERTY(QPointF rotationHandle READ rotationHandle NOTIFY selectionGeometryChanged)
     Q_PROPERTY(QVariantMap selectionGeometry READ selectionGeometry NOTIFY selectionGeometryChanged)
+    Q_PROPERTY(qreal workspaceWidthMm READ workspaceWidthMm WRITE setWorkspaceWidthMm NOTIFY workspaceTransformChanged)
+    Q_PROPERTY(qreal workspaceHeightMm READ workspaceHeightMm WRITE setWorkspaceHeightMm NOTIFY workspaceTransformChanged)
 
 public:
     explicit BatchCanvas(QQuickItem *parent = nullptr);
@@ -38,6 +41,8 @@ public:
     void setLayoutLocked(bool locked);
     [[nodiscard]] bool editingEnabled() const;
     void setEditingEnabled(bool enabled);
+    [[nodiscard]] bool proportionalScaling() const;
+    void setProportionalScaling(bool enabled);
     [[nodiscard]] QColor canvasColor() const;
     void setCanvasColor(const QColor &color);
     [[nodiscard]] QVariantList previewSegments() const;
@@ -55,12 +60,17 @@ public:
     [[nodiscard]] QVariantList selectionCorners() const;
     [[nodiscard]] QPointF rotationHandle() const;
     [[nodiscard]] QVariantMap selectionGeometry() const;
+    [[nodiscard]] qreal workspaceWidthMm() const;
+    void setWorkspaceWidthMm(qreal value);
+    [[nodiscard]] qreal workspaceHeightMm() const;
+    void setWorkspaceHeightMm(qreal value);
     Q_INVOKABLE bool cancelInteraction();
 
 signals:
     void materialRectsChanged();
     void layoutLockedChanged();
     void editingEnabledChanged();
+    void proportionalScalingChanged();
     void canvasColorChanged();
     void previewSegmentsChanged();
     void previewRasterRowsChanged();
@@ -105,6 +115,7 @@ private:
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
     bool m_layoutLocked = false;
     bool m_editingEnabled = true;
+    bool m_proportionalScaling = true;
     int m_dragIndex = -1;
     int m_objectDragIndex = -1;
     QPointF m_dragStart;
@@ -117,6 +128,8 @@ private:
     QPointF m_transformStart;
     QString m_selectedObjectId;
     int m_batchNodeCount = 0;
+    qreal m_workspaceWidthMm = 400;
+    qreal m_workspaceHeightMm = 280;
 };
 
 } // namespace cavo::canvas

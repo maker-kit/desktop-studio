@@ -7,7 +7,7 @@ Item {
     property real workspaceScale: 1
     property real workspaceOrigin: 0
     property real workspaceLengthMm: 0
-    readonly property real stepMm: workspaceScale >= 1.4 ? 10 : 20
+    readonly property real stepMm: Math.pow(10, Math.ceil(Math.log10(16 / Math.max(0.000001, workspaceScale))))
     readonly property int tickCount: Math.floor(workspaceLengthMm / stepMm) + 1
     clip: true
 
