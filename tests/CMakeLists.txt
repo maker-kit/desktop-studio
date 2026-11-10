@@ -2,6 +2,7 @@ qt_add_executable(cavo-unit-tests
     unit/session_tests.cpp
     ../app/shell/app_controller.cpp
     ../app/shell/app_controller_examples.cpp
+    ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
     ../app/agent/agent_session.h
@@ -30,6 +31,12 @@ qt_add_executable(cavo-unit-tests
     ../app/device/iot_app_worker.h
     ../app/agent/mako_worker.cpp
     ../app/agent/mako_worker.h
+)
+
+qt_add_resources(cavo-unit-tests "artwork-test-data"
+    PREFIX "/qt/qml/Cavo/Studio"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/.."
+    FILES ../app/shell/assets/artwork/catalog.json
 )
 
 target_include_directories(cavo-unit-tests PRIVATE

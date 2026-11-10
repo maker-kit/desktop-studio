@@ -307,7 +307,10 @@ QVariantMap BatchCanvas::selectionGeometry() const
     const auto transform = sceneObjectTransform(index, true);
     const auto topLeft = origin() + transform.map(rect.topLeft()) * scale();
     const auto factor = std::hypot(transform.m11(), transform.m12()) * scale();
-    return {{QStringLiteral("x"), topLeft.x()}, {QStringLiteral("y"), topLeft.y()},
+    return {{QStringLiteral("objectId"), m_selectedObjectId},
+            {QStringLiteral("localX"), rect.x()}, {QStringLiteral("localY"), rect.y()},
+            {QStringLiteral("localWidth"), rect.width()}, {QStringLiteral("localHeight"), rect.height()},
+            {QStringLiteral("x"), topLeft.x()}, {QStringLiteral("y"), topLeft.y()},
             {QStringLiteral("width"), rect.width() * factor},
             {QStringLiteral("height"), rect.height() * factor},
             {QStringLiteral("rotation"), qRadiansToDegrees(std::atan2(transform.m12(), transform.m11()))},

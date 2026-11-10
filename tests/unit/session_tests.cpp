@@ -394,6 +394,7 @@ private slots:
     void deviceJobFlowFollowsAuthoritativeStates();
     void manualAndAiEditsShareOneProjectRevision();
     void projectSessionReplacesObjectAtomically();
+    void artworkPreservesSelectionGeometryAndHistory();
     void makoHostToolsRegisterThroughRealLibrary();
     void makerSdkCreatesAndReadsRealProject();
     void makerSdkGeneratesVirtualCam();
@@ -1160,8 +1161,11 @@ void SessionTests::projectSessionReplacesObjectAtomically()
         {QStringLiteral("id"), QStringLiteral("path-1")},
         {QStringLiteral("kind"), QStringLiteral("path")},
         {QStringLiteral("transform"), QJsonArray{0.9, 0.2, -0.2, 0.9, 42.0, 36.0}}};
-    QVERIFY(session.replaceObject(object));
+    QVERIFY(session.applyCommand(QStringLiteral("addObject"), {{QStringLiteral("object"), object}}));
     QTRY_COMPARE(session.revision(), 2ULL);
+    QTRY_VERIFY(!session.busy());
+    QVERIFY(session.replaceObject(object));
+    QTRY_COMPARE(session.revision(), 3ULL);
     QVERIFY(session.canUndo());
     const auto edits = fake->lastBatch.value(QStringLiteral("edits")).toArray();
     QCOMPARE(edits.size(), 2);
@@ -1170,6 +1174,110 @@ void SessionTests::projectSessionReplacesObjectAtomically()
     QCOMPARE(edits.at(1).toObject().value(QStringLiteral("kind")).toString(),
              QStringLiteral("addObject"));
     QCOMPARE(edits.at(1).toObject().value(QStringLiteral("object")).toObject(), object);
+}
+
+void SessionTests::artworkPreservesSelectionGeometryAndHistory()
+{
+    QTemporaryDir directory;
+    cavo::shell::AppController app;
+    if (!app.project()->sdkAvailable())
+        QSKIP("maker-sdk release library is unavailable");
+    QCOMPARE(app.patterns().size(), 6);
+    QCOMPARE(app.borderPreviews().size(), 6);
+    const auto root = directory.filePath(QStringLiteral("artwork"));
+    QVERIFY(app.project()->createProject(root));
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QCOMPARE(app.project()->revision(), 1ULL);
+    QSignalSpy failures(app.project(), &cavo::project::ProjectSession::commandFailed);
+
+    app.applyPattern(QStringLiteral("star"), {});
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QCOMPARE(app.project()->sceneObjects().size(), 1);
+    const auto id = app.selectedObjectId();
+    QVERIFY(!id.isEmpty());
+    QCOMPARE(app.project()->sceneObjects().first().toMap().value(QStringLiteral("laser")).toMap()
+                 .value(QStringLiteral("mode")).toString(), QStringLiteral("engraveFill"));
+    app.addRectangle();
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QCOMPARE(app.project()->sceneObjects().size(), 2);
+    auto source = QJsonObject::fromVariantMap(app.project()->sceneObjects().first().toMap());
+    source.remove(QStringLiteral("pathData"));
+    source.insert(QStringLiteral("d"), QStringLiteral("M-4 3 L76 3 L76 49 L-4 49 Z"));
+    source.insert(QStringLiteral("transform"), QJsonArray{-0.6, 0.2, 0.1, 0.8, 100.0, 50.0});
+    auto extensions = source.value(QStringLiteral("extensions")).toObject();
+    extensions.insert(QStringLiteral("sourceReference"), QStringLiteral("test-source"));
+    source.insert(QStringLiteral("extensions"), extensions);
+    QVERIFY(app.project()->replaceObject(source));
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    app.selectSceneObject(id);
+    cavo::canvas::BatchCanvas canvas;
+    canvas.setWidth(800);
+    canvas.setHeight(600);
+    canvas.setSceneObjects(app.project()->sceneObjects());
+    canvas.setSelectedObjectId(id);
+    const auto originalCorners = canvas.selectionCorners();
+    QCOMPARE(originalCorners.size(), 4);
+
+    for (const auto &entry : app.patterns()) {
+        const auto before = app.project()->sceneObjects();
+        const auto revision = app.project()->revision();
+        const auto pattern = entry.toMap();
+        app.applyPattern(pattern.value(QStringLiteral("key")).toString(), canvas.selectionGeometry());
+        QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+        QCOMPARE(app.project()->revision(), revision + 1);
+        QCOMPARE(app.selectedObjectId(), id);
+        QCOMPARE(app.project()->sceneObjects().size(), 2);
+        const auto object = app.project()->sceneObjects().first().toMap();
+        QCOMPARE(object.value(QStringLiteral("id")).toString(), id);
+        QCOMPARE(object.value(QStringLiteral("laser")), before.first().toMap().value(QStringLiteral("laser")));
+        QCOMPARE(object.value(QStringLiteral("layerId")), before.first().toMap().value(QStringLiteral("layerId")));
+        QCOMPARE(object.value(QStringLiteral("extensions")).toMap().value(QStringLiteral("sourceReference")).toString(),
+                 QStringLiteral("test-source"));
+        QCOMPARE(object.value(QStringLiteral("extensions")).toMap().value(QStringLiteral("cavoPattern")),
+                 pattern.value(QStringLiteral("key")));
+        canvas.setSceneObjects(app.project()->sceneObjects());
+        const auto corners = canvas.selectionCorners();
+        for (int index = 0; index < corners.size(); ++index)
+            QVERIFY(QLineF(corners.at(index).toPointF(), originalCorners.at(index).toPointF()).length() < 0.00001);
+        const auto after = app.project()->sceneObjects();
+        app.project()->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+        QCOMPARE(app.project()->sceneObjects(), before);
+        app.project()->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+        QCOMPARE(app.project()->sceneObjects(), after);
+        canvas.setSceneObjects(after);
+    }
+
+    const auto revision = app.project()->revision();
+    app.process()->markReady(QStringLiteral("test-plan"), {}, false, QStringLiteral("virtual-runtime-only"));
+    app.applyPattern(QStringLiteral("circle"), canvas.selectionGeometry());
+    QCOMPARE(app.project()->revision(), revision);
+    QVERIFY(!app.project()->busy());
+    app.beginProcessEdit();
+    QCOMPARE(app.process()->state(), QStringLiteral("stale"));
+    const auto jobPath = directory.filePath(QStringLiteral("pattern.gcode"));
+    QVERIFY(app.project()->generateCam({{QStringLiteral("layoutLocked"), true},
+        {QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
+        {QStringLiteral("profileVersion"), QStringLiteral("1")},
+        {QStringLiteral("toleranceMm"), 0.05}, {QStringLiteral("jobOutputPath"), jobPath}}));
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QCOMPARE(app.process()->state(), QStringLiteral("ready"));
+    QVERIFY(!app.process()->previewSegments().isEmpty());
+    QVERIFY(QFileInfo(jobPath).size() > 0);
+    app.beginProcessEdit();
+    app.applyPattern(QStringLiteral("circle"), canvas.selectionGeometry());
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QCOMPARE(app.project()->revision(), revision + 1);
+    QCOMPARE(app.process()->state(), QStringLiteral("stale"));
+    QVERIFY(app.process()->previewSegments().isEmpty());
+    const auto saved = app.project()->sceneObjects();
+    QVERIFY(app.project()->saveProject());
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QVERIFY(app.project()->createProject(root));
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy(), 5000);
+    QCOMPARE(app.project()->sceneObjects(), saved);
+    QCOMPARE(failures.size(), 0);
 }
 
 void SessionTests::makoHostToolsRegisterThroughRealLibrary()

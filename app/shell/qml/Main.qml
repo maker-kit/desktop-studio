@@ -103,6 +103,8 @@ ApplicationWindow {
 
     function closeFloatingMenuSoon() {
         floatingOpenTimer.stop()
+        if (floatingHover.hovered)
+            return
         floatingCloseTimer.restart()
     }
 
@@ -139,7 +141,11 @@ ApplicationWindow {
     Timer {
         id: floatingCloseTimer
         interval: 180
-        onTriggered: floatingMenu = ""
+        onTriggered: {
+            if (!floatingHover.hovered && !shapeRailButton.hovered
+                && !imageRailButton.hovered && !textRailButton.hovered)
+                floatingMenu = ""
+        }
     }
     Shortcut {
         sequence: "Escape"
@@ -167,7 +173,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Meta+4", "Ctrl+4"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: openFloatingMenu("text", textRailButton.y + 2) }
     Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: inspectorTab = "edit" }
     Shortcut { sequences: ["Meta+,", "Ctrl+,"]; context: Qt.ApplicationShortcut; onActivated: settingsOpen = !settingsOpen }
-    Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: app.addRectangle() }
+    Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: app.applyPattern("rectangle", canvas.selectionGeometry) }
     Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: imageDialog.open() }
     Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled; onActivated: app.createText() }
 
@@ -471,6 +477,7 @@ ApplicationWindow {
                         spacing: 5
                         RailButton {
                             id: shapeRailButton
+                            objectName: "shapeToolButton"
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "shapes"
                             text: "图形"
@@ -481,6 +488,7 @@ ApplicationWindow {
                         }
                         RailButton {
                             id: imageRailButton
+                            objectName: "imageToolButton"
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "image"
                             text: "图片"
@@ -896,10 +904,11 @@ ApplicationWindow {
 
             Rectangle {
                 id: floatingPanel
+                objectName: "floatingToolMenu"
                 visible: floatingMenu !== ""
                 x: rail.width - 1
-                y: Math.min(workspaceView.height - height - 8, floatingMenuY)
-                width: 190
+                y: Math.max(5, Math.min(workspaceView.height - height - 8, floatingMenuY))
+                width: floatingMenu === "shape" ? 224 : 190
                 implicitHeight: floatingContent.implicitHeight + 20
                 radius: 11
                 color: Theme.surface
@@ -908,6 +917,7 @@ ApplicationWindow {
 
                 HoverHandler {
                     id: floatingHover
+                    objectName: "floatingMenuHover"
                     onHoveredChanged: hovered ? floatingCloseTimer.stop() : closeFloatingMenuSoon()
                 }
 
@@ -918,32 +928,29 @@ ApplicationWindow {
                     anchors.top: parent.top
                     anchors.margins: 10
                     spacing: 7
-                    Text { text: floatingMenu === "shape" ? "图形" : floatingMenu === "image" ? "图片" : "文字"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    Text { visible: floatingMenu !== "shape"; text: floatingMenu === "image" ? "图片" : "文字"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
 
-                    ActionButton {
+                    ArtworkPicker {
+                        id: artworkPicker
                         visible: floatingMenu === "shape"
-                        text: "添加图案 · 山形"
+                        Layout.fillWidth: true
+                        controller: app
+                        selectedObject: window.selectedObject
+                        selectionGeometry: canvas.selectionGeometry
+                        editable: window.editingEnabled
+                    }
+                    ActionButton {
+                        objectName: "imageMenuPatternEntry"
+                        visible: floatingMenu === "image"
+                        text: "添加图案"
+                        iconName: "shapes"
                         compact: true
                         Layout.fillWidth: true
                         enabled: window.editingEnabled
-                        onClicked: { app.addMountainPattern(); closeFloatingMenu() }
-                    }
-                    ActionButton {
-                        visible: floatingMenu === "shape"
-                        text: "添加铭牌边框   " + shortcutLabel("R", true)
-                        compact: true
-                        Layout.fillWidth: true
-                        enabled: window.editingEnabled
-                        onClicked: { app.addRectangle(); closeFloatingMenu() }
-                    }
-                    Text {
-                        visible: floatingMenu === "shape"
-                        text: "直线、圆形和多边形需 maker-sdk 新增对应编辑命令。"
-                        color: Theme.textMuted
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 9
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
+                        onClicked: {
+                            artworkPicker.currentTab = "pattern"
+                            openFloatingMenu("shape", shapeRailButton.y + 2)
+                        }
                     }
                     ActionButton {
                         visible: floatingMenu === "image"
@@ -955,7 +962,7 @@ ApplicationWindow {
                     }
                     Text {
                         visible: floatingMenu === "image"
-                        text: "导入 PNG、JPEG 或 WebP；轮廓提取尚未暴露为宿主命令。"
+                        text: "支持 PNG、JPEG 或 WebP 图片。"
                         color: Theme.textMuted
                         font.family: Theme.fontFamily
                         font.pixelSize: 9

@@ -63,6 +63,7 @@ set(CAVO_APP_SOURCES
     app/shell/main.cpp
     app/shell/app_controller.cpp
     app/shell/app_controller_examples.cpp
+    app/shell/app_controller_artwork.cpp
     app/shell/app_controller.h
     app/project/maker_sdk_port.h
     app/project/maker_sdk_adapter.cpp
@@ -103,6 +104,7 @@ qt_add_qml_module(cavo-studio
     QML_FILES
         app/shell/qml/Main.qml
         app/shell/qml/HomePage.qml
+        app/shell/qml/ArtworkPicker.qml
         app/shell/qml/ExampleCard.qml
         app/shell/qml/InlineTextEditor.qml
         app/shell/qml/ObjectInspector.qml
@@ -117,6 +119,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/StatusPill.qml
         app/shell/qml/Theme.qml
     RESOURCES
+        app/shell/assets/artwork/catalog.json
         app/shell/assets/cavo-mark.svg
         app/shell/assets/icons/arrow-left.svg
         app/shell/assets/icons/arrow-right.svg

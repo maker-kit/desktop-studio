@@ -256,12 +256,25 @@ bool ProjectSession::replaceObject(const QJsonObject &object)
     const auto id = object.value(QStringLiteral("id")).toString();
     if (!m_sdkAvailable || m_revision == 0 || id.isEmpty())
         return false;
-    const QJsonArray edits{
-        QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
-                    {QStringLiteral("ids"), QJsonArray{id}}},
-        QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
-                    {QStringLiteral("object"), object}}
-    };
+    const auto objects = m_scene.value(QStringLiteral("objects")).toArray();
+    QJsonArray ids;
+    bool found = false;
+    for (const auto &entry : objects) {
+        const auto currentId = entry.toObject().value(QStringLiteral("id")).toString();
+        ids.append(currentId);
+        found = found || currentId == id;
+    }
+    if (!found)
+        return false;
+    // Rebuild atomically so replacing a selected object retains its stacking order.
+    QJsonArray edits{QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
+                                 {QStringLiteral("ids"), ids}}};
+    for (const auto &entry : objects) {
+        const auto current = entry.toObject();
+        edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                                  {QStringLiteral("object"), current.value(QStringLiteral("id")).toString() == id
+                                       ? object : current}});
+    }
     const auto requestId = beginOperation(QStringLiteral("object.transform"));
     setStatusMessage(QStringLiteral("正在应用对象变换"));
     emit applyRequested(requestId, m_revision,
