@@ -564,7 +564,7 @@ PortResult MakerSdkAdapter::pollArchive()
     if (state != QStringLiteral("succeeded"))
         return result;
     if (completedKind == TaskKind::ExportArchive)
-        return archivePayload(completedPath);
+        return archivePayload(completedPath, result.payload);
 
     auto opened = openProject(importedRoot, false);
     if (opened.ok) {
@@ -586,8 +586,11 @@ PortResult MakerSdkAdapter::cancelArchive()
     return status == MAKER_STATUS_OK ? PortResult::success() : failure(status);
 }
 
-PortResult MakerSdkAdapter::archivePayload(const QString &path)
+PortResult MakerSdkAdapter::archivePayload(const QString &path, QJsonObject completed)
 {
+    if (completed.value(QStringLiteral("formatVersion")).toInt() <= 0)
+        return PortResult::failure(QStringLiteral("unsupported"),
+            QStringLiteral("当前 maker-sdk 未提供导出归档的准确格式版本，无法生成发布元数据，请更新 SDK"));
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return PortResult::failure(QStringLiteral("io_error"), QStringLiteral("无法读取导出的工程归档"));
@@ -595,12 +598,10 @@ PortResult MakerSdkAdapter::archivePayload(const QString &path)
     while (!file.atEnd())
         hash.addData(file.read(1024 * 1024));
     const auto size = file.size();
-    return PortResult::success({{QStringLiteral("state"), QStringLiteral("succeeded")},
-                                {QStringLiteral("operation"), QStringLiteral("exportArchive")},
-                                {QStringLiteral("archivePath"), path},
-                                {QStringLiteral("sha256"), QString::fromLatin1(hash.result().toHex())},
-                                {QStringLiteral("sizeBytes"), size},
-                                {QStringLiteral("formatVersion"), 3}});
+    completed.insert(QStringLiteral("archivePath"), path);
+    completed.insert(QStringLiteral("sha256"), QString::fromLatin1(hash.result().toHex()));
+    completed.insert(QStringLiteral("sizeBytes"), size);
+    return PortResult::success(completed);
 }
 
 PortResult MakerSdkAdapter::readTaskReader(TaskTakeReaderFn takeReader, QByteArray &output,

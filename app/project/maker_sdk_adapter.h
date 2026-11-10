@@ -84,7 +84,7 @@ private:
     PortResult readReader(maker_reader *reader, QByteArray &output, qint64 maximumBytes);
     void cacheCover(QJsonObject &payload);
     PortResult takeJobArtifact(const QString &path, QJsonObject &payload);
-    PortResult archivePayload(const QString &path);
+    PortResult archivePayload(const QString &path, QJsonObject completed);
     PortResult failure(maker_status status);
     QString lastError();
     void releaseProject();

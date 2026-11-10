@@ -414,6 +414,7 @@ private slots:
     void makerSdkReplacesObjectTransform();
     void projectSessionSyncsManualAndAiScene();
     void makerSdkRoundTripsArchive();
+    void archiveMetadataUsesCommittedFormatAndPreservesWarnings();
 };
 
 void SessionTests::objectBorderUsesSdkGeometryHistoryAndIndependentCam()
@@ -2317,6 +2318,84 @@ void SessionTests::makerSdkRoundTripsArchive()
     QCOMPARE(imported.payload.value(QStringLiteral("revision")).toInt(), 1);
     QCOMPARE(imported.payload.value(QStringLiteral("scene")).toObject()
                  .value(QStringLiteral("objects")).toArray().size(), 1);
+}
+
+void SessionTests::archiveMetadataUsesCommittedFormatAndPreservesWarnings()
+{
+    QTemporaryDir directory;
+    FakeAssetServer server;
+    QVERIFY(server.listening());
+    cavo::community::AssetService assets;
+    assets.setConfiguration(server.baseUrl(), QStringLiteral("archive-version-test"));
+    QSignalSpy uploaded(&assets, &cavo::community::AssetService::artifactUploaded);
+    QSignalSpy failed(&assets, &cavo::community::AssetService::failed);
+    for (const auto &scenario : {QStringLiteral("v3"), QStringLiteral("v4"), QStringLiteral("unsaved-v4")}) {
+        const auto root = directory.filePath(scenario);
+        cavo::project::MakerSdkAdapter adapter(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+        if (scenario == QStringLiteral("v4")) {
+            QVERIFY(adapter.createProject(root).ok);
+        } else {
+            QVERIFY(QDir().mkpath(root));
+            const auto fixture = QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT "/contracts/fixtures/cavo-v3/basic-path/");
+            for (const auto &file : {QStringLiteral("manifest.json"), QStringLiteral("scene.json")})
+                QVERIFY(QFile::copy(fixture + file, root + "/" + file));
+            QVERIFY(adapter.openProject(root).ok);
+        }
+        const int committedVersion = scenario == QStringLiteral("v4") ? 4 : 3;
+        const auto initial = adapter.snapshot();
+        QCOMPARE(initial.payload.value("formatVersion").toInt(), committedVersion);
+        QVERIFY(adapter.saveProject(initial.payload.value("revision").toInteger()).ok);
+        if (scenario == QStringLiteral("unsaved-v4")) {
+            const auto revision = adapter.snapshot().payload.value("revision");
+            QVERIFY(adapter.applyCommands(revision.toInteger(), {{"edits", QJsonArray{QJsonObject{
+                {"kind", "setObjectBorder"}, {"id", "plate-a"},
+                {"border", QJsonObject{{"style", QJsonObject{{"kind", "solid"}}},
+                    {"paddingMm", 3}, {"output", false}, {"laser", QJsonValue::Null}}}}}}}).ok);
+            const auto workspace = adapter.snapshot().payload;
+            QCOMPARE(workspace.value("formatVersion").toInt(), 4);
+            QVERIFY(workspace.value("dirty").toBool());
+        }
+        QVERIFY(QDir().mkpath(root + "/derived"));
+        QFile coverPointer(root + "/derived/COVER");
+        QVERIFY(coverPointer.open(QIODevice::WriteOnly));
+        coverPointer.write("invalid cover pointer");
+        coverPointer.close();
+        const auto archive = directory.filePath(scenario + ".cavo");
+        const auto started = adapter.startExportArchive(archive);
+        QVERIFY2(started.ok, qPrintable(started.message));
+        PortResult exported;
+        for (int attempt = 0; attempt < 5000; ++attempt) {
+            exported = adapter.pollArchive();
+            QVERIFY2(exported.ok, qPrintable(exported.message));
+            if (exported.payload.value("state").toString() == QStringLiteral("succeeded")) break;
+            QTest::qWait(1);
+        }
+        QCOMPARE(exported.payload.value("state").toString(), QStringLiteral("succeeded"));
+        QCOMPARE(exported.payload.value("formatVersion").toInt(), committedVersion);
+        const auto warnings = exported.payload.value("warnings").toArray();
+        QCOMPARE(warnings.size(), 1);
+        QVERIFY(warnings.first().toString().contains(QStringLiteral("invalid cover pointer")));
+        QVERIFY(adapter.startImportArchive(archive, root + "-imported").ok);
+        PortResult imported;
+        for (int attempt = 0; attempt < 5000; ++attempt) {
+            imported = adapter.pollArchive();
+            QVERIFY2(imported.ok, qPrintable(imported.message));
+            if (imported.payload.value("state").toString() == QStringLiteral("succeeded")) break;
+            QTest::qWait(1);
+        }
+        QCOMPARE(imported.payload.value("state").toString(), QStringLiteral("succeeded"));
+        // Import reads the archive manifest, independently of the original workspace.
+        QCOMPARE(adapter.snapshot().payload.value("formatVersion"), exported.payload.value("formatVersion"));
+        if (scenario == QStringLiteral("unsaved-v4"))
+            QVERIFY(adapter.snapshot().payload.value("scene").toObject().value("objects").toArray()
+                        .first().toObject().value("border").isUndefined());
+        uploaded.clear();
+        assets.uploadFile(QStringLiteral("project"), archive, QStringLiteral("application/zip"),
+                          exported.payload.value("formatVersion").toInt());
+        QTRY_COMPARE_WITH_TIMEOUT(uploaded.size(), 1, 5000);
+        QVERIFY(failed.isEmpty());
+        QCOMPARE(uploaded.first().at(1).toMap().value("format_version").toInt(), committedVersion);
+    }
 }
 
 QTEST_MAIN(SessionTests)
