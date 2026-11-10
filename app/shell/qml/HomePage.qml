@@ -10,6 +10,10 @@ Item {
     signal navigateRequested(string page)
     signal newProjectRequested(string prompt)
     signal openProjectRequested()
+    signal importArchiveRequested()
+    signal recentProjectRequested(string id)
+    signal relocateProjectRequested(var record)
+    signal removeProjectRequested(var record)
     signal openCloudProjectRequested()
     signal enterWorkspaceRequested()
     signal settingsRequested()
@@ -81,6 +85,7 @@ Item {
                 Item { Layout.fillWidth: true }
                 ActionButton { text: "新建作品"; iconName: "plus"; compact: true; enabled: root.controller.project.sdkAvailable && !root.controller.project.busy; onClicked: root.newProjectRequested("") }
                 ActionButton { text: "打开工程"; iconName: "folder-open"; compact: true; enabled: root.controller.project.sdkAvailable && !root.controller.workflowBusy; onClicked: root.openProjectRequested() }
+                ActionButton { text: "导入归档"; compact: true; flat: true; enabled: root.controller.project.sdkAvailable && !root.controller.workflowBusy; onClicked: root.importArchiveRequested() }
             }
             Item {
                 objectName: "homeHero"
@@ -160,21 +165,35 @@ Item {
                 Item { Layout.fillWidth: true }
                 ActionButton { text: "最近的工程"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; font.pixelSize: 11; onClicked: root.navigateRequested("recents") }
             }
-            Button {
-                objectName: "recentProjectCard"
+            GridLayout {
+                id: recentGrid
+                objectName: "recentProjectGrid"
                 visible: root.page === "home" || root.page === "recents"
-                Layout.preferredWidth: Math.min(420, content.width * 0.32)
-                implicitHeight: Math.max(122, Math.min(160, homeScroll.height * 0.16))
-                enabled: root.controller.project.revision > 0
-                padding: 16
-                contentItem: Column {
-                    spacing: 8
-                    Text { text: "最近工程"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                    Text { width: parent.width; text: root.controller.project.revision > 0 ? root.controller.project.title : "尚无打开的工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold; elide: Text.ElideRight }
-                    Text { width: parent.width; text: root.controller.project.revision > 0 ? "继续编辑本地工程" : "新建或打开工程后会出现在这里"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; wrapMode: Text.WordWrap }
+                Layout.fillWidth: true
+                columns: content.width >= 1040 ? 4 : 2
+                columnSpacing: 12
+                rowSpacing: 12
+                Repeater {
+                    model: root.page === "home" ? root.controller.projectLibrary.records.slice(0, 4) : root.controller.projectLibrary.records
+                    RecentProjectCard {
+                        required property var modelData
+                        objectName: "recentProjectCard"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: (content.width - (recentGrid.columns - 1) * 12) / recentGrid.columns
+                        Layout.maximumWidth: Layout.preferredWidth
+                        record: modelData
+                        onOpenRequested: root.recentProjectRequested(modelData.id)
+                        onRelocateRequested: root.relocateProjectRequested(modelData)
+                        onRemoveRequested: root.removeProjectRequested(modelData)
+                    }
                 }
-                background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border }
-                onClicked: root.enterWorkspaceRequested()
+            }
+            Text {
+                visible: root.page !== "community" && root.controller.projectLibrary.ready && !root.controller.projectLibrary.records.length
+                text: "尚无最近工程"
+                font.family: Theme.fontFamily
+                font.pixelSize: 12
+                color: Theme.textMuted
             }
             RowLayout {
                 visible: root.page !== "recents"

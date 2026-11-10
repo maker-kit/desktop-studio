@@ -18,6 +18,7 @@ public:
     [[nodiscard]] QString providerName() const override;
     [[nodiscard]] std::uint32_t abiVersion() const override;
     PortResult createProject(const QString &directory) override;
+    PortResult openProject(const QString &directory) override;
     PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) override;
     PortResult snapshot() override;
     PortResult checkProject() override;

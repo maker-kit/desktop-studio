@@ -19,6 +19,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     m_worker->moveToThread(&m_workerThread);
     connect(&m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
     connect(this, &ProjectSession::createRequested, m_worker, &MakerSdkWorker::createProject);
+    connect(this, &ProjectSession::openRequested, m_worker, &MakerSdkWorker::openProject);
     connect(this, &ProjectSession::createNewRequested, m_worker, &MakerSdkWorker::createNewProject);
     connect(this, &ProjectSession::applyRequested, m_worker, &MakerSdkWorker::applyCommands);
     connect(this, &ProjectSession::snapshotRequested, m_worker, &MakerSdkWorker::snapshot);
@@ -112,6 +113,16 @@ bool ProjectSession::createProject(const QString &directory)
     const auto requestId = beginOperation(directory);
     setStatusMessage(QStringLiteral("正在打开 maker-sdk 工程"));
     emit createRequested(requestId, directory);
+    return true;
+}
+
+bool ProjectSession::openProject(const QString &directory)
+{
+    if (!m_sdkAvailable || busy())
+        return false;
+    const auto requestId = beginOperation(directory);
+    setStatusMessage(QStringLiteral("正在校验并打开工程目录"));
+    emit openRequested(requestId, directory);
     return true;
 }
 
@@ -415,11 +426,12 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit commandFailed(code, message);
         return;
     }
-    if (operation == QStringLiteral("create") || operation == QStringLiteral("createNew")) {
+    if (operation == QStringLiteral("create") || operation == QStringLiteral("createNew")
+        || operation == QStringLiteral("open")) {
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
-        m_projectRoot = pending;
-        m_title = QFileInfo(pending).fileName();
+        m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);
+        m_title = QFileInfo(m_projectRoot).fileName();
         if (m_title.isEmpty())
             m_title = QStringLiteral("未命名工程");
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);

@@ -2,11 +2,14 @@ qt_add_executable(cavo-unit-tests
     unit/session_tests.cpp
     ../app/shell/app_controller.cpp
     ../app/shell/app_controller_examples.cpp
+    ../app/shell/app_controller_projects.cpp
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
     ../app/agent/agent_session.h
     ../app/project/project_session.cpp
+    ../app/project/project_library.cpp
+    ../app/project/project_library.h
     ../app/project/project_session.h
     ../app/project/maker_sdk_port.h
     ../app/project/maker_sdk_worker.cpp
@@ -57,7 +60,7 @@ target_compile_definitions(cavo-unit-tests PRIVATE
     CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
 )
-target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test)
+target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test Qt6::Sql)
 add_test(NAME cavo-unit-tests COMMAND cavo-unit-tests)
 set_tests_properties(cavo-unit-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")
 

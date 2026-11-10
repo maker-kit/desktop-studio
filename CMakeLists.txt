@@ -23,7 +23,7 @@ set(CAVO_IOT_APP_LIBRARY "${CAVO_IOT_SDK_ROOT}/target/release/${CMAKE_SHARED_LIB
 set(CAVO_MAKO_CORE_LIBRARY "${CAVO_MAKO_CORE_ROOT}/target/release/${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CACHE FILEPATH "mako-core dynamic library bundled by install")
 
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network Sql)
 qt_standard_project_setup(REQUIRES 6.12)
 
 function(cavo_file_sha256 path output)
@@ -63,6 +63,7 @@ set(CAVO_APP_SOURCES
     app/shell/main.cpp
     app/shell/app_controller.cpp
     app/shell/app_controller_examples.cpp
+    app/shell/app_controller_projects.cpp
     app/shell/app_controller_artwork.cpp
     app/shell/app_controller.h
     app/project/maker_sdk_port.h
@@ -72,6 +73,8 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_worker.cpp
     app/project/maker_sdk_worker.h
     app/project/project_session.cpp
+    app/project/project_library.cpp
+    app/project/project_library.h
     app/project/project_session.h
     app/layout/layout_session.cpp
     app/layout/layout_session.h
@@ -107,6 +110,7 @@ qt_add_qml_module(cavo-studio
     QML_FILES
         app/shell/qml/Main.qml
         app/shell/qml/HomePage.qml
+        app/shell/qml/RecentProjectCard.qml
         app/shell/qml/NewProjectDialog.qml
         app/shell/qml/CanvasToolbar.qml
         app/shell/qml/ArtworkPicker.qml
@@ -179,6 +183,7 @@ target_link_libraries(cavo-studio PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Network
+    Qt6::Sql
 )
 
 set_target_properties(cavo-studio PROPERTIES

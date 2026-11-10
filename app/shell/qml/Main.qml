@@ -31,6 +31,8 @@ ApplicationWindow {
     property bool settingsOpen: false
     property bool projectTabOpen: false
     property string pendingConfirmation: ""
+    property var pendingRecentRecord: ({})
+    property string relocatingProjectId: ""
     readonly property var selectedObject: {
         const objects = app.project.sceneObjects
         for (let i = 0; i < objects.length; ++i) {
@@ -201,6 +203,8 @@ ApplicationWindow {
                 page = "home"
                 secondaryPanel = ""
                 closeFloatingMenu()
+            } else if (pendingConfirmation === "removeRecent") {
+                app.projectLibrary.removeConfirmed(window.pendingRecentRecord.id)
             }
             pendingConfirmation = ""
             confirmationDialog.accept()
@@ -209,14 +213,17 @@ ApplicationWindow {
         contentItem: ColumnLayout {
             spacing: 13
             Text {
-                text: pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
+                text: pendingConfirmation === "removeRecent" ? "移除最近工程记录？"
+                      : pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
                 color: Theme.text
                 font.family: Theme.fontFamily
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
             }
             Text {
-                text: pendingConfirmation === "deleteObject"
+                text: pendingConfirmation === "removeRecent"
+                      ? "移除「" + window.pendingRecentRecord.title + "」的列表记录，磁盘工程文件会保留。"
+                      : pendingConfirmation === "deleteObject"
                       ? "对象将从当前 maker-sdk 工程中删除，可通过撤销恢复。"
                       : "仅关闭当前视图，不会删除工程文件；之后可从最近工程重新打开。"
                 color: Theme.textMuted
@@ -229,7 +236,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { id: confirmationCancel; text: "取消"; compact: true; onClicked: confirmationDialog.reject() }
-                ActionButton { text: pendingConfirmation === "deleteObject" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
+                ActionButton { text: pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "deleteObject" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
             }
         }
     }
@@ -242,15 +249,53 @@ ApplicationWindow {
         onAccepted: if (window.editingEnabled) app.importImage(selectedFile)
     }
 
-    FileDialog {
+    FolderDialog {
         id: projectDialog
-        title: "打开 Cavo 工程归档"
+        title: window.relocatingProjectId ? "重新定位工程目录" : "打开工程目录"
+        onAccepted: {
+            pendingHomePrompt = ""
+            awaitingProjectOpen = true
+            if (!app.openProjectDirectory(selectedFolder, window.relocatingProjectId))
+                awaitingProjectOpen = false
+            window.relocatingProjectId = ""
+        }
+        onRejected: window.relocatingProjectId = ""
+    }
+
+    FileDialog {
+        id: archiveDialog
+        title: "导入工程归档为本地副本"
         fileMode: FileDialog.OpenFile
-        nameFilters: ["Cavo 工程归档 (*.zip)"]
+        nameFilters: ["Cavo 工程归档 (*.zip *.cavo)"]
         onAccepted: {
             pendingHomePrompt = ""
             awaitingProjectOpen = true
             app.openProjectArchive(selectedFile)
+        }
+    }
+
+    Dialog {
+        id: switchProjectDialog
+        objectName: "switchProjectDialog"
+        anchors.centerIn: parent
+        width: 440
+        modal: true
+        padding: 18
+        closePolicy: Popup.CloseOnEscape
+        onOpened: switchCancel.forceActiveFocus()
+        onRejected: app.confirmProjectSwitch("cancel")
+        background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border }
+        contentItem: ColumnLayout {
+            spacing: 16
+            Text { text: "保存当前工程后继续？"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Text { Layout.fillWidth: true; text: "「" + app.project.title + "」有未保存修改。"; wrapMode: Text.WordWrap; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12 }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { id: switchCancel; text: "取消"; compact: true; onClicked: switchProjectDialog.reject() }
+                ActionButton { objectName: "discardAndSwitch"; text: "不保存，继续"; compact: true; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("discard") } }
+                ActionButton { objectName: "saveAndSwitch"; text: "保存并继续"; compact: true; accent: true; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("save") } }
+            }
         }
     }
 
@@ -273,6 +318,9 @@ ApplicationWindow {
 
     Connections {
         target: app
+        function onProjectSwitchConfirmationRequested() { switchProjectDialog.open() }
+        function onProjectSwitchCancelled() { window.awaitingProjectOpen = false }
+        function onProjectViewRequested() { window.awaitingProjectOpen = false; window.enterWorkspace() }
         function onLocalExampleOpening() {
             window.pendingHomePrompt = ""
             window.awaitingProjectOpen = true
@@ -475,6 +523,20 @@ ApplicationWindow {
             onNavigateRequested: function(page) { window.page = page }
             onNewProjectRequested: function(prompt) { window.beginNewProject(prompt) }
             onOpenProjectRequested: projectDialog.open()
+            onImportArchiveRequested: archiveDialog.open()
+            onRecentProjectRequested: function(id) {
+                window.awaitingProjectOpen = true
+                if (!app.openRecentProject(id)) window.awaitingProjectOpen = false
+            }
+            onRelocateProjectRequested: function(record) {
+                window.relocatingProjectId = record.id
+                projectDialog.open()
+            }
+            onRemoveProjectRequested: function(record) {
+                window.pendingRecentRecord = record
+                window.pendingConfirmation = "removeRecent"
+                confirmationDialog.open()
+            }
             onOpenCloudProjectRequested: { window.pendingHomePrompt = ""; window.awaitingProjectOpen = true; app.openSelectedCommunityWork() }
             onEnterWorkspaceRequested: window.enterWorkspace()
             onSettingsRequested: window.settingsOpen = !window.settingsOpen

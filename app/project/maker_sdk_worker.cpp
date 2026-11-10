@@ -38,6 +38,8 @@ void MakerSdkWorker::createNewProject(quint64 requestId, const QString &parentDi
         return;
     }
     auto result = m_port->createProject(QDir::cleanPath(root));
+    if (result.ok)
+        result.payload.insert(QStringLiteral("root"), QFileInfo(root).canonicalFilePath());
     if (!result.ok)
         parent.rmdir(title);
     finish(requestId, QStringLiteral("createNew"), result);
@@ -57,6 +59,20 @@ MakerSdkWorker::MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *pare
 void MakerSdkWorker::createProject(quint64 requestId, const QString &directory)
 {
     finish(requestId, QStringLiteral("create"), m_port->createProject(directory));
+}
+
+void MakerSdkWorker::openProject(quint64 requestId, const QString &directory)
+{
+    const QFileInfo info(directory);
+    if (!info.isAbsolute() || !info.isDir() || info.canonicalFilePath().isEmpty()) {
+        finish(requestId, QStringLiteral("open"), PortResult::failure(
+            QStringLiteral("invalid_project_path"), QStringLiteral("请选择存在且可读取的工程目录")));
+        return;
+    }
+    auto result = m_port->openProject(info.canonicalFilePath());
+    if (result.ok)
+        result.payload.insert(QStringLiteral("root"), info.canonicalFilePath());
+    finish(requestId, QStringLiteral("open"), result);
 }
 
 void MakerSdkWorker::applyCommands(quint64 requestId, quint64 expectedRevision,

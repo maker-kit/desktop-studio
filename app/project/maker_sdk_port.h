@@ -33,6 +33,11 @@ public:
     [[nodiscard]] virtual QString providerName() const = 0;
     [[nodiscard]] virtual std::uint32_t abiVersion() const = 0;
     virtual PortResult createProject(const QString &directory) = 0;
+    virtual PortResult openProject(const QString &directory)
+    {
+        Q_UNUSED(directory)
+        return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("工程目录打开不可用"));
+    }
     virtual PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) = 0;
     virtual PortResult snapshot() = 0;
     virtual PortResult checkProject() = 0;

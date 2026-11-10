@@ -53,6 +53,7 @@ namespace cavo::shell {
 AppController::AppController(QObject *parent)
     : QObject(parent),
       m_project(std::make_unique<project::MakerSdkAdapter>(makerSdkLibraryPath()), this),
+      m_projectLibrary({}, this),
       m_layout(this),
       m_process(this),
       m_community(this),
@@ -60,6 +61,7 @@ AppController::AppController(QObject *parent)
       m_device(this),
       m_agent(this)
 {
+    setupProjectLibrary();
     m_community.setEndpoint(qEnvironmentVariable("CAVO_COMMUNITY_MCP_URL"));
     m_community.setAccessToken(qEnvironmentVariable("CAVO_COMMUNITY_ACCESS_TOKEN"));
     m_assets.setConfiguration(qEnvironmentVariable("CAVO_IOT_HTTP_URL"),
@@ -338,12 +340,7 @@ QString AppController::localPath(const QUrl &url) const
     return url.toLocalFile();
 }
 
-bool AppController::createProject(const QString &name, const QString &parentDirectory)
-{
-    return m_project.createNewProject(parentDirectory, name);
-}
-
-void AppController::openProjectArchive(const QUrl &source)
+void AppController::importProjectArchiveNow(const QUrl &source)
 {
     if (workflowBusy()) {
         showToast(QStringLiteral("请等待当前操作完成"));
@@ -689,7 +686,7 @@ void AppController::startJob()
     m_assets.uploadFile(QStringLiteral("job"), m_process.jobPath(), m_process.jobMime());
 }
 
-void AppController::openSelectedCommunityWork()
+void AppController::openSelectedCommunityWorkNow()
 {
     if (workflowBusy()) {
         showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));

@@ -248,6 +248,7 @@ endfunction()
 cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/platforms/libqcocoa.dylib" platforms)
 cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/imageformats/libqjpeg.dylib" imageformats)
 cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/imageformats/libqsvg.dylib" imageformats)
+cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/sqldrivers/libqsqlite.dylib" sqldrivers)
 cavo_install_qt_plugin("@QT6_INSTALL_PREFIX@/share/qt/plugins/tls/libqsecuretransportbackend.dylib" tls)
 
 file(GLOB cavo_framework_dylibs LIST_DIRECTORIES false "${cavo_frameworks}/*.dylib")

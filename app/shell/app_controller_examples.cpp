@@ -8,7 +8,7 @@
 
 namespace cavo::shell {
 
-void AppController::openLocalExample(const QString &workId)
+void AppController::openLocalExampleNow(const QString &workId)
 {
     const auto work = m_community.localExample(workId);
     if (work.isEmpty() || workflowBusy() || m_project.busy())

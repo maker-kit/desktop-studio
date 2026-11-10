@@ -378,6 +378,8 @@ class SessionTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void projectLibrarySurvivesRestartAndRelocation();
+    void existingDirectoryOpenPreservesCurrentOnFailure();
     void projectRevisionIsMonotonic();
     void newProjectValidationPreservesCurrentProject();
     void unavailablePortNeverReportsSuccess();
@@ -409,6 +411,92 @@ private slots:
     void projectSessionSyncsManualAndAiScene();
     void makerSdkRoundTripsArchive();
 };
+
+void SessionTests::projectLibrarySurvivesRestartAndRelocation()
+{
+    using cavo::project::ProjectLibrary;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto database = directory.filePath("library.sqlite");
+    const auto root = directory.filePath("Original");
+    QVERIFY(QDir().mkdir(root));
+    QString id;
+    {
+        ProjectLibrary library(database);
+        QSignalSpy failures(&library, &ProjectLibrary::failed);
+        QTRY_VERIFY(library.ready());
+        library.opened(root, QStringLiteral("Original"));
+        QTRY_COMPARE(library.records().size(), 1);
+        id = library.records().first().toMap().value("id").toString();
+        QVERIFY(!id.isEmpty());
+        library.opened(root + QStringLiteral("/../Original"), QStringLiteral("Original"));
+        library.saved(root);
+        QTRY_VERIFY(!library.record(id).value("lastSaved").toString().isEmpty());
+        QCOMPARE(library.records().size(), 1);
+        QCOMPARE(failures.size(), 0);
+    }
+    const auto moved = directory.filePath("Moved");
+    QVERIFY(QDir().rename(root, moved));
+    {
+        ProjectLibrary library(database);
+        QSignalSpy failures(&library, &ProjectLibrary::failed);
+        QTRY_VERIFY(library.ready());
+        QCOMPARE(library.records().size(), 1);
+        QCOMPARE(library.record(id).value("title").toString(), QStringLiteral("Original"));
+        QVERIFY(library.record(id).value("missing").toBool());
+        library.opened(moved, QStringLiteral("Moved"), id);
+        QTRY_COMPARE(library.record(id).value("root").toString(), QFileInfo(moved).canonicalFilePath());
+        QVERIFY(!library.record(id).value("missing").toBool());
+        QCOMPARE(library.records().size(), 1);
+        library.removeConfirmed(id);
+        QTRY_VERIFY(library.records().isEmpty());
+        QVERIFY(QFileInfo(moved).isDir());
+        QCOMPARE(failures.size(), 0);
+    }
+    ProjectLibrary reopened(database);
+    QTRY_VERIFY(reopened.ready());
+    QVERIFY(reopened.records().isEmpty());
+}
+
+void SessionTests::existingDirectoryOpenPreservesCurrentOnFailure()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::project::ProjectSession session(std::make_unique<cavo::project::MakerSdkAdapter>(
+        QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    QVERIFY(session.sdkAvailable());
+    QSignalSpy opened(&session, &cavo::project::ProjectSession::projectOpened);
+    QSignalSpy failed(&session, &cavo::project::ProjectSession::commandFailed);
+    QVERIFY(session.createNewProject(directory.path(), QStringLiteral("Original")));
+    QTRY_COMPARE(opened.size(), 1);
+    QTRY_VERIFY(!session.busy());
+    const auto root = session.projectRoot();
+    QVERIFY(session.applyCommand(QStringLiteral("addObject"), {{"object", QJsonObject{
+        {"id", "test-path"}, {"name", "Path"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"d", "M 0 0 L 10 0 L 10 10 Z"}, {"fillRule", "nonzero"},
+        {"transform", QJsonArray{1,0,0,1,0,0}}, {"output", true}, {"laser", QJsonValue::Null}}}}));
+    QTRY_VERIFY(!session.busy());
+    const auto scene = session.sceneObjects();
+    const auto revision = session.revision();
+    QVERIFY(session.dirty());
+    const auto invalid = directory.filePath("NotAProject");
+    QVERIFY(QDir().mkdir(invalid));
+    QVERIFY(session.openProject(invalid));
+    QTRY_COMPARE(failed.size(), 1);
+    QCOMPARE(session.projectRoot(), root);
+    QCOMPARE(session.revision(), revision);
+    QCOMPARE(session.sceneObjects(), scene);
+    QVERIFY(session.dirty());
+    QVERIFY(!QFileInfo::exists(invalid + QStringLiteral("/HEAD")));
+    QVERIFY(session.saveProject());
+    QTRY_VERIFY(!session.busy());
+    QVERIFY(session.openProject(root));
+    QTRY_COMPARE(opened.size(), 2);
+    QTRY_VERIFY(!session.busy());
+    QCOMPARE(session.projectRoot(), root);
+    QCOMPARE(session.sceneObjects(), scene);
+    QVERIFY(!session.dirty());
+}
 
 void SessionTests::projectRevisionIsMonotonic()
 {
@@ -469,7 +557,7 @@ void SessionTests::newProjectValidationPreservesCurrentProject()
 
     QVERIFY(session.createNewProject(futureParent, QStringLiteral("  我的铭牌  ")));
     QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);
-    const auto createdRoot = futureParent + QStringLiteral("/我的铭牌");
+    const auto createdRoot = QFileInfo(futureParent + QStringLiteral("/我的铭牌")).canonicalFilePath();
     QCOMPARE(session.projectRoot(), createdRoot);
     QCOMPARE(session.title(), QStringLiteral("我的铭牌"));
     QCOMPARE(opened.size(), 1);

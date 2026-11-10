@@ -7,6 +7,7 @@
 #include "app/layout/layout_session.h"
 #include "app/process/process_session.h"
 #include "app/project/project_session.h"
+#include "app/project/project_library.h"
 
 #include <QObject>
 #include <QUrl>
@@ -18,6 +19,7 @@ class AppController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(cavo::project::ProjectSession *project READ project CONSTANT)
+    Q_PROPERTY(cavo::project::ProjectLibrary *projectLibrary READ projectLibrary CONSTANT)
     Q_PROPERTY(cavo::layout::LayoutSession *layout READ layout CONSTANT)
     Q_PROPERTY(cavo::process::ProcessSession *process READ process CONSTANT)
     Q_PROPERTY(cavo::community::CommunityService *community READ community CONSTANT)
@@ -37,6 +39,7 @@ public:
     explicit AppController(QObject *parent = nullptr);
 
     [[nodiscard]] project::ProjectSession *project();
+    project::ProjectLibrary *projectLibrary() { return &m_projectLibrary; }
     [[nodiscard]] layout::LayoutSession *layout();
     [[nodiscard]] process::ProcessSession *process();
     [[nodiscard]] community::CommunityService *community();
@@ -59,6 +62,9 @@ public:
     Q_INVOKABLE void beginProcessEdit();
     Q_INVOKABLE bool createProject(const QString &name, const QString &parentDirectory);
     Q_INVOKABLE void openProjectArchive(const QUrl &source);
+    Q_INVOKABLE bool openProjectDirectory(const QUrl &source, const QString &relocatedId = {});
+    Q_INVOKABLE bool openRecentProject(const QString &id);
+    Q_INVOKABLE void confirmProjectSwitch(const QString &choice);
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addMountainPattern();
     Q_INVOKABLE void applyPattern(const QString &key, const QVariantMap &geometry);
@@ -85,6 +91,9 @@ public:
     Q_INVOKABLE void publishThumbnailFailed();
 
 signals:
+    void projectSwitchConfirmationRequested();
+    void projectSwitchCancelled();
+    void projectViewRequested();
     void inlineTextEditRequested(const QString &id);
     void localExampleOpening();
     void localExamplePreviewRequested(const QVariantMap &work);
@@ -131,8 +140,19 @@ private:
     [[nodiscard]] QJsonObject selectedSceneObject() const;
     [[nodiscard]] QJsonObject sceneObject(const QString &id) const;
     bool replaceSelectedTransform(qreal scale, qreal degrees);
+    void setupProjectLibrary();
+    bool requestProjectSwitch(const QString &kind, const QVariantMap &arguments);
+    bool executeProjectSwitch();
+    void importProjectArchiveNow(const QUrl &source);
+    void openLocalExampleNow(const QString &workId);
+    void openSelectedCommunityWorkNow();
 
     project::ProjectSession m_project;
+    project::ProjectLibrary m_projectLibrary;
+    QString m_pendingProjectSwitch;
+    QVariantMap m_pendingProjectArguments;
+    QString m_relocatedProjectId;
+    bool m_switchAfterSave = false;
     layout::LayoutSession m_layout;
     process::ProcessSession m_process;
     community::CommunityService m_community;

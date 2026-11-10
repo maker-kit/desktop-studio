@@ -79,6 +79,11 @@ PortResult MakerSdkAdapter::createProject(const QString &directory)
     return openProject(directory, true);
 }
 
+PortResult MakerSdkAdapter::openProject(const QString &directory)
+{
+    return openProject(directory, false);
+}
+
 PortResult MakerSdkAdapter::openProject(const QString &directory, bool create)
 {
     if (!ensureSdk())

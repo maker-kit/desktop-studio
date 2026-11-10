@@ -2,10 +2,17 @@
 
 The packaged application uses dynamically linked Qt 6.12 libraries from the
 Qt open-source distribution. The Qt modules used by this application are Qt
-Core, GUI, Network, QML, Quick, and Quick Controls 2. They are available under
+Core, GUI, Network, QML, Quick, Quick Controls 2, and SQL (with the QSQLITE
+driver for the private local project index). They are available under
 the licenses published by The Qt Company, including LGPL-3.0 for the modules
 used here. The corresponding Qt 6.12.0 source archive and license texts are
 available from https://download.qt.io/official_releases/qt/6.12/6.12.0/.
+
+The QSQLITE driver uses SQLite, which is in the public domain. This macOS build
+links the system libsqlite3.dylib dynamically. SQLite source
+and its copyright statement are available at https://www.sqlite.org/copyright.html;
+the exact bundled source is also included in the corresponding Qt source archive
+under qtbase/src/3rdparty/sqlite. No database server or ORM is used.
 
 Users may replace the Qt dynamic libraries in
 `Cavo Studio.app/Contents/Frameworks`. On macOS, a modified bundle must then be

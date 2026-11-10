@@ -16,6 +16,7 @@ public:
     explicit MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *parent = nullptr);
 
 public slots:
+    void openProject(quint64 requestId, const QString &directory);
     void createProject(quint64 requestId, const QString &directory);
     void createNewProject(quint64 requestId, const QString &parentDirectory, const QString &name);
     void applyCommands(quint64 requestId, quint64 expectedRevision, const QJsonObject &request);
