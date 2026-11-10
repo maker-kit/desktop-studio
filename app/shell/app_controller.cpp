@@ -69,7 +69,7 @@ AppController::AppController(QObject *parent)
 
     connect(&m_layout, &layout::LayoutSession::layoutInvalidated,
             &m_process, &process::ProcessSession::invalidate);
-    connect(&m_project, &project::ProjectSession::projectChanged, this,
+    connect(&m_project, &project::ProjectSession::processingChanged, this,
             [this] { m_process.invalidate(QStringLiteral("工程修订已变化")); });
     connect(&m_project, &project::ProjectSession::projectRootChanged, this, [this] {
         if (m_layout.locked())
@@ -171,12 +171,9 @@ AppController::AppController(QObject *parent)
             showToast(message);
     });
     connect(&m_project, &project::ProjectSession::projectSaved, this, [this] {
-        if (m_workflow != Workflow::PublishSaving)
-            return;
-        setWorkflow(Workflow::PublishChecking, QStringLiteral("正在检查 AI 工作区一致性"));
-        if (!m_project.checkWorkspace())
-            failWorkflow(QStringLiteral("无法检查 maker-sdk 工作区"));
+        if (!m_project.coverPending()) continuePublishAfterSave();
     });
+    connect(&m_project, &project::ProjectSession::coverFinished, this, &AppController::continuePublishAfterSave);
     connect(&m_project, &project::ProjectSession::workspaceChecked, this,
             [this](const QString &state, const QJsonObject &) {
         if (m_workflow != Workflow::PublishChecking)

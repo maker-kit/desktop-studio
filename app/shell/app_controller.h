@@ -65,6 +65,7 @@ public:
     Q_INVOKABLE bool openProjectDirectory(const QUrl &source, const QString &relocatedId = {});
     Q_INVOKABLE bool openRecentProject(const QString &id);
     Q_INVOKABLE void confirmProjectSwitch(const QString &choice);
+    Q_INVOKABLE bool renameCurrentProject(const QString &title);
     Q_INVOKABLE void addRectangle();
     Q_INVOKABLE void addMountainPattern();
     Q_INVOKABLE void applyPattern(const QString &key, const QVariantMap &geometry);
@@ -146,6 +147,7 @@ private:
     void importProjectArchiveNow(const QUrl &source);
     void openLocalExampleNow(const QString &workId);
     void openSelectedCommunityWorkNow();
+    void continuePublishAfterSave();
 
     project::ProjectSession m_project;
     project::ProjectLibrary m_projectLibrary;
@@ -153,6 +155,7 @@ private:
     QVariantMap m_pendingProjectArguments;
     QString m_relocatedProjectId;
     bool m_switchAfterSave = false;
+    bool m_saveAfterRename = false;
     layout::LayoutSession m_layout;
     process::ProcessSession m_process;
     community::CommunityService m_community;

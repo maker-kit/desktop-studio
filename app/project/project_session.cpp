@@ -2,10 +2,12 @@
 #include "app/project/maker_sdk_worker.h"
 
 #include <QFileInfo>
+#include <QFile>
 #include <QDir>
 #include <QJsonArray>
 #include <QScopeGuard>
 #include <QUrl>
+#include <utility>
 
 namespace cavo::project {
 
@@ -26,6 +28,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::checkRequested, m_worker, &MakerSdkWorker::checkProject);
     connect(this, &ProjectSession::refreshRequested, m_worker, &MakerSdkWorker::refreshProject);
     connect(this, &ProjectSession::saveRequested, m_worker, &MakerSdkWorker::saveProject);
+    connect(this, &ProjectSession::coverRequested, m_worker, &MakerSdkWorker::setCover);
     connect(this, &ProjectSession::checkoutRequested, m_worker, &MakerSdkWorker::checkoutProject);
     connect(this, &ProjectSession::textRequested, m_worker, &MakerSdkWorker::addText);
     connect(this, &ProjectSession::textUpdateRequested, m_worker, &MakerSdkWorker::updateText);
@@ -46,6 +49,8 @@ ProjectSession::~ProjectSession()
         m_workerThread.quit();
         m_workerThread.wait();
     }
+    for (const auto &path : std::as_const(m_coverOutputs))
+        QFile::remove(path);
 }
 
 bool ProjectSession::sdkAvailable() const { return m_sdkAvailable; }
@@ -61,8 +66,13 @@ QString ProjectSession::workspaceState() const { return m_workspaceState; }
 
 QVariantList ProjectSession::sceneObjects() const
 {
+    return sceneObjectsFor(m_scene);
+}
+
+QVariantList ProjectSession::sceneObjectsFor(const QJsonObject &scene) const
+{
     QVariantList result;
-    for (const auto &value : m_scene.value(QStringLiteral("objects")).toArray()) {
+    for (const auto &value : scene.value(QStringLiteral("objects")).toArray()) {
         auto object = value.toObject().toVariantMap();
         const auto kind = object.value(QStringLiteral("kind")).toString();
         if (kind == QStringLiteral("path"))
@@ -185,12 +195,70 @@ bool ProjectSession::generateCam(const QJsonObject &context)
 
 bool ProjectSession::saveProject()
 {
-    if (!m_sdkAvailable || m_revision == 0)
+    if (!m_sdkAvailable || m_revision == 0 || busy())
         return false;
     const auto requestId = beginOperation(QStringLiteral("save"));
     setStatusMessage(QStringLiteral("正在原子保存工程"));
     emit saveRequested(requestId, m_revision);
     return true;
+}
+
+bool ProjectSession::renameProject(const QString &title)
+{
+    return m_titleSupported && !busy() && validProjectTitle(title)
+        && applyCommand(QStringLiteral("setProjectTitle"), {{"title", title}});
+}
+
+bool ProjectSession::validProjectTitle(const QString &title) const
+{
+    const auto characters = title.trimmed().toUcs4();
+    if (characters.isEmpty() || characters.size() > 128)
+        return false;
+    for (const auto character : characters)
+        if (QChar::category(character) == QChar::Other_Control)
+            return false;
+    return true;
+}
+
+void ProjectSession::completeCoverCapture(quint64 captureId, bool success)
+{
+    const auto path = m_coverOutputs.take(captureId);
+    if (path.isEmpty())
+        return;
+    const bool current = captureId == m_coverCaptureId && m_projectRoot == m_coverRoot
+        && m_revision == m_coverRevision && !m_dirty && m_savedHeadToken == m_coverToken;
+    if (!current || !success) {
+        QFile::remove(path);
+        if (captureId == m_coverCaptureId) {
+            if (current && !success)
+                emit coverFailed(QStringLiteral("工程已保存，作品封面生成失败"));
+            cancelCover();
+        }
+        return;
+    }
+    emit coverRequested(captureId, m_coverRoot,
+        {{"schemaVersion", 1}, {"sourceRevision", static_cast<qint64>(m_coverRevision)},
+         {"sourceHeadToken", m_coverToken}, {"capture", QJsonObject{{"kind", "2d"}, {"scope", "completeArtwork"}}}}, path);
+}
+
+void ProjectSession::cancelCover()
+{
+    if (!m_coverCaptureId)
+        return;
+    m_coverCaptureId = 0;
+    emit coverFinished();
+}
+
+void ProjectSession::acceptMetadata(const QJsonObject &payload)
+{
+    if (!payload.contains("projectTitle"))
+        return;
+    auto title = payload.value("projectTitle").toString();
+    if (title.isEmpty()) title = QFileInfo(m_projectRoot).fileName();
+    const bool changed = m_title != title || !m_titleSupported;
+    m_title = title;
+    m_titleSupported = true;
+    if (changed) emit titleChanged();
 }
 
 bool ProjectSession::checkWorkspace()
@@ -410,6 +478,24 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit textPreviewFinished(requestId, ok, message, payload);
         return;
     }
+    if (operation == QStringLiteral("cover")) {
+        if (requestId != m_coverCaptureId)
+            return;
+        if (m_projectRoot != m_coverRoot || m_revision != m_coverRevision
+            || m_dirty || m_savedHeadToken != m_coverToken) {
+            cancelCover();
+            return;
+        }
+        m_coverCaptureId = 0;
+        if (ok) {
+            emit coverReady(m_coverRoot, payload.value("coverPath").toString(), m_coverToken);
+            setStatusMessage(QStringLiteral("工程已保存并更新作品封面"));
+        } else {
+            emit coverFailed(QStringLiteral("工程已保存，封面更新失败：%1").arg(message));
+        }
+        emit coverFinished();
+        return;
+    }
     const auto pending = m_pendingKinds.take(requestId);
     const auto hostRequestId = m_hostRequests.take(requestId);
     const auto notifyBusy = qScopeGuard([this] { emit busyChanged(); });
@@ -431,9 +517,13 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);
+        m_coverCaptureId = 0;
+        m_savedHeadToken = payload.value("headToken").toString();
         m_title = QFileInfo(m_projectRoot).fileName();
         if (m_title.isEmpty())
             m_title = QStringLiteral("未命名工程");
+        m_titleSupported = false;
+        acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
         m_undoDepth = 0;
         m_redoDepth = 0;
@@ -450,12 +540,15 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit historyChanged();
         emit dirtyChanged();
         emit projectChanged(m_revision);
+        emit processingChanged();
         setStatusMessage(QStringLiteral("工程已由 maker-sdk 打开"));
         requestSceneRefresh();
         emit projectOpened();
+        emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
     } else if (operation == QStringLiteral("apply")) {
         m_revision = payload.value(QStringLiteral("revision")).toInteger(m_revision + 1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(true);
+        cancelCover();
         const auto previousWorkspaceState = m_workspaceState;
         m_workspaceState = QStringLiteral("stale");
         if (pending == QStringLiteral("history.undo")) {
@@ -472,6 +565,8 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit historyChanged();
         emit dirtyChanged();
         emit projectChanged(m_revision);
+        if (!payload.value("metadataOnly").toBool() || payload.value("cam").toString() == QStringLiteral("stale"))
+            emit processingChanged();
         if (m_workspaceState != previousWorkspaceState)
             emit workspaceStateChanged();
         setStatusMessage(pending == QStringLiteral("host.apply")
@@ -482,6 +577,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         if (!objectId.isEmpty())
             emit objectAdded(objectId);
     } else if (operation == QStringLiteral("snapshot")) {
+        acceptMetadata(payload);
         const auto scene = payload.value(QStringLiteral("scene")).toObject();
         if (!scene.isEmpty() && scene != m_scene) {
             m_scene = scene;
@@ -509,12 +605,15 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         if (changed) {
             m_revision = payload.value(QStringLiteral("revision")).toInteger(m_revision + 1);
             m_dirty = true;
+            cancelCover();
             ++m_undoDepth;
             m_redoDepth = 0;
             emit revisionChanged();
             emit dirtyChanged();
             emit historyChanged();
             emit projectChanged(m_revision);
+            if (!payload.value("metadataOnly").toBool() || payload.value("cam").toString() == QStringLiteral("stale"))
+                emit processingChanged();
             requestSceneRefresh();
         }
         const auto previousState = m_workspaceState;
@@ -526,9 +625,22 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         setStatusMessage(changed ? QStringLiteral("AI 工作区修改已刷新为一个撤销检查点")
                                  : QStringLiteral("AI 工作区没有新修改"));
     } else if (operation == QStringLiteral("save")) {
+        m_savedHeadToken = payload.value("headToken").toString();
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
         emit dirtyChanged();
         setStatusMessage(QStringLiteral("工程已由 maker-sdk 原子保存"));
+        const auto savedScene = payload.value("savedScene").toObject();
+        m_coverCaptureId = 0;
+        if (!savedScene.value("objects").toArray().isEmpty() && !savedScene.contains("space3d")
+            && !payload.value("coverOutputPath").toString().isEmpty() && !m_savedHeadToken.isEmpty()) {
+            m_coverCaptureId = ++m_nextRequestId;
+            m_coverRevision = m_revision;
+            m_coverRoot = m_projectRoot;
+            m_coverToken = m_savedHeadToken;
+            const auto path = payload.value("coverOutputPath").toString();
+            m_coverOutputs.insert(m_coverCaptureId, path);
+            emit coverCaptureRequested(m_coverCaptureId, sceneObjectsFor(savedScene), path);
+        }
         emit projectSaved();
     } else if (operation == QStringLiteral("cam")) {
         const auto planHash = payload.value(QStringLiteral("planHash")).toString();
@@ -550,7 +662,11 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);
+        m_coverCaptureId = 0;
+        m_savedHeadToken = payload.value("headToken").toString();
         m_title = QFileInfo(m_projectRoot).fileName();
+        m_titleSupported = false;
+        acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
         m_undoDepth = 0;
@@ -570,10 +686,12 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit historyChanged();
         emit workspaceStateChanged();
         emit projectChanged(m_revision);
+        emit processingChanged();
         emit projectImported(m_projectRoot);
         setStatusMessage(QStringLiteral("社区工程已校验并作为本地副本打开"));
         requestSceneRefresh();
         emit projectOpened();
+        emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
     }
     if (!hostRequestId.isEmpty())
         emit hostOperationFinished(hostRequestId, true, {}, {}, payload);

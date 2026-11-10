@@ -41,6 +41,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Text { Layout.fillWidth: true; text: root.record.title; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.text; elide: Text.ElideRight }
+            ActionButton { visible: !root.record.missing; text: "重命名"; iconName: "file-pen-line"; iconOnly: true; hoverTip: text; onClicked: root.renameRequested() }
             ActionButton { text: "移除记录"; iconName: "x"; iconOnly: true; hoverTip: text; onClicked: root.removeRequested() }
         }
         RowLayout {

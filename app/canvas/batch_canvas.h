@@ -19,6 +19,8 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(bool editingEnabled READ editingEnabled WRITE setEditingEnabled NOTIFY editingEnabledChanged)
     Q_PROPERTY(bool proportionalScaling READ proportionalScaling WRITE setProportionalScaling NOTIFY proportionalScalingChanged)
     Q_PROPERTY(QColor canvasColor READ canvasColor WRITE setCanvasColor NOTIFY canvasColorChanged)
+    Q_PROPERTY(bool artworkOnly READ artworkOnly WRITE setArtworkOnly NOTIFY artworkOnlyChanged)
+    Q_PROPERTY(QRectF artworkBounds READ artworkBounds NOTIFY sceneObjectsChanged)
     Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows WRITE setPreviewRasterRows NOTIFY previewRasterRowsChanged)
     Q_PROPERTY(QVariantList sceneObjects READ sceneObjects WRITE setSceneObjects NOTIFY sceneObjectsChanged)
@@ -36,6 +38,9 @@ class BatchCanvas : public QQuickItem {
 
 public:
     explicit BatchCanvas(QQuickItem *parent = nullptr);
+    bool artworkOnly() const { return m_artworkOnly; }
+    void setArtworkOnly(bool value);
+    QRectF artworkBounds() const;
 
     [[nodiscard]] QVariantList materialRects() const;
     void setMaterialRects(const QVariantList &rects);
@@ -71,6 +76,7 @@ public:
     Q_INVOKABLE bool cancelInteraction();
 
 signals:
+    void artworkOnlyChanged();
     void materialRectsChanged();
     void layoutLockedChanged();
     void editingEnabledChanged();
@@ -125,6 +131,7 @@ private:
     QHash<QString, QImage> m_sceneImages;
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
     bool m_layoutLocked = false;
+    bool m_artworkOnly = false;
     bool m_editingEnabled = true;
     bool m_proportionalScaling = true;
     int m_dragIndex = -1;

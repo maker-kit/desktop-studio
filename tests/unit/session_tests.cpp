@@ -378,6 +378,8 @@ class SessionTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void makerSdkPersistsTitleAndPortableCover();
+    void projectCoverRejectsLateCaptureAndKeepsSuccessfulSave();
     void projectLibrarySurvivesRestartAndRelocation();
     void existingDirectoryOpenPreservesCurrentOnFailure();
     void projectRevisionIsMonotonic();
@@ -412,6 +414,166 @@ private slots:
     void makerSdkRoundTripsArchive();
 };
 
+void SessionTests::makerSdkPersistsTitleAndPortableCover()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    cavo::project::MakerSdkAdapter adapter(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    const auto root = directory.filePath("Original");
+    auto opened = adapter.createNamedProject(root, QStringLiteral("First title"));
+    QVERIFY2(opened.ok, qPrintable(opened.message));
+    if (!opened.payload.contains("projectTitle"))
+        QSKIP("the SDK project title/cover release is not available yet");
+    QCOMPARE(opened.payload.value("projectTitle").toString(), QStringLiteral("First title"));
+    auto revision = opened.payload.value("revision").toInteger();
+    auto renamed = adapter.applyCommands(revision, {{"edits", QJsonArray{
+        QJsonObject{{"kind", "setProjectTitle"}, {"title", " Second title "}}}}});
+    QVERIFY2(renamed.ok, qPrintable(renamed.message));
+    revision = renamed.payload.value("revision").toInteger();
+    QCOMPARE(adapter.snapshot().payload.value("projectTitle").toString(), QStringLiteral("Second title"));
+    auto undone = adapter.applyCommands(revision, {{"action", "undoRefresh"}});
+    QVERIFY2(undone.ok, qPrintable(undone.message));
+    QCOMPARE(adapter.snapshot().payload.value("projectTitle").toString(), QStringLiteral("First title"));
+    auto redone = adapter.applyCommands(undone.payload.value("revision").toInteger(), {{"action", "redoRefresh"}});
+    QVERIFY2(redone.ok, qPrintable(redone.message));
+    revision = redone.payload.value("revision").toInteger();
+    auto saved = adapter.saveProject(revision);
+    QVERIFY2(saved.ok, qPrintable(saved.message));
+    QVERIFY(saved.payload.value("coverSupported").toBool());
+    const auto token = saved.payload.value("headToken").toString();
+    const auto pngPath = directory.filePath("rendered.png");
+    QImage png(48, 24, QImage::Format_ARGB32);
+    png.fill(QColor("#D95D48"));
+    QVERIFY(png.save(pngPath, "PNG"));
+    const QJsonObject request{{"schemaVersion", 1}, {"sourceRevision", revision},
+        {"sourceHeadToken", token}, {"capture", QJsonObject{{"kind", "2d"}, {"scope", "completeArtwork"}}}};
+    auto covered = adapter.setCover(root, request, pngPath);
+    QVERIFY2(covered.ok, qPrintable(covered.message));
+    QCOMPARE(covered.payload.value("revision").toInteger(), revision);
+    QCOMPARE(covered.payload.value("headToken").toString(), token);
+    QVERIFY(!covered.payload.value("dirty").toBool());
+    QCOMPARE(covered.payload.value("cover").toObject().value("state").toString(), QStringLiteral("current"));
+    QVERIFY(QFileInfo::exists(covered.payload.value("coverPath").toString()));
+    opened = adapter.openProject(root);
+    QVERIFY2(opened.ok, qPrintable(opened.message));
+    QCOMPARE(opened.payload.value("projectTitle").toString(), QStringLiteral("Second title"));
+    QCOMPARE(opened.payload.value("cover").toObject().value("state").toString(), QStringLiteral("current"));
+    const auto archive = directory.filePath("portable.cavo");
+    QVERIFY(adapter.startExportArchive(archive).ok);
+    cavo::project::PortResult exported;
+    QTRY_VERIFY(([&] { if (exported.payload.value("state").toString() == "succeeded") return true; exported = adapter.pollArchive(); return !exported.ok || exported.payload.value("state").toString() == "succeeded"; })());
+    QVERIFY2(exported.ok, qPrintable(exported.message));
+    const auto importedRoot = directory.filePath("Different-directory-name");
+    QVERIFY(adapter.startImportArchive(archive, importedRoot).ok);
+    cavo::project::PortResult imported;
+    QTRY_VERIFY(([&] { if (imported.payload.value("state").toString() == "succeeded") return true; imported = adapter.pollArchive(); return !imported.ok || imported.payload.value("state").toString() == "succeeded"; })());
+    QVERIFY2(imported.ok, qPrintable(imported.message));
+    QCOMPARE(imported.payload.value("projectTitle").toString(), QStringLiteral("Second title"));
+    QCOMPARE(imported.payload.value("cover").toObject().value("state").toString(), QStringLiteral("current"));
+    const auto restored = QImage(imported.payload.value("coverPath").toString());
+    QCOMPARE(restored.size(), png.size());
+    QCOMPARE(restored.pixelColor(0,0), png.pixelColor(0,0));
+    QVERIFY(QFileInfo(root).isDir());
+}
+
+void SessionTests::projectCoverRejectsLateCaptureAndKeepsSuccessfulSave()
+{
+    QTemporaryDir directory;
+    cavo::project::ProjectSession session(std::make_unique<cavo::project::MakerSdkAdapter>(
+        QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    QVERIFY(session.validProjectTitle(QString::fromUcs4(U"\U0001F642").repeated(128)));
+    QVERIFY(!session.validProjectTitle(QString::fromUcs4(U"\U0001F642").repeated(129)));
+    QVERIFY(!session.validProjectTitle(QStringLiteral("a") + QChar(0x7f)));
+    QVERIFY(session.createNewProject(directory.path(), "Cover source"));
+    QTRY_VERIFY(!session.busy());
+    if (!session.canRename())
+        QSKIP("the SDK project title/cover release is not available yet");
+    QVERIFY(session.applyCommand(QStringLiteral("addObject"), {{"object", QJsonObject{
+        {"id", "test-path"}, {"name", "Path"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"d", "M 0 0 L 10 0 L 10 10 Z"}, {"fillRule", "nonzero"},
+        {"transform", QJsonArray{1,0,0,1,0,0}}, {"output", true}, {"laser", QJsonValue::Null}}}}));
+    QTRY_VERIFY(!session.busy());
+    QSignalSpy captures(&session, &cavo::project::ProjectSession::coverCaptureRequested);
+    QSignalSpy writes(&session, &cavo::project::ProjectSession::coverRequested);
+    QSignalSpy failures(&session, &cavo::project::ProjectSession::coverFailed);
+    QSignalSpy ready(&session, &cavo::project::ProjectSession::coverReady);
+    QVERIFY(session.saveProject());
+    QTRY_COMPARE(captures.size(), 1);
+    QTRY_VERIFY(!session.busy());
+    const auto firstId = captures[0][0].toULongLong();
+    const auto savedObjects = captures[0][1].toList();
+    QCOMPARE(savedObjects, session.sceneObjects());
+    QVERIFY(session.coverPending());
+    QVERIFY(session.applyCommand(QStringLiteral("translateObjects"),
+        {{"ids", QJsonArray{"test-path"}}, {"dxMm", 30}, {"dyMm", 20}}));
+    QTRY_VERIFY(!session.busy());
+    QVERIFY(!session.coverPending());
+    QCOMPARE(captures[0][1].toList(), savedObjects);
+    QVERIFY(session.sceneObjects() != savedObjects);
+    QImage latePng(48, 24, QImage::Format_ARGB32);
+    latePng.fill(Qt::white);
+    QVERIFY(latePng.save(captures[0][2].toString(), "PNG"));
+    session.completeCoverCapture(firstId, true);
+    QCOMPARE(writes.size(), 0);
+    QVERIFY(!QFileInfo::exists(captures[0][2].toString()));
+    QVERIFY(session.saveProject());
+    QTRY_COMPARE(captures.size(), 2);
+    QTRY_VERIFY(!session.busy());
+    session.completeCoverCapture(firstId, true);
+    QCOMPARE(writes.size(), 0);
+    const auto secondId = captures[1][0].toULongLong();
+    QFile badPng(captures[1][2].toString());
+    QVERIFY(badPng.open(QIODevice::WriteOnly));
+    badPng.write("not a PNG");
+    badPng.close();
+    const auto savedRevision = session.revision();
+    session.completeCoverCapture(secondId, true);
+    session.completeCoverCapture(secondId, true);
+    QTRY_COMPARE(failures.size(), 1);
+    QCOMPARE(writes.size(), 1);
+    QVERIFY(!session.coverPending());
+    QCOMPARE(session.revision(), savedRevision);
+    QVERIFY(!session.dirty());
+    QVERIFY(session.saveProject());
+    QTRY_COMPARE(captures.size(), 3);
+    QTRY_VERIFY(!session.busy());
+    QImage png(48, 24, QImage::Format_ARGB32);
+    png.fill(QColor("#D95D48"));
+    QVERIFY(png.save(captures[2][2].toString(), "PNG"));
+    session.completeCoverCapture(captures[2][0].toULongLong(), true);
+    QTRY_COMPARE(ready.size(), 1);
+    QVERIFY(!session.coverPending());
+    QCOMPARE(session.revision(), savedRevision);
+    QVERIFY(!session.dirty());
+    QVERIFY(session.saveProject());
+    QTRY_COMPARE(captures.size(), 4);
+    QTRY_VERIFY(!session.busy());
+    QVERIFY(session.saveProject());
+    QTRY_COMPARE(captures.size(), 5);
+    QTRY_VERIFY(!session.busy());
+    const auto writesBeforeRepeatedSave = writes.size();
+    QVERIFY(latePng.save(captures[3][2].toString(), "PNG"));
+    session.completeCoverCapture(captures[3][0].toULongLong(), true);
+    QCOMPARE(writes.size(), writesBeforeRepeatedSave);
+    QVERIFY(!QFileInfo::exists(captures[3][2].toString()));
+    QVERIFY(session.coverPending());
+    QVERIFY(png.save(captures[4][2].toString(), "PNG"));
+    session.completeCoverCapture(captures[4][0].toULongLong(), true);
+    QTRY_COMPARE(ready.size(), 2);
+    QVERIFY(!session.coverPending());
+    QVERIFY(session.saveProject());
+    QTRY_COMPARE(captures.size(), 6);
+    QTRY_VERIFY(!session.busy());
+    QVERIFY(session.createNewProject(directory.path(), "Other source"));
+    QTRY_VERIFY(!session.busy());
+    QVERIFY(!session.coverPending());
+    const auto priorWrites = writes.size();
+    QVERIFY(latePng.save(captures[5][2].toString(), "PNG"));
+    session.completeCoverCapture(captures[5][0].toULongLong(), true);
+    QCOMPARE(writes.size(), priorWrites);
+    QVERIFY(!QFileInfo::exists(captures[5][2].toString()));
+}
+
 void SessionTests::projectLibrarySurvivesRestartAndRelocation()
 {
     using cavo::project::ProjectLibrary;
@@ -432,6 +594,12 @@ void SessionTests::projectLibrarySurvivesRestartAndRelocation()
         library.opened(root + QStringLiteral("/../Original"), QStringLiteral("Original"));
         library.saved(root);
         QTRY_VERIFY(!library.record(id).value("lastSaved").toString().isEmpty());
+        QCOMPARE(library.record(id).value("title").toString(), QStringLiteral("Original"));
+        library.updateCover(root, directory.filePath("cached.png"), QStringLiteral("saved-head"));
+        QTRY_COMPARE(library.record(id).value("coverSource").toString(), QStringLiteral("saved-head"));
+        library.updateCover(root, {}, {});
+        QTRY_VERIFY(library.record(id).value("coverPath").toString().isEmpty());
+        QVERIFY(library.record(id).value("coverSource").toString().isEmpty());
         QCOMPARE(library.records().size(), 1);
         QCOMPARE(failures.size(), 0);
     }
@@ -524,7 +692,8 @@ void SessionTests::newProjectValidationPreservesCurrentProject()
     QSignalSpy genericFailure(&session, &cavo::project::ProjectSession::commandFailed);
     const auto futureParent = directory.filePath(QStringLiteral("not-created"));
     for (const auto &name : {QString{}, QStringLiteral(".."), QStringLiteral("a/b"),
-                              QStringLiteral("a:b"), QStringLiteral("a\nb"), QString(241, QLatin1Char('a'))}) {
+                              QStringLiteral("a:b"), QStringLiteral("a\nb"), QString(129, QLatin1Char('a')),
+                              QStringLiteral("a") + QChar(0x7f), QString(241, QLatin1Char('a'))}) {
         const auto previousFailures = failed.size();
         QVERIFY(session.createNewProject(futureParent, name));
         QTRY_VERIFY_WITH_TIMEOUT(!session.busy(), 5000);

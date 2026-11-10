@@ -2,6 +2,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QFile>
+#include <QStandardPaths>
+#include <QUuid>
 
 #include <utility>
 
@@ -14,10 +17,11 @@ void MakerSdkWorker::createNewProject(quint64 requestId, const QString &parentDi
         finish(requestId, QStringLiteral("createNew"),
                PortResult::failure(QStringLiteral("invalid_project_path"), message));
     };
-    static const QRegularExpression invalidName(QStringLiteral("[\\x00-\\x1f/\\\\:*?\"<>|]"));
+    static const QRegularExpression invalidName(QStringLiteral("[\\p{Cc}/\\\\:*?\"<>|]"));
     const auto title = name.trimmed();
     if (title.isEmpty() || title == QStringLiteral(".") || title == QStringLiteral("..")
         || title.endsWith(QLatin1Char('.')) || title.toUtf8().size() > 240
+        || title.toUcs4().size() > 128
         || invalidName.match(title).hasMatch()) {
         fail(QStringLiteral("请输入有效项目名称，不能包含斜杠、冒号或控制字符"));
         return;
@@ -37,7 +41,7 @@ void MakerSdkWorker::createNewProject(quint64 requestId, const QString &parentDi
         fail(QStringLiteral("无法在此目录创建工程，请选择可写目录"));
         return;
     }
-    auto result = m_port->createProject(QDir::cleanPath(root));
+    auto result = m_port->createNamedProject(QDir::cleanPath(root), title);
     if (result.ok)
         result.payload.insert(QStringLiteral("root"), QFileInfo(root).canonicalFilePath());
     if (!result.ok)
@@ -100,7 +104,29 @@ void MakerSdkWorker::refreshProject(quint64 requestId, quint64 expectedRevision,
 
 void MakerSdkWorker::saveProject(quint64 requestId, quint64 expectedRevision)
 {
-    finish(requestId, QStringLiteral("save"), m_port->saveProject(expectedRevision));
+    auto result = m_port->saveProject(expectedRevision);
+    if (result.ok && result.payload.value("coverSupported").toBool()) {
+        const auto saved = m_port->snapshot();
+        if (saved.ok && saved.payload.value("revision").toInteger() == static_cast<qint64>(expectedRevision)
+            && !saved.payload.value("dirty").toBool()) {
+            const auto directory = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+                + QStringLiteral("/covers");
+            if (QDir().mkpath(directory)) {
+                result.payload.insert("savedScene", saved.payload.value("scene"));
+                result.payload.insert("coverOutputPath", directory + QStringLiteral("/pending-")
+                    + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png"));
+            }
+        }
+    }
+    finish(requestId, QStringLiteral("save"), result);
+}
+
+void MakerSdkWorker::setCover(quint64 requestId, const QString &root,
+                               const QJsonObject &request, const QString &pngPath)
+{
+    const auto result = m_port->setCover(root, request, pngPath);
+    QFile::remove(pngPath);
+    finish(requestId, QStringLiteral("cover"), result);
 }
 
 void MakerSdkWorker::checkoutProject(quint64 requestId, quint64 expectedRevision)

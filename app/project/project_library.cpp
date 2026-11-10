@@ -147,11 +147,22 @@ void ProjectLibrary::opened(const QString &root, const QString &title, const QSt
     });
 }
 
-void ProjectLibrary::saved(const QString &root)
+void ProjectLibrary::saved(const QString &root, const QString &title, const QString &headToken)
 {
-    run([root](QSqlDatabase &database) {
-        return execute(database, QStringLiteral("UPDATE projects SET saved=? WHERE root=?"),
-            {QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs), QFileInfo(root).canonicalFilePath()});
+    run([root, title, headToken](QSqlDatabase &database) {
+        return execute(database, QStringLiteral("UPDATE projects SET saved=?,title=COALESCE(NULLIF(?,''),title),"
+            "cover=CASE WHEN source=? THEN cover ELSE '' END,source=CASE WHEN source=? THEN source ELSE '' END WHERE root=?"),
+            {QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs), title, headToken, headToken, QFileInfo(root).canonicalFilePath()});
+    });
+}
+
+void ProjectLibrary::updateCover(const QString &root, const QString &path, const QString &headToken)
+{
+    run([root, path, headToken](QSqlDatabase &database) {
+        return execute(database, QStringLiteral("UPDATE projects SET cover=?,source=? WHERE root=?"),
+                       {path.isEmpty() ? QStringLiteral("") : path,
+                        path.isEmpty() || headToken.isEmpty() ? QStringLiteral("") : headToken,
+                        QFileInfo(root).canonicalFilePath()});
     });
 }
 

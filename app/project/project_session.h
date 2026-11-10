@@ -21,6 +21,7 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(bool sdkAvailable READ sdkAvailable NOTIFY sdkAvailableChanged)
     Q_PROPERTY(QString providerName READ providerName NOTIFY sdkAvailableChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    Q_PROPERTY(bool canRename READ canRename NOTIFY titleChanged)
     Q_PROPERTY(QString projectRoot READ projectRoot NOTIFY projectRootChanged)
     Q_PROPERTY(qulonglong revision READ revision NOTIFY revisionChanged)
     Q_PROPERTY(bool dirty READ dirty NOTIFY dirtyChanged)
@@ -39,6 +40,7 @@ public:
     [[nodiscard]] bool sdkAvailable() const;
     [[nodiscard]] QString providerName() const;
     [[nodiscard]] QString title() const;
+    bool canRename() const { return m_titleSupported; }
     [[nodiscard]] QString projectRoot() const;
     [[nodiscard]] qulonglong revision() const;
     [[nodiscard]] bool dirty() const;
@@ -56,6 +58,11 @@ public:
     Q_INVOKABLE bool applyCommand(const QString &kind, const QJsonObject &arguments = {});
     Q_INVOKABLE bool generateCam(const QJsonObject &context);
     Q_INVOKABLE bool saveProject();
+    Q_INVOKABLE bool renameProject(const QString &title);
+    Q_INVOKABLE bool validProjectTitle(const QString &title) const;
+    Q_INVOKABLE void completeCoverCapture(quint64 captureId, bool success);
+    QString savedHeadToken() const { return m_savedHeadToken; }
+    bool coverPending() const { return m_coverCaptureId != 0; }
     Q_INVOKABLE bool checkWorkspace();
     Q_INVOKABLE bool checkoutWorkspace();
     Q_INVOKABLE bool refreshWorkspace();
@@ -80,6 +87,11 @@ public:
                               const QString &workspaceBaseToken);
 
 signals:
+    void coverCaptureRequested(quint64 captureId, const QVariantList &objects, const QString &outputPath);
+    void coverRequested(quint64 captureId, const QString &root, const QJsonObject &request, const QString &pngPath);
+    void coverReady(const QString &root, const QString &path, const QString &sourceHeadToken);
+    void coverFailed(const QString &message);
+    void coverFinished();
     void textPreviewRequested(quint64 requestId, const QJsonObject &request);
     void textPreviewFinished(quint64 requestId, bool ok, const QString &message,
                              const QJsonObject &payload);
@@ -95,6 +107,7 @@ signals:
     void workspaceStateChanged();
     void sceneChanged();
     void projectChanged(qulonglong revision);
+    void processingChanged();
     void projectOpened();
     void commandFailed(const QString &code, const QString &message);
     void projectCreationFailed(const QString &message);
@@ -134,6 +147,9 @@ signals:
 private:
     void setStatusMessage(const QString &message);
     void requestSceneRefresh();
+    void acceptMetadata(const QJsonObject &payload);
+    void cancelCover();
+    QVariantList sceneObjectsFor(const QJsonObject &scene) const;
     quint64 beginOperation(const QString &kind, const QString &hostRequestId = {});
     void handleOperation(quint64 requestId, const QString &operation, bool ok,
                          const QString &code, const QString &message, const QJsonObject &payload);
@@ -144,6 +160,9 @@ private:
     QHash<quint64, QString> m_hostRequests;
     QString m_title = QStringLiteral("未打开工程");
     QString m_projectRoot;
+    QString m_savedHeadToken, m_coverRoot, m_coverToken;
+    quint64 m_coverCaptureId = 0, m_coverRevision = 0;
+    QHash<quint64, QString> m_coverOutputs;
     QString m_statusMessage = QStringLiteral("等待 maker-sdk 运行库");
     QString m_workspaceState = QStringLiteral("unavailable");
     QString m_workspaceBaseToken;
@@ -153,6 +172,7 @@ private:
     int m_redoDepth = 0;
     bool m_dirty = false;
     bool m_sdkAvailable = false;
+    bool m_titleSupported = false;
     QString m_providerName;
     quint64 m_nextRequestId = 0;
 };

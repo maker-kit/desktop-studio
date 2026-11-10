@@ -10,6 +10,7 @@ ApplicationWindow {
     id: window
 
     AppController { id: app; objectName: "studioController" }
+    ProjectCoverRenderer { project: app.project }
 
     width: 1440
     height: 900
@@ -33,6 +34,7 @@ ApplicationWindow {
     property string pendingConfirmation: ""
     property var pendingRecentRecord: ({})
     property string relocatingProjectId: ""
+    property bool renameOnOpen: false
     readonly property var selectedObject: {
         const objects = app.project.sceneObjects
         for (let i = 0; i < objects.length; ++i) {
@@ -301,6 +303,35 @@ ApplicationWindow {
 
     Component.onCompleted: Theme.dark = app.darkMode
 
+    Dialog {
+        id: renameProjectDialog
+        objectName: "renameProjectDialog"
+        anchors.centerIn: parent
+        width: 390
+        modal: true
+        padding: 18
+        function begin() {
+            window.renameOnOpen = false
+            renameProjectField.text = app.project.title
+            open()
+            renameProjectField.forceActiveFocus()
+            renameProjectField.selectAll()
+        }
+        background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border }
+        contentItem: ColumnLayout {
+            spacing: 14
+            Text { text: "重命名工程"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
+            StudioField { id: renameProjectField; objectName: "renameProjectField"; Layout.fillWidth: true; maximumLength: 256 }
+            Text { Layout.fillWidth: true; text: app.project.canRename ? "名称最多 128 个字符，会与当前未保存的修改一并保存。" : "此版本暂不支持重命名，请更新后重试。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                ActionButton { text: "取消"; compact: true; onClicked: renameProjectDialog.reject() }
+                ActionButton { objectName: "confirmProjectRename"; text: "重命名并保存"; compact: true; accent: true; enabled: app.project.canRename && !app.project.busy && app.project.validProjectTitle(renameProjectField.text); onClicked: { if (app.renameCurrentProject(renameProjectField.text)) renameProjectDialog.accept() } }
+            }
+        }
+    }
+
     NewProjectDialog {
         id: newProjectDialog
         objectName: "newProjectDialog"
@@ -319,8 +350,12 @@ ApplicationWindow {
     Connections {
         target: app
         function onProjectSwitchConfirmationRequested() { switchProjectDialog.open() }
-        function onProjectSwitchCancelled() { window.awaitingProjectOpen = false }
-        function onProjectViewRequested() { window.awaitingProjectOpen = false; window.enterWorkspace() }
+        function onProjectSwitchCancelled() { window.awaitingProjectOpen = false; window.renameOnOpen = false }
+        function onProjectViewRequested() {
+            window.awaitingProjectOpen = false
+            window.enterWorkspace()
+            if (window.renameOnOpen) renameProjectDialog.begin()
+        }
         function onLocalExampleOpening() {
             window.pendingHomePrompt = ""
             window.awaitingProjectOpen = true
@@ -337,7 +372,7 @@ ApplicationWindow {
     Connections {
         target: app.project
         function onProjectCreationFailed(message) { window.awaitingProjectOpen = false }
-        function onCommandFailed(code, message) { window.awaitingProjectOpen = false }
+        function onCommandFailed(code, message) { window.awaitingProjectOpen = false; window.renameOnOpen = false }
         function onProjectOpened() {
             if (!window.awaitingProjectOpen)
                 return
@@ -346,6 +381,7 @@ ApplicationWindow {
             window.projectTabOpen = true
             window.page = "workspace"
             window.inspectorTab = "edit"
+            if (window.renameOnOpen) renameProjectDialog.begin()
             if (window.pendingHomePrompt) {
                 const prompt = window.pendingHomePrompt
                 window.pendingHomePrompt = ""
@@ -470,7 +506,7 @@ ApplicationWindow {
                     height: 2
                     color: window.page === "workspace" ? Theme.accent : "transparent"
                 }
-                TapHandler { acceptedButtons: Qt.LeftButton; onTapped: window.enterWorkspace() }
+                TapHandler { acceptedButtons: Qt.LeftButton; onTapped: window.enterWorkspace(); onDoubleTapped: if (app.project.canRename) renameProjectDialog.begin() }
                 HoverHandler { id: projectTabHover; cursorShape: Qt.PointingHandCursor }
                 Keys.onReturnPressed: window.enterWorkspace()
                 Keys.onSpacePressed: window.enterWorkspace()
@@ -536,6 +572,14 @@ ApplicationWindow {
                 window.pendingRecentRecord = record
                 window.pendingConfirmation = "removeRecent"
                 confirmationDialog.open()
+            }
+            onRenameProjectRequested: function(record) {
+                window.renameOnOpen = true
+                window.awaitingProjectOpen = true
+                if (!app.openRecentProject(record.id)) {
+                    window.renameOnOpen = false
+                    window.awaitingProjectOpen = false
+                }
             }
             onOpenCloudProjectRequested: { window.pendingHomePrompt = ""; window.awaitingProjectOpen = true; app.openSelectedCommunityWork() }
             onEnterWorkspaceRequested: window.enterWorkspace()

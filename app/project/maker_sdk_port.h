@@ -33,6 +33,11 @@ public:
     [[nodiscard]] virtual QString providerName() const = 0;
     [[nodiscard]] virtual std::uint32_t abiVersion() const = 0;
     virtual PortResult createProject(const QString &directory) = 0;
+    virtual PortResult createNamedProject(const QString &directory, const QString &title)
+    {
+        Q_UNUSED(title)
+        return createProject(directory);
+    }
     virtual PortResult openProject(const QString &directory)
     {
         Q_UNUSED(directory)
@@ -67,6 +72,13 @@ public:
     {
         Q_UNUSED(request)
         return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("文字排版不可用"));
+    }
+    virtual PortResult setCover(const QString &root, const QJsonObject &request, const QString &pngPath)
+    {
+        Q_UNUSED(root)
+        Q_UNUSED(request)
+        Q_UNUSED(pngPath)
+        return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("工程封面写入不可用"));
     }
     virtual PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                                    const QString &mimeType, double widthMm, double heightMm)

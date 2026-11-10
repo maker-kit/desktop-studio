@@ -69,6 +69,7 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_port.h
     app/project/maker_sdk_adapter.cpp
     app/project/maker_sdk_text.cpp
+    app/project/maker_sdk_cover.cpp
     app/project/maker_sdk_adapter.h
     app/project/maker_sdk_worker.cpp
     app/project/maker_sdk_worker.h
@@ -111,6 +112,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/Main.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml
+        app/shell/qml/ProjectCoverRenderer.qml
         app/shell/qml/NewProjectDialog.qml
         app/shell/qml/CanvasToolbar.qml
         app/shell/qml/ArtworkPicker.qml

@@ -18,6 +18,7 @@ public:
     [[nodiscard]] QString providerName() const override;
     [[nodiscard]] std::uint32_t abiVersion() const override;
     PortResult createProject(const QString &directory) override;
+    PortResult createNamedProject(const QString &directory, const QString &title) override;
     PortResult openProject(const QString &directory) override;
     PortResult applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch) override;
     PortResult snapshot() override;
@@ -31,6 +32,7 @@ public:
     PortResult updateText(std::uint64_t expectedRevision, const QJsonObject &object,
                           const QString &content) override;
     PortResult shapeText(const QJsonObject &request) override;
+    PortResult setCover(const QString &root, const QJsonObject &request, const QString &pngPath) override;
     PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, double widthMm, double heightMm) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
@@ -52,6 +54,7 @@ private:
     using ProjectStartTaskFn = maker_status (*)(maker_project *, maker_bytes, maker_task **);
     using ProjectStartDataTaskFn = maker_status (*)(maker_project *, maker_bytes, maker_bytes,
                                                     maker_task **);
+    using ProjectOpenReaderFn = maker_status (*)(maker_project *, maker_bytes, maker_reader **);
     using SdkStartTaskFn = maker_status (*)(maker_sdk *, maker_bytes, maker_task **);
     using TaskPollFn = maker_status (*)(maker_task *, maker_buffer *);
     using TaskCancelFn = maker_status (*)(maker_task *);
@@ -65,7 +68,7 @@ private:
 
     bool load();
     bool ensureSdk();
-    PortResult openProject(const QString &directory, bool create);
+    PortResult openProject(const QString &directory, bool create, const QString &title = {});
     PortResult projectRequest(ProjectRequestFn function, const QJsonObject &request);
     PortResult importAsset(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, const QString &purpose);
@@ -77,6 +80,8 @@ private:
     PortResult takePreview(QJsonObject &payload);
     PortResult readTaskReader(TaskTakeReaderFn takeReader, QByteArray &output,
                               qint64 maximumBytes);
+    PortResult readReader(maker_reader *reader, QByteArray &output, qint64 maximumBytes);
+    void cacheCover(QJsonObject &payload);
     PortResult takeJobArtifact(const QString &path, QJsonObject &payload);
     PortResult archivePayload(const QString &path);
     PortResult failure(maker_status status);
@@ -95,10 +100,14 @@ private:
     TaskKind m_taskKind = TaskKind::None;
     QString m_taskPath;
     QString m_importRoot;
+    QString m_projectRoot;
     struct HistoryEntry {
         bool refresh = false;
         QJsonArray before;
         QJsonArray after;
+        QJsonValue beforeTitle = QJsonValue::Undefined;
+        QJsonValue afterTitle = QJsonValue::Undefined;
+        bool metadataOnly = false;
     };
     QList<HistoryEntry> m_undo;
     QList<HistoryEntry> m_redo;
@@ -116,6 +125,8 @@ private:
     ProjectStartTaskFn m_startCam = nullptr;
     ProjectStartTaskFn m_startShapeText = nullptr;
     ProjectStartDataTaskFn m_startImportAsset = nullptr;
+    ProjectStartDataTaskFn m_startSetCover = nullptr;
+    ProjectOpenReaderFn m_openCoverReader = nullptr;
     ProjectStartTaskFn m_startExportArchive = nullptr;
     SdkStartTaskFn m_startImportArchive = nullptr;
     TaskPollFn m_taskPoll = nullptr;

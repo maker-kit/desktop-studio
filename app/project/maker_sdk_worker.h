@@ -25,6 +25,7 @@ public slots:
     void refreshProject(quint64 requestId, quint64 expectedRevision,
                         const QString &workspaceBaseToken);
     void saveProject(quint64 requestId, quint64 expectedRevision);
+    void setCover(quint64 requestId, const QString &root, const QJsonObject &request, const QString &pngPath);
     void checkoutProject(quint64 requestId, quint64 expectedRevision);
     void addText(quint64 requestId, quint64 expectedRevision, const QString &content,
                  const QString &fontPath, const QString &postscriptName);

@@ -14,6 +14,7 @@ Item {
     signal recentProjectRequested(string id)
     signal relocateProjectRequested(var record)
     signal removeProjectRequested(var record)
+    signal renameProjectRequested(var record)
     signal openCloudProjectRequested()
     signal enterWorkspaceRequested()
     signal settingsRequested()
@@ -185,6 +186,7 @@ Item {
                         onOpenRequested: root.recentProjectRequested(modelData.id)
                         onRelocateRequested: root.relocateProjectRequested(modelData)
                         onRemoveRequested: root.removeProjectRequested(modelData)
+                        onRenameRequested: root.renameProjectRequested(modelData)
                     }
                 }
             }

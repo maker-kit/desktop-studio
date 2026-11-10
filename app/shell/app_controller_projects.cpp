@@ -3,6 +3,18 @@
 
 namespace cavo::shell {
 
+void AppController::continuePublishAfterSave()
+{
+    if (m_workflow != Workflow::PublishSaving) return;
+    if (m_project.dirty()) {
+        failWorkflow(QStringLiteral("工程在保存后已变化，请重新保存再发布"));
+        return;
+    }
+    setWorkflow(Workflow::PublishChecking, QStringLiteral("正在检查 AI 工作区一致性"));
+    if (!m_project.checkWorkspace())
+        failWorkflow(QStringLiteral("无法检查 maker-sdk 工作区"));
+}
+
 void AppController::setupProjectLibrary()
 {
     connect(&m_projectLibrary, &project::ProjectLibrary::failed, this, &AppController::showToast);
@@ -11,19 +23,36 @@ void AppController::setupProjectLibrary()
         m_relocatedProjectId.clear();
     });
     connect(&m_project, &project::ProjectSession::projectSaved, this, [this] {
-        m_projectLibrary.saved(m_project.projectRoot());
+        m_projectLibrary.saved(m_project.projectRoot(), m_project.title(), m_project.savedHeadToken());
         if (m_switchAfterSave) {
             m_switchAfterSave = false;
             // ProjectSession finishes its busy notification after this signal.
             QMetaObject::invokeMethod(this, [this] { executeProjectSwitch(); }, Qt::QueuedConnection);
         }
     });
+    connect(&m_project, &project::ProjectSession::coverReady, &m_projectLibrary, &project::ProjectLibrary::updateCover);
+    connect(&m_project, &project::ProjectSession::coverFailed, this, &AppController::showToast);
     connect(&m_project, &project::ProjectSession::commandFailed, this, [this] {
         m_relocatedProjectId.clear();
         m_switchAfterSave = false;
+        m_saveAfterRename = false;
         m_pendingProjectSwitch.clear();
         m_pendingProjectArguments.clear();
     });
+    connect(&m_project, &project::ProjectSession::busyChanged, this, [this] {
+        if (m_saveAfterRename && !m_project.busy()) {
+            m_saveAfterRename = false;
+            m_project.saveProject();
+        }
+    });
+}
+
+bool AppController::renameCurrentProject(const QString &title)
+{
+    if (workflowBusy() || m_project.busy() || !m_project.canRename())
+        return false;
+    m_saveAfterRename = m_project.renameProject(title);
+    return m_saveAfterRename;
 }
 
 bool AppController::requestProjectSwitch(const QString &kind, const QVariantMap &arguments)

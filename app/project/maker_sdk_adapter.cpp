@@ -11,6 +11,7 @@
 #include <QSaveFile>
 #include <QThread>
 #include <QUuid>
+#include <algorithm>
 
 namespace cavo::project {
 namespace {
@@ -84,7 +85,12 @@ PortResult MakerSdkAdapter::openProject(const QString &directory)
     return openProject(directory, false);
 }
 
-PortResult MakerSdkAdapter::openProject(const QString &directory, bool create)
+PortResult MakerSdkAdapter::createNamedProject(const QString &directory, const QString &title)
+{
+    return openProject(directory, true, title);
+}
+
+PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, const QString &title)
 {
     if (!ensureSdk())
         return PortResult::failure(QStringLiteral("sdk_unavailable"), providerName());
@@ -98,6 +104,21 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create)
     maker_buffer output{};
     const auto status = m_projectOpen(m_sdk, bytes(request), &nextProject, &output);
     auto result = jsonResult(status, output);
+    if (result.ok)
+        result = jsonResult(m_projectScene(nextProject, &output), output);
+    if (result.ok && !title.isEmpty() && result.payload.contains(QStringLiteral("projectTitle"))) {
+        const auto revision = result.payload.value(QStringLiteral("revision")).toInteger();
+        const auto edit = QJsonDocument(QJsonObject{{"schemaVersion", 1}, {"expectedRevision", revision},
+            {"edits", QJsonArray{QJsonObject{{"kind", "setProjectTitle"}, {"title", title}}}}}).toJson(QJsonDocument::Compact);
+        result = jsonResult(m_projectApply(nextProject, bytes(edit), &output), output);
+        if (result.ok) {
+            const auto save = QJsonDocument(QJsonObject{{"schemaVersion", 1},
+                {"expectedRevision", result.payload.value("revision")}}).toJson(QJsonDocument::Compact);
+            result = jsonResult(m_projectSave(nextProject, bytes(save), &output), output);
+        }
+        if (result.ok)
+            result = jsonResult(m_projectScene(nextProject, &output), output);
+    }
     if (!result.ok) {
         if (nextProject)
             m_projectRelease(nextProject);
@@ -105,8 +126,10 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create)
     }
     releaseProject();
     m_project = nextProject;
+    m_projectRoot = QFileInfo(directory).canonicalFilePath();
     m_undo.clear();
     m_redo.clear();
+    cacheCover(result.payload);
     return result;
 }
 
@@ -121,9 +144,15 @@ PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const 
     auto result = applyRaw(expectedRevision, batch);
     if (result.ok) {
         const auto after = snapshot();
+        const auto edits = batch.value("edits").toArray();
+        const bool metadataOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            return edit.toObject().value("kind").toString() == QStringLiteral("setProjectTitle");
+        });
         m_undo.append({false,
             before.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
-            after.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray()});
+            after.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
+            before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly});
+        result.payload.insert("metadataOnly", metadataOnly);
         m_redo.clear();
     }
     return result;
@@ -146,20 +175,26 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
             return current;
         const auto objects = current.payload.value(QStringLiteral("scene")).toObject()
                                  .value(QStringLiteral("objects")).toArray();
-        if (objects != (undo ? entry.after : entry.before))
+        const auto expectedTitle = undo ? entry.afterTitle : entry.beforeTitle;
+        if (objects != (undo ? entry.after : entry.before)
+            || (!expectedTitle.isUndefined() && current.payload.value("projectTitle") != expectedTitle))
             return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("场景已变化，无法应用历史修改"));
         // Rebuild the object sequence in one SDK transaction to preserve stacking order.
         QJsonArray edits;
+        const auto restoredTitle = undo ? entry.beforeTitle : entry.afterTitle;
+        if (!restoredTitle.isUndefined() && (entry.metadataOnly || restoredTitle != expectedTitle))
+            edits.append(QJsonObject{{"kind", "setProjectTitle"}, {"title", restoredTitle}});
         QJsonArray ids;
         for (const auto &object : objects)
             ids.append(object.toObject().value(QStringLiteral("id")));
-        if (!ids.isEmpty())
+        if (!entry.metadataOnly && !ids.isEmpty())
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
                                       {QStringLiteral("ids"), ids}});
-        for (const auto &object : undo ? entry.before : entry.after)
+        for (const auto &object : entry.metadataOnly ? QJsonArray{} : undo ? entry.before : entry.after)
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
                                       {QStringLiteral("object"), object}});
         result = applyRaw(expectedRevision, {{QStringLiteral("edits"), edits}});
+        result.payload.insert("metadataOnly", entry.metadataOnly);
     }
     if (result.ok) {
         destination.append(source.takeLast());
@@ -208,11 +243,16 @@ PortResult MakerSdkAdapter::refreshProject(std::uint64_t expectedRevision,
                            {QStringLiteral("workspaceBaseToken"), workspaceBaseToken}});
     if (result.ok && result.payload.value(QStringLiteral("changed")).toBool()) {
         auto beforeScene = before.payload.value(QStringLiteral("scene")).toObject();
-        auto afterScene = snapshot().payload.value(QStringLiteral("scene")).toObject();
+        const auto after = snapshot();
+        auto afterScene = after.payload.value(QStringLiteral("scene")).toObject();
         const auto beforeObjects = beforeScene.take(QStringLiteral("objects")).toArray();
         const auto afterObjects = afterScene.take(QStringLiteral("objects")).toArray();
         // Object-only AI refreshes share manual history; SDK edits clear native refresh redo.
-        m_undo.append({beforeScene != afterScene, beforeObjects, afterObjects});
+        const bool metadataOnly = beforeScene == afterScene && beforeObjects == afterObjects
+            && before.payload.value("projectTitle") != after.payload.value("projectTitle");
+        m_undo.append({beforeScene != afterScene, beforeObjects, afterObjects,
+                      before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly});
+        result.payload.insert("metadataOnly", metadataOnly);
         m_redo.clear();
     }
     return result;
@@ -220,9 +260,11 @@ PortResult MakerSdkAdapter::refreshProject(std::uint64_t expectedRevision,
 
 PortResult MakerSdkAdapter::saveProject(std::uint64_t expectedRevision)
 {
-    return projectRequest(m_projectSave,
+    auto result = projectRequest(m_projectSave,
                           {{QStringLiteral("schemaVersion"), 1},
                            {QStringLiteral("expectedRevision"), static_cast<qint64>(expectedRevision)}});
+    if (result.ok) result.payload.insert("coverSupported", m_startSetCover != nullptr);
+    return result;
 }
 
 PortResult MakerSdkAdapter::checkoutProject(std::uint64_t expectedRevision)
@@ -547,6 +589,11 @@ PortResult MakerSdkAdapter::readTaskReader(TaskTakeReaderFn takeReader, QByteArr
     const auto takeStatus = takeReader(m_task, &reader);
     if (takeStatus != MAKER_STATUS_OK || !reader)
         return failure(takeStatus);
+    return readReader(reader, output, maximumBytes);
+}
+
+PortResult MakerSdkAdapter::readReader(maker_reader *reader, QByteArray &output, qint64 maximumBytes)
+{
     QByteArray chunk(64 * 1024, Qt::Uninitialized);
     for (;;) {
         size_t count = 0;
@@ -732,6 +779,8 @@ bool MakerSdkAdapter::load()
         m_library.unload();
         return false;
     }
+    resolve(m_library, "maker_project_start_set_cover", m_startSetCover);
+    resolve(m_library, "maker_project_open_cover_reader", m_openCoverReader);
     return true;
 }
 

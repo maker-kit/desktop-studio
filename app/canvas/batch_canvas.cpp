@@ -4,12 +4,15 @@
 #include <QLineF>
 #include <QMatrix4x4>
 #include <QPainterPath>
+#include <QPainter>
 #include <QRegularExpression>
 #include <QQuickWindow>
 #include <QSGFlatColorMaterial>
 #include <QSGGeometryNode>
 #include <QSGSimpleTextureNode>
 #include <QSGTransformNode>
+#include <QSGImageNode>
+#include <QSGRendererInterface>
 #include <QUrl>
 #include <QtMath>
 #include <cmath>
@@ -416,18 +419,71 @@ void BatchCanvas::refreshInteractionGeometry()
     emit selectionGeometryChanged();
 }
 
+void BatchCanvas::setArtworkOnly(bool value)
+{
+    if (m_artworkOnly == value) return;
+    m_artworkOnly = value;
+    update();
+    emit artworkOnlyChanged();
+    emit workspaceTransformChanged();
+}
+
+QRectF BatchCanvas::artworkBounds() const
+{
+    QRectF bounds;
+    for (int i = 0; i < m_sceneObjects.size(); ++i) {
+        const auto rect = sceneObjectTransform(i, false).mapRect(localObjectBounds(i));
+        if (rect.isNull()) continue;
+        bounds = bounds.united(rect.adjusted(-0.01, -0.01, 0.01, 0.01));
+    }
+    return bounds;
+}
+
 QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 {
     delete oldNode;
-    auto *root = new QSGNode;
     const auto s = scale();
     const auto o = origin();
+    // Qt's software scene graph cannot draw custom geometry nodes. Reuse the
+    // viewport's parsed SDK paths for the offscreen thumbnail in that backend.
+    if (m_artworkOnly && window()
+        && window()->rendererInterface()->graphicsApi() == QSGRendererInterface::Software) {
+        QImage image(qMax(1, qCeil(width())), qMax(1, qCeil(height())), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QTransform view(s, 0, 0, s, o.x(), o.y());
+        for (int i = 0; i < m_sceneObjects.size(); ++i) {
+            const auto object = displayedObject(i);
+            const auto transform = sceneObjectTransform(i, false) * view;
+            if (object.value("kind").toString() == QStringLiteral("image")) {
+                painter.save();
+                painter.setTransform(transform);
+                painter.drawImage(QRectF(0, 0, object.value("widthMm").toDouble(), object.value("heightMm").toDouble()),
+                    m_sceneImages.value(object.value("assetSource").toUrl().toLocalFile()));
+                painter.restore();
+            }
+        }
+        for (const auto &kind : {QStringLiteral("path"), QStringLiteral("text")}) {
+            painter.setPen(QPen(kind == QStringLiteral("path") ? QColor("#D95D48") : QColor("#24786E"), 1));
+            for (int i = 0; i < m_sceneObjects.size(); ++i)
+                if (displayedObject(i).value("kind").toString() == kind)
+                    painter.drawPath((sceneObjectTransform(i, false) * view).map(displayedPath(i)));
+        }
+        painter.end();
+        auto *node = window()->createImageNode();
+        node->setTexture(window()->createTextureFromImage(image));
+        node->setOwnsTexture(true);
+        node->setRect(boundingRect());
+        return node;
+    }
+    auto *root = new QSGNode;
 
     QVector<QPointF> grid;
     const auto gridStep = qPow(10.0, qCeil(qLn(20.0 / s) / qLn(10.0)));
-    for (qreal x = 0; x <= m_workspaceWidthMm; x += gridStep)
+    for (qreal x = 0; !m_artworkOnly && x <= m_workspaceWidthMm; x += gridStep)
         grid << o + QPointF(x * s, 0) << o + QPointF(x * s, m_workspaceHeightMm * s);
-    for (qreal y = 0; y <= m_workspaceHeightMm; y += gridStep)
+    for (qreal y = 0; !m_artworkOnly && y <= m_workspaceHeightMm; y += gridStep)
         grid << o + QPointF(0, y * s) << o + QPointF(m_workspaceWidthMm * s, y * s);
     root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines, QColor(127, 137, 132, 45), grid));
 
@@ -490,6 +546,9 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     if (!objectText.isEmpty())
         root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
                                                QColor("#24786E"), objectText));
+
+    if (m_artworkOnly)
+        return root;
 
     const auto corners = selectionCorners();
     if (corners.size() == 4) {
@@ -733,6 +792,11 @@ void BatchCanvas::geometryChange(const QRectF &newGeometry, const QRectF &oldGeo
 
 qreal BatchCanvas::scale() const
 {
+    if (m_artworkOnly) {
+        const auto bounds = artworkBounds();
+        return qMax<qreal>(0.000001, qMin((width() - 48.0) / qMax(0.01, bounds.width()),
+                                        (height() - 48.0) / qMax(0.01, bounds.height())));
+    }
     return qMax<qreal>(0.000001, qMin((width() - 48.0) / m_workspaceWidthMm,
                                      (height() - 48.0) / m_workspaceHeightMm));
 }
@@ -740,6 +804,8 @@ qreal BatchCanvas::scale() const
 QPointF BatchCanvas::origin() const
 {
     const auto s = scale();
+    if (m_artworkOnly)
+        return QPointF(width() / 2, height() / 2) - artworkBounds().center() * s;
     return {(width() - m_workspaceWidthMm * s) / 2.0,
             (height() - m_workspaceHeightMm * s) / 2.0};
 }

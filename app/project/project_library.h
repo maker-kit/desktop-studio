@@ -21,7 +21,8 @@ public:
     bool ready() const { return m_ready; }
     QVariantMap record(const QString &id) const;
     void opened(const QString &root, const QString &title, const QString &relocatedId = {});
-    void saved(const QString &root);
+    void saved(const QString &root, const QString &title = {}, const QString &headToken = {});
+    void updateCover(const QString &root, const QString &path, const QString &headToken);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void removeConfirmed(const QString &id);
 
