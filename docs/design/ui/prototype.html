@@ -124,9 +124,8 @@
     @container(max-width:360px){#cavo-design .cv-toolbar-extra,#cavo-design .cv-toolbar-state{display:none}#cavo-design .cv-tools-overflow{display:block}}
     @media(pointer:coarse){#cavo-design .cv-canvas-toolbar .cv-toolbar-divider{margin:0}#cavo-design .cv-tools-overflow summary{min-width:36px;min-height:44px}}
     #cavo-design .cv-tool-popup:before{content:'';position:absolute;top:0;bottom:0;left:-7px;width:7px}
-    #cavo-design .cv-art-tabs{display:flex;gap:4px;border-bottom:1px solid var(--cv-line);padding-bottom:7px;margin-bottom:10px}
-    #cavo-design .cv-art-tabs button{flex:1;width:auto;min-height:32px;padding:6px 10px;font-size:12px;flex-direction:row}
-    #cavo-design .cv-art-tabs button[aria-selected=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
+    #cavo-design .cv-art-section+.cv-art-section{margin-top:22px;padding-top:18px;border-top:1px solid var(--cv-line)}
+    #cavo-design .cv-art-heading{margin:0 0 11px;font-size:12px;font-weight:500;color:var(--cv-ink)}
     #cavo-design .cv-art-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
     #cavo-design .cv-art-grid button{width:100%;min-height:60px;padding:9px;flex-direction:column;gap:5px;background:var(--cv-soft);border:1px solid transparent;border-radius:8px}
     #cavo-design .cv-art-grid button[aria-pressed=true]{border-color:var(--cv-blue);background:var(--cv-blue-soft);color:var(--cv-blue)}
@@ -763,7 +762,6 @@
       const groups={shape:{title:'图形',items:[['minus','直线','L'],['square','矩形','R'],['circle','圆形','C'],['hexagon','多边形',''],['star','星形','']]},image:{title:'图片',items:[['image-plus','导入图片',''],['sliders-horizontal','图片调整',''],['scan-line','提取轮廓','']]},text:{title:'文字',items:[['type','添加文字','T'],['case-sensitive','字体与排版','']]},layers:{title:'对象',items:[['type','MAKE ROOM',''],['mountain','山形图案',''],['image','设备参考底图','']]}};
       const artShapes=[['star','五角星'],['circle','圆形'],['triangle','三角形'],['rectangle','矩形'],['heart','爱心'],['mountain','山形']];
       const artBorders=[['plain','简约'],['double','双线'],['wave','波浪'],['scallop','花瓣'],['dash','虚线'],['corners','角花']];
-      let artTab='pattern';
       const feedback=text=>{$('#cv-feedback').textContent=text;};
       groups.image.items.unshift(['mountain','添加图案','']);
       function icons(){if(globalThis.lucide)globalThis.lucide.createIcons({attrs:{width:16,height:16}});}
@@ -846,29 +844,29 @@
         buildArtPicker($('#cv-art-picker'));icons();
       }
       function buildArtPicker(container){
+        const scroll=container.closest('.cv-secondary-scroll'),scrollTop=scroll?.scrollTop||0;
         container.replaceChildren();
-        const tabs=document.createElement('div');tabs.className='cv-art-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','图案与边框');
-        const panel=document.createElement('div');panel.id='cv-art-panel';panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','cv-art-tab-'+artTab);
-        [['pattern','图案'],['border','边框']].forEach(([key,label])=>{
-          const button=document.createElement('button');button.type='button';button.id='cv-art-tab-'+key;button.className='cursor-interaction';button.textContent=label;button.setAttribute('role','tab');button.setAttribute('aria-selected',String(artTab===key));button.setAttribute('aria-controls',panel.id);
-          const activate=()=>{artTab=key;buildArtPicker(container);$('#cv-art-tab-'+key).focus();};button.addEventListener('click',activate);
-          button.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();artTab=e.key==='Home'?'pattern':e.key==='End'?'border':artTab==='pattern'?'border':'pattern';buildArtPicker(container);$('#cv-art-tab-'+artTab).focus();}});tabs.append(button);
+        const selected=npActive()?npSelected():null,editable=npActive()&&np.phase==='edit';
+        [['pattern','图案',artShapes],['border','边框',artBorders]].forEach(([kind,title,entries])=>{
+          const section=document.createElement('section');section.className='cv-art-section';section.setAttribute('aria-labelledby','cv-art-heading-'+kind);
+          const heading=document.createElement('h3');heading.className='cv-art-heading';heading.id='cv-art-heading-'+kind;heading.textContent=title;
+          const grid=document.createElement('div');grid.className='cv-art-grid';
+          entries.forEach(([key,label])=>{
+            const button=document.createElement('button');button.type='button';button.className='cursor-interaction';button.setAttribute('aria-label',label);button.dataset.tooltip=label;
+            button.setAttribute('aria-pressed',String(kind==='pattern'?selected?.kind==='shape'&&selected.shape===key:selected?.border===key));
+            button.disabled=kind==='border'?!(editable&&selected):!editable;
+            const svg=npNode('svg',{viewBox:'0 0 100 100','aria-hidden':'true'});
+            svg.append(kind==='pattern'?artShapeNode(key,{fill:'currentColor',stroke:'none'}):artBorderNode(key,100,100,'currentColor'));button.append(svg);
+            button.addEventListener('click',()=>{if(kind==='pattern')applyArtShape(key);else {const o=npSelected();if(o&&np.phase==='edit')npCommit(()=>{o.border=key;});buildArtPicker(container);icons();}});grid.append(button);
+          });section.append(heading,grid);
+          if(kind==='border'){
+            const remove=document.createElement('button');remove.type='button';remove.className='cv-art-remove cursor-interaction';remove.textContent='无边框';remove.disabled=!(editable&&selected?.border);
+            remove.addEventListener('click',()=>{const o=npSelected();if(o&&np.phase==='edit')npCommit(()=>{delete o.border;});buildArtPicker(container);});section.append(remove);
+          }
+          const caption=document.createElement('p');caption.className='cv-art-caption';caption.textContent=!npActive()?'在二维画布中使用':!editable?'返回编辑后可修改':kind==='pattern'?(selected?.kind==='shape'?'填充到选中的图形':'选择图形，放入画布'):(selected?'为选中图案添加边框':'先在画布上选中一个图案');
+          section.append(caption);container.append(section);
         });
-        const grid=document.createElement('div');grid.className='cv-art-grid';const selected=npActive()?npSelected():null,editable=npActive()&&np.phase==='edit';
-        (artTab==='pattern'?artShapes:artBorders).forEach(([key,label])=>{
-          const button=document.createElement('button');button.type='button';button.className='cursor-interaction';button.setAttribute('aria-label',label);button.dataset.tooltip=label;
-          button.setAttribute('aria-pressed',String(artTab==='pattern'?selected?.kind==='shape'&&selected.shape===key:selected?.border===key));
-          button.disabled=artTab==='border'?!(editable&&selected):!editable;
-          const svg=npNode('svg',{viewBox:'0 0 100 100','aria-hidden':'true'});
-          svg.append(artTab==='pattern'?artShapeNode(key,{fill:'currentColor',stroke:'none'}):artBorderNode(key,100,100,'currentColor'));button.append(svg);
-          button.addEventListener('click',()=>{if(artTab==='pattern')applyArtShape(key);else {const o=npSelected();if(o&&np.phase==='edit')npCommit(()=>{o.border=key;});buildArtPicker(container);icons();}});grid.append(button);
-        });panel.append(grid);
-        if(artTab==='border'){
-          const remove=document.createElement('button');remove.type='button';remove.className='cv-art-remove cursor-interaction';remove.textContent='无边框';remove.disabled=!(editable&&selected?.border);
-          remove.addEventListener('click',()=>{const o=npSelected();if(o&&np.phase==='edit')npCommit(()=>{delete o.border;});buildArtPicker(container);});panel.append(remove);
-        }
-        const caption=document.createElement('p');caption.className='cv-art-caption';caption.textContent=!npActive()?'在二维画布中使用':!editable?'返回编辑后可修改':artTab==='pattern'?(selected?.kind==='shape'?'填充到选中的图形':'选择图形，放入画布'):(selected?'为选中图案添加边框':'先在画布上选中一个图案');
-        panel.append(caption);container.append(tabs,panel);
+        if(scroll)scroll.scrollTop=scrollTop;
       }
       function npDraw(){
         const objects=$('#np-objects'),paths=$('#np-paths'),selection=$('#np-selection');objects.replaceChildren();paths.replaceChildren();selection.replaceChildren();
