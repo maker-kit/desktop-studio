@@ -138,6 +138,9 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, c
     m_undo.clear();
     m_redo.clear();
     result.payload.insert("supportedBorderStyles", m_capabilities.value("geometry").toObject().value("objectBorders"));
+    auto scene3d = m_capabilities.value("scene3d").toObject();
+    scene3d.insert("gltfImport", scene3d.value("gltfImport").toBool() && m_startImportGltf && m_openAssetReader);
+    result.payload.insert("scene3dCapabilities", scene3d);
     cacheCover(result.payload);
     return result;
 }
@@ -154,16 +157,32 @@ PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const 
     if (result.ok) {
         const auto after = snapshot();
         const auto edits = batch.value("edits").toArray();
+        const bool creates3d = std::any_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            const auto kind = edit.toObject().value("kind").toString();
+            return kind == QStringLiteral("add3dNode") || kind == QStringLiteral("add3dDefinition");
+        });
+        if (creates3d) {
+            m_undo.clear();
+            m_redo.clear();
+            result.payload.insert("historyReset", true);
+            return result;
+        }
         const bool metadataOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
             return edit.toObject().value("kind").toString() == QStringLiteral("setProjectTitle");
         });
         const bool borderOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
             return edit.toObject().value("kind").toString() == QStringLiteral("setObjectBorder");
         });
+        const bool nodesOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            const auto kind = edit.toObject().value("kind").toString();
+            return kind == QStringLiteral("set3dNodeTransform") || kind == QStringLiteral("reparent3dNode");
+        });
         m_undo.append({false,
             before.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
             after.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
-            before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly, borderOnly});
+            before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly, borderOnly,
+            nodesOnly, before.payload.value("scene").toObject().value("space3d"),
+            after.payload.value("scene").toObject().value("space3d")});
         result.payload.insert("metadataOnly", metadataOnly);
         m_redo.clear();
     }
@@ -188,7 +207,9 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
         const auto objects = current.payload.value(QStringLiteral("scene")).toObject()
                                  .value(QStringLiteral("objects")).toArray();
         const auto expectedTitle = undo ? entry.afterTitle : entry.beforeTitle;
+        const auto expected3d = undo ? entry.after3d : entry.before3d;
         if (objects != (undo ? entry.after : entry.before)
+            || (!expected3d.isUndefined() && current.payload.value("scene").toObject().value("space3d") != expected3d)
             || (!expectedTitle.isUndefined() && current.payload.value("projectTitle") != expectedTitle))
             return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("场景已变化，无法应用历史修改"));
         // Rebuild the object sequence in one SDK transaction to preserve stacking order.
@@ -196,6 +217,21 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
         const auto restoredTitle = undo ? entry.beforeTitle : entry.afterTitle;
         if (!restoredTitle.isUndefined() && (entry.metadataOnly || restoredTitle != expectedTitle))
             edits.append(QJsonObject{{"kind", "setProjectTitle"}, {"title", restoredTitle}});
+        const auto restored3d = undo ? entry.before3d : entry.after3d;
+        if (restored3d != expected3d) {
+            QHash<QString, QJsonObject> expectedNodes;
+            for (const auto &value : expected3d.toObject().value("nodes").toArray()) {
+                const auto node = value.toObject();
+                expectedNodes.insert(node.value("id").toString(), node);
+            }
+            for (const auto &value : restored3d.toObject().value("nodes").toArray()) {
+                const auto node = value.toObject();
+                if (expectedNodes.value(node.value("id").toString()) == node) continue;
+                edits.append(QJsonObject{{"kind", "reparent3dNode"}, {"id", node.value("id")},
+                    {"parentId", node.value("parentId").isUndefined() ? QJsonValue::Null : node.value("parentId")},
+                    {"localTransform", node.value("localTransform")}});
+            }
+        }
         if (entry.borderOnly) {
             const auto restored = undo ? entry.before : entry.after;
             for (qsizetype i = 0; i < restored.size(); ++i) {
@@ -208,10 +244,10 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
         QJsonArray ids;
         for (const auto &object : objects)
             ids.append(object.toObject().value(QStringLiteral("id")));
-        if (!entry.metadataOnly && !entry.borderOnly && !ids.isEmpty())
+        if (!entry.metadataOnly && !entry.borderOnly && !entry.nodesOnly && !ids.isEmpty())
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
                                       {QStringLiteral("ids"), ids}});
-        for (const auto &object : entry.metadataOnly || entry.borderOnly ? QJsonArray{} : undo ? entry.before : entry.after)
+        for (const auto &object : entry.metadataOnly || entry.borderOnly || entry.nodesOnly ? QJsonArray{} : undo ? entry.before : entry.after)
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
                                       {QStringLiteral("object"), object}});
         result = applyRaw(expectedRevision, {{QStringLiteral("edits"), edits}});
@@ -804,6 +840,8 @@ bool MakerSdkAdapter::load()
     resolve(m_library, "maker_project_start_set_cover", m_startSetCover);
     resolve(m_library, "maker_project_open_cover_reader", m_openCoverReader);
     resolve(m_library, "maker_sdk_capabilities", m_sdkCapabilities);
+    resolve(m_library, "maker_project_start_import_gltf", m_startImportGltf);
+    resolve(m_library, "maker_project_open_asset_reader", m_openAssetReader);
     return true;
 }
 

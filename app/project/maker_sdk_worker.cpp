@@ -10,6 +10,20 @@
 
 namespace cavo::project {
 
+void MakerSdkWorker::importGltf(quint64 requestId, quint64 revision, const QString &path)
+{
+    finish(requestId, QStringLiteral("gltf"), m_port->importGltf(revision, path));
+}
+
+void MakerSdkWorker::readMesh(quint64 requestId, quint64 revision, const QString &hash)
+{
+    QByteArray data;
+    const auto result = m_port->readAsset(revision, hash, data);
+    QString error = result.message;
+    auto mesh = result.ok ? MeshAsset::decode(data, error) : MeshAssetPtr{};
+    emit meshReady(requestId, revision, hash, mesh, error);
+}
+
 void MakerSdkWorker::createNewProject(quint64 requestId, const QString &parentDirectory,
                                      const QString &name)
 {

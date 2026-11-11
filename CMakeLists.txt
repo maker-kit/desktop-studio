@@ -70,6 +70,10 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_adapter.cpp
     app/project/maker_sdk_text.cpp
     app/project/maker_sdk_cover.cpp
+    app/project/maker_sdk_scene3d.cpp
+    app/project/geometry_asset.cpp
+    app/scene3d/scene3d_session.cpp
+    app/scene3d/scene_camera.cpp
     app/project/maker_sdk_adapter.h
     app/project/maker_sdk_worker.cpp
     app/project/maker_sdk_worker.h

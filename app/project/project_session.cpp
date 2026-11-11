@@ -34,6 +34,15 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::textUpdateRequested, m_worker, &MakerSdkWorker::updateText);
     connect(this, &ProjectSession::textPreviewRequested, m_worker, &MakerSdkWorker::shapeText);
     connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
+    connect(this, &ProjectSession::gltfRequested, m_worker, &MakerSdkWorker::importGltf);
+    connect(this, &ProjectSession::meshRequested, m_worker, &MakerSdkWorker::readMesh);
+    connect(m_worker, &MakerSdkWorker::meshReady, this,
+        [this](quint64 requestId, quint64 revision, const QString &hash, MeshAssetPtr mesh, const QString &message) {
+            const auto request = m_meshRequests.take(requestId);
+            if (request.root != m_projectRoot || request.revision != m_revision
+                || revision != request.revision || hash != request.hash) return;
+            emit meshReady(requestId, revision, hash, mesh, message);
+        });
     connect(this, &ProjectSession::camRequested, m_worker, &MakerSdkWorker::generateCam);
     connect(this, &ProjectSession::exportRequested, m_worker, &MakerSdkWorker::exportArchive);
     connect(this, &ProjectSession::importRequested, m_worker, &MakerSdkWorker::importArchive);
@@ -101,6 +110,28 @@ QVariantMap ProjectSession::sceneCanvas() const
 }
 
 bool ProjectSession::busy() const { return !m_pendingKinds.isEmpty(); }
+
+bool ProjectSession::importGltf(const QString &path)
+{
+    if (!m_sdkAvailable || !m_revision || busy() || path.isEmpty()) return false;
+    if (!m_scene3dCapabilities.value("gltfImport").toBool()) {
+        emit commandFailed(QStringLiteral("unsupported"), QStringLiteral("当前 SDK 不支持 GLB/glTF 导入"));
+        return false;
+    }
+    const auto requestId = beginOperation(QStringLiteral("gltf"));
+    setStatusMessage(QStringLiteral("正在通过 maker-sdk 导入三维模型"));
+    emit gltfRequested(requestId, m_revision, path);
+    return true;
+}
+
+quint64 ProjectSession::requestMesh(const QString &hash)
+{
+    if (!m_sdkAvailable || !m_revision || m_sceneRevision != m_revision || hash.isEmpty()) return 0;
+    const auto requestId = ++m_nextRequestId;
+    m_meshRequests.insert(requestId, {m_projectRoot, m_revision, hash});
+    emit meshRequested(requestId, m_revision, hash);
+    return requestId;
+}
 
 quint64 ProjectSession::beginOperation(const QString &kind, const QString &hostRequestId)
 {
@@ -266,8 +297,10 @@ void ProjectSession::acceptCapabilities(const QJsonObject &payload)
     QStringList styles;
     for (const auto &style : payload.value("supportedBorderStyles").toArray())
         styles.append(style.toString());
-    if (m_supportedBorderStyles == styles) return;
+    const auto scene3d = payload.value("scene3dCapabilities").toObject();
+    if (m_supportedBorderStyles == styles && m_scene3dCapabilities == scene3d) return;
     m_supportedBorderStyles = styles;
+    m_scene3dCapabilities = scene3d;
     emit capabilitiesChanged();
 }
 
@@ -536,6 +569,8 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         acceptCapabilities(payload);
         acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
+        m_sceneRevision = 0;
+        m_meshRequests.clear();
         m_undoDepth = 0;
         m_redoDepth = 0;
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
@@ -556,13 +591,16 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         requestSceneRefresh();
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
-    } else if (operation == QStringLiteral("apply")) {
+    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf")) {
         m_revision = payload.value(QStringLiteral("revision")).toInteger(m_revision + 1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(true);
         cancelCover();
         const auto previousWorkspaceState = m_workspaceState;
         m_workspaceState = QStringLiteral("stale");
-        if (pending == QStringLiteral("history.undo")) {
+        if (payload.value("historyReset").toBool()) {
+            m_undoDepth = 0;
+            m_redoDepth = 0;
+        } else if (pending == QStringLiteral("history.undo")) {
             m_undoDepth = qMax(0, m_undoDepth - 1);
             ++m_redoDepth;
         } else if (pending == QStringLiteral("history.redo")) {
@@ -580,7 +618,11 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
             emit processingChanged();
         if (m_workspaceState != previousWorkspaceState)
             emit workspaceStateChanged();
-        setStatusMessage(pending == QStringLiteral("host.apply")
+        setStatusMessage(operation == QStringLiteral("gltf")
+                             ? QStringLiteral("模型已导入；当前 SDK 不支持导入撤销，历史检查点已清空")
+                             : payload.value("historyReset").toBool()
+                             ? QStringLiteral("三维内容已添加；当前 SDK 不支持撤销新增节点，历史检查点已清空")
+                             : pending == QStringLiteral("host.apply")
                              ? QStringLiteral("AI 修改已由 maker-sdk 原子应用")
                              : QStringLiteral("修改已由 maker-sdk 原子应用"));
         requestSceneRefresh();
@@ -590,9 +632,14 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     } else if (operation == QStringLiteral("snapshot")) {
         acceptMetadata(payload);
         const auto scene = payload.value(QStringLiteral("scene")).toObject();
-        if (!scene.isEmpty() && scene != m_scene) {
+        const auto sceneRevision = static_cast<quint64>(payload.value("revision").toInteger(m_revision));
+        if (!scene.isEmpty() && sceneRevision == m_revision
+            && (scene != m_scene || m_sceneRevision != sceneRevision)) {
+            const bool changed = scene != m_scene;
             m_scene = scene;
-            emit sceneChanged();
+            m_sceneRevision = sceneRevision;
+            if (changed) emit sceneChanged();
+            emit sceneSnapshotChanged();
         }
         if (pending != QStringLiteral("ui.snapshot"))
             setStatusMessage(QStringLiteral("maker-sdk 场景快照已读取"));
@@ -680,6 +727,8 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         acceptCapabilities(payload);
         acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
+        m_sceneRevision = 0;
+        m_meshRequests.clear();
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
         m_undoDepth = 0;
         m_redoDepth = 0;

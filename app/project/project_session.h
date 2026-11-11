@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/project/maker_sdk_port.h"
+#include "app/project/geometry_asset.h"
 
 #include <QObject>
 #include <QHash>
@@ -33,6 +34,7 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(QString workspaceState READ workspaceState NOTIFY workspaceStateChanged)
     Q_PROPERTY(QVariantList sceneObjects READ sceneObjects NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap sceneCanvas READ sceneCanvas NOTIFY sceneChanged)
+    Q_PROPERTY(QVariantMap scene3dCapabilities READ scene3dCapabilities NOTIFY capabilitiesChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
@@ -53,6 +55,9 @@ public:
     [[nodiscard]] QString workspaceState() const;
     [[nodiscard]] QVariantList sceneObjects() const;
     [[nodiscard]] QVariantMap sceneCanvas() const;
+    QVariantMap scene3dCapabilities() const { return m_scene3dCapabilities.toVariantMap(); }
+    QJsonObject space3d() const { return m_scene.value("space3d").toObject(); }
+    quint64 sceneRevision() const { return m_sceneRevision; }
     [[nodiscard]] bool busy() const;
 
     Q_INVOKABLE bool createProject(const QString &directory);
@@ -75,6 +80,8 @@ public:
                              const QString &postscriptName);
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm);
+    Q_INVOKABLE bool importGltf(const QString &path);
+    quint64 requestMesh(const QString &hash);
     bool replaceObject(const QJsonObject &object);
     bool updateText(const QJsonObject &object, const QString &content);
     quint64 previewText(quint64 sourceRevision, const QJsonObject &object, const QString &content);
@@ -110,6 +117,9 @@ signals:
     void statusMessageChanged();
     void workspaceStateChanged();
     void sceneChanged();
+    void sceneSnapshotChanged();
+    void meshReady(quint64 requestId, quint64 revision, const QString &hash,
+                   cavo::project::MeshAssetPtr mesh, const QString &message);
     void projectChanged(qulonglong revision);
     void processingChanged();
     void projectOpened();
@@ -144,6 +154,8 @@ signals:
                              const QString &content);
     void imageRequested(quint64 requestId, quint64 expectedRevision, const QString &path,
                         const QString &mimeType, double widthMm, double heightMm);
+    void gltfRequested(quint64 requestId, quint64 revision, const QString &path);
+    void meshRequested(quint64 requestId, quint64 revision, const QString &hash);
     void camRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
     void exportRequested(quint64 requestId, const QString &destination);
     void importRequested(quint64 requestId, const QString &archive, const QString &root);
@@ -173,6 +185,10 @@ private:
     QString m_workspaceState = QStringLiteral("unavailable");
     QString m_workspaceBaseToken;
     QJsonObject m_scene;
+    QJsonObject m_scene3dCapabilities;
+    struct MeshRequest { QString root; quint64 revision = 0; QString hash; };
+    QHash<quint64, MeshRequest> m_meshRequests;
+    quint64 m_sceneRevision = 0;
     std::uint64_t m_revision = 0;
     int m_undoDepth = 0;
     int m_redoDepth = 0;

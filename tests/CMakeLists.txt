@@ -17,6 +17,9 @@ qt_add_executable(cavo-unit-tests
     ../app/project/maker_sdk_adapter.cpp
     ../app/project/maker_sdk_text.cpp
     ../app/project/maker_sdk_cover.cpp
+    ../app/project/maker_sdk_scene3d.cpp
+    ../app/project/geometry_asset.cpp
+    ../app/scene3d/scene3d_session.cpp
     ../app/project/maker_sdk_adapter.h
     ../app/layout/layout_session.cpp
     ../app/layout/layout_session.h
@@ -65,6 +68,23 @@ target_compile_definitions(cavo-unit-tests PRIVATE
 target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test Qt6::Sql)
 add_test(NAME cavo-unit-tests COMMAND cavo-unit-tests)
 set_tests_properties(cavo-unit-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")
+
+qt_add_executable(cavo-scene3d-tests
+    unit/scene3d_tests.cpp
+    ../app/scene3d/scene_camera.cpp
+    ../app/scene3d/scene3d_session.cpp
+    ../app/project/project_session.cpp
+    ../app/project/maker_sdk_worker.cpp
+    ../app/project/maker_sdk_adapter.cpp
+    ../app/project/maker_sdk_text.cpp
+    ../app/project/maker_sdk_cover.cpp
+    ../app/project/maker_sdk_scene3d.cpp
+    ../app/project/geometry_asset.cpp
+)
+target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
+target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}")
+target_link_libraries(cavo-scene3d-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+add_test(NAME cavo-scene3d-tests COMMAND cavo-scene3d-tests)
 
 add_test(
     NAME cavo-prototype-contract

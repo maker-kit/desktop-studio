@@ -92,6 +92,19 @@ public:
                                    QStringLiteral("maker-sdk 图片能力不可用"));
     }
     virtual PortResult startCam(std::uint64_t revision, const QJsonObject &context) = 0;
+    virtual PortResult importGltf(std::uint64_t revision, const QString &path)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(path)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持 GLB/glTF 导入"));
+    }
+    virtual PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(hash)
+        data.clear();
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持三维资产读取"));
+    }
     virtual PortResult pollCam() = 0;
     virtual PortResult cancelCam() = 0;
     virtual PortResult startExportArchive(const QString &destination) = 0;

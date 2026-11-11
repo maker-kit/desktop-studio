@@ -36,6 +36,8 @@ public:
     PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, double widthMm, double heightMm) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
+    PortResult importGltf(std::uint64_t revision, const QString &path) override;
+    PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data) override;
     PortResult pollCam() override;
     PortResult cancelCam() override;
     PortResult startExportArchive(const QString &destination) override;
@@ -111,6 +113,9 @@ private:
         QJsonValue afterTitle = QJsonValue::Undefined;
         bool metadataOnly = false;
         bool borderOnly = false;
+        bool nodesOnly = false;
+        QJsonValue before3d = QJsonValue::Undefined;
+        QJsonValue after3d = QJsonValue::Undefined;
     };
     QList<HistoryEntry> m_undo;
     QList<HistoryEntry> m_redo;
@@ -118,6 +123,8 @@ private:
     SdkCreateFn m_sdkCreate = nullptr;
     SdkReleaseFn m_sdkRelease = nullptr;
     SdkCapabilitiesFn m_sdkCapabilities = nullptr;
+    ProjectStartDataTaskFn m_startImportGltf = nullptr;
+    ProjectOpenReaderFn m_openAssetReader = nullptr;
     ProjectOpenFn m_projectOpen = nullptr;
     ProjectReleaseFn m_projectRelease = nullptr;
     ProjectJsonFn m_projectScene = nullptr;

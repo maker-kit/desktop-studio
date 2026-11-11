@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/project/maker_sdk_port.h"
+#include "app/project/geometry_asset.h"
 
 #include <QObject>
 #include <QTimer>
@@ -34,6 +35,8 @@ public slots:
     void shapeText(quint64 requestId, const QJsonObject &request);
     void importImage(quint64 requestId, quint64 expectedRevision, const QString &path,
                      const QString &mimeType, double widthMm, double heightMm);
+    void importGltf(quint64 requestId, quint64 revision, const QString &path);
+    void readMesh(quint64 requestId, quint64 revision, const QString &hash);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);
     void cancelCam();
     void exportArchive(quint64 requestId, const QString &destination);
@@ -45,6 +48,8 @@ signals:
     void operationFinished(quint64 requestId, const QString &operation, bool ok,
                            const QString &code, const QString &message, const QJsonObject &payload);
     void camProgress(quint64 requestId, bool indeterminate, qreal value);
+    void meshReady(quint64 requestId, quint64 revision, const QString &hash,
+                   cavo::project::MeshAssetPtr mesh, const QString &message);
 
 private slots:
     void pollCam();

@@ -8,6 +8,7 @@
 #include "app/process/process_session.h"
 #include "app/project/project_session.h"
 #include "app/project/project_library.h"
+#include "app/scene3d/scene3d_session.h"
 
 #include <QObject>
 #include <QUrl>
@@ -19,6 +20,7 @@ class AppController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(cavo::project::ProjectSession *project READ project CONSTANT)
+    Q_PROPERTY(cavo::scene3d::Scene3dSession *scene3d READ scene3d CONSTANT)
     Q_PROPERTY(cavo::project::ProjectLibrary *projectLibrary READ projectLibrary CONSTANT)
     Q_PROPERTY(cavo::layout::LayoutSession *layout READ layout CONSTANT)
     Q_PROPERTY(cavo::process::ProcessSession *process READ process CONSTANT)
@@ -39,6 +41,7 @@ public:
     explicit AppController(QObject *parent = nullptr);
 
     [[nodiscard]] project::ProjectSession *project();
+    scene3d::Scene3dSession *scene3d() { return &m_scene3d; }
     project::ProjectLibrary *projectLibrary() { return &m_projectLibrary; }
     [[nodiscard]] layout::LayoutSession *layout();
     [[nodiscard]] process::ProcessSession *process();
@@ -153,6 +156,7 @@ private:
     void continuePublishAfterSave();
 
     project::ProjectSession m_project;
+    scene3d::Scene3dSession m_scene3d{&m_project, this};
     project::ProjectLibrary m_projectLibrary;
     QString m_pendingProjectSwitch;
     QVariantMap m_pendingProjectArguments;
