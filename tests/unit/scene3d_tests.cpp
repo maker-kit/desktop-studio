@@ -3,6 +3,7 @@
 #include "app/project/project_session.h"
 #include "app/scene3d/scene3d_session.h"
 #include "app/scene3d/scene_camera.h"
+#include "app/scene3d/scene_picking.h"
 
 #include <QDataStream>
 #include <QFile>
@@ -70,10 +71,52 @@ class Scene3dTests final : public QObject {
     Q_OBJECT
 private slots:
     void meshDecoderRejectsInvalidData();
+    void frameOwnershipBlocksReuse();
+    void pickingResolvesNearestMirroredInstance();
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
 };
+
+void Scene3dTests::frameOwnershipBlocksReuse()
+{
+    cavo::scene3d::SceneFrame frame;
+    QVERIFY(frame.reusable(nullptr));
+    frame.submitted = true;
+    QVERIFY(!frame.reusable(nullptr));
+    frame.ready = true;
+    QVERIFY(!frame.reusable(&frame));
+    frame.sceneGraphUsers = 1;
+    QVERIFY(!frame.reusable(nullptr));
+    frame.sceneGraphUsers = 0; frame.gpuReaders = 1;
+    QVERIFY(!frame.reusable(nullptr));
+    frame.gpuReaders = 0;
+    QVERIFY(frame.reusable(nullptr));
+}
+
+void Scene3dTests::pickingResolvesNearestMirroredInstance()
+{
+    using namespace cavo::scene3d;
+    auto mesh = std::make_shared<MeshAsset>();
+    mesh->positions = {{-20,-20,0}, {20,-20,0}, {0,20,0}};
+    mesh->indices = {0,1,2}; mesh->minimum = {-20,-20,0}; mesh->maximum = {20,20,0};
+    RenderScene scene;
+    scene.meshes.insert("shared", mesh);
+    SceneNode back; back.id = "back"; back.assetHash = "shared";
+    SceneNode front = back; front.id = "mirrored-front";
+    front.world.translate(0,0,10); front.world.scale(-2,1,1);
+    scene.nodes = {front, back};
+    SceneCamera camera;
+    camera.fit({-40,-20,0},{40,20,10},{800,600}); camera.top();
+    QCOMPARE(pickMesh(scene, camera, {800,600}, {400,300}), front.id);
+    scene.nodes = {back, front};
+    QCOMPARE(pickMesh(scene, camera, {800,600}, {400,300}), front.id);
+    QVERIFY(pickMesh(scene, camera, {800,600}, {-1,300}).isEmpty());
+    QVERIFY(pickMesh(scene, camera, {}, {400,300}).isEmpty());
+    QVector3D low, high;
+    QVERIFY(sceneBounds(scene, low, high));
+    QCOMPARE(low, QVector3D(-40,-20,0)); QCOMPARE(high, QVector3D(40,20,10));
+}
 
 void Scene3dTests::cameraFitsBothViewportOrientations()
 {
@@ -246,6 +289,27 @@ void Scene3dTests::sessionSharesGeometryAndPreservesWorldOnReparent()
     project.redo();
     QTRY_VERIFY(!project.busy() && scene.renderNodes()[1].parentId.isEmpty());
     QCOMPARE(scene.renderNodes()[1].world, world);
+    scene.selectNode(nodes[1].id);
+    auto author = scene.selectedTransform();
+    QVERIFY(scene.setNodePosition(nodes[1].id, scene.revision(), 12.345678901234, -7.25, 3.5));
+    QTRY_VERIFY(!project.busy());
+    const auto positioned = scene.selectedTransform();
+    for (int i = 0; i < 12; ++i) QCOMPARE(positioned[i], author[i]);
+    QCOMPARE(positioned[12].toDouble(), 12.345678901234);
+    QCOMPARE(positioned[13].toDouble(), -7.25);
+    const auto unchangedRevision = scene.revision();
+    QVERIFY(scene.setNodePosition(nodes[1].id, unchangedRevision, 12.345678901234, -7.25, 3.5));
+    QCOMPARE(project.revision(), unchangedRevision);
+    QVERIFY(!project.busy());
+    QVERIFY(!scene.setNodePosition(nodes[1].id, unchangedRevision, std::numeric_limits<double>::infinity(), 0, 0));
+    const auto rows = scene.nodes();
+    QCOMPARE(rows[0].toMap().value("depth").toInt(), 0);
+    for (const auto &row : rows)
+        if (row.toMap().value("id").toString() == nodes[2].id)
+            QCOMPARE(row.toMap().value("depth").toInt(), 1);
+    QVERIFY(!scene.setNodePosition(nodes[1].id, scene.revision()-1, 0,0,0));
+    project.undo(); QTRY_VERIFY(!project.busy());
+    QCOMPARE(scene.selectedTransform(), author);
     const auto imported = project.space3d();
     QSignalSpy failures(&project, &ProjectSession::commandFailed);
     QVERIFY(project.importGltf(directory.filePath("missing.glb")));

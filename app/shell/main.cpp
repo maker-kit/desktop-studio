@@ -4,6 +4,7 @@
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include "app/scene3d/scene_renderer.h"
 
 int main(int argc, char *argv[])
 {
@@ -21,9 +22,17 @@ int main(int argc, char *argv[])
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
-    QQmlApplicationEngine engine;
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
-                     &application, [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
-    engine.loadFromModule(QStringLiteral("Cavo.Studio"), QStringLiteral("Main"));
-    return application.exec();
+    cavo::scene3d::prepareSceneRendering();
+    int result;
+    {
+        QQmlApplicationEngine engine;
+        QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
+                         &application, [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
+        engine.loadFromModule(QStringLiteral("Cavo.Studio"), QStringLiteral("Main"));
+        for (auto *object : engine.rootObjects())
+            if (auto *window = qobject_cast<QQuickWindow *>(object)) cavo::scene3d::initializeSceneRendering(window);
+        result = application.exec();
+    }
+    cavo::scene3d::shutdownSceneRendering();
+    return result;
 }

@@ -1,0 +1,67 @@
+#pragma once
+
+#include "app/scene3d/scene_renderer.h"
+#include <QQuickItem>
+#include <QTimer>
+#include <QtQml/qqmlregistration.h>
+
+namespace cavo::scene3d {
+
+class SceneViewport : public QQuickItem {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(Scene3dSession *session READ session WRITE setSession NOTIFY sessionChanged)
+    Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor NOTIFY backgroundColorChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+public:
+    explicit SceneViewport(QQuickItem *parent = nullptr);
+    ~SceneViewport() override;
+    Scene3dSession *session() const { return m_session; }
+    void setSession(Scene3dSession *session);
+    QColor backgroundColor() const { return m_background; }
+    void setBackgroundColor(const QColor &color);
+    QString status() const { return m_status; }
+    Q_INVOKABLE void fit();
+    Q_INVOKABLE void setView(const QString &name);
+    Q_INVOKABLE void zoom(qreal steps);
+    QString pick(const QPointF &position) const;
+    const SceneCamera &camera() const { return m_camera; }
+
+signals:
+    void sessionChanged();
+    void backgroundColorChanged();
+    void statusChanged();
+
+protected:
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
+    void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+
+private:
+    void synchronize();
+    void requestFrame();
+    void advance();
+    void setStatus(const QString &status);
+    void refreshStatus();
+    QPointer<Scene3dSession> m_session;
+    RenderScene m_scene;
+    SceneCamera m_camera;
+    QColor m_background = QColor("#F1F3F6");
+    QString m_status, m_rendererError;
+    QString m_sourceRoot;
+    quint64 m_sourceRevision = 0;
+    std::unique_ptr<SceneRenderer> m_renderer;
+    std::shared_ptr<SceneFrame> m_frame;
+    struct ReadState { std::shared_ptr<SceneFrame> frame; };
+    std::shared_ptr<ReadState> m_readState = std::make_shared<ReadState>();
+    QMetaObject::Connection m_recordConnection;
+    QTimer m_poll;
+    quint64 m_generation = 1;
+    bool m_requested = true, m_fitPending = true, m_rendererAttempted = false;
+    QPointF m_press, m_last;
+};
+
+} // namespace cavo::scene3d

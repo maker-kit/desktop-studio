@@ -25,6 +25,7 @@ set(CAVO_MAKO_CORE_LIBRARY "${CAVO_MAKO_CORE_ROOT}/target/release/${CMAKE_SHARED
 
 find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network Sql)
 qt_standard_project_setup(REQUIRES 6.12)
+include(cmake/filament.cmake)
 
 function(cavo_file_sha256 path output)
     if(EXISTS "${path}")
@@ -74,6 +75,9 @@ set(CAVO_APP_SOURCES
     app/project/geometry_asset.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_camera.cpp
+    app/scene3d/scene_viewport.cpp
+    app/scene3d/scene_viewport.h
+    app/scene3d/scene_picking.cpp
     app/project/maker_sdk_adapter.h
     app/project/maker_sdk_worker.cpp
     app/project/maker_sdk_worker.h
@@ -106,6 +110,7 @@ set(CAVO_APP_SOURCES
 )
 
 qt_add_executable(cavo-studio ${CAVO_APP_SOURCES})
+cavo_link_filament(cavo-studio)
 
 set_source_files_properties(app/shell/qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
@@ -124,6 +129,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/InlineTextEditor.qml
         app/shell/qml/ObjectInspector.qml
         app/shell/qml/ProcessInspector.qml
+        app/shell/qml/SceneInspector.qml
         app/shell/qml/ActionButton.qml
         app/shell/qml/StudioIcon.qml
         app/shell/qml/StudioComboBox.qml
@@ -172,6 +178,7 @@ qt_add_qml_module(cavo-studio
 target_include_directories(cavo-studio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/app/canvas
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/scene3d
     ${CMAKE_CURRENT_SOURCE_DIR}/app/shell
     ${CAVO_IOT_SDK_ROOT}/app-ffi/include
     ${CAVO_MAKO_CORE_ROOT}/include
@@ -223,6 +230,10 @@ if(APPLE)
     install(FILES app/shell/assets/icons/LICENSE.lucide
         DESTINATION "${CAVO_BUNDLE_RESOURCES}/licenses"
     )
+    if(CAVO_FILAMENT_ROOT)
+        install(FILES app/scene3d/filament-notices.txt app/scene3d/filament-provenance.json
+            DESTINATION "${CAVO_BUNDLE_RESOURCES}/licenses")
+    endif()
     find_program(CAVO_MACDEPLOYQT macdeployqt HINTS "${QT6_INSTALL_PREFIX}/bin" "/opt/homebrew/opt/qt/bin")
     if(NOT CAVO_MACDEPLOYQT)
         message(FATAL_ERROR "macdeployqt is required to create the Cavo Studio bundle")

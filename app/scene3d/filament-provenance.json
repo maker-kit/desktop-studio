@@ -1,0 +1,104 @@
+{
+  "repository": "https://github.com/google/filament",
+  "version": "1.80.0",
+  "commit": "c26a2a880bec5862522af18dcaead96910719fb0",
+  "distribution": {
+    "url": "https://github.com/google/filament/releases/download/v1.80.0/filament-v1.80.0-mac.tgz",
+    "sha256": "b514ec6dc8d6026e70f6e0dc9673b1c5748060a4be5137aea8502a46d740fb6b",
+    "bytes": 45445964,
+    "platform": "macOS arm64",
+    "backend": "Metal"
+  },
+  "buildTool": {
+    "path": "bin/matc",
+    "materialVersion": 80,
+    "sha256": "20a0e11d6cbfbc9e85e752af85189883a7f892a19ebb57e2ce399426355c1c08",
+    "shipped": false
+  },
+  "libraries": [
+    {
+      "path": "lib/arm64/libfilament.a",
+      "sha256": "227ef0d8d6de7ab385edba82b1b2e3cf6222a229c3113cd9934365fbb28ad9ce"
+    },
+    {
+      "path": "lib/arm64/libbackend.a",
+      "sha256": "b64ba87a9fc73db7bf5a075f8a0f57490de1825af2fe44f930597963c41511f7"
+    },
+    {
+      "path": "lib/arm64/libfilabridge.a",
+      "sha256": "a2b54b9b873ca87e8717d0b837e871e4de0b2415af2779537c24b4e8b9b91bb9"
+    },
+    {
+      "path": "lib/arm64/libfilaflat.a",
+      "sha256": "64548b850f6f050647a782ed001dd443a99160025476cbd7626777c71d52b706"
+    },
+    {
+      "path": "lib/arm64/libutils.a",
+      "sha256": "890e63acf225de940ba4868f7ee238cfd1c873537fc0288f715ad66e19e9472f"
+    },
+    {
+      "path": "lib/arm64/libgeometry.a",
+      "sha256": "c577ca62d3ed415c535d372ab56a4336a5c0a4a7d7bd6c44776a272765f93ccd"
+    },
+    {
+      "path": "lib/arm64/libsmol-v.a",
+      "sha256": "95f91a23ed8ad05f3621766285d61dac76f01faf4462221e79b0ea964168e3fa"
+    },
+    {
+      "path": "lib/arm64/libzstd.a",
+      "sha256": "e47672f6eb9615376ab2db4e962b3d44555973cf5963f01695c9329885c71414"
+    },
+    {
+      "path": "lib/arm64/libbluegl.a",
+      "sha256": "df1d332248cc3280eb798995dd997789fb17d4ab74928f27cac3ec438ae81e85"
+    },
+    {
+      "path": "lib/arm64/libbluevk.a",
+      "sha256": "2904fe8e16ec1121d354f8be2646ec8b551c0243ced2022502cbddb85723dea9"
+    },
+    {
+      "path": "lib/arm64/libshaders.a",
+      "sha256": "9e0ce4e0bddab81e943e759afc4e5bbd05805c39ed22696d1043e596108bb3df"
+    },
+    {
+      "path": "lib/arm64/libabseil.a",
+      "sha256": "194ac040fc35b74fae63197bca06827aac4123866bf8237c6027e38ccceff305"
+    }
+  ],
+  "checkedHeader": {
+    "path": "include/filament/Engine.h",
+    "sha256": "b4217e1cfe81b72db4f90c1465889c5e6dfa9efafbc492a34c84a620b009274b"
+  },
+  "runtimeLinkAudit": {
+    "source": "CMake-generated macOS arm64 Debug build/filament-link.map",
+    "archiveObjectCounts": {
+      "libfilament.a": 121,
+      "libbackend.a": 79,
+      "libfilabridge.a": 4,
+      "libfilaflat.a": 4,
+      "libutils.a": 24,
+      "libsmol-v.a": 1,
+      "libzstd.a": 9,
+      "libbluegl.a": 3,
+      "libbluevk.a": 2,
+      "libclang_rt.osx.a": 1
+    },
+    "toolchainRuntime": "Apple Clang 21 libclang_rt.osx.a(os_version_check.c.o)",
+    "note": "Counts describe the inspected link; release builds must recheck their own link map."
+  },
+  "notices": {
+    "path": "filament-notices.txt",
+    "sha256": "820fa111313c1879ce80ad92f5f106a2c6d6ef73b648a80d99b133c6d251621c",
+    "sources": [
+      "https://raw.githubusercontent.com/google/filament/c26a2a880bec5862522af18dcaead96910719fb0/LICENSE",
+      "https://raw.githubusercontent.com/google/filament/c26a2a880bec5862522af18dcaead96910719fb0/third_party/abseil/LICENSE",
+      "https://raw.githubusercontent.com/google/filament/c26a2a880bec5862522af18dcaead96910719fb0/third_party/robin-map/LICENSE",
+      "https://raw.githubusercontent.com/google/filament/c26a2a880bec5862522af18dcaead96910719fb0/third_party/smol-v/LICENSE",
+      "https://raw.githubusercontent.com/google/filament/c26a2a880bec5862522af18dcaead96910719fb0/third_party/zstd/LICENSE",
+      "https://github.com/google/filament/tree/c26a2a880bec5862522af18dcaead96910719fb0/libs/bluegl",
+      "https://github.com/google/filament/tree/c26a2a880bec5862522af18dcaead96910719fb0/libs/bluevk",
+      "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-21.1.0/compiler-rt/LICENSE.TXT"
+    ],
+    "compilerRtLicenseSha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+  }
+}

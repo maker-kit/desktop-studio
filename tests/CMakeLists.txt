@@ -72,6 +72,7 @@ set_tests_properties(cavo-unit-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=off
 qt_add_executable(cavo-scene3d-tests
     unit/scene3d_tests.cpp
     ../app/scene3d/scene_camera.cpp
+    ../app/scene3d/scene_picking.cpp
     ../app/scene3d/scene3d_session.cpp
     ../app/project/project_session.cpp
     ../app/project/maker_sdk_worker.cpp

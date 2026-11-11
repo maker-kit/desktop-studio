@@ -1,0 +1,14 @@
+material {
+    name : CavoSurface,
+    shadingModel : unlit,
+    doubleSided : true,
+    parameters : [ { type : float4, name : color } ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float3 normal = normalize(cross(dFdx(getWorldPosition()), dFdy(getWorldPosition())));
+        float light = 0.45 + 0.55 * abs(dot(normal, normalize(float3(0.4, -0.6, 1.0))));
+        material.baseColor = float4(materialParams.color.rgb * light, materialParams.color.a);
+    }
+}

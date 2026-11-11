@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QSet>
 #include <QtMath>
+#include <algorithm>
 
 namespace cavo::scene3d {
 namespace {
@@ -49,9 +50,17 @@ QVariantList Scene3dSession::nodes() const
 {
     QVariantList result;
     result.reserve(m_nodes.size());
-    for (const auto &node : m_nodes)
+    QHash<QString, QVector<qsizetype>> children;
+    for (qsizetype i = 0; i < m_nodes.size(); ++i) children[m_nodes[i].parentId].append(i);
+    auto pending = children.value(QString{});
+    std::reverse(pending.begin(), pending.end());
+    while (!pending.isEmpty()) {
+        const auto &node = m_nodes[pending.takeLast()];
         result.append(QVariantMap{{"id", node.id}, {"name", node.name}, {"parentId", node.parentId},
-            {"definitionId", node.definitionId}, {"kind", node.geometryKind}, {"mirrored", node.mirrored}});
+            {"definitionId", node.definitionId}, {"kind", node.geometryKind}, {"mirrored", node.mirrored}, {"depth", node.depth}});
+        const auto descendants = children.value(node.id);
+        for (auto it = descendants.crbegin(); it != descendants.crend(); ++it) pending.append(*it);
+    }
     return result;
 }
 
@@ -74,6 +83,7 @@ void Scene3dSession::synchronize()
     m_pendingMeshes.clear();
     m_nodes.clear();
     m_nodeIndex.clear();
+    m_authorTransforms.clear();
     setError({});
     const auto space = m_project->space3d();
     QHash<QString, QJsonObject> definitions;
@@ -99,6 +109,7 @@ void Scene3dSession::synchronize()
             && (node.definitionId.isEmpty() || definitions.contains(node.definitionId))
             && readMatrix(object.value("localTransform").toArray(), node.local);
         m_nodeIndex.insert(node.id, m_nodes.size());
+        m_authorTransforms.insert(node.id, object.value("localTransform").toArray());
         m_nodes.append(node);
     }
     // Resolve deep hierarchies iteratively; SDK scenes can contain long parent chains.
@@ -118,6 +129,7 @@ void Scene3dSession::synchronize()
         for (auto it = chain.crbegin(); valid && it != chain.crend(); ++it) {
             auto &node = m_nodes[*it];
             node.world = node.parentId.isEmpty() ? node.local : m_nodes[m_nodeIndex.value(node.parentId)].world * node.local;
+            node.depth = node.parentId.isEmpty() ? 0 : m_nodes[m_nodeIndex.value(node.parentId)].depth + 1;
             for (int i = 0; i < 16; ++i) valid = valid && qIsFinite(node.world.constData()[i]);
             node.mirrored = node.world.determinant() < 0;
             states[*it] = 2;
@@ -140,6 +152,7 @@ void Scene3dSession::synchronize()
         if (const auto requestId = m_project->requestMesh(hash)) m_pendingMeshes.insert(hash, requestId);
     }
     emit sceneChanged();
+    emit selectedTransformChanged();
     emit geometryChanged();
     emit loadingChanged();
 }
@@ -149,6 +162,20 @@ void Scene3dSession::selectNode(const QString &id)
     if (id == m_selectedId || (!id.isEmpty() && !m_nodeIndex.contains(id))) return;
     m_selectedId = id;
     emit selectionChanged();
+    emit selectedTransformChanged();
+}
+
+QVariantList Scene3dSession::selectedTransform() const
+{
+    return m_authorTransforms.value(m_selectedId).toVariantList();
+}
+
+bool Scene3dSession::setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z)
+{
+    auto values = m_authorTransforms.value(id);
+    if (values.size() != 16 || !qIsFinite(x) || !qIsFinite(y) || !qIsFinite(z)) return false;
+    values[12] = x; values[13] = y; values[14] = z;
+    return setLocalTransform(id, sourceRevision, values.toVariantList());
 }
 
 bool Scene3dSession::setLocalTransform(const QString &id, qulonglong sourceRevision, const QVariantList &values)
@@ -157,6 +184,7 @@ bool Scene3dSession::setLocalTransform(const QString &id, qulonglong sourceRevis
     const auto json = QJsonArray::fromVariantList(values);
     if (!m_project || m_project->busy() || sourceRevision != m_revision || sourceRevision != m_project->revision()
         || !m_nodeIndex.contains(id) || !readMatrix(json, matrix)) return false;
+    if (json == m_authorTransforms.value(id)) return true;
     return m_project->applyCommand(QStringLiteral("set3dNodeTransform"), {{"id", id}, {"localTransform", json}});
 }
 

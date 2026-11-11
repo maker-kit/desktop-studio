@@ -3,6 +3,7 @@
 #include <QMatrix4x4>
 #include <QSize>
 #include <QVector3D>
+#include <utility>
 
 namespace cavo::scene3d {
 
@@ -19,6 +20,7 @@ public:
     QVector3D eye() const;
     QVector3D center() const { return m_center; }
     float distance() const { return m_distance; }
+    std::pair<float, float> clippingPlanes() const;
 
 private:
     QVector3D m_center;

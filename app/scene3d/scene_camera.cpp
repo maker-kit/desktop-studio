@@ -52,10 +52,16 @@ QMatrix4x4 SceneCamera::view() const
 QMatrix4x4 SceneCamera::projection(const QSize &viewport) const
 {
     QMatrix4x4 matrix;
-    const auto nearPlane = qMax(.001f, m_distance - m_radius * 1.5f);
-    const auto farPlane = qMax(nearPlane + m_radius, m_distance + m_radius * 2);
+    const auto [nearPlane, farPlane] = clippingPlanes();
     matrix.perspective(FieldOfView, float(qMax(1, viewport.width())) / qMax(1, viewport.height()), nearPlane, farPlane);
     return matrix;
+}
+
+std::pair<float, float> SceneCamera::clippingPlanes() const
+{
+    const auto nearPlane = qMax(.001f, m_distance - m_radius * 1.5f);
+    const auto farPlane = qMax(nearPlane + m_radius, m_distance + m_radius * 2);
+    return {nearPlane, farPlane};
 }
 
 } // namespace cavo::scene3d

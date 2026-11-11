@@ -26,8 +26,10 @@ The bundle may also contain these project runtime libraries:
 - `iot-app-ffi` from iot-kit/sdk, licensed MIT.
 - `mako-core`, licensed MIT.
 
-Their exact source revisions and packaged binary SHA-256 values are recorded in
-`runtime-manifest.txt`, generated from the build inputs. Transitive dependencies
+Their source checkout revisions at configure time and packaged binary SHA-256
+values are recorded in `runtime-manifest.txt`, generated from the build inputs.
+Checkout revisions alone do not establish the source revision of prebuilt
+runtime libraries. Transitive dependencies
 remain subject to their own notices; release packaging must retain the notices
 emitted or required by each upstream project.
 
@@ -37,6 +39,21 @@ icons additionally covered by MIT. The complete combined notice is retained in
 `LICENSE.lucide` in the application resources and distribution licenses folder.
 Original and adapted icon hashes are in `app/shell/assets/icons/lucide-manifest.json`.
 Only stroke color and width are adapted; no JavaScript or icon font is used.
+
+When configured with `CAVO_FILAMENT_ROOT`, the macOS arm64 build statically links
+Filament 1.80.0, commit `c26a2a880bec5862522af18dcaead96910719fb0`, from the official
+`filament-v1.80.0-mac.tgz` distribution. Filament, BlueGL and BlueVK use Apache-2.0.
+The linked dependencies include robin-map (MIT), smol-v (MIT or public domain;
+the MIT route is retained), zstd (BSD-3-Clause), and Khronos OpenGL registry
+declarations (MIT) and Vulkan registry declarations (Apache-2.0). The build also
+retains the Abseil Apache-2.0 notice with the approved distribution. Apple Clang
+21 adds the compiler-rt `os_version_check.c.o` runtime support object under
+Apache-2.0 WITH LLVM-exception. Full notices are in
+`app/scene3d/filament-notices.txt`, installed into the bundle's licenses folder.
+The distribution, libraries, material compiler and notice provenance are
+recorded in `app/scene3d/filament-provenance.json`; configured runtime inputs
+are recorded in `runtime-manifest.txt`. The matching `matc` is a build tool,
+not a shipped runtime. Source: https://github.com/google/filament/tree/c26a2a880bec5862522af18dcaead96910719fb0.
 
 The independently bundled studio-nameplate and doorplate example projects use
 the original Noto Sans variable TTF, version 2.015, under SIL Open Font License

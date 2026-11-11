@@ -13,6 +13,7 @@ StudioScrollView {
     required property bool readOnly
     required property string dimensions
     signal deleteRequested()
+    signal importModelRequested()
 
     readonly property var selectedTransform: selectedObject && selectedObject.transform ? selectedObject.transform : []
     readonly property var selectedBorder: selectedObject && selectedObject.border ? selectedObject.border : null
@@ -54,6 +55,18 @@ StudioScrollView {
             font.pixelSize: 11
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
+        }
+
+        ActionButton {
+            objectName: "importFirstModel"
+            visible: !root.controller.project.sceneObjects.length
+            text: "导入模型"
+            iconName: "plus"
+            compact: true
+            Layout.fillWidth: true
+            enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport
+            hoverTip: enabled ? "" : "当前无法导入模型"
+            onClicked: root.importModelRequested()
         }
 
         Text { visible: !!root.selectedObject; text: "位置与变换"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; Layout.topMargin: 4 }
