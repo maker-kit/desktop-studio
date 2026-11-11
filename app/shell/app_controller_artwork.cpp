@@ -74,21 +74,26 @@ bool AppController::setSelectedBorder(const QVariantMap &design)
         return false;
     }
     const auto requested = QJsonObject::fromVariantMap(design);
-    const auto style = requested.value("style").toObject().value("kind").toString();
-    if (style != QStringLiteral("solid") || !m_project.supportedBorderStyles().contains(style)) {
+    const auto style = requested.value("style").toObject();
+    if (!m_project.supportedBorderStyles().contains(style.value("kind").toString())) {
         showToast(QStringLiteral("此版本暂不支持该边框样式"));
         return false;
     }
     const auto padding = requested.value("paddingMm");
     const auto laser = requested.value("laser");
     const auto mode = laser.toObject().value("mode").toString();
+    if (mode == QStringLiteral("cut") && (style.value("kind") == QStringLiteral("dash")
+        || style.value("kind") == QStringLiteral("corners"))) {
+        showToast(QStringLiteral("此边框为开放路径，仅支持描线"));
+        return false;
+    }
     if (!padding.isDouble() || !qIsFinite(padding.toDouble()) || padding.toDouble() < 0
         || (requested.value("output").toBool() && !laser.isObject())
         || (laser.isObject() && mode != QStringLiteral("engraveLine") && mode != QStringLiteral("cut"))) {
         showToast(QStringLiteral("边框间距或加工参数无效"));
         return false;
     }
-    const QJsonObject border{{"style", QJsonObject{{"kind", style}}}, {"paddingMm", padding},
+    const QJsonObject border{{"style", style}, {"paddingMm", padding},
         {"output", requested.value("output").toBool()}, {"laser", laser.isObject() ? laser : QJsonValue::Null}};
     const auto current = object.value("border").toObject();
     if (current.value("style") == border.value("style") && current.value("paddingMm") == border.value("paddingMm")
@@ -101,7 +106,8 @@ bool AppController::removeSelectedBorder(const QString &id, qulonglong revision,
 {
     if (!artworkEditable() || id != m_selectedObjectId || root != m_project.projectRoot()
         || revision != m_project.revision() || !selectedSceneObject().value("border").isObject()
-        || !m_project.supportedBorderStyles().contains(QStringLiteral("solid"))) {
+        || !m_project.supportedBorderStyles().contains(selectedSceneObject().value("border").toObject()
+                .value("style").toObject().value("kind").toString())) {
         showToast(QStringLiteral("对象或编辑状态已变化，请重新选择要移除的边框"));
         return false;
     }
