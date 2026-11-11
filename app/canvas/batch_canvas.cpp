@@ -1,4 +1,5 @@
 #include "app/canvas/batch_canvas.h"
+#include "app/canvas/artwork_fill.h"
 
 #include <QMouseEvent>
 #include <QLineF>
@@ -149,6 +150,7 @@ void appendPathLines(QVector<QPointF> &target, const QPainterPath &path,
     }
 }
 
+
 } // namespace
 
 BatchCanvas::BatchCanvas(QQuickItem *parent) : QQuickItem(parent)
@@ -278,6 +280,7 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
     m_sceneObjects = objects;
     // Transform-only revisions reuse parsed paths and immutable image assets.
     QHash<QString, CachedPath> paths;
+    QHash<QString, QImage> patternFills;
     QHash<QString, CachedPath> borders;
     QHash<QString, QImage> images;
     for (const auto &value : m_sceneObjects) {
@@ -294,8 +297,17 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
             const auto id = object.value(QStringLiteral("id")).toString();
             const auto source = object.value(QStringLiteral("pathData")).toString();
             const auto found = m_scenePaths.constFind(id);
-            paths.insert(id, found != m_scenePaths.cend() && found->source == source
-                ? *found : CachedPath{source, parseCanonicalPath(source)});
+            const auto fillRule = object.value("fillRule").toString() == QStringLiteral("evenodd")
+                ? Qt::OddEvenFill : Qt::WindingFill;
+            const bool cached = found != m_scenePaths.cend() && found->source == source
+                && found->path.fillRule() == fillRule;
+            auto path = cached ? *found : CachedPath{source, parseCanonicalPath(source)};
+            path.path.setFillRule(fillRule);
+            paths.insert(id, path);
+            // Catalog fill is a stored visual style, independent of the object's CAM mode.
+            if (isSolidPattern(object))
+                patternFills.insert(id, cached && m_patternFills.contains(id)
+                    ? m_patternFills.value(id) : patternFill(path.path));
         }
         if (object.value(QStringLiteral("kind")).toString() != QStringLiteral("image"))
             continue;
@@ -305,6 +317,7 @@ void BatchCanvas::setSceneObjects(const QVariantList &objects)
             images.insert(path, m_sceneImages.contains(path) ? m_sceneImages.value(path) : QImage(path));
     }
     m_scenePaths = std::move(paths);
+    m_patternFills = std::move(patternFills);
     m_borderPaths = std::move(borders);
     m_sceneImages = std::move(images);
     cancelInteraction();
@@ -477,9 +490,13 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         }
         for (const auto &kind : {QStringLiteral("path"), QStringLiteral("text")}) {
             painter.setPen(QPen(kind == QStringLiteral("path") ? QColor("#D95D48") : QColor("#24786E"), 1));
-            for (int i = 0; i < m_sceneObjects.size(); ++i)
-                if (displayedObject(i).value("kind").toString() == kind)
-                    painter.drawPath((sceneObjectTransform(i, false) * view).map(displayedPath(i)));
+            for (int i = 0; i < m_sceneObjects.size(); ++i) {
+                const auto object = displayedObject(i);
+                if (object.value("kind").toString() != kind) continue;
+                const auto path = (sceneObjectTransform(i, false) * view).map(displayedPath(i));
+                if (isSolidPattern(object)) painter.fillPath(path, QColor("#D95D48"));
+                else painter.drawPath(path);
+            }
         }
         painter.setPen(QPen(QColor("#D95D48"), 1));
         for (int i = 0; i < m_sceneObjects.size(); ++i) {
@@ -526,24 +543,25 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         const auto transform = sceneObjectTransform(objectIndex, true);
         const auto border = m_borderPaths.value(object.value("id").toString()).path;
         appendPathLines(objectPaths, border, transform, o, s);
-        if (kind == QStringLiteral("path") || kind == QStringLiteral("text")) {
+        const bool solid = isSolidPattern(object);
+        if (!solid && (kind == QStringLiteral("path") || kind == QStringLiteral("text"))) {
             appendPathLines(kind == QStringLiteral("text") ? objectText : objectPaths,
                             displayedPath(objectIndex), transform, o, s);
             continue;
         }
-        if (kind != QStringLiteral("image") || !window())
+        if ((!solid && kind != QStringLiteral("image")) || !window())
             continue;
         const auto path = object.value(QStringLiteral("assetSource")).toUrl().toLocalFile();
-        const auto image = m_sceneImages.value(path);
+        const auto image = solid ? m_patternFills.value(object.value("id").toString()) : m_sceneImages.value(path);
         if (image.isNull())
             continue;
         auto *texture = window()->createTextureFromImage(image);
         auto *imageNode = new QSGSimpleTextureNode;
         imageNode->setTexture(texture);
+        imageNode->setFiltering(QSGTexture::Linear);
         imageNode->setOwnsTexture(true);
-        imageNode->setRect(0.0, 0.0,
-                           object.value(QStringLiteral("widthMm")).toReal(),
-                           object.value(QStringLiteral("heightMm")).toReal());
+        imageNode->setRect(solid ? displayedPath(objectIndex).boundingRect()
+            : QRectF(0, 0, object.value("widthMm").toReal(), object.value("heightMm").toReal()));
         QMatrix4x4 matrix;
         matrix.translate(o.x(), o.y());
         matrix.scale(s, s);

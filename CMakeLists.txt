@@ -156,6 +156,8 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/mouse-pointer-2.svg
         app/shell/assets/icons/plus.svg
         app/shell/assets/icons/printer.svg
+        app/shell/assets/icons/route.svg
+        app/shell/assets/icons/scan-line.svg
         app/shell/assets/icons/redo-2.svg
         app/shell/assets/icons/settings-2.svg
         app/shell/assets/icons/shapes.svg

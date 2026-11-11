@@ -3,6 +3,7 @@
 #include "app/canvas/inline_text_input.h"
 #include "app/agent/mako_worker.h"
 #include "app/canvas/batch_canvas.h"
+#include "app/canvas/artwork_fill.h"
 #include "app/community/asset_service.h"
 #include "app/community/community_service.h"
 #include "app/device/device_session.h"
@@ -392,6 +393,7 @@ private slots:
     void materialMoveInvalidatesLock();
     void camBecomesStaleAfterInvalidation();
     void canvasNodeCountIsIndependentOfMaterialCount();
+    void patternFillPreservesVisualStyleAndHoles();
     void canvasRendersSceneAndCamBatches();
     void canvasSelectsAndMovesSceneObject();
     void canvasHandlePreviewCancelsAndCommits();
@@ -1029,6 +1031,33 @@ public:
     using BatchCanvas::mouseReleaseEvent;
     using BatchCanvas::updatePaintNode;
 };
+
+void SessionTests::patternFillPreservesVisualStyleAndHoles()
+{
+    QVariantMap object{{"kind", "path"}, {"extensions", QVariantMap{{"cavoPattern", "rectangle"}}}};
+    for (const auto &mode : {"engraveFill", "engraveLine", "cut"}) {
+        object.insert("laser", QVariantMap{{"mode", mode}});
+        QVERIFY(cavo::canvas::isSolidPattern(object));
+    }
+    object.remove("extensions");
+    QVERIFY(!cavo::canvas::isSolidPattern(object));
+
+    QPainterPath path;
+    path.addRect(QRectF(10, 20, 100, 100));
+    auto image = cavo::canvas::patternFill(path);
+    QCOMPARE(image.pixelColor(200, 200).alpha(), 255);
+    path.addRect(QRectF(35, 45, 50, 50));
+    path.setFillRule(Qt::OddEvenFill);
+    image = cavo::canvas::patternFill(path);
+    QCOMPARE(image.pixelColor(200, 200).alpha(), 0);
+    QCOMPARE(image.pixelColor(20, 20).alpha(), 255);
+    path.setFillRule(Qt::WindingFill);
+    QCOMPARE(cavo::canvas::patternFill(path).pixelColor(200, 200).alpha(), 255);
+    QPainterPath large;
+    large.addRect(QRectF(0, 0, 100000, 10000));
+    const auto bounded = cavo::canvas::patternFill(large);
+    QVERIFY(bounded.width() <= 2048 && bounded.height() <= 2048);
+}
 
 void SessionTests::canvasNodeCountIsIndependentOfMaterialCount()
 {

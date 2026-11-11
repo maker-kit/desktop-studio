@@ -10,10 +10,12 @@ StudioScrollView {
     required property AppController controller
     required property var selectedObject
     required property bool editable
+    required property bool readOnly
     required property string dimensions
     signal deleteRequested()
 
     readonly property var selectedTransform: selectedObject && selectedObject.transform ? selectedObject.transform : []
+    readonly property var selectedBorder: selectedObject && selectedObject.border ? selectedObject.border : null
     readonly property real selectedRotation: selectedTransform.length === 6
         ? Math.atan2(selectedTransform[1], selectedTransform[0]) * 180 / Math.PI : 0
     readonly property real selectedScale: selectedTransform.length === 6
@@ -45,7 +47,7 @@ StudioScrollView {
         }
 
         Text {
-            visible: !root.editable && root.controller.project.revision > 0
+            visible: root.readOnly && root.controller.project.revision > 0
             text: "当前参数只读，请在加工面板返回编辑。"
             color: Theme.textMuted
             font.family: Theme.fontFamily
@@ -118,6 +120,24 @@ StudioScrollView {
         }
 
         Text { visible: !!root.selectedObject; text: root.dimensions; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+        ColumnLayout {
+            visible: !!root.selectedBorder
+            Layout.fillWidth: true
+            spacing: 5
+            Text { text: "边框外间距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            StudioField {
+                objectName: "borderPadding"
+                Layout.fillWidth: true
+                enabled: root.editable
+                text: root.selectedBorder ? String(root.selectedBorder.paddingMm) : ""
+                validator: DoubleValidator { bottom: 0; notation: DoubleValidator.StandardNotation }
+                onEditingFinished: {
+                    if (!root.editable || !acceptableInput || !root.selectedBorder) return
+                    root.controller.setSelectedBorder({style: root.selectedBorder.style, paddingMm: Number(text),
+                        output: root.selectedBorder.output, laser: root.selectedBorder.laser})
+                }
+            }
+        }
         ActionButton {
             objectName: "deleteObjectButton"
             visible: !!root.selectedObject

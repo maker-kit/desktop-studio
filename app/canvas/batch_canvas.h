@@ -128,6 +128,7 @@ private:
     QPainterPath m_previewPath;
     struct CachedPath { QString source; QPainterPath path; };
     QHash<QString, CachedPath> m_scenePaths;
+    QHash<QString, QImage> m_patternFills;
     QHash<QString, CachedPath> m_borderPaths;
     QHash<QString, QImage> m_sceneImages;
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));

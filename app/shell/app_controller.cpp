@@ -571,7 +571,7 @@ void AppController::setSelectedProcess(qreal powerPercent, qreal feedMmMin,
     laser.insert(QStringLiteral("powerPercent"), powerPercent);
     laser.insert(QStringLiteral("feedMmMin"), feedMmMin);
     laser.insert(QStringLiteral("repeat"), repeat);
-    if (laser.contains(QStringLiteral("lineIntervalMm")))
+    if (laser.value(QStringLiteral("lineIntervalMm")).isDouble())
         laser.insert(QStringLiteral("lineIntervalMm"), lineIntervalMm);
     object.insert(QStringLiteral("laser"), laser);
     if (!m_project.replaceObject(object))

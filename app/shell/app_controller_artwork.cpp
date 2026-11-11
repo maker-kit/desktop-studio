@@ -102,6 +102,26 @@ bool AppController::setSelectedBorder(const QVariantMap &design)
     return m_project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", m_selectedObjectId}, {"border", border}});
 }
 
+void AppController::setSelectedProcessMode(const QString &mode)
+{
+    if (!artworkEditable() || (mode != QStringLiteral("engraveFill")
+        && mode != QStringLiteral("engraveLine") && mode != QStringLiteral("cut")))
+        return;
+    auto object = selectedSceneObject();
+    auto laser = object.value("laser").toObject();
+    if (object.isEmpty() || laser.isEmpty() || laser.value("mode").toString() == mode)
+        return;
+    laser.insert("mode", mode);
+    if (mode == QStringLiteral("engraveFill")) {
+        if (!laser.value("lineIntervalMm").isDouble()) laser.insert("lineIntervalMm", 0.2);
+    } else {
+        laser.remove("lineIntervalMm");
+    }
+    object.insert("laser", laser);
+    if (!m_project.replaceObject(object))
+        showToast(QStringLiteral("无法更新当前对象加工方式"));
+}
+
 bool AppController::removeSelectedBorder(const QString &id, qulonglong revision, const QString &root)
 {
     if (!artworkEditable() || id != m_selectedObjectId || root != m_project.projectRoot()

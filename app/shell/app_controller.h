@@ -87,6 +87,7 @@ public:
                                           qreal rotationDegrees);
     Q_INVOKABLE void setSelectedProcess(qreal powerPercent, qreal feedMmMin,
                                         int repeat, qreal lineIntervalMm);
+    Q_INVOKABLE void setSelectedProcessMode(const QString &mode);
     Q_INVOKABLE void deleteSelectedObject();
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();

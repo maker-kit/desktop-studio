@@ -1055,6 +1055,7 @@ ApplicationWindow {
                             controller: app
                             selectedObject: window.selectedObject
                             editable: window.editingEnabled
+                            readOnly: !window.camEditable
                             dimensions: window.selectedDimensions
                             onDeleteRequested: { window.pendingConfirmation = "deleteObject"; confirmationDialog.open() }
                         }

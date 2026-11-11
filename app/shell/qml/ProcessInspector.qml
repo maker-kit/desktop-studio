@@ -12,8 +12,19 @@ ColumnLayout {
     required property var selectedObject
     required property bool editable
     signal editRequested()
-    readonly property var selectedLaser: selectedObject && selectedObject.laser ? selectedObject.laser : null
+    property bool borderSelected: false
+    property var pendingMethod: null
+    readonly property var selectedBorder: selectedObject && selectedObject.border ? selectedObject.border : null
+    readonly property bool borderCanCut: !!selectedBorder && ["dash", "corners"].indexOf(selectedBorder.style.kind) < 0
+    readonly property var objectLaser: selectedObject && selectedObject.laser ? selectedObject.laser : null
+    readonly property var selectedLaser: borderSelected && selectedBorder ? selectedBorder.laser : objectLaser
+    readonly property var parameterLaser: selectedLaser || (borderSelected ? objectLaser : null)
+    readonly property bool contentMethodsSupported: !!selectedObject && selectedObject.kind !== "image"
+    readonly property bool parametersEditable: editable && !!selectedLaser
+    onSelectedObjectChanged: { if (!selectedBorder) borderSelected = false }
     readonly property bool jobActive: ["downloading", "downloaded", "loaded", "running"].includes(controller.device.jobPhase)
+    readonly property bool methodEditable: controller.project.revision > 0 && !jobActive
+        && !controller.workflowBusy && !["ready", "generating"].includes(controller.process.state)
     readonly property bool hasDeviceJob: !["none", "empty", "unknown"].includes(controller.device.jobPhase)
     readonly property real authoritativeJobProgress: controller.device.jobProgress >= 0
         ? controller.device.jobProgress / 100 : controller.device.jobPhase === "finished" ? 1 : 0
@@ -30,10 +41,51 @@ ColumnLayout {
         }
     }
 
-    function applyProcess() {
-        if (!selectedLaser || !editable)
+    function setBorderProcess(mode) {
+        if (!editable || !selectedBorder || !parameterLaser) return
+        if (!camPowerField.acceptableInput || !camFeedField.acceptableInput || !camRepeatField.acceptableInput) return
+        controller.setSelectedBorder({style: selectedBorder.style, paddingMm: selectedBorder.paddingMm,
+            output: true, laser: {mode: mode, powerPercent: Number(camPowerField.text),
+                feedMmMin: Number(camFeedField.text), repeat: Number(camRepeatField.text),
+                airAssist: parameterLaser.airAssist || false}})
+    }
+    function chooseMethod(mode) {
+        if (!methodEditable || !selectedObject) return
+        if (!camPowerField.acceptableInput || !camFeedField.acceptableInput || !camRepeatField.acceptableInput) return
+        if (!controller.project.busy && !borderSelected) applyProcess()
+        // A field can commit on focus loss before this click. Apply the method to its refreshed snapshot.
+        if (controller.project.busy) {
+            pendingMethod = {id: selectedObject.id, root: controller.project.projectRoot,
+                border: borderSelected, mode: mode}
             return
-        const interval = selectedLaser.lineIntervalMm !== undefined ? Number(camIntervalField.text) : 0.2
+        }
+        if (borderSelected) setBorderProcess(mode === "engraveFill" ? "engraveLine" : mode)
+        else controller.setSelectedProcessMode(mode)
+    }
+    function flushPendingMethod() {
+        const request = pendingMethod
+        if (!request || controller.project.busy) return
+        pendingMethod = null
+        if (selectedObject && selectedObject.id === request.id
+            && controller.project.projectRoot === request.root && borderSelected === request.border)
+            chooseMethod(request.mode)
+    }
+    Connections {
+        target: root.controller.project
+        function onBusyChanged() { if (!root.controller.project.busy) Qt.callLater(root.flushPendingMethod) }
+        function onCommandFailed(code, message) { root.pendingMethod = null }
+    }
+    function applyProcess() {
+        if (!selectedLaser || !editable || !camPowerField.acceptableInput
+            || !camFeedField.acceptableInput || !camRepeatField.acceptableInput
+            || (selectedLaser.lineIntervalMm != null && !camIntervalField.acceptableInput)) return
+        const sameInterval = selectedLaser.lineIntervalMm == null
+            || Number(camIntervalField.text) === Number(selectedLaser.lineIntervalMm)
+        if (Number(camPowerField.text) === Number(selectedLaser.powerPercent)
+            && Number(camFeedField.text) === Number(selectedLaser.feedMmMin)
+            && Number(camRepeatField.text) === Number(selectedLaser.repeat) && sameInterval) return
+        if (borderSelected) { setBorderProcess(selectedLaser.mode); return }
+        const interval = selectedLaser.lineIntervalMm != null ? Number(camIntervalField.text) : 0.2
         controller.setSelectedProcess(Number(camPowerField.text), Number(camFeedField.text),
                                       Number(camRepeatField.text), interval)
     }
@@ -103,52 +155,82 @@ ColumnLayout {
                     spacing: 7
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { text: "CAM 参数"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        Text { text: "加工方式"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
                         Item { Layout.fillWidth: true }
-                        StatusPill { text: root.editable ? "可编辑" : "只读"; tone: root.editable ? Theme.success : Theme.warning }
                     }
-                    Text { text: root.selectedLaser ? ((root.selectedObject && root.selectedObject.name ? root.selectedObject.name : "选中对象") + " · " + (root.selectedLaser.mode || "未指定模式")) : "请在“编辑”中选择可加工对象"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    RowLayout {
+                        visible: !!root.selectedBorder
+                        Layout.fillWidth: true
+                        ActionButton { objectName: "processObjectTarget"; text: "内容"; compact: true; Layout.fillWidth: true; selected: !root.borderSelected; onClicked: root.borderSelected = false }
+                        ActionButton { objectName: "processBorderTarget"; text: "边框"; compact: true; Layout.fillWidth: true; selected: root.borderSelected; onClicked: root.borderSelected = true }
+                    }
+                    Text { text: root.selectedObject ? root.selectedObject.name || "选中对象" : "请在画布上选择对象"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ActionButton { objectName: "processEngrave"; text: "雕刻"; iconName: "scan-line"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected || root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode !== "cut"; onClicked: root.chooseMethod("engraveFill") }
+                        ActionButton { objectName: "processOutline"; text: "走轮廓"; iconName: "route"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected ? root.borderCanCut : root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode === "cut"; onClicked: root.chooseMethod("cut") }
+                    }
                     GridLayout {
                         columns: 2
                         Layout.fillWidth: true
                         columnSpacing: 7
                         rowSpacing: 7
-                        StudioField {
-                            id: camPowerField
-                            objectName: "camPowerField"
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            enabled: !!root.selectedLaser && root.editable
-                            placeholderText: "功率 %"
-                            text: root.selectedLaser ? Number(root.selectedLaser.powerPercent).toFixed(1) : ""
-                            validator: DoubleValidator { bottom: 0; top: 100 }
-                            onEditingFinished: root.applyProcess()
+                            spacing: 4
+                            Text { text: "功率 · %"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                            StudioField {
+                                id: camPowerField
+                                objectName: "camPowerField"
+                                Layout.fillWidth: true
+                                enabled: root.parametersEditable
+                                placeholderText: "功率 %"
+                                text: root.parameterLaser ? String(root.parameterLaser.powerPercent) : ""
+                                validator: DoubleValidator { bottom: 0; top: 100 }
+                                onEditingFinished: root.applyProcess()
+                            }
                         }
-                        StudioField {
-                            id: camFeedField
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            enabled: !!root.selectedLaser && root.editable
-                            placeholderText: "速度 mm/min"
-                            text: root.selectedLaser ? Number(root.selectedLaser.feedMmMin).toFixed(0) : ""
-                            validator: DoubleValidator { bottom: 1; top: 100000 }
-                            onEditingFinished: root.applyProcess()
+                            spacing: 4
+                            Text { text: "速度 · mm/min"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                            StudioField {
+                                id: camFeedField
+                                Layout.fillWidth: true
+                                enabled: root.parametersEditable
+                                placeholderText: "速度 mm/min"
+                                text: root.parameterLaser ? String(root.parameterLaser.feedMmMin) : ""
+                                validator: DoubleValidator { bottom: 1; top: 100000 }
+                                onEditingFinished: root.applyProcess()
+                            }
                         }
-                        StudioField {
-                            id: camRepeatField
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            enabled: !!root.selectedLaser && root.editable
-                            placeholderText: "次数"
-                            text: root.selectedLaser ? Number(root.selectedLaser.repeat).toFixed(0) : ""
-                            validator: IntValidator { bottom: 1; top: 100 }
-                            onEditingFinished: root.applyProcess()
+                            spacing: 4
+                            Text { text: "次数"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                            StudioField {
+                                id: camRepeatField
+                                Layout.fillWidth: true
+                                enabled: root.parametersEditable
+                                placeholderText: "次数"
+                                text: root.parameterLaser ? String(root.parameterLaser.repeat) : ""
+                                validator: IntValidator { bottom: 1; top: 100 }
+                                onEditingFinished: root.applyProcess()
+                            }
                         }
-                        StudioField {
-                            id: camIntervalField
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            enabled: !!root.selectedLaser && root.editable && root.selectedLaser.lineIntervalMm !== undefined
-                            placeholderText: "线距 mm"
-                            text: root.selectedLaser && root.selectedLaser.lineIntervalMm !== undefined ? Number(root.selectedLaser.lineIntervalMm).toFixed(2) : "—"
-                            validator: DoubleValidator { bottom: 0.01; top: 10 }
-                            onEditingFinished: root.applyProcess()
+                            spacing: 4
+                            Text { text: "线间距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                            StudioField {
+                                id: camIntervalField
+                                Layout.fillWidth: true
+                                enabled: root.parametersEditable && root.selectedLaser.lineIntervalMm != null
+                                placeholderText: "线距 mm"
+                                text: root.parameterLaser && root.parameterLaser.lineIntervalMm != null ? String(root.parameterLaser.lineIntervalMm) : "—"
+                                validator: DoubleValidator { bottom: 0.01; top: 10 }
+                                onEditingFinished: root.applyProcess()
+                            }
                         }
                     }
                     Text { text: root.controller.process.statusLabel; color: root.controller.process.stale ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }

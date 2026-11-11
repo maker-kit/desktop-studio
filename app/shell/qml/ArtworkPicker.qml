@@ -16,7 +16,6 @@ ColumnLayout {
     signal removeBorderRequested()
     readonly property var selectedBorder: selectedObject && selectedObject.border ? selectedObject.border : null
     readonly property bool selectedBorderSupported: !!selectedBorder && supportsBorder(selectedBorder.style.kind)
-    readonly property bool borderCanCut: !!selectedBorder && ["dash", "corners"].indexOf(selectedBorder.style.kind) < 0
     readonly property var borderLaser: selectedBorder && selectedBorder.laser ? selectedBorder.laser : ({})
     readonly property bool borderTarget: !!selectedObject && ["path", "text", "image"].indexOf(selectedObject.kind) >= 0
         && selectionGeometry.objectId === selectedObject.id
@@ -26,15 +25,15 @@ ColumnLayout {
     readonly property string selectedPattern: selectedShape && selectedObject.extensions
         ? selectedObject.extensions.cavoPattern || "" : ""
     readonly property string editBlockReason: controller.project.revision === 0 ? "请先打开工程"
-        : controller.project.busy || controller.workflowBusy ? "正在处理，请稍候"
-        : !editable ? "返回编辑后可修改" : ""
+        : controller.process.state === "ready" || controller.process.state === "generating"
+            ? "返回编辑后可修改" : ""
     readonly property bool allBordersSupported: {
         const entries = controller.borderPreviews
         for (let i = 0; i < entries.length; ++i)
             if (!supportsBorder(entries[i].styleKind)) return false
         return true
     }
-    spacing: 18
+    spacing: 22
 
     function supportsBorder(kind) {
         return !!kind && controller.project.supportedBorderStyles.indexOf(kind) >= 0
@@ -75,24 +74,20 @@ ColumnLayout {
             required property var modelData
             objectName: section.modelData.key + "Section"
             Layout.fillWidth: true
-            spacing: 10
-            function updateBorder(output, mode) {
-                if (!root.editable || !root.selectedBorder || !root.borderTarget) return
-                if (!borderPadding.acceptableInput || (output && (!borderPower.acceptableInput
-                    || !borderFeed.acceptableInput || !borderRepeat.acceptableInput))) return
-                root.controller.setSelectedBorder({
-                    style: root.selectedBorder.style, paddingMm: Number(borderPadding.text), output: output,
-                    laser: output ? {mode: mode || root.borderLaser.mode || "engraveLine",
-                        powerPercent: Number(borderPower.text), feedMmMin: Number(borderFeed.text),
-                        repeat: Number(borderRepeat.text), airAssist: root.borderLaser.airAssist || false} : null
-                })
+            spacing: 11
+            Rectangle {
+                visible: section.modelData.key === "border"
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                Layout.bottomMargin: 7
+                color: Theme.border
             }
             Text {
                 text: section.modelData.title
                 color: Theme.text
                 font.family: Theme.fontFamily
                 font.pixelSize: 12
-                font.weight: Font.DemiBold
+                font.weight: Font.Medium
             }
             GridLayout {
                 Layout.fillWidth: true
@@ -170,55 +165,6 @@ ColumnLayout {
                     }
                 }
             }
-            ColumnLayout {
-                visible: section.modelData.key === "border" && !!root.selectedBorder
-                Layout.fillWidth: true
-                enabled: root.editable && root.selectedBorderSupported && root.borderTarget
-                spacing: 8
-                RowLayout {
-                    Layout.fillWidth: true
-                    Text { text: "外间距 mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                    StudioField {
-                        id: borderPadding
-                        objectName: section.modelData.key === "border" ? "borderPadding" : ""
-                        Layout.fillWidth: true
-                        text: root.selectedBorder ? String(root.selectedBorder.paddingMm) : "3"
-                        validator: DoubleValidator { bottom: 0; notation: DoubleValidator.StandardNotation }
-                        onEditingFinished: section.updateBorder(!!root.selectedBorder && root.selectedBorder.output)
-                    }
-                }
-                ActionButton {
-                    objectName: section.modelData.key === "border" ? "borderOutputToggle" : ""
-                    text: root.selectedBorder && root.selectedBorder.output ? "边框加工已启用" : "启用边框加工"
-                    selected: !!root.selectedBorder && root.selectedBorder.output
-                    compact: true
-                    Layout.fillWidth: true
-                    onClicked: section.updateBorder(!root.selectedBorder.output)
-                }
-                RowLayout {
-                    visible: !!root.selectedBorder && root.selectedBorder.output
-                    Layout.fillWidth: true
-                    ActionButton { objectName: section.modelData.key === "border" ? "borderEngraveLine" : ""; text: "描线"; compact: true; Layout.fillWidth: true; selected: root.borderLaser.mode === "engraveLine"; onClicked: section.updateBorder(true, "engraveLine") }
-                    ActionButton { objectName: section.modelData.key === "border" ? "borderCut" : ""; text: "切割"; compact: true; Layout.fillWidth: true; enabled: root.borderCanCut; selected: root.borderLaser.mode === "cut"; onClicked: section.updateBorder(true, "cut") }
-                }
-                GridLayout {
-                    visible: !!root.selectedBorder && root.selectedBorder.output
-                    Layout.fillWidth: true
-                    columns: 2
-                    Text { text: "功率 %"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                    StudioField { id: borderPower; objectName: section.modelData.key === "border" ? "borderPower" : ""; Layout.fillWidth: true; text: String(root.borderLaser.powerPercent !== undefined ? root.borderLaser.powerPercent : 20); validator: DoubleValidator { bottom: 0; top: 100 }
-                        onEditingFinished: section.updateBorder(true) }
-                    Text { text: "速度 mm/min"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                    StudioField { id: borderFeed; objectName: section.modelData.key === "border" ? "borderFeed" : ""; Layout.fillWidth: true; text: String(root.borderLaser.feedMmMin !== undefined ? root.borderLaser.feedMmMin : 800); validator: DoubleValidator { bottom: 1; top: 100000 }
-                        onEditingFinished: section.updateBorder(true) }
-                    Text { text: "次数"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                    StudioField { id: borderRepeat; objectName: section.modelData.key === "border" ? "borderRepeat" : ""; Layout.fillWidth: true; text: String(root.borderLaser.repeat !== undefined ? root.borderLaser.repeat : 1); validator: IntValidator { bottom: 1; top: 100 }
-                        onEditingFinished: section.updateBorder(true) }
-                }
-                Text { Layout.fillWidth: true; text: root.selectedBorder && root.selectedBorder.output
-                    ? root.borderCanCut ? "边框使用独立加工参数" : "开放边框仅支持描线，使用独立加工参数"
-                    : "仅显示，不参与加工"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
-            }
             ActionButton {
                 visible: section.modelData.key === "border"
                 objectName: section.modelData.key === "border" ? "removeBorderButton" : ""
@@ -233,7 +179,7 @@ ColumnLayout {
             }
             Text {
                 objectName: section.modelData.key + "PickerCaption"
-                visible: !root.editable || section.modelData.key === "border"
+                visible: !!root.editBlockReason || (section.modelData.key === "border" && !root.borderTarget)
                 Layout.fillWidth: true
                 Layout.topMargin: 10
                 Layout.leftMargin: 2
