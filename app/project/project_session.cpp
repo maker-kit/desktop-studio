@@ -301,7 +301,7 @@ void ProjectSession::redo()
 
 bool ProjectSession::generateCam(const QJsonObject &context)
 {
-    if (!m_sdkAvailable || m_revision == 0)
+    if (!m_sdkAvailable || m_revision == 0 || busy() || m_sceneRevision != m_revision)
         return false;
     const auto requestId = beginOperation(QStringLiteral("cam"));
     setStatusMessage(QStringLiteral("正在生成 CAM"));
@@ -801,7 +801,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                           payload.value(QStringLiteral("jobPath")).toString(),
                           payload.value(QStringLiteral("jobMime")).toString(),
                           payload.value(QStringLiteral("jobSizeBytes")).toInteger(),
-                          payload.value(QStringLiteral("preview")).toObject());
+                          payload.value(QStringLiteral("preview")).toObject(), payload.value("plan").toObject());
         setStatusMessage(QStringLiteral("maker-sdk CAM 已生成"));
     } else if (operation == QStringLiteral("export")) {
         emit archiveReady(payload.value(QStringLiteral("archivePath")).toString(),

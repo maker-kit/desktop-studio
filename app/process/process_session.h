@@ -22,6 +22,7 @@ class ProcessSession final : public QObject {
     Q_PROPERTY(QString artifactHash READ artifactHash NOTIFY stateChanged)
     Q_PROPERTY(QVariantList previewSegments READ previewSegments NOTIFY stateChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap plan READ plan NOTIFY stateChanged)
 
 public:
     explicit ProcessSession(QObject *parent = nullptr);
@@ -39,11 +40,12 @@ public:
     [[nodiscard]] QString artifactHash() const;
     [[nodiscard]] QVariantList previewSegments() const;
     [[nodiscard]] QVariantList previewRasterRows() const;
+    QVariantMap plan() const { return m_plan.toVariantMap(); }
 
     Q_INVOKABLE void requestGenerate();
     void markReady(QString planId, QString artifactHash, bool physicalMachine, QString validation,
                    QString jobPath = {}, QString jobMime = {}, qint64 jobSizeBytes = 0,
-                   QJsonObject preview = {});
+                   QJsonObject preview = {}, QJsonObject plan = {});
     void invalidate(const QString &reason);
     void setUnavailable(const QString &reason);
 
@@ -61,6 +63,7 @@ private:
     QString m_jobMime;
     QVariantList m_previewSegments;
     QVariantList m_previewRasterRows;
+    QJsonObject m_plan;
     qint64 m_jobSizeBytes = 0;
     bool m_physicalMachine = false;
 };

@@ -22,6 +22,7 @@ qt_add_executable(cavo-unit-tests
     ../app/project/geometry_asset.cpp
     ../app/project/engrave_preview.cpp
     ../app/project/maker_sdk_engrave.cpp
+    ../app/project/maker_sdk_cam.cpp
     ../app/scene3d/scene3d_session.cpp
     ../app/scene3d/scene_furniture.cpp
     ../app/scene3d/scene_surface.cpp
@@ -96,6 +97,7 @@ qt_add_executable(cavo-scene3d-tests
     ../app/project/geometry_asset.cpp
     ../app/project/engrave_preview.cpp
     ../app/project/maker_sdk_engrave.cpp
+    ../app/project/maker_sdk_cam.cpp
 )
 target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
 target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj")

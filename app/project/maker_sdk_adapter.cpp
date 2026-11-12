@@ -348,83 +348,6 @@ PortResult MakerSdkAdapter::projectRequest(ProjectRequestFn function, const QJso
     return jsonResult(function(m_project, bytes(requestBytes), &output), output);
 }
 
-PortResult MakerSdkAdapter::startCam(std::uint64_t revision, const QJsonObject &context)
-{
-    if (!m_project)
-        return PortResult::failure(QStringLiteral("no_project"), QStringLiteral("尚未打开 maker-sdk 工程"));
-    if (m_task)
-        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("已有 CAM 任务正在运行"));
-    const auto profileId = context.value(QStringLiteral("profileId")).toString(QStringLiteral("cavo-virtual-c-v1"));
-    const auto profileVersion = context.value(QStringLiteral("profileVersion")).toString(QStringLiteral("1"));
-    QJsonObject request{{QStringLiteral("schemaVersion"), 1},
-                        {QStringLiteral("sourceRevision"), static_cast<qint64>(revision)},
-                        {QStringLiteral("machineProfile"), QJsonObject{{QStringLiteral("id"), profileId},
-                                                                       {QStringLiteral("version"), profileVersion}}},
-                        {QStringLiteral("toleranceMm"), context.value(QStringLiteral("toleranceMm")).toDouble(0.05)}};
-    const auto requestBytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
-    const auto status = m_startCam(m_project, bytes(requestBytes), &m_task);
-    if (status != MAKER_STATUS_OK)
-        return failure(status);
-    m_taskKind = TaskKind::Cam;
-    m_taskPath = context.value(QStringLiteral("jobOutputPath")).toString();
-    return PortResult::success({{QStringLiteral("state"), QStringLiteral("running")}});
-}
-
-PortResult MakerSdkAdapter::pollCam()
-{
-    if (!m_task || m_taskKind != TaskKind::Cam)
-        return PortResult::failure(QStringLiteral("no_task"), QStringLiteral("没有 CAM 任务"));
-    maker_buffer output{};
-    auto result = jsonResult(m_taskPoll(m_task, &output), output);
-    if (!result.ok)
-        return result;
-    const auto state = result.payload.value(QStringLiteral("state")).toString();
-    if (state == QStringLiteral("succeeded")) {
-        maker_buffer planBuffer{};
-        auto plan = jsonResult(m_taskTakePlan(m_task, &planBuffer), planBuffer);
-        if (!plan.ok) {
-            releaseTask();
-            m_taskKind = TaskKind::None;
-            m_taskPath.clear();
-            return plan;
-        }
-        result.payload[QStringLiteral("plan")] = plan.payload;
-        result.payload[QStringLiteral("planId")] = result.payload.value(QStringLiteral("planHash"));
-        const auto preview = takePreview(result.payload);
-        if (!preview.ok) {
-            releaseTask();
-            m_taskKind = TaskKind::None;
-            m_taskPath.clear();
-            return preview;
-        }
-        const auto job = takeJobArtifact(m_taskPath, result.payload);
-        if (!job.ok) {
-            releaseTask();
-            m_taskKind = TaskKind::None;
-            m_taskPath.clear();
-            return job;
-        }
-        releaseTask();
-        m_taskKind = TaskKind::None;
-        m_taskPath.clear();
-    } else if (state == QStringLiteral("failed") || state == QStringLiteral("cancelled")) {
-        releaseTask();
-        m_taskKind = TaskKind::None;
-        m_taskPath.clear();
-    }
-    return result;
-}
-
-PortResult MakerSdkAdapter::cancelCam()
-{
-    if (!m_task)
-        return PortResult::success();
-    if (m_taskKind != TaskKind::Cam)
-        return PortResult::failure(QStringLiteral("busy"), QStringLiteral("当前运行的不是 CAM 任务"));
-    const auto status = m_taskCancel(m_task);
-    return status == MAKER_STATUS_OK ? PortResult::success() : failure(status);
-}
-
 PortResult MakerSdkAdapter::startExportArchive(const QString &destination)
 {
     if (!m_project)
@@ -584,15 +507,19 @@ PortResult MakerSdkAdapter::takePreview(QJsonObject &payload)
         return PortResult::failure(QStringLiteral("preview_invalid"),
                                    QStringLiteral("maker-sdk CAM 预览头不是有效 CBOR map"));
     const auto header = headerValue.toJsonValue().toObject();
+    const auto plan = payload.value("plan").toObject();
     if (header.value(QStringLiteral("schemaVersion")).toInt() != 1
         || header.value(QStringLiteral("planHash")).toString()
-            != payload.value(QStringLiteral("planHash")).toString()) {
+            != payload.value(QStringLiteral("planHash")).toString()
+        || header.value("sourceRevision") != plan.value("sourceRevision")
+        || header.value("bounds") != plan.value("bounds") || header.value("unit") != "mm") {
         return PortResult::failure(QStringLiteral("preview_mismatch"),
                                    QStringLiteral("CAM 预览与加工计划不匹配"));
     }
 
     QJsonArray segments;
     QJsonArray rasterRows;
+    qint64 batchIndex = 0;
     while (offset < bytes.size()) {
         QCborValue batchValue;
         if (!readValue(batchValue) || !batchValue.isMap()) {
@@ -600,11 +527,21 @@ PortResult MakerSdkAdapter::takePreview(QJsonObject &payload)
                                        QStringLiteral("maker-sdk CAM 预览批次无效"));
         }
         const auto batch = batchValue.toJsonValue().toObject();
-        for (const auto &segment : batch.value(QStringLiteral("segments")).toArray())
+        if (batch.value("batchIndex").toInteger(-1) != batchIndex++)
+            return PortResult::failure("preview_mismatch", QStringLiteral("加工预览批次缺失或顺序不一致"));
+        for (const auto &segment : batch.value(QStringLiteral("segments")).toArray()) {
+            if (segment.toObject().value("sourceObjectIndex").toInteger(-1) != batchIndex - 1)
+                return PortResult::failure("preview_mismatch", QStringLiteral("加工预览对象与计划批次不一致"));
             segments.append(segment);
-        for (const auto &row : batch.value(QStringLiteral("rasterRows")).toArray())
+        }
+        for (const auto &row : batch.value(QStringLiteral("rasterRows")).toArray()) {
+            if (row.toObject().value("sourceObjectIndex").toInteger(-1) != batchIndex - 1)
+                return PortResult::failure("preview_mismatch", QStringLiteral("图片预览对象与计划批次不一致"));
             rasterRows.append(row);
+        }
     }
+    if (batchIndex != plan.value("operations").toArray().size())
+        return PortResult::failure("preview_mismatch", QStringLiteral("加工预览未完整覆盖计划操作"));
     payload.insert(QStringLiteral("preview"),
                    QJsonObject{{QStringLiteral("mediaType"),
                                 QStringLiteral("application/vnd.cavo.preview+cbor-seq;version=1")},

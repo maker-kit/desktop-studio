@@ -289,7 +289,8 @@ void AppController::dismissToast()
 
 void AppController::generateCam()
 {
-    if (!m_scene3d.nodes().isEmpty()) {
+    const bool surface = m_scene3d.surfaceEditing();
+    if (!m_scene3d.nodes().isEmpty() && (!surface || !m_scene3d.surfacePlanSupported())) {
         showToast(QStringLiteral("三维部件与表面专用加工计划尚未接入"));
         return;
     }
@@ -297,8 +298,16 @@ void AppController::generateCam()
         showToast(QStringLiteral("请先创建或打开工程"));
         return;
     }
-    if (!m_layout.locked()) {
+    if (!surface && !m_layout.locked()) {
         showToast(QStringLiteral("请先添加材料并确认实际摆放位置"));
+        return;
+    }
+    if (workflowBusy() || m_project.busy()) {
+        showToast(QStringLiteral("请等待当前工程操作完成"));
+        return;
+    }
+    if (surface && m_scene3d.surfaceObjects().isEmpty()) {
+        showToast(QStringLiteral("请先在上表面添加雕刻内容"));
         return;
     }
     const auto jobRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
@@ -316,6 +325,7 @@ void AppController::generateCam()
                          jobRoot + QStringLiteral("/job-")
                              + QUuid::createUuid().toString(QUuid::WithoutBraces)
                              + QStringLiteral(".gcode")}};
+    if (surface) context.insert("surfaceBindingId", m_scene3d.surfaceContext().value("id"));
     if (!m_project.generateCam(context))
         m_process.setUnavailable(m_project.statusMessage());
 }

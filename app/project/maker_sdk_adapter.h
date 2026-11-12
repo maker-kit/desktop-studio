@@ -113,6 +113,8 @@ private:
     QString m_importRoot;
     QString m_projectRoot;
     QJsonObject m_pointRequest;
+    QJsonObject m_camRequest;
+    bool m_camCancelled = false;
     QJsonObject m_capabilities;
     struct HistoryEntry {
         bool refresh = false;

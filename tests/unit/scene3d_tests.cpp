@@ -1,6 +1,7 @@
 #include "app/project/geometry_asset.h"
 #include "app/project/maker_sdk_adapter.h"
 #include "app/project/project_session.h"
+#include "app/project/surface_binding.h"
 #include "app/scene3d/scene3d_session.h"
 #include "app/scene3d/scene_camera.h"
 #include "app/scene3d/scene_picking.h"
@@ -125,6 +126,7 @@ private slots:
     void pointSetupSessionTracksWorldBounds();
     void surfaceEditorPreservesPartAndStableBinding();
     void surfaceTextAndImageShareProjectAndBinding();
+    void surfaceCamFreezesBindingAndRejectsStale();
     void pointSessionCancellationAndInvalidation();
     void pointPickingFollowsPlaybackAndSlice();
 };
@@ -233,6 +235,88 @@ void Scene3dTests::surfaceTextAndImageShareProjectAndBinding()
     QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
     for (const auto &node : scene.renderNodes()) if (node.furnitureRole == "top") scene.selectNode(node.id);
     QVERIFY(scene.beginSurfaceEdit()); QCOMPARE(scene.surfaceObjects(), objects); QCOMPARE(scene.surfaceContext().value("id"), id);
+}
+
+void Scene3dTests::surfaceCamFreezesBindingAndRejectsStale()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root); QVERIFY2(result.ok, qPrintable(result.message));
+    quint64 revision = result.payload.value("revision").toInteger();
+    const auto space = snapshotScene(sdk).value("space3d").toObject();
+    QJsonObject top;
+    for (const auto &value : space.value("definitions").toArray())
+        if (value.toObject().value("extensions").toObject().value("generator").toObject().value("role") == "top") top = value.toObject();
+    QVERIFY(!top.isEmpty());
+    const auto low = top.value("boundsMm").toObject().value("min").toArray();
+    const auto high = top.value("boundsMm").toObject().value("max").toArray();
+    const QJsonObject object{{"id", "surface-mark"}, {"layerId", "layer-default"}, {"name", "Surface mark"},
+        {"kind", "path"}, {"d", "M0 0 L30 0 L30 20 L0 20 Z"}, {"fillRule", "nonzero"}, {"transform", QJsonArray{1,0,0,1,100,80}},
+        {"output", true}, {"laser", QJsonObject{{"mode", "engraveLine"}, {"powerPercent", 20},
+            {"feedMmMin", 800}, {"repeat", 1}, {"airAssist", false}}}};
+    const QJsonObject binding{{"scope", "definition"}, {"definitionId", top.value("id")}, {"surface", "top"},
+        {"planeToDefinition", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1}},
+        {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{1200,700}}}},
+        {"objectIds", QJsonArray{}}, {"applyToAllInstances", true}};
+    result = sdk.applyCommands(revision, {{"edits", objectCreationEdits(object, {{"id", "surface-plan"}, {"binding", binding}})}});
+    QVERIFY2(result.ok, qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
+    const auto frozen = snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings").toArray()[0].toObject();
+    QJsonObject context{{"surfaceBindingId", "surface-plan"}, {"jobOutputPath", directory.filePath("surface.gcode")}};
+    const auto poll = [&] {
+        PortResult next;
+        for (int i = 0; i < 1000; ++i) {
+            next = sdk.pollCam();
+            const auto state = next.payload.value("state").toString();
+            if (!next.ok || (state != "running" && state != "queued")) return next;
+            QTest::qWait(5);
+        }
+        return PortResult::failure("timeout", "CAM did not finish");
+    };
+    auto forged = context; forged.insert("objectIds", QJsonArray{"surface-mark"});
+    QVERIFY(!sdk.startCam(revision, forged).ok);
+    auto missing = context; missing.insert("surfaceBindingId", "missing");
+    QVERIFY(!sdk.startCam(revision, missing).ok);
+    QVERIFY(!sdk.startCam(revision - 1, context).ok);
+    QVERIFY(sdk.startCam(revision, context).ok);
+    result = poll(); QVERIFY2(result.ok, qPrintable(result.message));
+    const auto plan = result.payload.value("plan").toObject();
+    QCOMPARE(plan.value("schemaVersion"), 2); QCOMPARE(plan.value("surfaceBinding").toObject(), frozen);
+    QCOMPARE(plan.value("coordinateSpace"), "surface-local"); QCOMPARE(plan.value("sourceRevision").toInteger(), qint64(revision));
+    QCOMPARE(plan.value("operations").toArray().size(), 1); // The five cutting layout objects are outside this binding.
+    QCOMPARE(plan.value("operations").toArray()[0].toObject().value("mode"), "engraveLine");
+    QCOMPARE(result.payload.value("preview").toObject().value("header").toObject().value("bounds"), plan.value("bounds"));
+    QVERIFY(!result.payload.value("preview").toObject().value("segments").toArray().isEmpty());
+    QCOMPARE(plan.value("physicalMachine"), false); QCOMPARE(plan.value("validation"), "virtual-runtime-only");
+    QVERIFY(QFileInfo::exists(directory.filePath("surface.gcode")));
+
+    context.insert("jobOutputPath", directory.filePath("cancelled.gcode"));
+    QVERIFY(sdk.startCam(revision, context).ok);
+    QTest::qWait(80);
+    QVERIFY(sdk.cancelCam().ok);
+    result = poll(); QVERIFY(!result.ok); QCOMPARE(result.code, QStringLiteral("cancelled"));
+    QVERIFY(!QFileInfo::exists(directory.filePath("cancelled.gcode")));
+
+    context.insert("jobOutputPath", directory.filePath("stale.gcode"));
+    QVERIFY(sdk.startCam(revision, context).ok);
+    result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "translateObjects"},
+        {"ids", QJsonArray{"surface-mark"}}, {"dxMm", 5}, {"dyMm", 0}}}}});
+    QVERIFY2(result.ok, qPrintable(result.message));
+    result = poll(); QVERIFY(!result.ok); QCOMPARE(result.code, QStringLiteral("stale"));
+    QVERIFY(!QFileInfo::exists(directory.filePath("stale.gcode")));
+
+    revision = sdk.snapshot().payload.value("revision").toInteger();
+    auto cutting = object; cutting.insert("laser", QJsonObject{{"mode", "cut"}, {"powerPercent", 20},
+        {"feedMmMin", 800}, {"repeat", 1}, {"airAssist", false}});
+    result = sdk.applyCommands(revision, {{"edits", QJsonArray{
+        QJsonObject{{"kind", "deleteObjects"}, {"ids", QJsonArray{"surface-mark"}}},
+        QJsonObject{{"kind", "addObject"}, {"object", cutting}}}}});
+    QVERIFY2(result.ok, qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
+    QVERIFY(sdk.startCam(revision, context).ok);
+    result = poll();
+    QVERIFY(!result.ok || result.payload.value("state") == "failed");
+    QVERIFY(!QFileInfo::exists(directory.filePath("stale.gcode")));
 }
 
 void Scene3dTests::realPointPlanAndRevisionIsolation()

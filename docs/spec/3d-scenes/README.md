@@ -12,7 +12,7 @@
 
 ## 现有 SDK 接线
 
-基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`。当前消费包含家具入口与 typed 点集材料的 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c`。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，桌板表面编辑已复用既有二维工作区。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
+基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`，typed 点集材料由 `67201b5` 引入。当前消费包含表面专用 CAM 的 SDK `c3caf35` / dylib SHA-256 `afb8390232efbdc9a8cf6583be6114cd19771a95e59bdd66f638ed40ae121767`，大小 3,512,080 字节。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，桌板表面编辑已复用既有二维工作区。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
 
 | 能力 | 桌面消费方式 | 当前状态 |
 | --- | --- | --- |
@@ -50,7 +50,11 @@
 
 二维原始内容共用 canonical path 解析与源图绘制函数生成透明纹理，由 Filament 原生 textured material 经 `part.world * planeToDefinition` 显示；纹理只来自二维源内容，不读回三维帧，不替换原生三维渲染。离屏实际 Main 检查覆盖入口、1250×700 mm 表面、图案拖动、真实 SDK 文字/图片、删除撤销、返回三维和保存重开，QML 无警告。unit、scene3d 与原型契约检查通过；实际 GPU 纹理方向、透明合成与产品视觉仍未验证。本次无新增第三方依赖，沿用既有 Qt/Filament 许可审核结论。
 
-表面专用 CAM 尚缺 SDK 契约：当前请求遍历全工程 output，计划没有 binding/frame 身份，不能用于表面预览。界面保留参数编辑，但禁用表面计划生成/启动，控制器也拒绝三维工程绕过入口。缺口已报总架构协调 SDK；不本地筛选计划、不临时改 output、不建子工程，也不将该路径当作 18 mm 板材加工。
+表面专用 CAM 复用现有 `maker_project_start_cam`，仅传 `surfaceBindingId`，adapter 从精确 revision 的 SDK 快照冻结完整 binding。必须存在 capability `surfacePlan`（schema2 / surface-local / physicalMachine:false）才开放入口，旧 SDK 保持禁用。计划与 poll 校验 revision、binding ID/完整内容、profile、hash 和虚拟身份；CBOR 头的 revision/hash/bounds/unit、批次及对象序号必须对应同一计划。过期、取消或失败不发布路径或 JobArtifact；不本地筛选全工程计划、不临时改 output、不建子工程。
+
+既有加工面板和 BatchCanvas 显示同一表面计划的文字/图案路径与图片 raster；上表面“走轮廓”使用 engraveLine，不把它转为 cut。ready 期间锁定编辑，返回参数编辑或三维时失效并清除计划、预览及临时作业文件。表面预览只限软件模拟，设备加工入口仍禁用；整桌切割也不经旧全工程 CAM 绕过。SDK 的虚拟运行段数上限原样生效，超过限制如实失败，不能放宽为加工许可；18 mm 板材加工仍未接入。
+
+实际 Main 离屏检查覆盖三类表面内容同源预览、2048 段上限拒绝及缩小图片后的恢复、ready 编辑锁、描线参数修改、计划重新生成、返回三维清理和保存重开，QML 无警告。真实 SDK adapter 回归覆盖错误 binding、旧 revision、禁止宿主范围字段、cut 拒绝、任务进行中修改后的 stale，以及 SDK 已完成但宿主尚未接收产物时取消；后两者均不得发布临时作业。实际 GPU 显示仍未验证。
 
 跨场景离屏 Main 检查覆盖表面未保存时取消切换、保存后转玻璃/二维、两份同部件 ID 的桌子互换、材料/留距与二维对象保存重开。新工程不继承旧绑定、选择、点预览、播放或剖切。平铺范例没有 HEAD，SDK 首次打开即标为待保存；进入空表面不改变该状态或修订。模型和图片文件选择器都锁定打开时的工程 root 与表面目标，延迟返回不得写入已切换的工程；模型导入检查同时覆盖旧工程返回被拒绝、当前工程正常导入和混合场景保存重开。
 
@@ -74,7 +78,7 @@ SDK 已交付的领域接缝与桌面待办：
 2. 单板排版边界/间距诊断与同源切割计划/预览；当前激光 2D CAM 不能宣称为 18 mm 板材铣削计划。
 3. SDK 已提供 CSV 点资产 reader 与 `maker_project_start_engrave_points`，返回冻结 revision/planHash 的 world-mm CBOR Sequence 预览；桌面已接不可变点缓存、Filament 点拓扑、玻璃材料体/余量及同源点序播放。实际 GPU 效果仍未验证。原范例是旧 `x,y,z` CSV（不是 CAVOPTS），现已迁移并通过真实 open/save/check。
 4. 删除/替换三维节点/定义与导入撤销所需反向事务。当前节点变换/重挂可以先接，缺失删除不能用隐藏冒充。
-5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面已接表面二维编辑、SDK frame 映射及源内容纹理。binding 专用 CAM 请求和同源计划尚待 SDK 交付，不将它混为 18 mm 板材加工。
+5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面已接表面二维编辑、SDK frame 映射、源内容纹理，以及 `c3caf35` 的 binding 专用 CAM 请求与同源软件预览。表面设备加工和 18 mm 板材加工均未开放。
 
 桌面基础快照/reader/GLB/事务历史已提交 `84949ac`，2D 原型纠偏已提交 `bb67d63`。继续在已有真实 mesh 接缝上完成场景产品路径，按 SDK 实际交付逐步接点集与板件，不等待全部领域能力齐备，也不把基础视口完成当作场景 2/3 完成。
 

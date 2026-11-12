@@ -76,6 +76,7 @@ set(CAVO_APP_SOURCES
     app/project/geometry_asset.cpp
     app/project/engrave_preview.cpp
     app/project/maker_sdk_engrave.cpp
+    app/project/maker_sdk_cam.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_furniture.cpp
     app/scene3d/scene_surface.cpp

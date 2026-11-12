@@ -307,7 +307,7 @@ void MakerSdkWorker::pollCam()
         return;
     }
     const auto state = result.payload.value(QStringLiteral("state")).toString();
-    if (state == QStringLiteral("running"))
+    if (state == QStringLiteral("running") || state == QStringLiteral("queued"))
         return;
     m_camTimer->stop();
     const auto requestId = std::exchange(m_camRequestId, 0);

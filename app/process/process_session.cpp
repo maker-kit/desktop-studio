@@ -34,7 +34,7 @@ void ProcessSession::requestGenerate()
 
 void ProcessSession::markReady(QString planId, QString artifactHash, bool physicalMachine,
                                QString validation, QString jobPath, QString jobMime,
-                               qint64 jobSizeBytes, QJsonObject preview)
+                               qint64 jobSizeBytes, QJsonObject preview, QJsonObject plan)
 {
     if (!m_jobPath.isEmpty() && m_jobPath != jobPath)
         QFile::remove(m_jobPath);
@@ -50,6 +50,8 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
     m_jobSizeBytes = jobSizeBytes;
     m_previewSegments = preview.value(QStringLiteral("segments")).toArray().toVariantList();
     m_previewRasterRows = preview.value(QStringLiteral("rasterRows")).toArray().toVariantList();
+    m_plan = std::move(plan);
+    if (m_plan.contains("surfaceBinding")) m_statusLabel = QStringLiteral("上表面雕刻预览已就绪 · 仅软件模拟");
     emit stateChanged();
 }
 
@@ -62,6 +64,7 @@ void ProcessSession::invalidate(const QString &reason)
     m_jobSizeBytes = 0;
     m_previewSegments.clear();
     m_previewRasterRows.clear();
+    m_plan = {};
     if (m_planId.isEmpty()) {
         m_state = QStringLiteral("unavailable");
         m_statusLabel = reason;
@@ -87,6 +90,7 @@ void ProcessSession::setUnavailable(const QString &reason)
     m_jobSizeBytes = 0;
     m_previewSegments.clear();
     m_previewRasterRows.clear();
+    m_plan = {};
     emit stateChanged();
 }
 

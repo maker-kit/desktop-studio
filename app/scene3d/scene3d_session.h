@@ -56,6 +56,7 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(QString surfaceScopeLabel READ surfaceScopeLabel NOTIFY surfaceChanged)
     Q_PROPERTY(QVariantMap surfaceBounds READ surfaceBounds NOTIFY surfaceChanged)
     Q_PROPERTY(QVariantList surfaceObjects READ surfaceObjects NOTIFY surfaceChanged)
+    Q_PROPERTY(bool surfacePlanSupported READ surfacePlanSupported NOTIFY sceneChanged)
     Q_PROPERTY(QVariantList materialSize READ materialSize NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap materialBounds READ materialBounds NOTIFY previewChanged)
     Q_PROPERTY(bool pointSetupPersistent READ pointSetupPersistent NOTIFY previewChanged)
@@ -100,6 +101,7 @@ public:
     QString surfaceScopeLabel() const;
     QVariantMap surfaceBounds() const;
     QVariantList surfaceObjects() const;
+    bool surfacePlanSupported() const;
     QJsonObject surfaceContext() const;
     const QVector<SurfaceArtwork> &surfaceArtworks() const { return m_surfaceArtworks; }
     Q_INVOKABLE bool beginSurfaceEdit();

@@ -1,5 +1,6 @@
 #include "app/scene3d/scene3d_session.h"
 #include "app/project/project_session.h"
+#include "app/project/surface_binding.h"
 #include "app/canvas/artwork_render.h"
 
 #include <QSet>
@@ -13,6 +14,13 @@ bool Scene3dSession::canEditSurface() const
     for (const auto &node : m_nodes)
         if (node.id == m_selectedId && node.furnitureRole == "top" && node.geometryKind == "mesh") return true;
     return false;
+}
+
+bool Scene3dSession::surfacePlanSupported() const
+{
+    if (!m_project) return false;
+    const auto capability = m_project->scene3dCapabilities().value("surfaceBindings").toMap().value("surfacePlan").toMap();
+    return project::supportsSurfacePlan(QJsonObject::fromVariantMap(capability));
 }
 
 bool Scene3dSession::beginSurfaceEdit()

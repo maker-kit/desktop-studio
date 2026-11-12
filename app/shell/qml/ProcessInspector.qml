@@ -143,7 +143,7 @@ ColumnLayout {
                 }
             }
 
-            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: "上表面雕刻 · 与板件外形切割分开。表面专用路径预览正在接入；当前可编辑雕刻参数，尚不能生成或下发加工任务。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: root.controller.scene3d.surfacePlanSupported ? "上表面雕刻 · 表面局部毫米坐标。预览仅软件模拟，尚未开放设备加工。" : "上表面雕刻 · 表面专用路径预览需要更新 SDK；当前可编辑雕刻参数，尚不能生成或下发加工任务。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
 
             Rectangle {
                 Layout.fillWidth: true
@@ -172,8 +172,8 @@ ColumnLayout {
                     Text { text: root.selectedObject ? root.selectedObject.name || "选中对象" : "请在画布上选择对象"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     RowLayout {
                         Layout.fillWidth: true
-                        ActionButton { objectName: "processEngrave"; text: "雕刻"; iconName: "scan-line"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected || root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode !== "cut"; onClicked: root.chooseMethod("engraveFill") }
-                        ActionButton { objectName: "processOutline"; text: "走轮廓"; iconName: "route"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected ? root.borderCanCut : root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode === "cut"; onClicked: root.chooseMethod("cut") }
+                        ActionButton { objectName: "processEngrave"; text: "雕刻"; iconName: "scan-line"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected || root.contentMethodsSupported); selected: !!root.selectedLaser && (root.surfaceMode ? root.selectedLaser.mode !== "engraveLine" && root.selectedLaser.mode !== "cut" : root.selectedLaser.mode !== "cut"); onClicked: root.chooseMethod("engraveFill") }
+                        ActionButton { objectName: "processOutline"; text: "走轮廓"; iconName: "route"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected ? root.surfaceMode || root.borderCanCut : root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode === (root.surfaceMode ? "engraveLine" : "cut"); onClicked: root.chooseMethod(root.surfaceMode ? "engraveLine" : "cut") }
                     }
                     GridLayout {
                         columns: 2
@@ -322,9 +322,9 @@ ColumnLayout {
             accent: true
             implicitHeight: 41
             Layout.fillWidth: true
-            enabled: !root.surfaceMode && root.controller.project.revision > 0 && !root.controller.workflowBusy
+            enabled: root.controller.project.revision > 0 && !root.controller.workflowBusy
                      && !root.controller.project.busy
-                     && root.controller.layout.locked
+                     && (root.surfaceMode ? root.controller.scene3d.surfacePlanSupported && root.controller.scene3d.surfaceObjects.length > 0 : root.controller.layout.locked)
                      && root.controller.process.state !== "generating"
                      && !root.jobActive
             onClicked: root.controller.generateCam()
