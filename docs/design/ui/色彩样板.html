@@ -90,3 +90,93 @@
   window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
 })();
 </script>
+
+<!-- Shared with the conversation preview; product colors are Cavo proposals. -->
+<style>
+#cavo-warm-neutral { color-scheme:light dark; color:light-dark(#252A26,#EEF0EA); font:14px/1.5 "Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; margin-top:32px; }
+#cavo-warm-neutral * { box-sizing:border-box; }
+#cavo-warm-neutral .wn-tools { display:flex; flex-wrap:wrap; gap:12px 20px; align-items:center; justify-content:space-between; margin-bottom:14px; padding-right:90px; }
+#cavo-warm-neutral .wn-tools h2 { margin:0; font-size:19px; font-weight:600; }
+#cavo-warm-neutral .wn-toggle { font:inherit; color:light-dark(#252A26,#EEF0EA); background:light-dark(#F0F1ED,#2C322D); border:1px solid light-dark(#DDE0D8,#50594F); padding:8px 12px; border-radius:8px; }
+#cavo-warm-neutral .wn-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+#cavo-warm-neutral .wn-scheme { --bg:#FAFAF7; --surface:#FFFFFF; --subtle:#F0F1ED; --ink:#252A26; --muted:#646C64; --border:#DDE0D8; border:1px solid var(--border); background:var(--bg); color:var(--ink); padding:20px; border-radius:16px; min-width:0; }
+#cavo-warm-neutral[data-mode="dark"] .wn-scheme { --bg:#181B18; --surface:#252924; --subtle:#30362F; --ink:#EEF0EA; --muted:#AAB2A8; --border:#414A40; }
+#cavo-warm-neutral .wn-orange { --brand:#EF6A32; --accent-ink:#9B3F16; --tint:#FFF0E9; }
+#cavo-warm-neutral .wn-yellow { --brand:#E5BE3A; --accent-ink:#786008; --tint:#FBF3D8; }
+#cavo-warm-neutral[data-mode="dark"] .wn-orange { --accent-ink:#FFB08A; --tint:#432C21; }
+#cavo-warm-neutral[data-mode="dark"] .wn-yellow { --accent-ink:#EBD16C; --tint:#38321D; }
+#cavo-warm-neutral .wn-name { margin:0; font-size:18px; font-weight:600; }
+#cavo-warm-neutral .wn-mood { margin:4px 0 18px; font-size:12px; color:var(--muted); }
+#cavo-warm-neutral .wn-swatches { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+#cavo-warm-neutral .wn-chip { min-width:0; }
+#cavo-warm-neutral .wn-chip i { display:block; height:56px; background:var(--chip); border:1px solid var(--border); border-radius:7px; }
+#cavo-warm-neutral .wn-chip span { display:block; font-size:11px; margin-top:5px; }
+#cavo-warm-neutral .wn-chip code { display:block; font:11px/1.5 "SFMono-Regular",Consolas,monospace; color:var(--muted); margin-top:2px; }
+#cavo-warm-neutral .wn-demo { margin-top:22px; padding:16px; background:var(--surface); border:1px solid var(--border); border-radius:12px; }
+#cavo-warm-neutral .wn-demo-title { margin:0; font-size:16px; font-weight:600; }
+#cavo-warm-neutral .wn-demo-note { margin:5px 0 18px; font-size:12px; color:var(--muted); }
+#cavo-warm-neutral .wn-bottom { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; }
+#cavo-warm-neutral .wn-tag { padding:5px 9px; background:var(--tint); color:var(--accent-ink); border-radius:6px; font-size:12px; }
+#cavo-warm-neutral .wn-primary { background:var(--brand); color:#252A26; padding:9px 14px; border-radius:8px; font-size:13px; font-weight:600; }
+#cavo-warm-neutral .wn-footer { color:light-dark(#646C64,#AAB2A8); font-size:12px; margin:12px 0 0; }
+@media(max-width:620px) { #cavo-warm-neutral .wn-grid { grid-template-columns:minmax(0,1fr); } #cavo-warm-neutral .wn-tools { padding-right:0; } #cavo-warm-neutral .wn-chip code { font-size:11px; } }
+</style>
+<section id="cavo-warm-neutral" data-mode="light" aria-label="暖橙和黄色搭配中性色的比较">
+  <div class="wn-tools"><h2>暖色 × 中性色</h2><button type="button" class="wn-toggle cursor-interaction" aria-pressed="false">查看深色搭配</button></div>
+  <div class="wn-grid">
+    <section class="wn-scheme wn-orange" aria-label="暖橙与石墨、瓷白、雾灰搭配">
+      <h3 class="wn-name">暖橙 × 石墨</h3><p class="wn-mood">明快 · 手作温度 · 推荐优先比较</p>
+      <div class="wn-swatches">
+        <div class="wn-chip"><i style="--chip:#EF6A32" aria-hidden="true"></i><span>暖橙</span><code>#EF6A32</code></div>
+        <div class="wn-chip"><i style="--chip:#252A26" aria-hidden="true"></i><span>石墨</span><code>#252A26</code></div>
+        <div class="wn-chip" data-neutral="bg"><i style="--chip:#FAFAF7" aria-hidden="true"></i><span>瓷白底</span><code>#FAFAF7</code></div>
+        <div class="wn-chip" data-neutral="subtle"><i style="--chip:#F0F1ED" aria-hidden="true"></i><span>雾灰面</span><code>#F0F1ED</code></div>
+      </div>
+      <div class="wn-demo"><h4 class="wn-demo-title">工作室铭牌</h4><p class="wn-demo-note">局部用色示意</p><div class="wn-bottom"><span class="wn-tag">文字对象</span><span class="wn-primary">开始创作</span></div></div>
+    </section>
+    <section class="wn-scheme wn-yellow" aria-label="琥珀黄与石墨、瓷白、雾灰搭配">
+      <h3 class="wn-name">琥珀黄 × 石墨</h3><p class="wn-mood">俏皮 · 鲜明 · 识别感更强</p>
+      <div class="wn-swatches">
+        <div class="wn-chip"><i style="--chip:#E5BE3A" aria-hidden="true"></i><span>琥珀黄</span><code>#E5BE3A</code></div>
+        <div class="wn-chip"><i style="--chip:#252A26" aria-hidden="true"></i><span>石墨</span><code>#252A26</code></div>
+        <div class="wn-chip" data-neutral="bg"><i style="--chip:#FAFAF7" aria-hidden="true"></i><span>瓷白底</span><code>#FAFAF7</code></div>
+        <div class="wn-chip" data-neutral="subtle"><i style="--chip:#F0F1ED" aria-hidden="true"></i><span>雾灰面</span><code>#F0F1ED</code></div>
+      </div>
+      <div class="wn-demo"><h4 class="wn-demo-title">工作室铭牌</h4><p class="wn-demo-note">局部用色示意</p><div class="wn-bottom"><span class="wn-tag">文字对象</span><span class="wn-primary">开始创作</span></div></div>
+    </section>
+  </div>
+  <p class="wn-footer" aria-live="polite">浅色搭配 · 两组共享中性色 · Cavo 提案，待确认</p>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('cavo-warm-neutral');
+  const toggle = root.querySelector('.wn-toggle');
+  let dark = false;
+  function render(value) {
+    dark = value === true;
+    root.dataset.mode = dark ? 'dark' : 'light';
+    toggle.textContent = dark ? '查看浅色搭配' : '查看深色搭配';
+    toggle.setAttribute('aria-pressed', String(dark));
+    root.querySelectorAll('[data-neutral]').forEach(chip => {
+      const background = chip.dataset.neutral === 'bg';
+      const color = dark ? (background ? '#181B18' : '#30362F') : (background ? '#FAFAF7' : '#F0F1ED');
+      chip.querySelector('i').style.setProperty('--chip', color);
+      chip.querySelector('span').textContent = dark ? (background ? '炭黑底' : '深灰面') : (background ? '瓷白底' : '雾灰面');
+      chip.querySelector('code').textContent = color;
+    });
+    root.querySelector('.wn-footer').textContent = (dark ? '深色搭配' : '浅色搭配') + ' · 两组共享中性色 · Cavo 提案，待确认';
+  }
+  function restore(state) {
+    if (typeof state?.privateContent?.warmNeutralDark === 'boolean') render(state.privateContent.warmNeutralDark);
+  }
+  toggle.addEventListener('click', () => {
+    render(!dark);
+    if (window.openai?.setWidgetState) {
+      const previous = window.openai.widgetState;
+      window.openai.setWidgetState({modelContent:{...previous?.modelContent, warmNeutralMode:dark ? 'dark' : 'light'},privateContent:{...previous?.privateContent, warmNeutralDark:dark}}).catch(() => {});
+    }
+  });
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+})();
+</script>
