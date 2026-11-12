@@ -521,12 +521,14 @@
             <div class="cv-settings-heading">设置</div>
             <label class="cv-settings-label" for="cv-language">语言</label><select id="cv-language" aria-label="界面语言"><option value="zh">简体中文</option><option value="en">English</option></select>
             <div class="cv-settings-label">外观</div><div class="cv-theme-choice"><button class="cursor-interaction" data-theme="light" aria-pressed="true"><i data-lucide="sun" aria-hidden="true"></i>浅色</button><button class="cursor-interaction" data-theme="dark" aria-pressed="false"><i data-lucide="moon" aria-hidden="true"></i>深色</button></div>
-            <div class="cv-palette-title">候选主题色 · <span id="cv-palette-current">亮暖橙</span></div>
+            <div class="cv-palette-title"><span id="cv-palette-mode">浅色主题色</span> · <span id="cv-palette-current">赤霞珠红</span></div>
+            <div class="cv-palette-title">浅深分别记住选择</div>
             <button class="cursor-interaction" data-color="orange" aria-pressed="true"><span class="cv-color-dot" style="--cv-swatch:#F28B61"></span>亮暖橙<small>#F28B61</small></button>
             <button class="cursor-interaction" data-color="apricot" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#F4A078"></span>透亮杏橙<small>#F4A078</small></button>
             <button class="cursor-interaction" data-color="yellow" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#E5BE3A"></span>琥珀黄<small>#E5BE3A</small></button>
             <button class="cursor-interaction" data-color="cabernet" aria-pressed="false" aria-label="赤霞珠红，依据用户产品图适配，非官方色值"><span class="cv-color-dot" style="--cv-swatch:#7A3B42"></span>赤霞珠红<small>参考</small></button>
             <button class="cursor-interaction" data-color="tiffany" aria-pressed="false" aria-label="蒂芙尼蓝方向，屏幕近似色，非品牌官方标准色"><span class="cv-color-dot" style="--cv-swatch:#81D8D0"></span>蒂芙尼蓝<small>参考</small></button>
+            <button class="cursor-interaction" data-color="glacier" aria-pressed="false" aria-label="冰川蓝，来自 V1 主题"><span class="cv-color-dot" style="--cv-swatch:#72D7FF"></span>冰川蓝 · V1<small id="cv-glacier-hex">#72D7FF</small></button>
             <button class="cursor-interaction" data-color="blue" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#3366ee"></span>清蓝<small>#3366EE</small></button>
             <button class="cursor-interaction" data-color="teal" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#087e8b"></span>湖青<small>#087E8B</small></button>
             <button class="cursor-interaction" data-color="green" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#16784b"></span>松绿<small>#16784B</small></button>
@@ -788,15 +790,26 @@
     (()=>{
       const root=document.getElementById('cavo-design');
       const $=s=>root.querySelector(s), $$=s=>Array.from(root.querySelectorAll(s));
-      const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,color:'orange',view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',inspectorTab:'edit',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
+      const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,colors:{light:'cabernet',dark:'tiffany'},view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',inspectorTab:'edit',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
       const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null,assembly:null};
       const closedProjects=new Set();
       const projectFields=['inspectorTab','preview','moved','canRedo','photo','zoom','locked','homePrompt'];
       const floatingGroups=['image','text'];
       let popupOpenTimer=null,popupCloseTimer=null;
-      const palettes={orange:{name:'亮暖橙',light:'#A8431B',dark:'#FFB58F',button:'#F28B61',buttonInk:'#252A26',brand:'#F28B61',softLight:'#FFF0E8',softDark:'#483126'},apricot:{name:'透亮杏橙',light:'#994216',dark:'#FFD0B6',button:'#F4A078',buttonInk:'#252A26',brand:'#F4A078',softLight:'#FFF3E9',softDark:'#443129'},yellow:{name:'琥珀黄',light:'#786008',dark:'#EBD16C',button:'#E5BE3A',buttonInk:'#252A26',brand:'#E5BE3A',softLight:'#FBF3D8',softDark:'#38321D'},cabernet:{name:'赤霞珠红 · 参考',light:'#75313E',dark:'#E6ABB6',button:'#7A3B42',buttonInk:'#FFFFFF',buttonDark:'#D28D9A',buttonInkDark:'#2A171D',softLight:'#F6ECEE',softDark:'#3E2B30'},tiffany:{name:'蒂芙尼蓝 · 参考',light:'#146E69',dark:'#91E1D9',button:'#81D8D0',buttonInk:'#173F3C',brand:'#81D8D0',softLight:'#E5F7F4',softDark:'#203E3C'},blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
+      const palettes={orange:{name:'亮暖橙',light:'#A8431B',dark:'#FFB58F',button:'#F28B61',buttonInk:'#252A26',brand:'#F28B61',softLight:'#FFF0E8',softDark:'#483126'},apricot:{name:'透亮杏橙',light:'#994216',dark:'#FFD0B6',button:'#F4A078',buttonInk:'#252A26',brand:'#F4A078',softLight:'#FFF3E9',softDark:'#443129'},yellow:{name:'琥珀黄',light:'#786008',dark:'#EBD16C',button:'#E5BE3A',buttonInk:'#252A26',brand:'#E5BE3A',softLight:'#FBF3D8',softDark:'#38321D'},cabernet:{name:'赤霞珠红 · 参考',light:'#75313E',dark:'#E6ABB6',button:'#7A3B42',buttonInk:'#FFFFFF',buttonDark:'#D28D9A',buttonInkDark:'#2A171D',softLight:'#F6ECEE',softDark:'#3E2B30'},tiffany:{name:'蒂芙尼蓝 · 参考',light:'#146E69',dark:'#91E1D9',button:'#81D8D0',buttonInk:'#173F3C',brand:'#81D8D0',softLight:'#E5F7F4',softDark:'#203E3C'},glacier:{name:'冰川蓝 · V1',light:'#276678',dark:'#72D7FF',button:'#4A9DB0',buttonInk:'#04212A',buttonDark:'#72D7FF',buttonInkDark:'#061016',softLight:'rgba(74,157,176,.14)',softDark:'rgba(114,215,255,.14)'},blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
+      const appearanceKey='cavo-desktop-v2-appearance';
+      const hasPalette=key=>Object.prototype.hasOwnProperty.call(palettes,key);
+      try{
+        const saved=JSON.parse(localStorage.getItem(appearanceKey));
+        if(typeof saved?.dark==='boolean')state.dark=saved.dark;
+        for(const mode of ['light','dark'])if(hasPalette(saved?.colors?.[mode]))state.colors[mode]=saved.colors[mode];
+      }catch{}
+      function saveAppearance(){
+        try{localStorage.setItem(appearanceKey,JSON.stringify({dark:state.dark,colors:state.colors}));}catch{}
+      }
+      // Preview links override only the opening mode; selections are saved on user input.
       const previewTheme=new URLSearchParams(window.location.search).get('theme');
-      if(Object.prototype.hasOwnProperty.call(palettes,previewTheme))state.color=previewTheme;
+      if(hasPalette(previewTheme))state.colors[state.dark?'dark':'light']=previewTheme;
       const groups={shape:{title:'图形',items:[['minus','直线','L'],['square','矩形','R'],['circle','圆形','C'],['hexagon','多边形',''],['star','星形','']]},image:{title:'图片',items:[['image-plus','导入图片',''],['sliders-horizontal','图片调整',''],['scan-line','提取轮廓','']]},text:{title:'文字',items:[['type','添加文字','T'],['case-sensitive','字体与排版','']]},layers:{title:'对象',items:[['type','MAKE ROOM',''],['mountain','山形图案',''],['image','设备参考底图','']]}};
       const artShapes=[['star','五角星'],['circle','圆形'],['triangle','三角形'],['rectangle','矩形'],['heart','爱心'],['mountain','山形']];
       const artBorders=[['plain','简约'],['double','双线'],['wave','波浪'],['scallop','花瓣'],['dash','虚线'],['corners','角花']];
@@ -1064,14 +1077,14 @@
         bed.style.backgroundPosition=originX+'px '+originY+'px,'+originX+'px '+originY+'px,0 0';
       }
       function render(){
-        const palette=palettes[state.color];
+        const mode=state.dark?'dark':'light',color=state.colors[mode],palette=palettes[color];
         $('#cv-home').hidden=state.view!=='home';$('#cv-community-page').hidden=state.view!=='community';$('#cv-recents-page').hidden=state.view!=='recents';$('#cv-workspace').hidden=state.view!=='studio';root.style.setProperty('--cv-footer-height','0px');
         $('[data-action="lock"]').setAttribute('aria-pressed',String(state.locked));
         $$('[data-action="photo"]').forEach(b=>b.setAttribute('aria-pressed',String(state.photo)));
         $('[data-action="lock"]').setAttribute('aria-label',state.locked?'解锁宽高比例':'锁定宽高比例');
         $('[data-action="undo"]').disabled=!state.moved;$('[data-action="redo"]').disabled=!state.canRedo;
         root.style.colorScheme=state.dark?'dark':'light';root.style.setProperty('--cv-blue',state.dark?palette.dark:palette.light);root.style.setProperty('--cv-blue-soft',state.dark?palette.softDark:palette.softLight);root.style.setProperty('--cv-button',(state.dark&&palette.buttonDark)||palette.button||palette.light);root.style.setProperty('--cv-button-ink',(state.dark&&palette.buttonInkDark)||palette.buttonInk||'#fff');root.style.setProperty('--cv-brand',palette.brand||(state.dark?palette.dark:palette.light));root.dataset.theme=state.dark?'dark':'light';root.dispatchEvent(new CustomEvent('cv-theme-change'));
-        $('#cv-palette-current').textContent=palette.name;$$('[data-color]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===state.color)));$$('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.theme==='dark')===state.dark)));
+        $('#cv-palette-mode').textContent=state.dark?'深色主题色':'浅色主题色';$('#cv-palette-current').textContent=palette.name;$('#cv-glacier-hex').textContent=state.dark?'#72D7FF':'#4A9DB0';$('[data-color="glacier"] .cv-color-dot').style.setProperty('--cv-swatch',state.dark?'#72D7FF':'#4A9DB0');$$('[data-color]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===color)));$$('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.theme==='dark')===state.dark)));
         $$('[data-project]').forEach(b=>{b.setAttribute('aria-selected',String(state.view==='studio'&&b.dataset.project===state.project));b.closest('.cv-project-tab').hidden=closedProjects.has(b.dataset.project)||(b.dataset.project==='idea'&&!state.ideaCreated)||(b.dataset.project==='nameplate'&&!np.created)||(b.dataset.project==='glass'&&!g3.created)||(b.dataset.project==='assembly'&&!a3.created);});$('#cv-workspace').setAttribute('aria-labelledby','cv-project-'+state.project);
         const title=state.project==='door'?'WELCOME':'MAKE ROOM';$('#cv-title-art').textContent=title;$('#cv-object-name').textContent=title;groups.layers.items[0][1]=title;$('#cv-project-source').textContent=state.project==='idea'?'AI 创作 · 预设作品交互示意':state.project==='studio'?'来自 Cavo 云 · 铭牌模板':'来自 Cavo 云 · 门牌模板';
         $('#cv-ai-intro').textContent=state.homePrompt?'我们就在这份工程里继续创作，你的想法已带到这里。':'图案已经放到铭牌上了。想调整布局，直接告诉我。';
@@ -1173,7 +1186,7 @@
         if(/内雕|玻璃/.test(prompt)){g3Open();openMenu('ai');$('#cv-prompt').value=prompt;g3.chat={user:prompt,result:'已打开玻璃内雕工程。可以先放入示例模型，再调整和预览；此处未调用真实模型。'};render();return;}
         state.ideaCreated=true;openProject('idea');state.homePrompt=prompt;openMenu('ai');render();feedback('首页想法已带入左侧对话 · 画布使用预设示例');
       });
-      $$('[data-theme]').forEach(b=>b.addEventListener('click',()=>{state.dark=b.dataset.theme==='dark';render();}));
+      $$('[data-theme]').forEach(b=>b.addEventListener('click',()=>{state.dark=b.dataset.theme==='dark';saveAppearance();render();}));
       $('#cv-language').addEventListener('change',e=>feedback('语言入口示意：'+(e.target.value==='en'?'English':'简体中文')+' · 本稿内容仍以中文展示'));
       $$('[data-group]').forEach(b=>{
         const name=b.dataset.group;let pointerType='mouse';
@@ -1205,7 +1218,7 @@
       });
       $$('[data-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
       $$('[data-method]').forEach(b=>b.addEventListener('click',()=>{$$('[data-method]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));feedback(b.dataset.method==='engrave'?'雕刻方式 · 参数仅为视觉示例':'走轮廓方式 · 参数仅为视觉示例');}));
-      $$('[data-color]').forEach(b=>b.addEventListener('click',()=>{state.color=b.dataset.color;render();feedback('候选主题：'+palettes[state.color].name+' · 尚未定稿');}));
+      $$('[data-color]').forEach(b=>b.addEventListener('click',()=>{state.colors[state.dark?'dark':'light']=b.dataset.color;saveAppearance();render();feedback((state.dark?'深色':'浅色')+'主题：'+palettes[b.dataset.color].name+' · 已记住选择');}));
       function closePalette(){$('#cv-palette').hidden=true;$('[data-action="palette"]').setAttribute('aria-expanded','false');}
       let contextReturn=null;
       function closeContext(restore=false){$('#cv-context-menu').hidden=true;if(restore)contextReturn?.focus();}
