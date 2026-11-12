@@ -5,9 +5,47 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 namespace cavo::scene3d {
 namespace {
+
+using Vector = std::array<double, 3>;
+using Basis = std::array<Vector, 3>;
+
+double dot(const Vector &a, const Vector &b) { return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]; }
+Vector cross(const Vector &a, const Vector &b)
+{
+    return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};
+}
+bool normalize(Vector &vector)
+{
+    const auto length = std::hypot(vector[0],vector[1],vector[2]);
+    if (!std::isfinite(length) || length <= 0) return false;
+    for (auto &value : vector) value /= length;
+    return true;
+}
+
+bool rotationBasis(const QJsonArray &matrix, Basis &basis)
+{
+    if (matrix.size() != 16) return false;
+    basis[0] = {matrix[0].toDouble(),matrix[1].toDouble(),matrix[2].toDouble()};
+    const Vector second{matrix[4].toDouble(),matrix[5].toDouble(),matrix[6].toDouble()};
+    basis[2] = cross(basis[0],second);
+    if (!normalize(basis[0]) || !normalize(basis[2])) return false;
+    basis[1] = cross(basis[2],basis[0]);
+    return normalize(basis[1]);
+}
+
+Basis eulerBasis(double x, double y, double z)
+{
+    const auto radians = std::numbers::pi/180;
+    const auto sx=std::sin(x*radians), cx=std::cos(x*radians);
+    const auto sy=std::sin(y*radians), cy=std::cos(y*radians);
+    const auto sz=std::sin(z*radians), cz=std::cos(z*radians);
+    return {{{cz*cy,sz*cy,-sy}, {cz*sy*sx-sz*cx,sz*sy*sx+cz*cx,cy*sx},
+             {cz*sy*cx+sz*sx,sz*sy*cx-cz*sx,cy*cx}}};
+}
 
 // Transform a world displacement through the author matrices without rounding
 // the persisted transform to the float precision used by the renderer.
@@ -185,6 +223,57 @@ bool Scene3dSession::setModelWidth(const QString &id, qulonglong sourceRevision,
             transform[column*4+row] = original[column*4+row].toDouble()*factor;
         }
         transform[12+row] = original[12+row].toDouble()+(1-factor)*center;
+    }
+    return setLocalTransform(id,sourceRevision,transform.toVariantList());
+}
+
+QVariantList Scene3dSession::selectedModelRotation() const
+{
+    if (selectedModelSize().isEmpty()) return {};
+    Basis basis;
+    if (!rotationBasis(m_authorTransforms.value(m_selectedId),basis)) return {};
+    const auto y = std::asin(std::clamp(-basis[0][2],-1.,1.));
+    const auto singular = std::abs(std::cos(y)) < 1e-8;
+    const auto x = singular ? std::atan2(-basis[2][1],basis[1][1]) : std::atan2(basis[1][2],basis[2][2]);
+    const auto z = singular ? 0. : std::atan2(basis[0][1],basis[0][0]);
+    QVariantList angles;
+    for (const auto angle : {x,y,z}) {
+        const auto degrees = angle*180/std::numbers::pi;
+        angles.append(std::abs(degrees) < 1e-10 ? 0. : degrees);
+    }
+    return angles;
+}
+
+bool Scene3dSession::setModelRotation(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z)
+{
+    if (!m_project || m_project->busy() || previewLocked() || surfaceEditing() || id != m_selectedId
+        || sourceRevision != m_revision || sourceRevision != m_project->revision() || selectedModelSize().isEmpty()) return false;
+    for (const auto angle : {x,y,z}) if (!std::isfinite(angle) || angle < -180 || angle > 180) return false;
+    const auto original = m_authorTransforms.value(id);
+    Basis before;
+    if (!rotationBasis(original,before)) return false;
+    const auto after = eulerBasis(x,y,z);
+    double difference = 0;
+    for (int column=0;column<3;++column)
+        for (int row=0;row<3;++row) difference = std::max(difference,std::abs(before[column][row]-after[column][row]));
+    if (difference < 1e-12) return true;
+    auto transform = original;
+    // Keep the residual scale, shear and reflection; replace only the proper
+    // rotation basis (Rz * Ry * Rx) and rotate around the geometry center.
+    for (int column=0;column<3;++column) {
+        const Vector source{original[column*4].toDouble(),original[column*4+1].toDouble(),original[column*4+2].toDouble()};
+        const Vector residual{dot(before[0],source),dot(before[1],source),dot(before[2],source)};
+        for (int row=0;row<3;++row)
+            transform[column*4+row] = after[0][row]*residual[0]+after[1][row]*residual[1]+after[2][row]*residual[2];
+    }
+    const auto bounds = m_nodes[m_nodeIndex.value(id)].bounds;
+    const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+    for (int row=0;row<3;++row) {
+        auto position = original[12+row].toDouble();
+        for (int column=0;column<3;++column)
+            position += (original[column*4+row].toDouble()-transform[column*4+row].toDouble())
+                *(low[column].toDouble()/2+high[column].toDouble()/2);
+        transform[12+row] = position;
     }
     return setLocalTransform(id,sourceRevision,transform.toVariantList());
 }

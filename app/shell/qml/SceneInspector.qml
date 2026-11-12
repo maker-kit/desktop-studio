@@ -11,6 +11,7 @@ StudioScrollView {
     signal importModelRequested()
     readonly property var session: controller.scene3d
     readonly property var matrix: session.selectedTransform
+    readonly property var modelAngles: session.selectedModelRotation
     contentWidth: availableWidth
     function applyPosition(field) {
         if (!field.pendingEdit) return
@@ -42,6 +43,35 @@ StudioScrollView {
         }
         onTextEdited: pendingEdit = true
         onEditingFinished: root.applyPosition(field)
+    }
+    component RotationField: StudioField {
+        id: field
+        required property int axis
+        property string editId: ""
+        property string editRoot: ""
+        property double editRevision: 0
+        property bool pendingEdit: false
+        Layout.fillWidth: true
+        enabled: root.editable
+        text: root.modelAngles.length === 3 ? Number(root.modelAngles[axis]).toFixed(2) : ""
+        validator: DoubleValidator { bottom: -180; top: 180; locale: "C" }
+        onActiveFocusChanged: if (activeFocus) {
+            editId = root.session.selectedNodeId
+            editRoot = root.controller.project.projectRoot
+            editRevision = root.session.revision
+            pendingEdit = false
+        }
+        onTextEdited: pendingEdit = true
+        onEditingFinished: {
+            if (pendingEdit && acceptableInput && enabled && root.modelAngles.length === 3
+                    && editId === root.session.selectedNodeId && editRoot === root.controller.project.projectRoot) {
+                const angles = root.modelAngles.slice()
+                angles[axis] = Number(text)
+                root.session.setModelRotation(editId,editRevision,angles[0],angles[1],angles[2])
+            }
+            pendingEdit = false
+            text = Qt.binding(function() { return root.modelAngles.length === 3 ? Number(root.modelAngles[field.axis]).toFixed(2) : "" })
+        }
     }
     ColumnLayout {
         width: root.availableWidth - 28
@@ -131,6 +161,18 @@ StudioScrollView {
             StudioField { objectName: "nodeModelHeight"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[2]) : ""; Accessible.name: "模型高度" }
         }
         Text { visible: root.session.selectedModelSize.length === 3; text: "按比例缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+        Text { visible: root.modelAngles.length === 3; text: "局部旋转 · °"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        GridLayout {
+            visible: root.modelAngles.length === 3
+            columns: 2
+            Layout.fillWidth: true
+            Text { text: "X"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            RotationField { objectName: "nodeRotationX"; axis: 0 }
+            Text { text: "Y"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            RotationField { objectName: "nodeRotationY"; axis: 1 }
+            Text { text: "Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            RotationField { objectName: "nodeRotationZ"; axis: 2 }
+        }
         ActionButton { objectName: "centerGlassModel"; visible: root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.session.nodes.some(function(node) { return node.id === root.session.selectedNodeId && node.kind === "pointSet" }); onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
         Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }

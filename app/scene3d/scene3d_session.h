@@ -43,6 +43,7 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(qulonglong revision READ revision NOTIFY sceneChanged)
     Q_PROPERTY(QVariantList selectedTransform READ selectedTransform NOTIFY selectedTransformChanged)
     Q_PROPERTY(QVariantList selectedModelSize READ selectedModelSize NOTIFY selectedTransformChanged)
+    Q_PROPERTY(QVariantList selectedModelRotation READ selectedModelRotation NOTIFY selectedTransformChanged)
     Q_PROPERTY(bool hasPoints READ hasPoints NOTIFY sceneChanged)
     Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
@@ -84,6 +85,7 @@ public:
     QString projectRoot() const { return m_root; }
     QVariantList selectedTransform() const;
     QVariantList selectedModelSize() const;
+    QVariantList selectedModelRotation() const;
     bool hasPoints() const;
     bool hasFurniture() const { return !furnitureParams().isEmpty(); }
     QVariantMap furnitureParams() const;
@@ -132,6 +134,7 @@ public:
     Q_INVOKABLE bool setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
     Q_INVOKABLE bool centerSelectedInMaterial(qulonglong sourceRevision);
     Q_INVOKABLE bool setModelWidth(const QString &id, qulonglong sourceRevision, qreal width);
+    Q_INVOKABLE bool setModelRotation(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
     bool beginNodeMove(const QString &id);
     bool previewNodeMove(const QPointF &worldOffset);
     bool commitNodeMove();
