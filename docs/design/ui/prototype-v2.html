@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cavo Maker Desktop · V2 / 待用户确认</title>
-<style>html{color-scheme:light dark}body{margin:0;background:light-dark(#f1f3f6,#17191e)}</style></head><body>
+<style>html{color-scheme:light dark}html,body{width:100%;height:100%;overflow:hidden}body{margin:0;background:light-dark(#f1f3f6,#17191e)}</style></head><body>
 <div id="cavo-design" aria-label="Cavo Studio 铭牌、玻璃内雕与桌子切割装配交互原型">
   <style>
     #cavo-design .cv-app{-webkit-user-select:none;user-select:none}
@@ -450,10 +450,14 @@
     #cavo-design #community-study .cs-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 18px}
     #cavo-design #community-study .cs-card-button{border-radius:0}
     #cavo-design .cv-home .cv-template-art img{display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:12px}
-    #cavo-design .cv-workspace{height:calc(100dvh - 44px);min-height:590px}
-    #cavo-design .cv-home{min-height:calc(100dvh - 44px)}
-    #cavo-design .cv-app{border:0;border-radius:0;min-height:100dvh}
-    @media(max-width:700px){#cavo-design .cv-workspace{height:auto}#cavo-design .cv-v2-community{padding:24px 16px}}
+    #cavo-design{height:100dvh;overflow:hidden}
+    #cavo-design .cv-app{border:0;border-radius:0;height:100%;min-height:0;display:flex;flex-direction:column}
+    #cavo-design .cv-head{flex-shrink:0}
+    #cavo-design .cv-home{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);overflow:hidden}
+    #cavo-design .cv-home-content{height:100%;min-height:0;margin:0 auto;overflow:auto;overscroll-behavior:contain}
+    #cavo-design .cv-workspace{flex:1;height:auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+    #cavo-design .cv-inspector,#cavo-design .g3-inspector,#cavo-design .a3-inspector{min-height:0;overflow:hidden}
+    @media(max-width:700px){#cavo-design .cv-v2-community{padding:24px 16px}}
   </style>
   <div class="cv-app">
     <header class="cv-head">
