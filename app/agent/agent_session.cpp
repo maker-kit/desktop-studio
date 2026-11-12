@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 namespace cavo::agent {
 
@@ -106,12 +107,35 @@ AgentSession::AgentSession(QObject *parent) : QObject(parent)
     connect(this, &AgentSession::closeRequested, m_worker, &MakoWorker::close);
     connect(this, &AgentSession::toolCompletionRequested, m_worker, &MakoWorker::completeTool);
     connect(m_worker, &MakoWorker::ready, this, [this] {
+        if (m_inFlight)
+            return;
         m_state = QStringLiteral("ready");
         m_statusLabel = QStringLiteral("mako-core 已连接");
         emit stateChanged();
     });
+    connect(m_worker, &MakoWorker::runStarted, this, [this] {
+        QVariantMap message{{QStringLiteral("role"), QStringLiteral("user")},
+                            {QStringLiteral("text"), m_submittedText}};
+        if (!m_submittedImage.isEmpty())
+            message.insert(QStringLiteral("image"), m_submittedImage);
+        m_messages.append(message);
+        if (m_inputRevision == m_submittedRevision) {
+            // Keep the immutable preview alive for its message in the transcript.
+            m_imageAttachment.clear();
+            m_imageBytes.clear();
+            ++m_inputRevision;
+            emit attachmentChanged();
+        }
+        m_submittedImage.clear();
+        emit messagesChanged();
+        emit submissionStarted(m_submittedText);
+        m_submittedText.clear();
+    });
     connect(m_worker, &MakoWorker::hostToolRequested, this, &AgentSession::hostToolRequested);
     connect(m_worker, &MakoWorker::failed, this, [this](const QString &code, const QString &message) {
+        m_inFlight = false;
+        m_submittedImage.clear();
+        m_submittedText.clear();
         m_state = QStringLiteral("error");
         m_statusLabel = message;
         emit stateChanged();
@@ -139,6 +163,7 @@ AgentSession::AgentSession(QObject *parent) : QObject(parent)
                 m_messages.removeLast();
             emit messagesChanged();
         } else if (type == QStringLiteral("done")) {
+            m_inFlight = false;
             const auto answer = event.value(QStringLiteral("answer")).toString();
             if (!m_messages.isEmpty() && m_messages.last().toMap().value(QStringLiteral("streaming")).toBool()) {
                 auto last = m_messages.last().toMap();
@@ -154,6 +179,7 @@ AgentSession::AgentSession(QObject *parent) : QObject(parent)
             emit messagesChanged();
             emit stateChanged();
         } else if (type == QStringLiteral("error")) {
+            m_inFlight = false;
             m_state = QStringLiteral("error");
             m_statusLabel = event.value(QStringLiteral("message")).toString();
             emit stateChanged();
@@ -177,26 +203,35 @@ QString AgentSession::statusLabel() const { return m_statusLabel; }
 QVariantList AgentSession::messages() const { return m_messages; }
 bool AgentSession::configured() const { return m_configured; }
 
-void AgentSession::submit(const QString &text)
+bool AgentSession::submit(const QString &text)
 {
     if (text.trimmed().isEmpty())
-        return;
+        return false;
+    if (m_inFlight) {
+        emit submissionRejected(QStringLiteral("agent_busy"), QStringLiteral("当前 AI 回合仍在运行"));
+        return false;
+    }
     if (!m_configured) {
         emit submissionRejected(QStringLiteral("agent_unavailable"),
                                 QStringLiteral("消息未发送：%1").arg(m_statusLabel));
-        return;
+        return false;
     }
-    m_messages.append(QVariantMap{{QStringLiteral("role"), QStringLiteral("user")},
-                                  {QStringLiteral("text"), text}});
+    m_inFlight = true;
+    m_submittedText = text;
+    m_submittedImage = m_imageAttachment;
+    m_submittedRevision = ++m_inputRevision;
     m_state = QStringLiteral("running");
     m_statusLabel = QStringLiteral("Cavo 正在思考并调用同一组宿主能力");
-    emit messagesChanged();
+    emit attachmentChanged();
     emit stateChanged();
-    emit submitRequested(text);
+    emit submitRequested(text, m_imageBytes, m_imageAttachment.value(QStringLiteral("mime")).toString());
+    return true;
 }
 
 void AgentSession::cancel()
 {
+    ++m_inputRevision;
+    emit attachmentChanged();
     if (m_worker)
         emit cancelRequested();
 }

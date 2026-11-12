@@ -6,6 +6,7 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_images.cpp
     ../app/agent/agent_session.h
     ../app/project/project_session.cpp
     ../app/project/project_library.cpp
@@ -124,6 +125,30 @@ target_include_directories(cavo-runtime-configuration-tests PRIVATE ${CMAKE_SOUR
 target_link_libraries(cavo-runtime-configuration-tests PRIVATE Qt6::Core Qt6::Test)
 cavo_add_runtime_configuration(cavo-runtime-configuration-tests)
 add_test(NAME cavo-runtime-configuration-tests COMMAND cavo-runtime-configuration-tests)
+
+foreach(fixture IN ITEMS cavo-mako-image-fixture cavo-mako-legacy-fixture)
+    add_library(${fixture} SHARED fixtures/mako_image_fixture.cpp)
+    target_include_directories(${fixture} PRIVATE ${CAVO_MAKO_CORE_ROOT}/include)
+    target_link_libraries(${fixture} PRIVATE Qt6::Core)
+endforeach()
+target_compile_definitions(cavo-mako-legacy-fixture PRIVATE CAVO_FIXTURE_NO_IMAGE)
+qt_add_executable(cavo-agent-image-tests
+    unit/agent_image_tests.cpp
+    ../app/agent/agent_session.cpp
+    ../app/agent/agent_images.cpp
+    ../app/agent/mako_worker.cpp
+)
+target_include_directories(cavo-agent-image-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKO_CORE_ROOT}/include)
+target_compile_definitions(cavo-agent-image-tests PRIVATE
+    CAVO_IMAGE_FIXTURE="$<TARGET_FILE:cavo-mako-image-fixture>"
+    CAVO_LEGACY_FIXTURE="$<TARGET_FILE:cavo-mako-legacy-fixture>"
+    CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
+)
+target_link_libraries(cavo-agent-image-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+add_dependencies(cavo-agent-image-tests cavo-mako-image-fixture cavo-mako-legacy-fixture)
+add_test(NAME cavo-agent-image-tests COMMAND cavo-agent-image-tests)
+set_tests_properties(cavo-agent-image-tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
 
 add_test(
     NAME cavo-prototype-contract

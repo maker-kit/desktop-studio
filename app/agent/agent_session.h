@@ -5,6 +5,10 @@
 #include <QString>
 #include <QThread>
 #include <QVariantList>
+#include <QUrl>
+#include <memory>
+
+class QTemporaryDir;
 
 namespace cavo::agent { class MakoWorker; }
 
@@ -16,6 +20,8 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QString statusLabel READ statusLabel NOTIFY stateChanged)
     Q_PROPERTY(QVariantList messages READ messages NOTIFY messagesChanged)
     Q_PROPERTY(bool configured READ configured CONSTANT)
+    Q_PROPERTY(QVariantMap imageAttachment READ imageAttachment NOTIFY attachmentChanged)
+    Q_PROPERTY(quint64 inputRevision READ inputRevision NOTIFY attachmentChanged)
 
 public:
     explicit AgentSession(QObject *parent = nullptr);
@@ -26,7 +32,11 @@ public:
     [[nodiscard]] QVariantList messages() const;
     [[nodiscard]] bool configured() const;
 
-    Q_INVOKABLE void submit(const QString &text);
+    [[nodiscard]] QVariantMap imageAttachment() const;
+    [[nodiscard]] quint64 inputRevision() const;
+    Q_INVOKABLE bool attachImage(const QUrl &source, quint64 expectedRevision);
+    Q_INVOKABLE void clearImage();
+    Q_INVOKABLE bool submit(const QString &text);
     Q_INVOKABLE void cancel();
     void completeHostTool(const QString &requestId, const QJsonObject &result);
     void setUnavailable(QString reason);
@@ -34,10 +44,12 @@ public:
 signals:
     void stateChanged();
     void messagesChanged();
+    void attachmentChanged();
+    void submissionStarted(const QString &text);
     void submissionRejected(const QString &code, const QString &message);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
 
-    void submitRequested(const QString &text);
+    void submitRequested(const QString &text, const QByteArray &image, const QString &mime);
     void cancelRequested();
     void closeRequested();
     void toolCompletionRequested(const QString &requestId, const QJsonObject &result);
@@ -49,6 +61,14 @@ private:
     QThread m_workerThread;
     MakoWorker *m_worker = nullptr;
     bool m_configured = false;
+    bool m_inFlight = false;
+    QVariantMap m_imageAttachment;
+    QByteArray m_imageBytes;
+    quint64 m_inputRevision = 0;
+    quint64 m_submittedRevision = 0;
+    QString m_submittedText;
+    QVariantMap m_submittedImage;
+    std::unique_ptr<QTemporaryDir> m_imageDirectory;
 };
 
 } // namespace cavo::agent

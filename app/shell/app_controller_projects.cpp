@@ -19,6 +19,7 @@ void AppController::setupProjectLibrary()
 {
     connect(&m_projectLibrary, &project::ProjectLibrary::failed, this, &AppController::showToast);
     connect(&m_project, &project::ProjectSession::projectOpened, this, [this] {
+        m_agent.clearImage();
         m_projectLibrary.opened(m_project.projectRoot(), m_project.title(), m_relocatedProjectId);
         m_relocatedProjectId.clear();
     });

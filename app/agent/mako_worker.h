@@ -24,13 +24,14 @@ public:
 
 public slots:
     void initializeRuntime();
-    void submit(const QString &text);
+    void submit(const QString &text, const QByteArray &image = {}, const QString &mime = {});
     void completeTool(const QString &requestId, const QJsonObject &result);
     void cancel();
     void close();
 
 signals:
     void ready();
+    void runStarted();
     void eventReceived(const QJsonObject &event);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
     void hostToolCancelled(const QString &requestId);
@@ -45,6 +46,8 @@ private:
     using RunDestroyFn = void (*)(MakoRun *);
     using SubmitFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t, MakoRun **);
     using ContinueFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t, MakoRun **);
+    using SubmitInputFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t,
+                                      const uint8_t *, size_t, MakoRun **);
     using RegisterToolsFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t);
     using PollEventFn = int32_t (*)(MakoRun *, uint8_t *, size_t, size_t *);
     using PollHostToolFn = int32_t (*)(MakoEngine *, uint8_t *, size_t, size_t *);
@@ -73,6 +76,8 @@ private:
     RunDestroyFn m_runDestroy = nullptr;
     SubmitFn m_submit = nullptr;
     ContinueFn m_continue = nullptr;
+    SubmitInputFn m_submitInput = nullptr;
+    SubmitInputFn m_continueInput = nullptr;
     RegisterToolsFn m_registerTools = nullptr;
     PollEventFn m_pollEvent = nullptr;
     PollHostToolFn m_pollHostTool = nullptr;

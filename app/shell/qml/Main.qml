@@ -21,6 +21,7 @@ ApplicationWindow {
     color: Theme.background
 
     property string page: "home"
+    onPageChanged: if (page !== "workspace") app.agent.clearImage()
     property string secondaryPanel: ""
     property string inspectorTab: "edit"
     property string floatingMenu: ""
@@ -110,7 +111,6 @@ ApplicationWindow {
         if (!text)
             return
         app.agent.submit(text)
-        textArea.clear()
     }
 
     function scheduleFloatingMenu(name, itemY) {
@@ -298,6 +298,24 @@ ApplicationWindow {
     }
 
     FileDialog {
+        id: agentImageDialog
+        objectName: "agentImageDialog"
+        property string editRoot: ""
+        property double inputRevision: -1
+        title: "添加对话图片"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["图片文件 (*.png *.jpg *.jpeg)"]
+        function begin() {
+            editRoot = app.project.projectRoot
+            inputRevision = app.agent.inputRevision
+            open()
+        }
+        onAccepted: if (window.page === "workspace" && window.editingEnabled
+                        && editRoot === app.project.projectRoot)
+                        app.agent.attachImage(selectedFile, inputRevision)
+    }
+
+    FileDialog {
         id: engravePlanDialog
         objectName: "engravePlanExportDialog"
         property string editRoot: ""
@@ -434,6 +452,13 @@ ApplicationWindow {
     }
 
     Connections {
+        target: app.agent
+        function onSubmissionStarted(text) {
+            if (agentPrompt.text.trim() === text.trim()) agentPrompt.clear()
+        }
+    }
+
+    Connections {
         target: app.project
         function onProjectCreationFailed(message) { window.awaitingProjectOpen = false }
         function onCommandFailed(code, message) { window.awaitingProjectOpen = false; window.renameOnOpen = false }
@@ -453,7 +478,6 @@ ApplicationWindow {
                 agentPrompt.text = prompt
                 if (app.agent.configured) {
                     app.agent.submit(prompt)
-                    agentPrompt.clear()
                 }
             }
         }
@@ -827,20 +851,37 @@ ApplicationWindow {
                                         id: messageBubble
                                         required property var modelData
                                         width: parent.width
-                                        implicitHeight: messageText.implicitHeight + 20
+                                        implicitHeight: messageContent.implicitHeight + 20
                                         radius: 10
                                         color: modelData.role === "user" ? Theme.accentSoft : Theme.surfaceRaised
                                         border.color: modelData.role === "user" ? Theme.accent : Theme.border
-                                        Text {
-                                            id: messageText
-                                            anchors.fill: parent
+                                        Column {
+                                            id: messageContent
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
                                             anchors.margins: 10
-                                            text: messageBubble.modelData.text || ""
-                                            color: Theme.text
-                                            font.family: Theme.fontFamily
-                                            font.pixelSize: 12
-                                            lineHeight: 1.8
-                                            wrapMode: Text.WordWrap
+                                            spacing: 6
+                                            Image {
+                                                objectName: "agentMessageImage"
+                                                width: parent.width
+                                                height: visible ? Math.min(128, width) : 0
+                                                visible: !!messageBubble.modelData.image
+                                                source: messageBubble.modelData.image ? messageBubble.modelData.image.url : ""
+                                                sourceSize.width: 256
+                                                sourceSize.height: 256
+                                                fillMode: Image.PreserveAspectFit
+                                            }
+                                            Text {
+                                                width: parent.width
+                                                text: messageBubble.modelData.text || ""
+                                                textFormat: Text.PlainText
+                                                color: Theme.text
+                                                font.family: Theme.fontFamily
+                                                font.pixelSize: 12
+                                                lineHeight: 1.8
+                                                wrapMode: Text.WordWrap
+                                            }
                                         }
                                     }
                                 }
@@ -876,9 +917,49 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.margins: 12
                             spacing: 8
+                            Rectangle {
+                                objectName: "agentPendingImage"
+                                visible: !!app.agent.imageAttachment.url
+                                Layout.fillWidth: true
+                                implicitHeight: 64
+                                radius: 8
+                                color: Theme.surfaceRaised
+                                border.color: Theme.border
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 8
+                                    Image {
+                                        objectName: "agentImagePreview"
+                                        Layout.preferredWidth: 48
+                                        Layout.preferredHeight: 48
+                                        source: app.agent.imageAttachment.url || ""
+                                        sourceSize.width: 96
+                                        sourceSize.height: 96
+                                        fillMode: Image.PreserveAspectFit
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: app.agent.imageAttachment.name || ""
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideMiddle
+                                        color: Theme.textMuted
+                                        font.family: Theme.fontFamily
+                                        font.pixelSize: 10
+                                    }
+                                    ActionButton {
+                                        objectName: "agentRemoveImage"
+                                        text: "移除图片"; iconName: "x"; iconOnly: true
+                                        enabled: app.agent.state !== "running"
+                                        hoverTip: text
+                                        onClicked: app.agent.clearImage()
+                                    }
+                                }
+                            }
                             TextArea {
                                 id: agentPrompt
                                 objectName: "agentPrompt"
+                                enabled: app.agent.state !== "running"
                                 Layout.fillWidth: true
                                 implicitHeight: 72
                                 placeholderText: "继续修改这份工程…"
@@ -891,9 +972,16 @@ ApplicationWindow {
                             }
                             RowLayout {
                                 Layout.fillWidth: true
-                                ActionButton { text: "图片"; iconName: "image-plus"; iconOnly: true; enabled: false; hoverTip: "图片对话输入尚未接入" }
+                                ActionButton {
+                                    objectName: "agentAttachImage"
+                                    text: "添加图片"; iconName: "image-plus"; iconOnly: true
+                                    enabled: window.editingEnabled && app.agent.state !== "running"
+                                    hoverTip: "添加图片，填写要求后发送"
+                                    onClicked: agentImageDialog.begin()
+                                }
                                 Item { Layout.fillWidth: true }
                                 ActionButton {
+                                    objectName: "agentSend"
                                     text: app.agent.state === "running" ? "停止" : "发送"
                                     iconName: app.agent.state === "running" ? "" : "arrow-up"
                                     iconOnly: app.agent.state !== "running"

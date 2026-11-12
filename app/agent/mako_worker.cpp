@@ -2,6 +2,8 @@
 
 #include <QDir>
 #include <QJsonDocument>
+#include <QtEndian>
+#include <cstring>
 
 namespace cavo::agent {
 namespace {
@@ -35,7 +37,7 @@ void MakoWorker::initializeRuntime()
     initialize();
 }
 
-void MakoWorker::submit(const QString &text)
+void MakoWorker::submit(const QString &text, const QByteArray &image, const QString &mime)
 {
     if (text.trimmed().isEmpty())
         return;
@@ -43,14 +45,41 @@ void MakoWorker::submit(const QString &text)
         emit failed(QStringLiteral("agent_busy"), QStringLiteral("当前 AI 回合仍在运行"));
         return;
     }
+    if (!image.isEmpty() && (image.size() > 8 * 1024 * 1024
+                            || (mime != QStringLiteral("image/png") && mime != QStringLiteral("image/jpeg")))) {
+        emit failed(QStringLiteral("agent_image"), QStringLiteral("图片格式或大小无效"));
+        return;
+    }
     if (!initialize())
         return;
 
     const auto bytes = text.toUtf8();
     MakoRun *run = nullptr;
-    const auto code = m_hasSubmitted
-        ? m_continue(m_engine, reinterpret_cast<const std::uint8_t *>(bytes.constData()), bytes.size(), &run)
-        : m_submit(m_engine, reinterpret_cast<const std::uint8_t *>(bytes.constData()), bytes.size(), &run);
+    int32_t code;
+    if (!image.isEmpty()) {
+        const auto submitInput = m_hasSubmitted ? m_continueInput : m_submitInput;
+        if (!submitInput) {
+            emit failed(QStringLiteral("agent_images_unavailable"), QStringLiteral("当前 mako-core 不支持图片输入，请更新运行库后重试"));
+            return;
+        }
+        // Snapshot bytes travel inline; the worker never reopens the user's file.
+        const auto encoded = image.toBase64();
+        const auto mimeBytes = mime.toUtf8();
+        QByteArray frame(4 + 1 + 2 + mimeBytes.size() + 4 + encoded.size(), Qt::Uninitialized);
+        auto *cursor = reinterpret_cast<uchar *>(frame.data());
+        qToLittleEndian<quint32>(1, cursor); cursor += 4;
+        *cursor++ = 1;
+        qToLittleEndian<quint16>(mimeBytes.size(), cursor); cursor += 2;
+        memcpy(cursor, mimeBytes.constData(), mimeBytes.size()); cursor += mimeBytes.size();
+        qToLittleEndian<quint32>(encoded.size(), cursor); cursor += 4;
+        memcpy(cursor, encoded.constData(), encoded.size());
+        code = submitInput(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(),
+                           reinterpret_cast<const uint8_t *>(frame.constData()), frame.size(), &run);
+    } else {
+        code = m_hasSubmitted
+            ? m_continue(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(), &run)
+            : m_submit(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(), &run);
+    }
     if (code != MAKO_OK || !run) {
         emit failed(QStringLiteral("agent_submit"), lastError());
         return;
@@ -58,6 +87,7 @@ void MakoWorker::submit(const QString &text)
     m_run = run;
     m_hasSubmitted = true;
     m_terminalSeen = false;
+    emit runStarted();
     m_pollTimer->start();
 }
 
@@ -177,6 +207,9 @@ bool MakoWorker::loadLibrary()
     if (!valid) {
         emit failed(QStringLiteral("mako_symbol_missing"), QStringLiteral("mako-core 缺少冻结的 host-tools ABI"));
         m_library.unload();
+    } else {
+        resolve(m_library, "mako_submit_input", m_submitInput);
+        resolve(m_library, "mako_continue_task_input", m_continueInput);
     }
     return valid;
 }
