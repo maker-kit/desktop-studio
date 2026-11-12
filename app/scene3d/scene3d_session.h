@@ -133,6 +133,8 @@ public:
     Q_INVOKABLE bool setMaterialSize(qreal x, qreal y, qreal z);
     Q_INVOKABLE bool generatePointPreview();
     Q_INVOKABLE void returnToPointEditing();
+    Q_INVOKABLE bool exportPointPlan(const QString &destination, const QString &sourceRoot,
+                                    qulonglong sourceRevision, const QString &planHash);
     Q_INVOKABLE bool setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
     Q_INVOKABLE bool centerSelectedInMaterial(qulonglong sourceRevision);
     Q_INVOKABLE bool setModelWidth(const QString &id, qulonglong sourceRevision, qreal width);

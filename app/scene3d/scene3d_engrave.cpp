@@ -2,6 +2,8 @@
 #include "app/project/project_session.h"
 #include <QTimer>
 #include <QUuid>
+#include <QJsonDocument>
+#include <QSaveFile>
 #include <cmath>
 
 namespace cavo::scene3d {
@@ -69,6 +71,29 @@ void Scene3dSession::returnToPointEditing()
     invalidatePointPreview();
     synchronizePointSetup();
     setError({});
+}
+
+bool Scene3dSession::exportPointPlan(const QString &destination, const QString &sourceRoot,
+                                   qulonglong sourceRevision, const QString &planHash)
+{
+    if (!m_project || m_project->busy() || m_previewState != "ready" || !m_preview || destination.isEmpty()
+        || sourceRoot != m_root || sourceRoot != m_project->projectRoot()
+        || sourceRevision != m_revision || sourceRevision != m_project->revision()
+        || m_preview->plan.value("sourceRevision").toInteger(-1) != qint64(sourceRevision)
+        || planHash.isEmpty() || m_preview->plan.value("planHash").toString() != planHash
+        || m_preview->plan.value("physicalMachine") != QJsonValue(false)
+        || m_preview->plan.value("validation").toString() != "virtual-runtime-only") {
+        setError(QStringLiteral("预览计划已变化，请重新打开导出对话框"));
+        return false;
+    }
+    const auto data = QJsonDocument(m_preview->plan).toJson(QJsonDocument::Indented);
+    QSaveFile file(destination);
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
+        setError(QStringLiteral("无法导出预览计划：") + file.errorString());
+        return false;
+    }
+    setError({});
+    return true;
 }
 
 bool Scene3dSession::setMaterialSize(qreal x, qreal y, qreal z)

@@ -122,6 +122,7 @@ private slots:
     void centerPointModelUsesMaterialAndPreservesTransform();
     void modelWidthScalesAroundCenterAndPreservesAsset();
     void modelRotationPreservesShapeAndCenter();
+    void pointPlanExportKeepsSdkIdentityAndRejectsStaleDialog();
     void cameraPlanarDragFollowsViewAndZoom();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
@@ -919,6 +920,50 @@ void Scene3dTests::realImportHistoryAndPersistence()
     }
     QVERIFY2(result.ok, qPrintable(result.message));
     QCOMPARE(snapshotScene(adapter), edited);
+}
+
+void Scene3dTests::pointPlanExportKeepsSdkIdentityAndRejectsStaleDialog()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("glass"), other = directory.filePath("other");
+    QVERIFY(copyGlass(root)); QVERIFY(copyGlass(other));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    const auto sourceRoot = project.projectRoot();
+    const auto destination = directory.filePath("preview.json");
+    QVERIFY(!scene.exportPointPlan(destination,sourceRoot,scene.revision(),"missing"));
+    QVERIFY(!QFile::exists(destination));
+    scene.selectNode(scene.renderNodes()[0].id);
+    QVERIFY(scene.generatePointPreview()); QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(),QStringLiteral("ready"),10000);
+    const auto plan = QJsonObject::fromVariantMap(scene.pointPlan());
+    const auto revision = scene.revision();
+    const auto hash = plan.value("planHash").toString();
+    const auto dirty = project.dirty();
+    QVERIFY(scene.exportPointPlan(destination,sourceRoot,revision,hash));
+    QFile exported(destination); QVERIFY(exported.open(QIODevice::ReadOnly));
+    QCOMPARE(QJsonDocument::fromJson(exported.readAll()).object(),plan); exported.close();
+    QCOMPARE(project.revision(),revision); QCOMPARE(project.dirty(),dirty); QVERIFY(scene.previewLocked());
+    QCOMPARE(plan.value("physicalMachine"),QJsonValue(false));
+    QVERIFY(plan.value("pointStream").toObject().contains("assetHash"));
+    const auto sentinel = directory.filePath("existing.json");
+    QVERIFY(writeFile(sentinel,"keep existing file"));
+    QVERIFY(!scene.exportPointPlan(sentinel,sourceRoot,revision-1,hash));
+    QVERIFY(!scene.exportPointPlan(sentinel,sourceRoot,revision,"sha256:wrong"));
+    QVERIFY(!scene.exportPointPlan(sentinel,other,revision,hash));
+    QVERIFY(!scene.exportPointPlan(directory.path(),sourceRoot,revision,hash));
+    QVERIFY(!scene.error().isEmpty()); QVERIFY(scene.previewLocked());
+    scene.returnToPointEditing();
+    QVERIFY(!scene.exportPointPlan(sentinel,sourceRoot,revision,hash));
+    const auto id = scene.selectedNodeId();
+    QVERIFY(scene.setNodePosition(id,scene.revision(),1,0,0)); QTRY_VERIFY(!project.busy());
+    QVERIFY(scene.generatePointPreview()); QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(),QStringLiteral("ready"),10000);
+    QVERIFY(!scene.exportPointPlan(sentinel,sourceRoot,revision,hash));
+    QVERIFY(scene.pointPlan().value("planHash").toString() != hash);
+    QVERIFY(project.openProject(other)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    QVERIFY(scene.generatePointPreview()); QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(),QStringLiteral("ready"),10000);
+    QVERIFY(!scene.exportPointPlan(sentinel,sourceRoot,revision,hash));
+    QFile untouched(sentinel); QVERIFY(untouched.open(QIODevice::ReadOnly)); QCOMPARE(untouched.readAll(),QByteArray("keep existing file"));
 }
 
 void Scene3dTests::modelRotationPreservesShapeAndCenter()

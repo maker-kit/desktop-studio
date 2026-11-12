@@ -297,6 +297,24 @@ ApplicationWindow {
         onAccepted: if (window.editingEnabled && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.importImage(selectedFile)
     }
 
+    FileDialog {
+        id: engravePlanDialog
+        objectName: "engravePlanExportDialog"
+        property string editRoot: ""
+        property double editRevision: 0
+        property string editPlanHash: ""
+        title: "导出预览计划"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: ["预览计划 JSON (*.json)"]
+        onVisibleChanged: if (visible) {
+            editRoot = app.project.projectRoot
+            editRevision = app.scene3d.revision
+            editPlanHash = app.scene3d.pointPlan.planHash || ""
+        }
+        onAccepted: app.scene3d.exportPointPlan(app.localPath(selectedFile),editRoot,editRevision,editPlanHash)
+    }
+
     FolderDialog {
         id: projectDialog
         title: window.relocatingProjectId ? "重新定位工程目录" : "打开工程目录"
@@ -1230,6 +1248,7 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             controller: app
                             onEditRequested: window.inspectorTab = "edit"
+                            onExportPlanRequested: engravePlanDialog.open()
                         }
                     }
                 }

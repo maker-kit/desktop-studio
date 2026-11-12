@@ -11,6 +11,7 @@ ColumnLayout {
     readonly property bool ready: session.previewState === "ready"
     readonly property bool generating: session.previewState === "generating"
     signal editRequested()
+    signal exportPlanRequested()
     spacing: 0
 
     StudioScrollView {
@@ -112,6 +113,17 @@ ColumnLayout {
             Layout.fillWidth: true
             enabled: root.session.hasPoints && !root.controller.project.busy
             onClicked: root.session.generatePointPreview()
+        }
+        ActionButton {
+            objectName: "exportEngravePlan"
+            visible: root.ready
+            text: "导出预览计划"
+            iconName: "scan-line"
+            hoverTip: "计划引用源工程的点资产，仅供软件预览。"
+            accent: true
+            Layout.fillWidth: true
+            enabled: !root.controller.project.busy
+            onClicked: root.exportPlanRequested()
         }
         BusyIndicator { visible: root.generating; running: visible; Layout.alignment: Qt.AlignHCenter; implicitWidth: 28; implicitHeight: 28 }
     }
