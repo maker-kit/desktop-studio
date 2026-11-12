@@ -6,6 +6,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
+#include <QSet>
 #include <QUuid>
 
 #include <utility>
@@ -123,6 +124,7 @@ CommunityService::CommunityService(QObject *parent) : QObject(parent), m_localEx
 QString CommunityService::state() const { return m_state; }
 QString CommunityService::statusLabel() const { return m_statusLabel; }
 QVariantList CommunityService::works() const { return m_works; }
+int CommunityService::totalWorks() const { return m_totalWorks; }
 QVariantList CommunityService::localExamples() const { return m_localExamples; }
 QVariantMap CommunityService::localExample(const QString &workId) const
 {
@@ -165,6 +167,8 @@ void CommunityService::setEndpoint(const QString &endpoint)
     m_endpoint = next;
     resetSession();
     m_works.clear();
+    m_totalWorks = -1;
+    m_nextListOffset = 0;
     m_workDetail.clear();
     m_coverQueue.clear();
     m_lastPublishedWorkId.clear();
@@ -188,6 +192,16 @@ void CommunityService::setAccessToken(const QString &accessToken)
 
 void CommunityService::listWorks(int offset, int limit)
 {
+    if (offset > 0 && offset != m_nextListOffset) {
+        fail(QStringLiteral("社区分页位置已变化，请重新浏览"));
+        return;
+    }
+    if (offset <= 0) {
+        for (auto it = m_coverStates.begin(); it != m_coverStates.end();) {
+            if (it.value() == "error") it = m_coverStates.erase(it);
+            else ++it;
+        }
+    }
     callTool(QStringLiteral("work.list"),
              {{QStringLiteral("offset"), qMax(0, offset)},
               {QStringLiteral("limit"), qBound(1, limit, 50)}});
@@ -199,6 +213,10 @@ void CommunityService::getWork(const QString &workId)
     if (normalized.isEmpty()) {
         fail(QStringLiteral("作品标识不能为空"));
         return;
+    }
+    if (m_activeTool != "work.publish" && m_pendingTool != "work.publish") {
+        m_workDetail.clear();
+        emit workDetailChanged();
     }
     callTool(QStringLiteral("work.get"), {{QStringLiteral("work_id"), normalized}});
 }
@@ -248,8 +266,15 @@ void CommunityService::callTool(const QString &name, const QJsonObject &argument
         return;
     }
     if (m_requestActive || !m_pendingTool.isEmpty()) {
-        setState(QStringLiteral("loading"), QStringLiteral("已有社区请求正在处理"));
-        return;
+        if (name == "work.publish" || m_activeTool == "work.publish" || m_pendingTool == "work.publish") {
+            setState(QStringLiteral("loading"), QStringLiteral("已有社区请求正在处理"));
+            return;
+        }
+        // A newer browse intent supersedes reads, including an unfinished handshake.
+        ++m_generation;
+        m_requestActive = false;
+        m_activeTool.clear();
+        m_activeArguments = {};
     }
     m_pendingTool = name;
     m_pendingArguments = arguments;
@@ -290,6 +315,7 @@ void CommunityService::sendPendingTool()
         return;
     }
     m_activeTool = m_pendingTool;
+    m_activeArguments = m_pendingArguments;
     m_pendingTool.clear();
     QJsonObject body{{QStringLiteral("jsonrpc"), QStringLiteral("2.0")},
                      {QStringLiteral("id"), static_cast<qint64>(++m_requestId)},
@@ -312,8 +338,12 @@ void CommunityService::postJson(const QJsonObject &body, ReplyKind kind)
         request.setRawHeader("Mcp-Session-Id", m_sessionId.toUtf8());
     m_requestActive = true;
     auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    const auto generation = m_generation;
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, kind] { handleReply(reply, kind); });
+            [this, reply, kind, generation] {
+                if (generation != m_generation) { reply->deleteLater(); return; }
+                handleReply(reply, kind);
+            });
 }
 
 void CommunityService::handleReply(QNetworkReply *reply, ReplyKind kind)
@@ -367,7 +397,9 @@ void CommunityService::handleReply(QNetworkReply *reply, ReplyKind kind)
 
 void CommunityService::handleToolResult(const QJsonObject &result)
 {
+    const auto generation = m_generation;
     const auto tool = std::exchange(m_activeTool, QString{});
+    const auto arguments = std::exchange(m_activeArguments, QJsonObject{});
     if (result.value(QStringLiteral("isError")).toBool()) {
         fail(toolErrorMessage(result));
         return;
@@ -379,21 +411,52 @@ void CommunityService::handleToolResult(const QJsonObject &result)
     }
 
     if (tool == QStringLiteral("work.list")) {
+        if (!payload.value("items").isArray()) {
+            fail(QStringLiteral("社区列表格式无效"));
+            return;
+        }
         const auto items = payload.value(QStringLiteral("items")).toArray();
-        m_works.clear();
-        for (const auto &item : items)
-            m_works.append(item.toObject().toVariantMap());
+        const auto offset = arguments.value("offset").toInt();
+        const auto limit = arguments.value("limit").toInt();
+        if (items.size() > limit) {
+            fail(QStringLiteral("社区列表超出请求页大小"));
+            return;
+        }
+        QSet<QString> ids;
+        if (offset != 0)
+            for (const auto &work : m_works) ids.insert(work.toMap().value("work_id").toString());
+        QVariantList additions;
+        for (const auto &item : items) {
+            const auto id = item.toObject().value("work_id").toString();
+            if (id.isEmpty()) { fail(QStringLiteral("社区列表缺少作品标识")); return; }
+            if (!ids.contains(id)) { ids.insert(id); additions.append(item.toObject().toVariantMap()); }
+        }
+        if (offset == 0) m_works.clear();
+        m_works.append(additions);
+        m_nextListOffset = offset + items.size();
+        m_totalWorks = items.size() < limit ? m_works.size() : -1;
         prepareCovers();
         emit worksChanged();
+        if (generation != m_generation || m_requestActive) return;
+        if (items.size() == limit) {
+            if (additions.isEmpty()) { fail(QStringLiteral("社区分页未返回新的作品，请重试")); return; }
+            callTool("work.list", {{"offset", m_nextListOffset}, {"limit", limit}});
+            return;
+        }
         setState(QStringLiteral("ready"),
                  m_works.isEmpty() ? QStringLiteral("社区暂无作品")
-                                   : QStringLiteral("已加载 %1 个真实作品").arg(m_works.size()));
+                                   : QStringLiteral("社区作品 · %1 件").arg(m_works.size()));
         return;
     }
     if (tool == QStringLiteral("work.get")) {
+        if (payload.value("work_id").toString() != arguments.value("work_id").toString()) {
+            fail(QStringLiteral("社区返回的作品与请求不一致"));
+            return;
+        }
         m_workDetail = payload.toVariantMap();
         prepareCovers();
         emit workDetailChanged();
+        if (generation != m_generation || m_requestActive) return;
         setState(QStringLiteral("ready"), QStringLiteral("作品详情已加载"));
         return;
     }
@@ -413,19 +476,24 @@ void CommunityService::handleToolResult(const QJsonObject &result)
 
 void CommunityService::resetSession()
 {
+    ++m_generation;
     m_sessionId.clear();
     m_protocolVersion.clear();
     m_pendingTool.clear();
     m_pendingArguments = {};
     m_activeTool.clear();
+    m_activeArguments = {};
     m_requestActive = false;
 }
 
 void CommunityService::fail(QString message)
 {
+    ++m_generation;
+    m_requestActive = false;
     m_pendingTool.clear();
     m_pendingArguments = {};
     m_activeTool.clear();
+    m_activeArguments = {};
     setState(QStringLiteral("error"), std::move(message));
 }
 

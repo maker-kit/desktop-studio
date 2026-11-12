@@ -19,6 +19,7 @@ class CommunityService final : public QObject {
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString statusLabel READ statusLabel NOTIFY stateChanged)
     Q_PROPERTY(QVariantList works READ works NOTIFY worksChanged)
+    Q_PROPERTY(int totalWorks READ totalWorks NOTIFY worksChanged)
     Q_PROPERTY(QVariantList localExamples READ localExamples CONSTANT)
     Q_PROPERTY(QVariantMap workDetail READ workDetail NOTIFY workDetailChanged)
     Q_PROPERTY(bool workDetailOpenable READ workDetailOpenable NOTIFY workDetailChanged)
@@ -33,6 +34,7 @@ public:
     [[nodiscard]] QString state() const;
     [[nodiscard]] QString statusLabel() const;
     [[nodiscard]] QVariantList works() const;
+    [[nodiscard]] int totalWorks() const;
     [[nodiscard]] QVariantList localExamples() const;
     [[nodiscard]] QVariantMap localExample(const QString &workId) const;
     [[nodiscard]] QVariantMap workDetail() const;
@@ -76,7 +78,7 @@ private:
     void setState(QString state, QString label);
     void prepareCovers();
     void nextCover();
-    void publishCover(const QString &hash, const QUrl &source, const QString &state);
+    void publishCover(const QString &key, const QUrl &source, const QString &state);
     void decorateCover(QVariantMap &work) const;
 
     QNetworkAccessManager m_network;
@@ -91,6 +93,10 @@ private:
     QString m_pendingTool;
     QJsonObject m_pendingArguments;
     QString m_activeTool;
+    QJsonObject m_activeArguments;
+    quint64 m_generation = 0;
+    int m_nextListOffset = 0;
+    int m_totalWorks = -1;
     QString m_state = QStringLiteral("unconfigured");
     QString m_statusLabel = QStringLiteral("设置 CAVO_COMMUNITY_MCP_URL 后连接真实社区");
     quint64 m_requestId = 0;
