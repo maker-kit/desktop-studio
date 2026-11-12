@@ -1,0 +1,12 @@
+material {
+    name : CavoPoints,
+    shadingModel : unlit,
+    parameters : [ { type : float4, name : color }, { type : float, name : sliceHeight } ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        if (getWorldPosition().z > materialParams.sliceHeight) discard;
+        material.baseColor = materialParams.color;
+    }
+}

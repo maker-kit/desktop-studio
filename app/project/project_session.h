@@ -82,6 +82,9 @@ public:
                                  double widthMm, double heightMm);
     Q_INVOKABLE bool importGltf(const QString &path);
     quint64 requestMesh(const QString &hash);
+    quint64 requestPoints(const QString &hash);
+    quint64 requestPointPreview(const QJsonObject &context);
+    void cancelPointPreview();
     bool replaceObject(const QJsonObject &object);
     bool updateText(const QJsonObject &object, const QString &content);
     quint64 previewText(quint64 sourceRevision, const QJsonObject &object, const QString &content);
@@ -120,6 +123,10 @@ signals:
     void sceneSnapshotChanged();
     void meshReady(quint64 requestId, quint64 revision, const QString &hash,
                    cavo::project::MeshAssetPtr mesh, const QString &message);
+    void pointsReady(quint64 requestId, quint64 revision, const QString &hash,
+                     cavo::project::PointAssetPtr points, const QString &message);
+    void pointPreviewReady(quint64 requestId, cavo::project::EngravePreviewPtr preview, const QString &message);
+    void pointPreviewRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
     void projectChanged(qulonglong revision);
     void processingChanged();
     void projectOpened();
@@ -156,6 +163,7 @@ signals:
                         const QString &mimeType, double widthMm, double heightMm);
     void gltfRequested(quint64 requestId, quint64 revision, const QString &path);
     void meshRequested(quint64 requestId, quint64 revision, const QString &hash);
+    void pointsRequested(quint64 requestId, quint64 revision, const QString &hash);
     void camRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
     void exportRequested(quint64 requestId, const QString &destination);
     void importRequested(quint64 requestId, const QString &archive, const QString &root);
@@ -186,8 +194,9 @@ private:
     QString m_workspaceBaseToken;
     QJsonObject m_scene;
     QJsonObject m_scene3dCapabilities;
-    struct MeshRequest { QString root; quint64 revision = 0; QString hash; };
-    QHash<quint64, MeshRequest> m_meshRequests;
+    struct AssetRequest { QString root; quint64 revision = 0; QString hash; };
+    QHash<quint64, AssetRequest> m_assetRequests;
+    QHash<quint64, AssetRequest> m_previewRequests;
     quint64 m_sceneRevision = 0;
     std::uint64_t m_revision = 0;
     int m_undoDepth = 0;

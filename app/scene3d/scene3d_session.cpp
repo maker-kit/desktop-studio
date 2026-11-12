@@ -20,26 +20,49 @@ bool readMatrix(const QJsonArray &values, QMatrix4x4 &matrix)
     return matrix.isAffine() && qIsFinite(matrix.determinant()) && matrix.determinant() != 0;
 }
 
+bool matches(const SceneNode &node, const project::PointAssetPtr &points)
+{
+    return points && node.pointCount == points->positions.size()
+        && node.bounds.value("min").toArray() == QJsonArray{points->authorMinimum[0], points->authorMinimum[1], points->authorMinimum[2]}
+        && node.bounds.value("max").toArray() == QJsonArray{points->authorMaximum[0], points->authorMaximum[1], points->authorMaximum[2]};
+}
+
 } // namespace
 
 Scene3dSession::Scene3dSession(project::ProjectSession *project, QObject *parent)
     : QObject(parent), m_project(project)
 {
+    initializePointPreview();
     connect(project, &project::ProjectSession::sceneSnapshotChanged, this, &Scene3dSession::synchronize);
     connect(project, &project::ProjectSession::projectOpened, this, [this] {
         m_revision = 0;
-        m_pendingMeshes.clear();
+        m_pendingAssets.clear();
         m_meshes.clear();
+        m_points.clear();
         selectNode({});
         synchronize();
     });
     connect(project, &project::ProjectSession::meshReady, this,
         [this](quint64 requestId, quint64 revision, const QString &hash, project::MeshAssetPtr mesh, const QString &message) {
             if (!m_project || revision != m_revision || revision != m_project->revision()
-                || m_pendingMeshes.value(hash) != requestId) return;
-            m_pendingMeshes.remove(hash);
+                || m_pendingAssets.value(hash) != requestId) return;
+            m_pendingAssets.remove(hash);
             if (mesh) m_meshes.insert(hash, std::move(mesh));
             else setError(message);
+            emit geometryChanged();
+            emit loadingChanged();
+        });
+    connect(project, &project::ProjectSession::pointsReady, this,
+        [this](quint64 requestId, quint64 revision, const QString &hash, project::PointAssetPtr points, const QString &message) {
+            if (!m_project || revision != m_revision || revision != m_project->revision()
+                || m_pendingAssets.value(hash) != requestId) return;
+            m_pendingAssets.remove(hash);
+            bool valid = bool(points);
+            for (const auto &node : m_nodes)
+                if (node.assetHash == hash && node.geometryKind == QStringLiteral("pointSet"))
+                    valid = valid && matches(node, points);
+            if (valid) m_points.insert(hash, std::move(points));
+            else setError(message.isEmpty() ? QStringLiteral("点资产数量或边界与工程定义不一致") : message);
             emit geometryChanged();
             emit loadingChanged();
         });
@@ -57,7 +80,8 @@ QVariantList Scene3dSession::nodes() const
     while (!pending.isEmpty()) {
         const auto &node = m_nodes[pending.takeLast()];
         result.append(QVariantMap{{"id", node.id}, {"name", node.name}, {"parentId", node.parentId},
-            {"definitionId", node.definitionId}, {"kind", node.geometryKind}, {"mirrored", node.mirrored}, {"depth", node.depth}});
+            {"definitionId", node.definitionId}, {"kind", node.geometryKind}, {"mirrored", node.mirrored},
+            {"depth", node.depth}, {"pointCount", node.pointCount}});
         const auto descendants = children.value(node.id);
         for (auto it = descendants.crbegin(); it != descendants.crend(); ++it) pending.append(*it);
     }
@@ -75,12 +99,17 @@ void Scene3dSession::synchronize()
 {
     if (!m_project) return;
     if (m_root != m_project->projectRoot()) {
+        invalidatePointPreview();
+        resetPointParameters();
+        emit previewChanged();
         m_root = m_project->projectRoot();
         m_meshes.clear();
+        m_points.clear();
         selectNode({});
     }
+    if (m_revision != m_project->sceneRevision()) invalidatePointPreview();
     m_revision = m_project->sceneRevision();
-    m_pendingMeshes.clear();
+    m_pendingAssets.clear();
     m_nodes.clear();
     m_nodeIndex.clear();
     m_authorTransforms.clear();
@@ -91,7 +120,8 @@ void Scene3dSession::synchronize()
         const auto definition = value.toObject();
         definitions.insert(definition.value("id").toString(), definition);
     }
-    bool valid = space.isEmpty() || (space.value("schemaVersion").toInt() == 1
+    const auto schemaVersion = space.value("schemaVersion").toInt();
+    bool valid = space.isEmpty() || ((schemaVersion == 1 || schemaVersion == 2)
         && space.value("unit").toString() == QStringLiteral("mm")
         && space.value("upAxis").toString() == QStringLiteral("z")
         && space.value("handedness").toString() == QStringLiteral("right"));
@@ -105,6 +135,8 @@ void Scene3dSession::synchronize()
         const auto definition = definitions.value(node.definitionId);
         node.assetHash = definition.value("assetHash").toString();
         node.geometryKind = definition.value("kind").toString();
+        node.pointCount = definition.value("pointCount").toInteger();
+        node.bounds = definition.value("boundsMm").toObject();
         valid = valid && !node.id.isEmpty() && !m_nodeIndex.contains(node.id)
             && (node.definitionId.isEmpty() || definitions.contains(node.definitionId))
             && readMatrix(object.value("localTransform").toArray(), node.local);
@@ -141,15 +173,26 @@ void Scene3dSession::synchronize()
         setError(QStringLiteral("三维场景的坐标、层级或矩阵无效"));
     }
     if (!m_selectedId.isEmpty() && !m_nodeIndex.contains(m_selectedId)) selectNode({});
-    QSet<QString> referenced;
+    QSet<QString> referenced, referencedPoints;
     for (const auto &node : m_nodes)
         if (node.geometryKind == QStringLiteral("mesh") && !node.assetHash.isEmpty()) referenced.insert(node.assetHash);
+        else if (node.geometryKind == QStringLiteral("pointSet") && !node.assetHash.isEmpty()) referencedPoints.insert(node.assetHash);
     for (auto it = m_meshes.begin(); it != m_meshes.end(); )
         if (!referenced.contains(it.key())) it = m_meshes.erase(it);
         else ++it;
+    for (auto it = m_points.begin(); it != m_points.end(); )
+        if (!referencedPoints.contains(it.key())) it = m_points.erase(it);
+        else ++it;
+    for (const auto &node : m_nodes)
+        if (node.geometryKind == "pointSet" && m_points.contains(node.assetHash) && !matches(node, m_points.value(node.assetHash)))
+            m_points.remove(node.assetHash);
     for (const auto &hash : referenced) {
         if (m_meshes.contains(hash)) continue;
-        if (const auto requestId = m_project->requestMesh(hash)) m_pendingMeshes.insert(hash, requestId);
+        if (const auto requestId = m_project->requestMesh(hash)) m_pendingAssets.insert(hash, requestId);
+    }
+    for (const auto &hash : referencedPoints) {
+        if (m_points.contains(hash)) continue;
+        if (const auto requestId = m_project->requestPoints(hash)) m_pendingAssets.insert(hash, requestId);
     }
     emit sceneChanged();
     emit selectedTransformChanged();
@@ -182,7 +225,7 @@ bool Scene3dSession::setLocalTransform(const QString &id, qulonglong sourceRevis
 {
     QMatrix4x4 matrix;
     const auto json = QJsonArray::fromVariantList(values);
-    if (!m_project || m_project->busy() || sourceRevision != m_revision || sourceRevision != m_project->revision()
+    if (!m_project || m_project->busy() || previewLocked() || sourceRevision != m_revision || sourceRevision != m_project->revision()
         || !m_nodeIndex.contains(id) || !readMatrix(json, matrix)) return false;
     if (json == m_authorTransforms.value(id)) return true;
     return m_project->applyCommand(QStringLiteral("set3dNodeTransform"), {{"id", id}, {"localTransform", json}});
@@ -193,7 +236,7 @@ bool Scene3dSession::reparentNode(const QString &id, const QString &parentId, qu
 {
     QMatrix4x4 displayMatrix;
     const auto matrix = QJsonArray::fromVariantList(localTransform);
-    if (!m_project || m_project->busy() || sourceRevision != m_revision || sourceRevision != m_project->revision()
+    if (!m_project || m_project->busy() || previewLocked() || sourceRevision != m_revision || sourceRevision != m_project->revision()
         || !m_nodeIndex.contains(id) || (!parentId.isEmpty() && !m_nodeIndex.contains(parentId))
         || !readMatrix(matrix, displayMatrix)) return false;
     auto ancestor = parentId;

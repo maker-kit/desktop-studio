@@ -6,6 +6,11 @@
 #include "app/scene3d/scene_picking.h"
 
 #include <QDataStream>
+#include <QElapsedTimer>
+#include <QCborArray>
+#include <QCborMap>
+#include <QCborValue>
+#include <QDirIterator>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -65,6 +70,37 @@ QJsonObject snapshotScene(MakerSdkAdapter &adapter)
     return adapter.snapshot().payload.value("scene").toObject();
 }
 
+bool copyGlass(const QString &target)
+{
+    const QString source = QStringLiteral(CAVO_TEST_EXAMPLES_ROOT) + "/glass-engraving";
+    QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const auto path = files.next();
+        const auto destination = target + '/' + QDir(source).relativeFilePath(path);
+        if (!QDir().mkpath(QFileInfo(destination).absolutePath()) || !QFile::copy(path, destination)) return false;
+    }
+    return true;
+}
+
+QJsonObject pointContext(const QJsonObject &scene)
+{
+    const auto definition = scene.value("space3d").toObject().value("definitions").toArray()[0].toObject();
+    return {{"nodeId", "mountain-instance"}, {"assetHash", definition.value("assetHash")},
+        {"materialBoundsMm", QJsonObject{{"min", QJsonArray{-30,-20,0}}, {"max", QJsonArray{30,20,80}}}}, {"marginMm", 1}};
+}
+
+PortResult finishPoints(MakerSdkAdapter &sdk, EngravePreviewPtr &preview)
+{
+    QElapsedTimer timer; timer.start();
+    while (timer.elapsed() < 10000) {
+        auto result = sdk.pollEngravePoints(preview);
+        const auto state = result.payload.value("state").toString();
+        if (!result.ok || (state != "running" && state != "queued")) return result;
+        QTest::qWait(5);
+    }
+    return PortResult::failure("timeout", "Point task timed out");
+}
+
 } // namespace
 
 class Scene3dTests final : public QObject {
@@ -76,7 +112,130 @@ private slots:
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
+    void pointDecoderRejectsInvalidData();
+    void realPointPlanAndRevisionIsolation();
+    void pointSessionCancellationAndInvalidation();
+    void pointPickingFollowsPlaybackAndSlice();
 };
+
+void Scene3dTests::pointDecoderRejectsInvalidData()
+{
+    QString error;
+    for (const auto &data : {QByteArray("x,y,z\n0,0,0\n"), QByteArray("x_mm,y_mm,z_mm\n"),
+         QByteArray("x_mm,y_mm,z_mm\n1,2,nan\n"), QByteArray("x_mm,y_mm,z_mm\n1,2,3,4\n"),
+         QByteArray("x_mm,y_mm,z_mm\n1,2,1e39\n"), QByteArray("x_mm,y_mm,z_mm\n\xff,2,3\n")})
+        QVERIFY(!PointAsset::decode(data, error));
+    const auto points = PointAsset::decode("x_mm,y_mm,z_mm\r\n 1.1234567890123,2,3\n\n-1,4,5\n", error);
+    QVERIFY2(points, qPrintable(error));
+    QCOMPARE(points->positions.size(), 2);
+    QCOMPARE(points->authorMaximum[0], 1.1234567890123);
+    QCOMPARE(points->positions.first().y(), 2.f);
+}
+
+void Scene3dTests::realPointPlanAndRevisionIsolation()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("glass");
+    QVERIFY(copyGlass(root));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    const auto opened = sdk.openProject(root);
+    QVERIFY2(opened.ok, qPrintable(opened.message));
+    const auto revision = opened.payload.value("revision").toInteger();
+    const auto scene = snapshotScene(sdk);
+    auto context = pointContext(scene);
+    QVERIFY(sdk.startEngravePoints(revision, context).ok);
+    EngravePreviewPtr preview;
+    auto polled = finishPoints(sdk, preview);
+    QVERIFY2(polled.ok && preview, qPrintable(polled.message));
+    QCOMPARE(preview->points->positions.size(), 420);
+    QCOMPARE(preview->plan.value("sourceRevision").toInteger(), revision);
+    QCOMPARE(preview->plan.value("physicalMachine"), QJsonValue(false));
+    QCOMPARE(preview->plan.value("validation").toString(), QStringLiteral("virtual-runtime-only"));
+    QCOMPARE(snapshotScene(sdk), scene);
+    QCOMPARE(sdk.snapshot().payload.value("revision").toInteger(), revision);
+    QByteArray csv;
+    QVERIFY(sdk.readAsset(revision, context.value("assetHash").toString(), csv).ok);
+    QString error;
+    const auto source = PointAsset::decode(csv, error);
+    QVERIFY(source);
+    QCOMPARE(preview->points->positions, source->positions);
+
+    auto request = context; request.insert("sourceRevision", revision);
+    auto forgedPlan = preview->plan; forgedPlan.insert("assetHash", "wrong-source");
+    QVERIFY(!EngravePreview::decode("broken-cbor", forgedPlan, request, error));
+    QCborMap header = QCborValue::fromJsonValue(QJsonObject{{"schemaVersion",1},
+        {"planHash",preview->plan.value("planHash")},{"sourceRevision",revision},
+        {"unit","mm"},{"coordinateSystem","right-handed-z-up"},
+        {"boundsMm",preview->plan.value("pointBoundsMm")},{"pointCount",420}}).toMap();
+    QCborMap wrongBatch{{QStringLiteral("batchIndex"), 0}, {QStringLiteral("points"), QCborArray{
+        QCborMap{{QStringLiteral("sourceIndex"), 1}, {QStringLiteral("positionMm"), QCborArray{0,0,5}}}}}};
+    QVERIFY(!EngravePreview::decode(QCborValue(header).toCbor() + QCborValue(wrongBatch).toCbor(), preview->plan, request, error));
+    QVERIFY(sdk.startEngravePoints(revision, context).ok);
+    auto matrix = scene.value("space3d").toObject().value("nodes").toArray()[0].toObject().value("localTransform").toArray();
+    matrix[12] = 1;
+    const auto changed = sdk.applyCommands(revision, {{"edits",QJsonArray{QJsonObject{{"kind","set3dNodeTransform"},{"id","mountain-instance"},{"localTransform",matrix}}}}});
+    QVERIFY2(changed.ok, qPrintable(changed.message));
+    polled = finishPoints(sdk, preview);
+    QVERIFY(!polled.ok); QVERIFY(!preview);
+    QCOMPARE(polled.code, QStringLiteral("stale"));
+    QVERIFY(sdk.saveProject(changed.payload.value("revision").toInteger()).ok);
+    QVERIFY(sdk.openProject(root).ok);
+    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("nodes").toArray()[0].toObject().value("localTransform").toArray(), matrix);
+}
+
+void Scene3dTests::pointSessionCancellationAndInvalidation()
+{
+    QTemporaryDir directory;
+    QVERIFY(copyGlass(directory.filePath("glass")));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(directory.filePath("glass")));
+    QTRY_VERIFY(!project.busy() && scene.hasPoints() && !scene.loading());
+    QVERIFY2(scene.error().isEmpty(), qPrintable(scene.error()));
+    const auto node = scene.renderNodes()[0];
+    QVERIFY(scene.points(node.assetHash));
+    const auto revision = project.revision();
+    QVERIFY(scene.generatePointPreview());
+    scene.returnToPointEditing();
+    QTRY_VERIFY(!project.busy());
+    QVERIFY(!scene.pointPreview()); QCOMPARE(scene.previewState(), QStringLiteral("editing"));
+    QVERIFY(scene.generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QStringLiteral("ready"), 10000);
+    QVERIFY2(scene.pointPreview(), qPrintable(scene.error()));
+    QVERIFY(!scene.setMaterialSize(100,100,100));
+    scene.selectNode(node.id);
+    QVERIFY(!scene.setNodePosition(node.id, revision, 1,2,3));
+    scene.setPointProgress(.25); QCOMPARE(scene.pointProgress(), .25);
+    scene.setSliceEnabled(true); scene.setSliceHeight(17); QCOMPARE(scene.sliceHeight(), 17.);
+    QCOMPARE(project.revision(), revision);
+    auto matrix = scene.selectedTransform(); matrix[12] = 1;
+    QVERIFY(project.applyCommand("set3dNodeTransform", {{"id",node.id},{"localTransform",QJsonArray::fromVariantList(matrix)}}));
+    QTRY_VERIFY(!project.busy() && project.revision() > revision);
+    QVERIFY(!scene.pointPreview()); QVERIFY(!scene.previewLocked());
+    QVERIFY(scene.generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QStringLiteral("ready"), 10000);
+    scene.returnToPointEditing();
+    QVERIFY(scene.setMaterialSize(10,10,10));
+    QVERIFY(scene.generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QStringLiteral("error"), 10000);
+    QVERIFY(!scene.pointPreview()); QVERIFY(!scene.error().isEmpty());
+}
+
+void Scene3dTests::pointPickingFollowsPlaybackAndSlice()
+{
+    using namespace cavo::scene3d;
+    auto asset = std::make_shared<PointAsset>();
+    asset->positions = {{0,0,10},{0,0,20}}; asset->minimum = {0,0,10}; asset->maximum = {0,0,20};
+    RenderScene scene; SceneNode node; node.id = "points"; node.assetHash = "shared";
+    scene.nodes = {node}; scene.points.insert("shared", asset); scene.pointPreview = true;
+    SceneCamera camera; camera.fit({-1,-1,0},{1,1,20},{800,600}); camera.top();
+    scene.progress = 0;
+    QVERIFY(pickMesh(scene,camera,{800,600},{400,300}).isEmpty());
+    scene.progress = 1; scene.sliceEnabled = true; scene.sliceHeight = 5;
+    QVERIFY(pickMesh(scene,camera,{800,600},{400,300}).isEmpty());
+    scene.sliceHeight = 15;
+    QCOMPARE(pickMesh(scene,camera,{800,600},{400,300}),node.id);
+}
 
 void Scene3dTests::frameOwnershipBlocksReuse()
 {

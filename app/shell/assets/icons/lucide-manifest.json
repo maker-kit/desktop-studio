@@ -220,6 +220,13 @@
       "bytes": 344,
       "localPath": "route.svg",
       "localSha256": "0cc17c6bb4dd434614ec7621dec3004c22b0a178e98c42adae3c300dfd334e12"
+    },
+    {
+      "path": "icons/box.svg",
+      "sha256": "511862693d914d2bf1947c9ccc513595f2a256541f5dd4f6f9ac8383cd41ac4f",
+      "bytes": 401,
+      "localPath": "box.svg",
+      "localSha256": "8051b9130e7dd969a66c7f2a6f6d59853cc767fe5b449f5099db823a962453f6"
     }
   ]
 }

@@ -1,0 +1,117 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Cavo.Studio
+
+ColumnLayout {
+    id: root
+    required property AppController controller
+    readonly property var session: controller.scene3d
+    readonly property bool ready: session.previewState === "ready"
+    readonly property bool generating: session.previewState === "generating"
+    signal editRequested()
+    spacing: 0
+
+    StudioScrollView {
+        id: scroll
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        contentWidth: availableWidth
+        ColumnLayout {
+            width: scroll.availableWidth - 28
+            x: 14
+            spacing: 14
+            Item { Layout.preferredHeight: 2 }
+            RowLayout {
+                StudioIcon { name: "box"; color: Theme.accent; width: 24; height: 24 }
+                ColumnLayout {
+                    Text { text: root.session.hasPoints ? "玻璃内雕" : "三维模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+                    Text { text: "预览模式 · 未连接设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                }
+            }
+            Text { visible: root.session.hasPoints; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+            Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: "尺寸与留距用于本次预览，关闭工程后恢复。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+            Text { visible: root.session.hasPoints; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+            Text { visible: root.session.hasPoints; text: "边缘留距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            StudioField {
+                id: marginField
+                property string editRoot: ""
+                property double editRevision: 0
+                property bool pendingEdit: false
+                objectName: "engraveMargin"
+                visible: root.session.hasPoints
+                Layout.fillWidth: true
+                enabled: !root.session.previewLocked && !root.controller.project.busy
+                text: String(root.session.margin)
+                validator: DoubleValidator { bottom: 0; locale: "C" }
+                onActiveFocusChanged: if (activeFocus) {
+                    editRoot = root.controller.project.projectRoot
+                    editRevision = root.session.revision
+                    pendingEdit = false
+                }
+                onTextEdited: pendingEdit = true
+                onEditingFinished: {
+                    if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision)
+                        root.session.margin = Number(text)
+                    pendingEdit = false
+                    text = Qt.binding(function() { return String(root.session.margin) })
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.session.hasPoints ? root.ready ? "全部点已通过材料边界检查" : "生成预览时检查全部点与材料留距。"
+                    : "当前内容是三角网格，需要先导入内雕点集。"
+                color: root.ready ? Theme.success : Theme.textMuted
+                font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
+            }
+            GridLayout {
+                visible: root.ready
+                columns: 2
+                Layout.fillWidth: true
+                rowSpacing: 12
+                Text { text: "预览点数"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                Text { text: root.session.pointPlan.pointCount || ""; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                Text { text: "点序"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                Text { text: "源文件顺序"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+                Text { text: "来源版本"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                Text { text: "r" + (root.session.pointPlan.sourceRevision || ""); color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+            }
+            RowLayout {
+                visible: root.ready
+                Layout.fillWidth: true
+                ActionButton { text: "显示剖切"; selected: root.session.sliceEnabled; compact: true; onClicked: root.session.sliceEnabled = !root.session.sliceEnabled }
+                Item { Layout.fillWidth: true }
+                Text { text: root.session.sliceHeight.toFixed(1) + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            }
+            Slider { objectName: "engraveSlice"; visible: root.ready && root.session.sliceEnabled; Layout.fillWidth: true; from: 0; to: root.session.materialSize[2]; value: root.session.sliceHeight; onMoved: root.session.sliceHeight = value; Accessible.name: "剖切高度" }
+            Text { visible: root.ready; Layout.fillWidth: true; text: "软件点序预览 · 尚未绑定设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: !!root.session.error; Layout.fillWidth: true; text: root.session.error; color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        }
+    }
+    Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+    ColumnLayout {
+        Layout.fillWidth: true
+        Layout.margins: 14
+        ActionButton {
+            objectName: "engraveReturnEdit"
+            visible: root.session.previewLocked
+            text: root.generating ? "取消生成" : "返回编辑"
+            iconName: "arrow-left"
+            Layout.fillWidth: true
+            onClicked: { root.session.returnToPointEditing(); root.editRequested() }
+        }
+        ActionButton {
+            objectName: "generateEngravePreview"
+            visible: !root.session.previewLocked
+            text: "生成内雕预览"
+            iconName: "scan-line"
+            accent: true
+            Layout.fillWidth: true
+            enabled: root.session.hasPoints && !root.controller.project.busy
+            onClicked: root.session.generatePointPreview()
+        }
+        BusyIndicator { visible: root.generating; running: visible; Layout.alignment: Qt.AlignHCenter; implicitWidth: 28; implicitHeight: 28 }
+    }
+}

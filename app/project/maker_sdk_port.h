@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <cstdint>
+#include "app/project/engrave_preview.h"
 
 namespace cavo::project {
 
@@ -107,6 +108,18 @@ public:
     }
     virtual PortResult pollCam() = 0;
     virtual PortResult cancelCam() = 0;
+    virtual PortResult startEngravePoints(std::uint64_t revision, const QJsonObject &context)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(context)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持点集预览"));
+    }
+    virtual PortResult pollEngravePoints(EngravePreviewPtr &preview)
+    {
+        preview.reset();
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持点集预览"));
+    }
+    virtual PortResult cancelEngravePoints() { return PortResult::success(); }
     virtual PortResult startExportArchive(const QString &destination) = 0;
     virtual PortResult startImportArchive(const QString &archive, const QString &root) = 0;
     virtual PortResult pollArchive() = 0;

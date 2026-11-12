@@ -12,7 +12,7 @@
 
 ## 现有 SDK 接线
 
-基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复）。最新已交付 SDK 为 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`，动态库 SHA-256 `b54a377a35037dd8d05ec1ce017189a2ad69151c94f3dd4ea13526575517cb3c`，已用现有 mesh 导入、历史、保存重开与离屏 Main 接线做兼容检查。新增 points task 与 `space3d v2` surface binding 已由 SDK 提供，桌面领域接线仍待完成，不能视为已经可体验。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
+基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复）。最新已交付 SDK 为 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`，动态库 SHA-256 `b54a377a35037dd8d05ec1ce017189a2ad69151c94f3dd4ea13526575517cb3c`，已通过 mesh、points、历史、保存重开和离屏 Main 检查。新增 points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v2` 可读取，surface binding 编辑仍待完成。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
 
 | 能力 | 桌面消费方式 | 当前状态 |
 | --- | --- | --- |
@@ -34,7 +34,7 @@
 
 三维视口共用相机、GPU 几何、稳定 ID 拾取、高亮和变换操作柄。三角网格和点集使用明确不同的渲染拓扑。空间/体积检查消费 SDK 世界 bounds/诊断；不得把屏幕投影当几何判断。
 
-先前独立真实窗口探针已证实 WindowContainer 抢占原位置 QML 浮层输入，因此放弃该路径。此前原生纹理合成探针曾覆盖同 device、独立 queue、多帧复用与浮层点击，但这些结果不能代替产品集成 GPU 验证。当前产品源码已接中央 SceneViewport、网格缓存、拾取、高亮、相机及右侧编辑，并通过构建与离屏 Main/SDK 检查；实际 GPU 产品渲染仍未验证。透明玻璃、点集、gizmo 与两个场景的领域 UI 仍未完成。
+先前独立真实窗口探针已证实 WindowContainer 抢占原位置 QML 浮层输入，因此放弃该路径。此前原生纹理合成探针曾覆盖同 device、独立 queue、多帧复用与浮层点击，但这些结果不能代替产品集成 GPU 验证。当前产品源码已接中央 SceneViewport、网格/点缓存、拾取、高亮、相机、透明材料体及玻璃预览 UI，并通过构建与离屏 Main/SDK 检查；实际 GPU 产品渲染仍未验证。gizmo 和桌子领域 UI 仍待完成。
 
 ## 单板榫卯桌
 
@@ -48,13 +48,17 @@
 
 预览必须来自 SDK 作者坐标模拟计划，锁定源 revision、资产 hash、材料/参数和 planHash；点阵、剖切和点序消费同一个计划。返回编辑显式失效，切换右侧 Tab 不解锁。软件产物固定 physicalMachine:false，物理协议/校准未验证不阻塞软件能力，也不开放真实设备执行。
 
+当前桌面已消费真实 `maker_project_start_engrave_points`，取消经 worker 定时轮询与 queued slot 处理。结果校验 root/revision/node/asset/material/留距以及 poll、plan、CBOR header 的 planHash/sourceRevision/count，拒绝 stale、缺批、错序和错误边界。每批最多 2048 点，原生不可变 C++ 缓存保留源序，大点数组不进 QML。Filament 使用 POINTS，播放只改变同一计划的索引范围，剖切使用同一 world-mm 点流。实际 GPU 点大小、透明合成和产品视觉仍未验证。
+
+`example/proj/glass-engraving` 保留原有 420 点坐标及顺序，迁移为 `x_mm,y_mm,z_mm` CSV，并修正精确 double bounds 和资产 hash；通用 editable 范例入口打开独立工程。当前 SDK 尚未提供材料/留距持久化 edit，尺寸与留距仅为会话预览参数，界面显式告知关闭工程后恢复，不能宣称这两个参数随工程保存。节点作者变换仍走 SDK 保存与历史；不通过改写 extensions 或旁路文件伪造持久化。
+
 ## 跨仓缺口与实施顺序
 
 SDK 已交付的领域接缝与桌面待办：
 
-1. SDK 已提供单板桌参数→五件带榫槽的名义板件/mesh/2D轮廓、稳定对应 ID 与独立排版姿态；桌面需接参数编辑、部件视图与真实范例，应用不承担板件生成算法。
+1. SDK Rust 内部已提供单板桌参数→五件带榫槽的名义板件/mesh/2D轮廓、稳定对应 ID 与独立排版姿态，但 c6f1b2c 未导出家具生成 C ABI。桌面参数重生成需宿主入口，部件视图、真实范例及绑定可独立推进，应用不承担板件生成算法。
 2. 单板排版边界/间距诊断与同源切割计划/预览；当前激光 2D CAM 不能宣称为 18 mm 板材铣削计划。
-3. SDK 已提供 CSV 点资产 reader 与 `maker_project_start_engrave_points`，返回冻结 revision/planHash 的 world-mm CBOR Sequence 预览；桌面需接不可变点缓存、Filament 点拓扑、玻璃材料体/余量及点序播放。现有 mesh reader 不等于内雕计划，旧 `CAVOPTS` 范例需通过正式 SDK 格式更新。
+3. SDK 已提供 CSV 点资产 reader 与 `maker_project_start_engrave_points`，返回冻结 revision/planHash 的 world-mm CBOR Sequence 预览；桌面已接不可变点缓存、Filament 点拓扑、玻璃材料体/余量及同源点序播放。实际 GPU 效果仍未验证。原范例是旧 `x,y,z` CSV（不是 CAVOPTS），现已迁移并通过真实 open/save/check。
 4. 删除/替换三维节点/定义与导入撤销所需反向事务。当前节点变换/重挂可以先接，缺失删除不能用隐藏冒充。
 5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面需支持 space3d v2、表面二维编辑、SDK frame 映射和同源预览，不将它混为 18 mm 板材加工。
 

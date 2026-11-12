@@ -40,6 +40,9 @@ public:
     PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data) override;
     PortResult pollCam() override;
     PortResult cancelCam() override;
+    PortResult startEngravePoints(std::uint64_t revision, const QJsonObject &context) override;
+    PortResult pollEngravePoints(EngravePreviewPtr &preview) override;
+    PortResult cancelEngravePoints() override;
     PortResult startExportArchive(const QString &destination) override;
     PortResult startImportArchive(const QString &archive, const QString &root) override;
     PortResult pollArchive() override;
@@ -99,11 +102,12 @@ private:
     maker_sdk *m_sdk = nullptr;
     maker_project *m_project = nullptr;
     maker_task *m_task = nullptr;
-    enum class TaskKind { None, Json, Cam, ExportArchive, ImportArchive };
+    enum class TaskKind { None, Json, Cam, EngravePoints, ExportArchive, ImportArchive };
     TaskKind m_taskKind = TaskKind::None;
     QString m_taskPath;
     QString m_importRoot;
     QString m_projectRoot;
+    QJsonObject m_pointRequest;
     QJsonObject m_capabilities;
     struct HistoryEntry {
         bool refresh = false;
@@ -134,6 +138,7 @@ private:
     ProjectRequestFn m_projectSave = nullptr;
     ProjectRequestFn m_projectCheckout = nullptr;
     ProjectStartTaskFn m_startCam = nullptr;
+    ProjectStartTaskFn m_startEngravePoints = nullptr;
     ProjectStartTaskFn m_startShapeText = nullptr;
     ProjectStartDataTaskFn m_startImportAsset = nullptr;
     ProjectStartDataTaskFn m_startSetCover = nullptr;

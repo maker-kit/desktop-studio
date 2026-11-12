@@ -82,13 +82,16 @@ if(CAVO_FILAMENT_ROOT)
     if(NOT matc_result EQUAL 0 OR NOT material_version STREQUAL "80")
         message(FATAL_ERROR "Filament 1.80.0 matc is required")
     endif()
-    set(CAVO_SURFACE_MATERIAL "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d/surface.filamat")
-    add_custom_command(OUTPUT "${CAVO_SURFACE_MATERIAL}"
+    foreach(material_name IN ITEMS surface points glass)
+        set(material_output "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d/${material_name}.filamat")
+        add_custom_command(OUTPUT "${material_output}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d"
-        COMMAND "${CAVO_FILAMENT_ROOT}/bin/matc" -a metal -p desktop -o "${CAVO_SURFACE_MATERIAL}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/app/scene3d/materials/surface.mat"
-        DEPENDS app/scene3d/materials/surface.mat "${CAVO_FILAMENT_ROOT}/bin/matc" VERBATIM)
-    set_source_files_properties("${CAVO_SURFACE_MATERIAL}" PROPERTIES GENERATED TRUE)
+        COMMAND "${CAVO_FILAMENT_ROOT}/bin/matc" -a metal -p desktop -o "${material_output}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/app/scene3d/materials/${material_name}.mat"
+        DEPENDS "app/scene3d/materials/${material_name}.mat" "${CAVO_FILAMENT_ROOT}/bin/matc" VERBATIM)
+        set_source_files_properties("${material_output}" PROPERTIES GENERATED TRUE)
+        list(APPEND CAVO_SCENE_MATERIALS "${material_output}")
+    endforeach()
 endif()
 
 function(cavo_link_filament target)
@@ -101,7 +104,7 @@ function(cavo_link_filament target)
             "-framework Foundation" "-framework IOKit" "-framework OpenGL" z)
         target_link_options(${target} PRIVATE "-Wl,-dead_strip" "-Wl,-map,${CMAKE_CURRENT_BINARY_DIR}/filament-link.map")
         qt_add_resources(${target} "scene3d-materials" PREFIX "/scene3d"
-            BASE "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d" FILES "${CAVO_SURFACE_MATERIAL}")
+            BASE "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d" FILES ${CAVO_SCENE_MATERIALS})
     else()
         target_sources(${target} PRIVATE app/scene3d/scene_renderer_stub.cpp)
     endif()

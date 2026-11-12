@@ -48,6 +48,8 @@ void SceneViewport::setSession(Scene3dSession *session)
     if (session) {
         connect(session, &Scene3dSession::geometryChanged, this, &SceneViewport::synchronize);
         connect(session, &Scene3dSession::selectionChanged, this, &SceneViewport::synchronize);
+        connect(session, &Scene3dSession::previewChanged, this, &SceneViewport::synchronize);
+        connect(session, &Scene3dSession::playbackChanged, this, &SceneViewport::synchronize);
         connect(session, &QObject::destroyed, this, &SceneViewport::synchronize);
     }
     m_fitPending = true;
@@ -61,15 +63,45 @@ void SceneViewport::synchronize()
     if (m_sourceRoot != root || m_sourceRevision != revision) { m_frame.reset(); update(); }
     if (m_sourceRoot != root) m_fitPending = true;
     m_sourceRoot = root; m_sourceRevision = revision;
-    const bool emptyBefore = m_scene.meshes.isEmpty();
+    const bool emptyBefore = m_scene.meshes.isEmpty() && m_scene.points.isEmpty();
     m_scene = {};
     if (m_session) {
         m_scene.nodes = m_session->renderNodes();
         m_scene.selectedId = m_session->selectedNodeId();
         for (const auto &node : m_scene.nodes)
             if (const auto mesh = m_session->mesh(node.assetHash)) m_scene.meshes.insert(node.assetHash, mesh);
+            else if (const auto points = m_session->points(node.assetHash)) m_scene.points.insert(node.assetHash, points);
+        if (const auto preview = m_session->pointPreview()) {
+            m_scene.pointPreview = true;
+            m_scene.progress = m_session->pointProgress();
+            m_scene.sliceHeight = m_session->sliceHeight();
+            m_scene.sliceEnabled = m_session->sliceEnabled();
+            m_scene.points.clear();
+            for (auto &node : m_scene.nodes) {
+                if (node.id != preview->plan.value("sourceNodeId").toString()) continue;
+                node.assetHash = preview->plan.value("planHash").toString();
+                node.world.setToIdentity();
+                m_scene.points.insert(node.assetHash, preview->points);
+            }
+        }
+        if (m_session->hasPoints() && m_showMaterial) {
+            const auto size = m_session->materialSize();
+            const float x = size[0].toFloat() / 2, y = size[1].toFloat() / 2, z = size[2].toFloat();
+            auto box = std::make_shared<project::MeshAsset>();
+            box->minimum = {-x, -y, 0}; box->maximum = {x, y, z};
+            for (int corner = 0; corner < 8; ++corner)
+                box->positions.append({corner & 1 ? x : -x, corner & 2 ? y : -y, corner & 4 ? z : 0});
+            box->indices = {0,2,1,1,2,3,4,5,6,5,7,6,0,1,4,1,5,4,2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,3,7,5};
+            const auto key = QStringLiteral("material:%1:%2:%3").arg(x, 0, 'g', 9).arg(y, 0, 'g', 9).arg(z, 0, 'g', 9);
+            SceneNode material; material.id = "@material-volume"; material.assetHash = key; material.geometryKind = "materialVolume";
+            m_scene.nodes.append(material); m_scene.meshes.insert(key, box);
+            auto edges = std::make_shared<project::MeshAsset>(*box);
+            edges->indices = {0,1,1,3,3,2,2,0,4,5,5,7,7,6,6,4,0,4,1,5,2,6,3,7};
+            material.id = "@material-edges"; material.assetHash = key + ":edges"; material.geometryKind = "materialEdges";
+            m_scene.nodes.append(material); m_scene.meshes.insert(material.assetHash, edges);
+        }
     }
-    if ((m_fitPending || emptyBefore) && !m_scene.meshes.isEmpty()) { fit(); m_fitPending = false; }
+    if ((m_fitPending || emptyBefore) && (!m_scene.meshes.isEmpty() || !m_scene.points.isEmpty())) { fit(); m_fitPending = false; }
     if (m_renderer) m_renderer->synchronize(m_scene);
     refreshStatus();
     requestFrame();
@@ -78,16 +110,17 @@ void SceneViewport::synchronize()
 void SceneViewport::setStatus(const QString &status) { if (m_status != status) { m_status = status; emit statusChanged(); } }
 void SceneViewport::refreshStatus()
 {
-    if (m_scene.meshes.isEmpty()) {
+    if (m_scene.meshes.isEmpty() && m_scene.points.isEmpty()) {
         const bool points = std::any_of(m_scene.nodes.cbegin(), m_scene.nodes.cend(), [](const auto &node) {
             return node.geometryKind == QStringLiteral("pointSet");
         });
-        setStatus(points ? QStringLiteral("点集预览尚未就绪") : QStringLiteral("尚未放入模型"));
+        setStatus(points ? QStringLiteral("正在读取点集…") : QStringLiteral("尚未放入模型"));
     } else {
         setStatus(m_rendererError);
     }
 }
 void SceneViewport::setBackgroundColor(const QColor &color) { if (m_background != color) { m_background = color; emit backgroundColorChanged(); requestFrame(); } }
+void SceneViewport::setShowMaterial(bool value) { if (m_showMaterial != value) { m_showMaterial = value; synchronize(); emit showMaterialChanged(); } }
 void SceneViewport::requestFrame() { ++m_generation; m_requested = true; m_poll.start(); }
 void SceneViewport::fit() { QVector3D low, high; if (sceneBounds(m_scene, low, high)) m_camera.fit(low, high, size().toSize()); requestFrame(); }
 void SceneViewport::setView(const QString &name) { if (name == "top") m_camera.top(); else if (name == "front") m_camera.front(); else m_camera.isometric(); requestFrame(); }
@@ -98,7 +131,7 @@ void SceneViewport::geometryChange(const QRectF &next, const QRectF &previous) {
 void SceneViewport::advance()
 {
     const bool active = window() && window()->isVisible() && isVisible() && width() > 0 && height() > 0;
-    if (!m_rendererAttempted && active && !m_scene.meshes.isEmpty()) {
+    if (!m_rendererAttempted && active && (!m_scene.meshes.isEmpty() || !m_scene.points.isEmpty())) {
         m_rendererAttempted = true;
         QString error;
         m_renderer = SceneRenderer::create(error);

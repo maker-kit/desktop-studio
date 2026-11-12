@@ -73,7 +73,10 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_cover.cpp
     app/project/maker_sdk_scene3d.cpp
     app/project/geometry_asset.cpp
+    app/project/engrave_preview.cpp
+    app/project/maker_sdk_engrave.cpp
     app/scene3d/scene3d_session.cpp
+    app/scene3d/scene3d_engrave.cpp
     app/scene3d/scene_camera.cpp
     app/scene3d/scene_viewport.cpp
     app/scene3d/scene_viewport.h
@@ -130,6 +133,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ObjectInspector.qml
         app/shell/qml/ProcessInspector.qml
         app/shell/qml/SceneInspector.qml
+        app/shell/qml/SceneProcessInspector.qml
         app/shell/qml/ActionButton.qml
         app/shell/qml/StudioIcon.qml
         app/shell/qml/StudioComboBox.qml
@@ -147,6 +151,7 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/arrow-up.svg
         app/shell/assets/icons/arrow-up-right.svg
         app/shell/assets/icons/camera.svg
+        app/shell/assets/icons/box.svg
         app/shell/assets/icons/ellipsis-vertical.svg
         app/shell/assets/icons/ellipsis.svg
         app/shell/assets/icons/lock-keyhole.svg

@@ -6,6 +6,7 @@
 #include <QVector>
 #include <QVector3D>
 #include <memory>
+#include <array>
 
 namespace cavo::project {
 
@@ -19,6 +20,16 @@ struct MeshAsset {
 
 using MeshAssetPtr = std::shared_ptr<const MeshAsset>;
 
+struct PointAsset {
+    QVector<QVector3D> positions;
+    QVector3D minimum, maximum;
+    std::array<double, 3> authorMinimum{}, authorMaximum{};
+    static std::shared_ptr<const PointAsset> decode(const QByteArray &bytes, QString &error);
+};
+
+using PointAssetPtr = std::shared_ptr<const PointAsset>;
+
 } // namespace cavo::project
 
 Q_DECLARE_METATYPE(cavo::project::MeshAssetPtr)
+Q_DECLARE_METATYPE(cavo::project::PointAssetPtr)

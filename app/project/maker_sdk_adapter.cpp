@@ -842,6 +842,7 @@ bool MakerSdkAdapter::load()
     resolve(m_library, "maker_sdk_capabilities", m_sdkCapabilities);
     resolve(m_library, "maker_project_start_import_gltf", m_startImportGltf);
     resolve(m_library, "maker_project_open_asset_reader", m_openAssetReader);
+    resolve(m_library, "maker_project_start_engrave_points", m_startEngravePoints);
     return true;
 }
 

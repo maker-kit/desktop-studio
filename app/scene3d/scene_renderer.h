@@ -27,7 +27,12 @@ struct SceneFrame {
 struct RenderScene {
     QVector<SceneNode> nodes;
     QHash<QString, project::MeshAssetPtr> meshes;
+    QHash<QString, project::PointAssetPtr> points;
     QString selectedId;
+    bool pointPreview = false;
+    qreal progress = 1;
+    qreal sliceHeight = 0;
+    bool sliceEnabled = false;
 };
 
 class SceneRenderer {

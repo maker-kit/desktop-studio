@@ -63,6 +63,7 @@ ApplicationWindow {
                                          && app.device.jobPhase !== "loaded"
                                          && app.device.jobPhase !== "running"
     readonly property bool editingEnabled: camEditable && !app.workflowBusy && !app.project.busy
+                                          && (!has3dScene || !app.scene3d.previewLocked)
     readonly property string selectedDimensions: {
         if (!selectedObject)
             return "未选择对象"
@@ -936,6 +937,18 @@ ApplicationWindow {
                                 ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; enabled: window.editingEnabled && app.project.canRedo; onClicked: app.project.redo() }
                                 ActionButton { text: "整体"; selected: !app.scene3d.selectedNodeId; compact: true; onClicked: app.scene3d.selectNode("") }
                                 ActionButton { text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
+                                ActionButton { visible: app.scene3d.hasPoints; text: "玻璃体"; iconName: "box"; compact: true; selected: sceneViewport.showMaterial; onClicked: sceneViewport.showMaterial = !sceneViewport.showMaterial }
+                            }
+                            RowLayout {
+                                visible: window.has3dScene && app.scene3d.previewState === "ready"
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 52
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.min(380, parent.width - 32)
+                                z: 5
+                                ActionButton { objectName: "engravePlay"; text: app.scene3d.playing ? "暂停" : "播放"; compact: true; onClicked: app.scene3d.playing = !app.scene3d.playing }
+                                Slider { objectName: "engraveProgress"; Layout.fillWidth: true; from: 0; to: 1; value: app.scene3d.pointProgress; onMoved: { app.scene3d.playing = false; app.scene3d.pointProgress = value } Accessible.name: "点序预览位置" }
+                                Text { text: Math.round(app.scene3d.pointProgress * 100) + "%"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                             }
                             RowLayout {
                                 visible: window.has3dScene
@@ -1146,16 +1159,12 @@ ApplicationWindow {
                             editable: window.editingEnabled
                             onImportModelRequested: modelDialog.open()
                         }
-                        Text {
+                        SceneProcessInspector {
                             visible: window.has3dScene && window.inspectorTab === "process"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.margins: 14
-                            text: "此工程的三维加工预览尚未就绪"
-                            color: Theme.textMuted
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 12
-                            wrapMode: Text.WordWrap
+                            controller: app
+                            onEditRequested: window.inspectorTab = "edit"
                         }
                     }
                 }

@@ -24,6 +24,15 @@ void MakerSdkWorker::readMesh(quint64 requestId, quint64 revision, const QString
     emit meshReady(requestId, revision, hash, mesh, error);
 }
 
+void MakerSdkWorker::readPoints(quint64 requestId, quint64 revision, const QString &hash)
+{
+    QByteArray data;
+    const auto result = m_port->readAsset(revision, hash, data);
+    QString error = result.message;
+    auto points = result.ok ? PointAsset::decode(data, error) : PointAssetPtr{};
+    emit pointsReady(requestId, revision, hash, points, error);
+}
+
 void MakerSdkWorker::createNewProject(quint64 requestId, const QString &parentDirectory,
                                      const QString &name)
 {
@@ -69,6 +78,9 @@ MakerSdkWorker::MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *pare
     m_camTimer = new QTimer(this);
     m_camTimer->setInterval(30);
     connect(m_camTimer, &QTimer::timeout, this, &MakerSdkWorker::pollCam);
+    m_pointsTimer = new QTimer(this);
+    m_pointsTimer->setInterval(30);
+    connect(m_pointsTimer, &QTimer::timeout, this, &MakerSdkWorker::pollPoints);
     m_archiveTimer = new QTimer(this);
     m_archiveTimer->setInterval(30);
     connect(m_archiveTimer, &QTimer::timeout, this, &MakerSdkWorker::pollArchive);
@@ -235,6 +247,8 @@ void MakerSdkWorker::cancelArchive()
 
 void MakerSdkWorker::shutdown()
 {
+    m_pointsTimer->stop();
+    if (m_pointsRequestId) m_port->cancelEngravePoints();
     m_camTimer->stop();
     m_archiveTimer->stop();
     if (m_camRequestId)
@@ -242,6 +256,40 @@ void MakerSdkWorker::shutdown()
     if (m_archiveRequestId)
         m_port->cancelArchive();
     m_port.reset();
+}
+
+void MakerSdkWorker::generatePoints(quint64 requestId, quint64 revision, const QJsonObject &context)
+{
+    if (m_pointsRequestId) {
+        emit pointPreviewReady(requestId, {}, QStringLiteral("已有点集任务正在运行"));
+        return;
+    }
+    const auto result = m_port->startEngravePoints(revision, context);
+    if (!result.ok) { emit pointPreviewReady(requestId, {}, result.message); return; }
+    m_pointsRequestId = requestId;
+    m_pointsCancelled = false;
+    m_pointsTimer->start();
+}
+
+void MakerSdkWorker::cancelPoints()
+{
+    if (!m_pointsRequestId) return;
+    m_pointsCancelled = true;
+    m_port->cancelEngravePoints();
+}
+
+void MakerSdkWorker::pollPoints()
+{
+    EngravePreviewPtr preview;
+    const auto result = m_port->pollEngravePoints(preview);
+    const auto state = result.payload.value("state").toString();
+    if (result.ok && (state == "running" || state == "queued")) return;
+    m_pointsTimer->stop();
+    const auto requestId = std::exchange(m_pointsRequestId, 0);
+    QString error = result.message;
+    if (m_pointsCancelled) { preview.reset(); error = QStringLiteral("点预览已取消"); }
+    else if (!preview && error.isEmpty()) error = result.payload.value("error").toString(state);
+    emit pointPreviewReady(requestId, std::move(preview), error);
 }
 
 void MakerSdkWorker::pollCam()

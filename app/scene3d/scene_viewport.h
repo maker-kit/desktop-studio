@@ -13,6 +13,7 @@ class SceneViewport : public QQuickItem {
     Q_PROPERTY(Scene3dSession *session READ session WRITE setSession NOTIFY sessionChanged)
     Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor NOTIFY backgroundColorChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool showMaterial READ showMaterial WRITE setShowMaterial NOTIFY showMaterialChanged)
 public:
     explicit SceneViewport(QQuickItem *parent = nullptr);
     ~SceneViewport() override;
@@ -21,6 +22,8 @@ public:
     QColor backgroundColor() const { return m_background; }
     void setBackgroundColor(const QColor &color);
     QString status() const { return m_status; }
+    bool showMaterial() const { return m_showMaterial; }
+    void setShowMaterial(bool value);
     Q_INVOKABLE void fit();
     Q_INVOKABLE void setView(const QString &name);
     Q_INVOKABLE void zoom(qreal steps);
@@ -31,6 +34,7 @@ signals:
     void sessionChanged();
     void backgroundColorChanged();
     void statusChanged();
+    void showMaterialChanged();
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
@@ -62,6 +66,7 @@ private:
     quint64 m_generation = 1;
     bool m_requested = true, m_fitPending = true, m_rendererAttempted = false;
     QPointF m_press, m_last;
+    bool m_showMaterial = true;
 };
 
 } // namespace cavo::scene3d

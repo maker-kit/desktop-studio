@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/project/geometry_asset.h"
+#include "app/project/engrave_preview.h"
 
 #include <QHash>
 #include <QJsonObject>
@@ -9,6 +10,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QVariantList>
+#include <QTimer>
 
 namespace cavo::project { class ProjectSession; }
 
@@ -18,6 +20,8 @@ struct SceneNode {
     QString id, name, parentId, definitionId, assetHash, geometryKind;
     QMatrix4x4 local, world;
     int depth = 0;
+    qint64 pointCount = 0;
+    QJsonObject bounds;
     bool mirrored = false;
 };
 
@@ -29,18 +33,48 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(qulonglong revision READ revision NOTIFY sceneChanged)
     Q_PROPERTY(QVariantList selectedTransform READ selectedTransform NOTIFY selectedTransformChanged)
+    Q_PROPERTY(bool hasPoints READ hasPoints NOTIFY sceneChanged)
+    Q_PROPERTY(QVariantList materialSize READ materialSize NOTIFY previewChanged)
+    Q_PROPERTY(qreal margin READ margin WRITE setMargin NOTIFY previewChanged)
+    Q_PROPERTY(QString previewState READ previewState NOTIFY previewChanged)
+    Q_PROPERTY(bool previewLocked READ previewLocked NOTIFY previewChanged)
+    Q_PROPERTY(QVariantMap pointPlan READ pointPlan NOTIFY previewChanged)
+    Q_PROPERTY(qreal pointProgress READ pointProgress WRITE setPointProgress NOTIFY playbackChanged)
+    Q_PROPERTY(qreal sliceHeight READ sliceHeight WRITE setSliceHeight NOTIFY playbackChanged)
+    Q_PROPERTY(bool sliceEnabled READ sliceEnabled WRITE setSliceEnabled NOTIFY playbackChanged)
+    Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY playbackChanged)
 
 public:
     explicit Scene3dSession(project::ProjectSession *project, QObject *parent = nullptr);
     QVariantList nodes() const;
     const QVector<SceneNode> &renderNodes() const { return m_nodes; }
     project::MeshAssetPtr mesh(const QString &hash) const { return m_meshes.value(hash); }
+    project::PointAssetPtr points(const QString &hash) const { return m_points.value(hash); }
     QString selectedNodeId() const { return m_selectedId; }
     QString error() const { return m_error; }
-    bool loading() const { return !m_pendingMeshes.isEmpty(); }
+    bool loading() const { return !m_pendingAssets.isEmpty(); }
     quint64 revision() const { return m_revision; }
     QString projectRoot() const { return m_root; }
     QVariantList selectedTransform() const;
+    bool hasPoints() const;
+    QVariantList materialSize() const { return m_materialSize; }
+    qreal margin() const { return m_margin; }
+    void setMargin(qreal value);
+    QString previewState() const { return m_previewState; }
+    bool previewLocked() const { return m_previewState == "ready" || m_previewState == "generating"; }
+    QVariantMap pointPlan() const { return m_preview ? m_preview->plan.toVariantMap() : QVariantMap{}; }
+    project::EngravePreviewPtr pointPreview() const { return m_preview; }
+    qreal pointProgress() const { return m_pointProgress; }
+    void setPointProgress(qreal value);
+    qreal sliceHeight() const { return m_sliceHeight; }
+    void setSliceHeight(qreal value);
+    bool sliceEnabled() const { return m_sliceEnabled; }
+    void setSliceEnabled(bool value);
+    bool playing() const { return m_playTimer.isActive(); }
+    void setPlaying(bool value);
+    Q_INVOKABLE bool setMaterialSize(qreal x, qreal y, qreal z);
+    Q_INVOKABLE bool generatePointPreview();
+    Q_INVOKABLE void returnToPointEditing();
     Q_INVOKABLE bool setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
 
     Q_INVOKABLE void selectNode(const QString &id);
@@ -55,10 +89,15 @@ signals:
     void loadingChanged();
     void errorChanged();
     void selectedTransformChanged();
+    void previewChanged();
+    void playbackChanged();
 
 private:
     void synchronize();
     void setError(const QString &error);
+    void invalidatePointPreview();
+    void initializePointPreview();
+    void resetPointParameters();
     QPointer<project::ProjectSession> m_project;
     QString m_root, m_selectedId, m_error;
     quint64 m_revision = 0;
@@ -66,7 +105,15 @@ private:
     QHash<QString, qsizetype> m_nodeIndex;
     QHash<QString, QJsonArray> m_authorTransforms;
     QHash<QString, project::MeshAssetPtr> m_meshes;
-    QHash<QString, quint64> m_pendingMeshes;
+    QHash<QString, project::PointAssetPtr> m_points;
+    QHash<QString, quint64> m_pendingAssets;
+    project::EngravePreviewPtr m_preview;
+    quint64 m_previewRequest = 0;
+    QString m_previewState = "editing";
+    QVariantList m_materialSize{60., 40., 80.};
+    qreal m_margin = 1, m_pointProgress = 1, m_sliceHeight = 80;
+    bool m_sliceEnabled = false;
+    QTimer m_playTimer;
 };
 
 } // namespace cavo::scene3d

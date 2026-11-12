@@ -36,12 +36,30 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
     connect(this, &ProjectSession::gltfRequested, m_worker, &MakerSdkWorker::importGltf);
     connect(this, &ProjectSession::meshRequested, m_worker, &MakerSdkWorker::readMesh);
+    connect(this, &ProjectSession::pointsRequested, m_worker, &MakerSdkWorker::readPoints);
+    connect(this, &ProjectSession::pointPreviewRequested, m_worker, &MakerSdkWorker::generatePoints);
+    connect(m_worker, &MakerSdkWorker::pointPreviewReady, this,
+        [this](quint64 requestId, EngravePreviewPtr preview, const QString &message) {
+            const auto request = m_previewRequests.take(requestId);
+            m_pendingKinds.remove(requestId);
+            emit busyChanged();
+            const bool current = request.root == m_projectRoot && request.revision == m_revision;
+            emit pointPreviewReady(requestId, current ? preview : EngravePreviewPtr{},
+                current ? message : QStringLiteral("源工程已变化，请重新生成点预览"));
+        });
     connect(m_worker, &MakerSdkWorker::meshReady, this,
         [this](quint64 requestId, quint64 revision, const QString &hash, MeshAssetPtr mesh, const QString &message) {
-            const auto request = m_meshRequests.take(requestId);
+            const auto request = m_assetRequests.take(requestId);
             if (request.root != m_projectRoot || request.revision != m_revision
                 || revision != request.revision || hash != request.hash) return;
             emit meshReady(requestId, revision, hash, mesh, message);
+        });
+    connect(m_worker, &MakerSdkWorker::pointsReady, this,
+        [this](quint64 requestId, quint64 revision, const QString &hash, PointAssetPtr points, const QString &message) {
+            const auto request = m_assetRequests.take(requestId);
+            if (request.root != m_projectRoot || request.revision != m_revision
+                || revision != request.revision || hash != request.hash) return;
+            emit pointsReady(requestId, revision, hash, points, message);
         });
     connect(this, &ProjectSession::camRequested, m_worker, &MakerSdkWorker::generateCam);
     connect(this, &ProjectSession::exportRequested, m_worker, &MakerSdkWorker::exportArchive);
@@ -128,8 +146,31 @@ quint64 ProjectSession::requestMesh(const QString &hash)
 {
     if (!m_sdkAvailable || !m_revision || m_sceneRevision != m_revision || hash.isEmpty()) return 0;
     const auto requestId = ++m_nextRequestId;
-    m_meshRequests.insert(requestId, {m_projectRoot, m_revision, hash});
+    m_assetRequests.insert(requestId, {m_projectRoot, m_revision, hash});
     emit meshRequested(requestId, m_revision, hash);
+    return requestId;
+}
+
+quint64 ProjectSession::requestPointPreview(const QJsonObject &context)
+{
+    if (!m_sdkAvailable || !m_revision || m_sceneRevision != m_revision || busy()) return 0;
+    const auto requestId = beginOperation(QStringLiteral("points.preview"));
+    m_previewRequests.insert(requestId, {m_projectRoot, m_revision, context.value("assetHash").toString()});
+    emit pointPreviewRequested(requestId, m_revision, context);
+    return requestId;
+}
+
+void ProjectSession::cancelPointPreview()
+{
+    QMetaObject::invokeMethod(m_worker, &MakerSdkWorker::cancelPoints, Qt::QueuedConnection);
+}
+
+quint64 ProjectSession::requestPoints(const QString &hash)
+{
+    if (!m_sdkAvailable || !m_revision || m_sceneRevision != m_revision || hash.isEmpty()) return 0;
+    const auto requestId = ++m_nextRequestId;
+    m_assetRequests.insert(requestId, {m_projectRoot, m_revision, hash});
+    emit pointsRequested(requestId, m_revision, hash);
     return requestId;
 }
 
@@ -570,7 +611,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
         m_sceneRevision = 0;
-        m_meshRequests.clear();
+        m_assetRequests.clear();
         m_undoDepth = 0;
         m_redoDepth = 0;
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
@@ -728,7 +769,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         acceptMetadata(payload);
         m_revision = payload.value(QStringLiteral("revision")).toInteger(1);
         m_sceneRevision = 0;
-        m_meshRequests.clear();
+        m_assetRequests.clear();
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(false);
         m_undoDepth = 0;
         m_redoDepth = 0;

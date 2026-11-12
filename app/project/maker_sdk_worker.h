@@ -37,8 +37,11 @@ public slots:
                      const QString &mimeType, double widthMm, double heightMm);
     void importGltf(quint64 requestId, quint64 revision, const QString &path);
     void readMesh(quint64 requestId, quint64 revision, const QString &hash);
+    void readPoints(quint64 requestId, quint64 revision, const QString &hash);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);
     void cancelCam();
+    void generatePoints(quint64 requestId, quint64 revision, const QJsonObject &context);
+    void cancelPoints();
     void exportArchive(quint64 requestId, const QString &destination);
     void importArchive(quint64 requestId, const QString &archive, const QString &root);
     void cancelArchive();
@@ -48,11 +51,15 @@ signals:
     void operationFinished(quint64 requestId, const QString &operation, bool ok,
                            const QString &code, const QString &message, const QJsonObject &payload);
     void camProgress(quint64 requestId, bool indeterminate, qreal value);
+    void pointPreviewReady(quint64 requestId, cavo::project::EngravePreviewPtr preview, const QString &message);
     void meshReady(quint64 requestId, quint64 revision, const QString &hash,
                    cavo::project::MeshAssetPtr mesh, const QString &message);
+    void pointsReady(quint64 requestId, quint64 revision, const QString &hash,
+                     cavo::project::PointAssetPtr points, const QString &message);
 
 private slots:
     void pollCam();
+    void pollPoints();
     void pollArchive();
 
 private:
@@ -60,6 +67,9 @@ private:
 
     std::unique_ptr<MakerSdkPort> m_port;
     QTimer *m_camTimer = nullptr;
+    QTimer *m_pointsTimer = nullptr;
+    quint64 m_pointsRequestId = 0;
+    bool m_pointsCancelled = false;
     QTimer *m_archiveTimer = nullptr;
     quint64 m_camRequestId = 0;
     quint64 m_archiveRequestId = 0;

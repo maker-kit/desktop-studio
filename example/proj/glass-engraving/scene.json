@@ -24,19 +24,19 @@
         "id": "mountain",
         "name": "山景点集",
         "kind": "pointSet",
-        "assetHash": "06a8dc4b268fb4e85c989ebdd50e52c9023c330d8ab0d80e6e35f7f2d7a7e7f1",
-        "sourceAssetHash": "06a8dc4b268fb4e85c989ebdd50e52c9023c330d8ab0d80e6e35f7f2d7a7e7f1",
+        "assetHash": "ccb0c955b8121a830d3a955e9c6c8bda94b97bcd84c8b04d475508c2d9d010b8",
+        "sourceAssetHash": "ccb0c955b8121a830d3a955e9c6c8bda94b97bcd84c8b04d475508c2d9d010b8",
         "pointCount": 420,
         "boundsMm": {
           "min": [
-            -17.0,
-            -2.0,
+            -16.25,
+            -1.992,
             5.0
           ],
           "max": [
-            17.0,
-            2.0,
-            26.0
+            16.25,
+            1.997,
+            25.9
           ]
         },
         "extensions": {}
@@ -72,7 +72,7 @@
     "extensions": {
       "glassSizeMm": [
         60,
-        60,
+        40,
         80
       ]
     }

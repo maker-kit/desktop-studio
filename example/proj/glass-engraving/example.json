@@ -1,14 +1,14 @@
 {
   "work_id": "glass-engraving",
   "title": "玻璃内雕",
-  "subtitle": "玻璃山景 · 3D 范例预览",
-  "description": "玻璃山景 · 3D 范例预览",
+  "subtitle": "玻璃山景 · 点序预览",
+  "description": "真实点资产，可摆放模型、检查材料留距并预览点序。",
   "source": "local-example",
   "sort_order": 3,
   "cover": "cover.svg",
-  "support": "preview",
+  "support": "editable",
   "media_kind": "project-3d",
-  "supportNote": "本地玻璃山景点集范例预览。当前桌面端尚未接入 3D 编辑和内雕加工。",
+  "supportNote": "独立本地工程，支持点集编辑与软件预览，尚未绑定真实内雕设备。",
   "artifacts": [
     {
       "kind": "project",

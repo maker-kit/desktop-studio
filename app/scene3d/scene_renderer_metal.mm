@@ -26,6 +26,9 @@
 #include <QtQuick/qsgtexture_platform.h>
 #include <QSet>
 #include <array>
+#include <numeric>
+#include <limits>
+#include <cmath>
 
 namespace cavo::scene3d {
 namespace {
@@ -56,6 +59,7 @@ class MetalSceneRenderer final : public SceneRenderer {
         VertexBuffer *vertices = nullptr;
         IndexBuffer *indices = nullptr;
         Box bounds;
+        RenderableManager::PrimitiveType topology = RenderableManager::PrimitiveType::TRIANGLES;
     };
     struct Instance {
         utils::Entity entity;
@@ -73,7 +77,7 @@ class MetalSceneRenderer final : public SceneRenderer {
     SwapChain *swapchain;
     utils::Entity cameraEntity;
     Camera *camera;
-    Material *material;
+    Material *material, *pointMaterial, *glassMaterial;
     QHash<QString, Mesh> meshes;
     QHash<QString, Instance> instances;
     std::array<std::shared_ptr<Frame>, 3> frames;
@@ -105,9 +109,31 @@ class MetalSceneRenderer final : public SceneRenderer {
             {qMax(half.x(), .00001f), qMax(half.y(), .00001f), qMax(half.z(), .00001f)}};
         return mesh;
     }
+    Mesh upload(project::PointAssetPtr asset) {
+        Mesh mesh;
+        mesh.topology = RenderableManager::PrimitiveType::POINTS;
+        mesh.vertices = VertexBuffer::Builder().vertexCount(asset->positions.size()).bufferCount(1)
+            .attribute(VertexAttribute::POSITION, 0, VertexBuffer::AttributeType::FLOAT3, 0, sizeof(QVector3D)).build(engine);
+        mesh.indices = IndexBuffer::Builder().indexCount(asset->positions.size()).bufferType(IndexBuffer::IndexType::UINT).build(engine);
+        const auto release = [](void *, size_t, void *owner) { delete static_cast<project::PointAssetPtr *>(owner); };
+        mesh.vertices->setBufferAt(engine, 0, VertexBuffer::BufferDescriptor(asset->positions.constData(),
+            asset->positions.size() * sizeof(QVector3D), release, new project::PointAssetPtr(asset)));
+        auto indices = std::make_unique<QVector<quint32>>(asset->positions.size());
+        std::iota(indices->begin(), indices->end(), 0u);
+        const auto data = indices->constData();
+        const auto bytes = indices->size() * sizeof(quint32);
+        mesh.indices->setBuffer(engine, IndexBuffer::BufferDescriptor(data, bytes,
+            [](void *, size_t, void *owner) { delete static_cast<QVector<quint32> *>(owner); }, indices.release()));
+        const auto center = asset->minimum / 2 + asset->maximum / 2;
+        const auto half = (asset->maximum - asset->minimum) / 2;
+        mesh.bounds = {{center.x(), center.y(), center.z()},
+            {qMax(half.x(), .00001f), qMax(half.y(), .00001f), qMax(half.z(), .00001f)}};
+        return mesh;
+    }
 
 public:
-    explicit MetalSceneRenderer(Material *material) : engine(*runtime->engine), material(material) {
+    explicit MetalSceneRenderer(Material *material, Material *pointMaterial, Material *glassMaterial)
+        : engine(*runtime->engine), material(material), pointMaterial(pointMaterial), glassMaterial(glassMaterial) {
         renderer = engine.createRenderer(); view = engine.createView(); scene = engine.createScene();
         cameraEntity = utils::EntityManager::get().create(); camera = engine.createCamera(cameraEntity);
         view->setScene(scene); view->setCamera(camera); view->setPostProcessingEnabled(false);
@@ -120,7 +146,7 @@ public:
         for (const auto &instance : instances) destroyInstance(instance);
         for (const auto &mesh : meshes) { engine.destroy(mesh.vertices); engine.destroy(mesh.indices); }
         for (const auto &frame : frames) destroyTarget(*frame);
-        engine.destroy(material); engine.destroyCameraComponent(cameraEntity);
+        engine.destroy(material); engine.destroy(pointMaterial); engine.destroy(glassMaterial); engine.destroyCameraComponent(cameraEntity);
         utils::EntityManager::get().destroy(cameraEntity);
         engine.destroy(scene); engine.destroy(renderer); engine.destroy(swapchain);
     }
@@ -128,22 +154,41 @@ public:
         QSet<QString> ids, hashes;
         for (const auto &node : snapshot.nodes) {
             const auto asset = snapshot.meshes.value(node.assetHash);
-            if (!asset) continue;
-            ids.insert(node.id); hashes.insert(node.assetHash);
-            if (!meshes.contains(node.assetHash)) meshes.insert(node.assetHash, upload(asset));
-            auto old = instances.find(node.id);
-            if (old != instances.end() && old->hash != node.assetHash) { destroyInstance(*old); instances.erase(old); }
-            if (!instances.contains(node.id)) {
-                const auto mesh = meshes.value(node.assetHash);
-                Instance instance{utils::EntityManager::get().create(), material->createInstance(), node.assetHash};
-                RenderableManager::Builder(1).boundingBox(mesh.bounds).material(0, instance.material)
-                    .geometry(0, RenderableManager::PrimitiveType::TRIANGLES, mesh.vertices, mesh.indices)
-                    .culling(false).build(engine, instance.entity);
-                scene->addEntity(instance.entity); instances.insert(node.id, instance);
+            const auto points = snapshot.points.value(node.assetHash);
+            if (!asset && !points) continue;
+            const auto instanceId = node.geometryKind == "materialVolume" ? QStringLiteral("material-volume")
+                : node.geometryKind == "materialEdges" ? QStringLiteral("material-edges") : QStringLiteral("node:") + node.id;
+            ids.insert(instanceId); hashes.insert(node.assetHash);
+            if (!meshes.contains(node.assetHash)) {
+                auto geometry = asset ? upload(asset) : upload(points);
+                if (node.geometryKind == "materialEdges") geometry.topology = RenderableManager::PrimitiveType::LINES;
+                meshes.insert(node.assetHash, geometry);
             }
-            const auto instance = instances.value(node.id);
+            auto old = instances.find(instanceId);
+            if (old != instances.end() && old->hash != node.assetHash) { destroyInstance(*old); instances.erase(old); }
+            if (!instances.contains(instanceId)) {
+                const auto mesh = meshes.value(node.assetHash);
+                Instance instance{utils::EntityManager::get().create(), (node.geometryKind == "materialVolume" ? glassMaterial : points || node.geometryKind == "materialEdges" ? pointMaterial : material)->createInstance(), node.assetHash};
+                RenderableManager::Builder(1).boundingBox(mesh.bounds).material(0, instance.material)
+                    .geometry(0, mesh.topology, mesh.vertices, mesh.indices)
+                    .culling(false).build(engine, instance.entity);
+                scene->addEntity(instance.entity); instances.insert(instanceId, instance);
+            }
+            const auto instance = instances.value(instanceId);
             const bool selected = node.id == snapshot.selectedId;
-            instance.material->setParameter("color", selected ? math::float4{.03f,.49f,.55f,1} : math::float4{.73f,.60f,.43f,1});
+            instance.material->setParameter("color", node.geometryKind == "materialVolume" ? math::float4{.28f,.65f,.75f,.07f}
+                : node.geometryKind == "materialEdges" ? math::float4{.42f,.65f,.71f,1}
+                : selected ? math::float4{.03f,.49f,.55f,1}
+                : points ? math::float4{.18f,.42f,.48f,1} : math::float4{.73f,.60f,.43f,1});
+            if (points || node.geometryKind == "materialEdges")
+                instance.material->setParameter("sliceHeight", float(points && snapshot.pointPreview && snapshot.sliceEnabled
+                    ? snapshot.sliceHeight : std::numeric_limits<float>::max()));
+            if (points) {
+                const auto mesh = meshes.value(node.assetHash);
+                auto &renderables = engine.getRenderableManager();
+                renderables.setGeometryAt(renderables.getInstance(instance.entity), 0, mesh.topology, mesh.vertices, mesh.indices,
+                    0, snapshot.pointPreview ? size_t(std::floor(points->positions.size() * snapshot.progress)) : points->positions.size());
+            }
             auto &transforms = engine.getTransformManager();
             const auto transform = transforms.getInstance(instance.entity);
             if (transform) transforms.setTransform(transform, matrix(node.world));
@@ -241,7 +286,20 @@ std::unique_ptr<SceneRenderer> SceneRenderer::create(QString &error)
     const auto bytes = package.readAll();
     auto *material = filament::Material::Builder().package(bytes.constData(), bytes.size()).build(*runtime->engine);
     if (!material) { error = QStringLiteral("三维材质资源无效"); return {}; }
-    return std::make_unique<MetalSceneRenderer>(material);
+    QFile pointPackage(QStringLiteral(":/scene3d/points.filamat"));
+    if (!pointPackage.open(QIODevice::ReadOnly)) {
+        runtime->engine->destroy(material); error = QStringLiteral("点材质资源无法读取"); return {};
+    }
+    const auto pointBytes = pointPackage.readAll();
+    auto *pointMaterial = filament::Material::Builder().package(pointBytes.constData(), pointBytes.size()).build(*runtime->engine);
+    if (!pointMaterial) { runtime->engine->destroy(material); error = QStringLiteral("点材质资源无效"); return {}; }
+    QFile glassPackage(QStringLiteral(":/scene3d/glass.filamat"));
+    auto cleanup = [&] { runtime->engine->destroy(material); runtime->engine->destroy(pointMaterial); };
+    if (!glassPackage.open(QIODevice::ReadOnly)) { cleanup(); error = QStringLiteral("玻璃材质资源无法读取"); return {}; }
+    const auto glassBytes = glassPackage.readAll();
+    auto *glassMaterial = filament::Material::Builder().package(glassBytes.constData(), glassBytes.size()).build(*runtime->engine);
+    if (!glassMaterial) { cleanup(); error = QStringLiteral("玻璃材质资源无效"); return {}; }
+    return std::make_unique<MetalSceneRenderer>(material, pointMaterial, glassMaterial);
 }
 QSGTexture *wrapSceneFrame(const std::shared_ptr<SceneFrame> &frame, QQuickWindow *window)
 {

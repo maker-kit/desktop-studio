@@ -49,4 +49,44 @@ MeshAssetPtr MeshAsset::decode(const QByteArray &bytes, QString &error)
     return mesh;
 }
 
+PointAssetPtr PointAsset::decode(const QByteArray &bytes, QString &error)
+{
+    error.clear();
+    const auto invalid = [&error] {
+        error = QStringLiteral("点资产必须是有效的毫米坐标 CSV（x_mm,y_mm,z_mm）");
+        return PointAssetPtr{};
+    };
+    if (bytes.size() > 64LL * 1024 * 1024 || !bytes.isValidUtf8()) return invalid();
+    const auto text = QString::fromUtf8(bytes);
+    const auto lines = QStringView(text).split(u'\n');
+    if (lines.isEmpty() || lines.first().trimmed() != u"x_mm,y_mm,z_mm") return invalid();
+    auto asset = std::make_shared<PointAsset>();
+    for (qsizetype line = 1; line < lines.size(); ++line) {
+        if (lines[line].trimmed().isEmpty()) continue;
+        if (asset->positions.size() >= 1000000) return invalid();
+        const auto fields = lines[line].split(u',');
+        if (fields.size() != 3) return invalid();
+        QVector3D point;
+        for (int axis = 0; axis < 3; ++axis) {
+            bool valid;
+            const auto value = fields[axis].trimmed().toDouble(&valid);
+            if (!valid || !qIsFinite(value) || !qIsFinite(static_cast<float>(value))) return invalid();
+            point[axis] = static_cast<float>(value);
+            if (asset->positions.isEmpty()) asset->authorMinimum[axis] = asset->authorMaximum[axis] = value;
+            else {
+                asset->authorMinimum[axis] = qMin(asset->authorMinimum[axis], value);
+                asset->authorMaximum[axis] = qMax(asset->authorMaximum[axis], value);
+            }
+        }
+        if (asset->positions.isEmpty()) asset->minimum = asset->maximum = point;
+        else for (int axis = 0; axis < 3; ++axis) {
+            asset->minimum[axis] = qMin(asset->minimum[axis], point[axis]);
+            asset->maximum[axis] = qMax(asset->maximum[axis], point[axis]);
+        }
+        asset->positions.append(point);
+    }
+    if (asset->positions.isEmpty()) return invalid();
+    return asset;
+}
+
 } // namespace cavo::project

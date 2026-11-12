@@ -90,6 +90,51 @@ StudioScrollView {
             PositionField { objectName: "nodePositionZ"; axis: 2 }
         }
         Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: "尺寸用于本次预览，关闭工程后恢复。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        GridLayout {
+            visible: root.session.hasPoints
+            columns: 2
+            Layout.fillWidth: true
+            Repeater {
+                model: ["宽 X", "深 Y", "高 Z"]
+                RowLayout {
+                    id: materialRow
+                    required property int index
+                    required property string modelData
+                    Layout.columnSpan: 2
+                    Layout.fillWidth: true
+                    Text { text: materialRow.modelData; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.preferredWidth: 35 }
+                    StudioField {
+                        id: materialField
+                        property string editRoot: ""
+                        property double editRevision: 0
+                        property bool pendingEdit: false
+                        objectName: "glassSize" + materialRow.index
+                        Layout.fillWidth: true
+                        enabled: root.editable && !root.session.previewLocked
+                        text: String(root.session.materialSize[materialRow.index])
+                        validator: DoubleValidator { bottom: 0.01; top: 100000; locale: "C" }
+                        onActiveFocusChanged: if (activeFocus) {
+                            editRoot = root.controller.project.projectRoot
+                            editRevision = root.session.revision
+                            pendingEdit = false
+                        }
+                        onTextEdited: pendingEdit = true
+                        onEditingFinished: {
+                            if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision) {
+                                const sizes = root.session.materialSize.slice()
+                                sizes[materialRow.index] = Number(text)
+                                root.session.setMaterialSize(sizes[0], sizes[1], sizes[2])
+                            }
+                            pendingEdit = false
+                            text = Qt.binding(function() { return String(root.session.materialSize[materialRow.index]) })
+                        }
+                    }
+                }
+            }
+        }
+        Text { visible: root.session.previewLocked; Layout.fillWidth: true; text: "预览中，返回编辑后修改。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         Text { Layout.fillWidth: true; visible: !!root.session.error; text: root.session.error; color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
     }
 }
