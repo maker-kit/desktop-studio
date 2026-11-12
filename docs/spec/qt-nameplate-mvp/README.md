@@ -201,6 +201,49 @@ process_parameters_hash
 
 任一项变化，旧 CAM 立即标记 stale，不能继续启动。重新生成后，预览与 IoT 下发使用同一 plan id 和 artifact hash；不能预览一份、下发另一份。
 
+### 4.4 多工程 Tab 保留上下文
+
+2026-11-12 最小落地方案，待总架构 review 后放行代码。本节补齐既有顶部工程 Tab 的宿主实现，不重新设计界面；三维工程沿用 [三维场景实施规格](../3d-scenes/README.md)。范围限于同一窗口、本次应用运行中的多工程上下文，不增加工作区恢复文件、多窗口、后台并行 AI 或任务队列。
+
+**现状与复用。** 当前 AppController 只有一套 ProjectSession / Scene3dSession / LayoutSession / ProcessSession / AgentSession，Main 也只有一个工程 Tab。ProjectSession 已各自拥有 MakerSdkWorker 和专属线程；MakerSdkAdapter 持有自己的 SDK 实例、真实 project handle 及 undo/redo 栈，但打开另一目录会释放原 handle、清空历史。因此可以复用这些类，新增一个薄的 `app/shell/ProjectContext` 组装对象按工程持有它们，由 AppController 管理上下文集合及当前项。切换只更换当前绑定，不再次调用 SDK open，不通过保存/重开或复制 scene JSON 伪造上下文保留。独立实例使用既有 ABI；代码阶段检查两个真实 handle 同时存活及交替编辑，若运行库拒绝该生命周期则如实上报，不改 SDK 业务实现绕过。
+
+| 归属 | 本次保留内容 |
+| --- | --- |
+| 每个 ProjectContext | 不变的运行期 contextId、规范化根目录；独立 ProjectSession / worker / adapter / SDK project handle、revision、dirty、undo/redo、AI 工作区候选及请求表 |
+| 每个 ProjectContext 的派生会话 | LayoutSession 的照片/材料显示状态；ProcessSession 的本工程计划、产物和 stale；Scene3dSession 的节点选择、表面目标、整体/爆炸/装配/排版、点预览/播放位置/剖切状态 |
+| 每个 ProjectContext 的交互状态 | 二维选择、比例约束、照片可见性、左右面板与编辑/加工 Tab、必要滚动位置；二维/三维各自的视口状态，不存第二份可写工程几何 |
+| 每个 ProjectContext 的 AgentSession | 消息、文字草稿、待发送图片及其不可变临时预览、mako engine/run 与独立 taskdir；engine 仍在首次发送时启动 |
+| AppController 共享 | 单一设备连接与权威作业状态、社区/对象服务、最近工程 SQLite 索引、主题、一个窗口及当前上下文入口；不按 Tab 复制 DeviceSession 或完整 AppController |
+
+**切换与视口。** `app.project / scene3d / layout / process / agent` 从 CONSTANT 改为随当前上下文通知的只读属性，切换时统一更新，所有操作入口先取得发起上下文。QML 复用现有中央二维/三维视口和原型 Tab，不为每个工程常驻一棵渲染树。切换前取消尚未提交的拖动/缩放/旋转暂态；文字或属性字段的已完成输入先提交到原上下文，若产生 SDK busy 则等待该操作成功再切换，失败保留原 Tab 与输入；输入法组合尚未结束时暂缓切换，不截断预编辑。选择只在原工程仍存在对应对象时恢复。
+
+三维视口需给现有 SceneCamera 增加小的状态读回/恢复接口，按 contextId 缓存实际相机，绑定新 session、适配视口后恢复，不能被后到的自动 fit 覆盖；材料可见性和移动工具同属原上下文。点播放切走时暂停并保留位置，返回不自动续播。二维当前只有按工程 canvas/表面范围计算的适应视口，尚无独立用户 zoom/pan；本批保留其真实范围、选择和已有工具状态，不把自动适应宣称为已实现自由缩放/平移，也不顺便补新交互。
+
+**Agent 与待发送图片。** 每个上下文拥有自己的 AgentSession 和运行期唯一 taskdir，不能继续让多个 engine 共用当前固定 `agent-task` 目录。文字草稿从单个 QML TextArea 移入所属会话；切换后消息、草稿及待发送图片恢复原工程内容，不把 A 的图片带到 B。现有图片输入的 `inputRevision` 拆清用途：切换/隐藏只使选择器 token 失效，保留草稿及图片；显式移除、发送接收确认等仍按既有语义清理。不能沿用当前离开 workspace 就 clearImage 的全局钩子。每个 Agent 的 host-tools 连接固定来源 contextId，request_id 即使在另一 engine 重复，也只能把结果回给原 Agent；project 工具仍校验原工程 expectedRevision / workspace token，不能在回调中重新读取 active project。设备副作用仍经过共享设备入口及同一前置检查。
+
+**未保存内容、路径与关闭。** 普通 Tab 切换及新开另一工程不销毁原上下文，所以 dirty 工程无需弹保存/放弃确认；未保存内容与撤销栈原样留下。现有替换单会话的切换确认应改为上述保留语义，不能每次切换都强制保存。打开已有路径先使用 `canonicalFilePath` 及既有路径规范化去重，不强制转小写；symlink 别名、最近工程入口、已隐藏 Tab 都复用同一上下文。尚在打开的路径也登记 pending，防止连续点击创建第二个 handle。新建/导入只在 SDK 成功后加入可见 Tab、更新最近工程；失败保留原活动项，释放失败候选。
+
+Tab 关闭 X 按原型在 hover/键盘聚焦时显示，触摸常显。关闭活动或非活动 Tab 都先确认，目标绑定 contextId，取消为默认焦点，Escape 等同取消。干净工程确认关闭；dirty 工程提供“取消”“保存并关闭”“关闭标签并在本次运行保留修改”，明确未保存内容不会在退出后恢复。保存失败、期间 revision 改变或仍有操作时不关闭。关闭只隐藏该 Tab 并保留本次上下文/历史/草稿，重开同一路径仍可继续；不删除工程文件。关闭当前项后优先选择右邻、再左邻，没有可见项则回首页；关闭非当前项不改变当前绑定。退出应用时同一保存/放弃/取消策略检查全部保留上下文，包含隐藏的 dirty 工程；不增加跨启动恢复能力。
+
+**运行中规则。** 最小版本不引入后台并行编辑编排：当前工程 SDK 写操作、保存/导入、CAM 或点预览生成尚未终结，或当前 Agent 回合仍运行时，切换、新开、关闭请求明确拒绝并保留目标；用户可经已有停止入口终止 AI/可取消任务并等待终态。CAM 已 ready 时可正常切换，计划保留在来源 ProcessSession，回到该工程仍检查原 revision/参数/设备能力/标定；切换本身不使另一工程的计划有效。共享设备能力、工作区或标定变化须使所有相关上下文的计划失效，并在启动前再次校验，不能只通知当前项。后台只读 mesh/点资产读取或封面派生返回不要求阻塞切换，但必须归还原上下文。
+
+共享拍照、社区工程下载/导入、发布、IoT 作业上传/下载/装载/启动链沿用当前 workflow 锁，不在事务中切换、新开或关闭 Tab。本应用下发的设备作业显式冻结 `{ownerContextId, projectRevision, planId, artifactHash, deviceId, jobId}`；设备运行、停止待确认或断线后终态未知时保持来源上下文，直到设备权威终态确认，不能因隐藏 Tab 或超时猜测结束，也不自动停止真机。延迟设备事件按原 jobId/owner 处理，不能给后来选中的工程授予启动许可或更新其 ProcessSession。此批没有真机执行验收。
+
+**异步隔离。** contextId 不由可复用的路径、对象 ID 或 revision 代替。工程任务在发起时捕获上下文的弱引用、生命周期标识、requestId 与必要 sourceRevision/hash；返回只更新仍存活的来源上下文。切换后 A 的合法只读/封面结果可以完成 A，不能写到 B。文件选择器、属性编辑、确认框另冻结一次激活 generation，A→B→A 也拒绝旧交互；仅比较 root/revision 不足够。关闭使旧交互 token 失效，实际释放上下文后旧异步返回直接丢弃。尤其要修正 ProjectCoverRenderer 的异步闭包：捕获原请求 ProjectSession 与保存快照，不能通过回调时的 `root.project` 给当前工程完成封面。
+
+**必要修改面。** AppController 与 `app_controller_projects` 管理上下文/Tab 索引及切换/关闭事务，现有工程编辑方法仍转发原领域会话；ProjectContext 负责组装与项目级信号，不建立通用会话框架。Main 的单 Tab 改为原型同款 model，工程服务绑定用统一 current-context 通知，交互状态移入所属上下文；没有活动工程时首页与壳层读取须作空值保护，工作区不绑定不存在的会话，不隐式新建工程兜底。AgentSession 接收独立 taskdir、保留草稿及仅失效选择器 token 的入口；SceneViewport / SceneCamera 接最小状态恢复；ProjectCoverRenderer 和共享设备/发布/下载流程固定来源。ProjectSession / adapter / LayoutSession / ProcessSession / Scene3dSession 继续使用现有行为，只补必要来源校验，不重写领域能力、不新增依赖。
+
+最小验收场景：
+
+1. 两个真实工程 handle 同时存活，各编辑一次；A→B→A 后内容、revision、dirty、undo/redo 和选择独立，撤销 A 不改变 B；错误打开第三工程不影响它们。
+2. 二维、玻璃和桌子来回切换，含相同对象/部件 ID：恢复实际视口、表面目标、整体/爆炸/装配/排版与点预览位置；临时手势不带入另一工程，不自动修改作者矩阵。
+3. 两个本地 Agent ABI fixture 会话分别保存消息、文字和待发送图片，taskdir 不同；同名 tool request_id 只回原上下文；切换/关闭重开不串图，过期选择器在 A→B→A 后仍拒绝。
+4. dirty 切换不丢输入、不强制保存；关闭 X 的 hover/焦点、取消/Escape、保存失败、非活动 Tab 关闭、隐藏后重开及退出时的未保存检查正确；同目录/symlink/连续打开不重复创建 handle。
+5. 延迟 mesh/点资产/封面以及旧选择器、编辑失焦、保存确认返回均不污染新活动项；封面仍绑定原已保存快照，释放后的回调无效。
+6. CAM 生成、AI 运行和共享 IoT/workflow 锁均经实际入口拒绝切换/关闭；终态后恢复，既有 ready 计划分别保留且继续按来源失效；设备延迟终态不串归属。以状态/契约及离屏 Qt 事件检查，不做截图、录屏或真实加工。
+
+SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条件。收到 SDK owner 明确交付的契约、dylib 和验证信息后，消费顺序为：先在现有 adapter 统一接 checkpoint/historyReplay 并回归既有二维/AI 刷新历史，再接 GLB/点资产导入及 subtree 删除的完整撤销，最后接家具整体再生成撤销，并用两个工程上下文检查历史归属。不用宿主 scene 拷贝填补尚未交付的 SDK 能力，不重复轮询旧 HEAD；本方案阶段尚未声称已消费该批。
+
 ## 5. 照片定位与多铭牌布局
 
 照片参考至少包含：
