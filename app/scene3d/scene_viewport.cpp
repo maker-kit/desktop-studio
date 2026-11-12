@@ -86,14 +86,17 @@ void SceneViewport::synchronize()
             }
         }
         if (m_session->hasPoints() && m_showMaterial) {
-            const auto size = m_session->materialSize();
-            const float x = size[0].toFloat() / 2, y = size[1].toFloat() / 2, z = size[2].toFloat();
+            const auto bounds = m_session->materialBounds();
+            const auto low = bounds.value("min").toList(), high = bounds.value("max").toList();
             auto box = std::make_shared<project::MeshAsset>();
-            box->minimum = {-x, -y, 0}; box->maximum = {x, y, z};
+            box->minimum = {low[0].toFloat(), low[1].toFloat(), low[2].toFloat()};
+            box->maximum = {high[0].toFloat(), high[1].toFloat(), high[2].toFloat()};
             for (int corner = 0; corner < 8; ++corner)
-                box->positions.append({corner & 1 ? x : -x, corner & 2 ? y : -y, corner & 4 ? z : 0});
+                box->positions.append({corner & 1 ? box->maximum.x() : box->minimum.x(),
+                    corner & 2 ? box->maximum.y() : box->minimum.y(), corner & 4 ? box->maximum.z() : box->minimum.z()});
             box->indices = {0,2,1,1,2,3,4,5,6,5,7,6,0,1,4,1,5,4,2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,3,7,5};
-            const auto key = QStringLiteral("material:%1:%2:%3").arg(x, 0, 'g', 9).arg(y, 0, 'g', 9).arg(z, 0, 'g', 9);
+            QString key = QStringLiteral("material");
+            for (const auto &axis : low + high) key += ':' + QString::number(axis.toDouble(), 'g', 17);
             SceneNode material; material.id = "@material-volume"; material.assetHash = key; material.geometryKind = "materialVolume";
             m_scene.nodes.append(material); m_scene.meshes.insert(key, box);
             auto edges = std::make_shared<project::MeshAsset>(*box);

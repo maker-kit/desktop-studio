@@ -19,12 +19,16 @@ bool matchesHistorySpace(const QJsonValue &expected, const QJsonValue &current)
     if (expected == current) return true;
     auto before = expected.toObject();
     auto after = current.toObject();
-    // Removing the first binding keeps the SDK's upgraded schema and file format.
-    if (before.value("schemaVersion").toInt() != 1 || after.value("schemaVersion").toInt() != 2)
+    // Deleting typed references keeps the SDK's upgraded schema and file format.
+    const auto oldSchema = before.value("schemaVersion").toInt();
+    const auto newSchema = after.value("schemaVersion").toInt();
+    if (oldSchema < 1 || newSchema > 3 || oldSchema > newSchema)
         return false;
     before.remove("schemaVersion"); after.remove("schemaVersion");
-    if (before.value("surfaceBindings").toArray().isEmpty()) before.remove("surfaceBindings");
-    if (after.value("surfaceBindings").toArray().isEmpty()) after.remove("surfaceBindings");
+    for (const auto *key : {"surfaceBindings", "pointEngravingSetups"}) {
+        if (before.value(key).isArray() && before.value(key).toArray().isEmpty()) before.remove(key);
+        if (after.value(key).isArray() && after.value(key).toArray().isEmpty()) after.remove(key);
+    }
     return before == after;
 }
 
@@ -121,6 +125,13 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
         const auto restoredBindings = restored3d.toObject().value("surfaceBindings").toArray();
         const bool rebuildBindings = existingBindings != restoredBindings
             || (rebuildObjects && (!existingBindings.isEmpty() || !restoredBindings.isEmpty()));
+        const auto existingSetups = expected3d.toObject().value("pointEngravingSetups").toArray();
+        const auto restoredSetups = restored3d.toObject().value("pointEngravingSetups").toArray();
+        const bool rebuildSetups = existingSetups != restoredSetups;
+        if (rebuildSetups)
+            for (const auto &value : existingSetups)
+                edits.append(QJsonObject{{"kind", "setPointEngravingSetup"}, {"id", value.toObject().value("id")},
+                                         {"setup", QJsonValue::Null}});
         // Remove references before restoring objects, then restore binding order in the same transaction.
         if (rebuildBindings) removeBindings(edits, existingBindings);
         if (restored3d != expected3d) {
@@ -156,6 +167,12 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
             edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
                                       {QStringLiteral("object"), object}});
         if (rebuildBindings) restoreBindings(edits, restoredBindings);
+        if (rebuildSetups)
+            for (const auto &value : restoredSetups) {
+                auto setup = value.toObject();
+                const auto id = setup.take("id");
+                edits.append(QJsonObject{{"kind", "setPointEngravingSetup"}, {"id", id}, {"setup", setup}});
+            }
         result = applyRaw(expectedRevision, {{QStringLiteral("edits"), edits}});
         result.payload.insert("metadataOnly", entry.metadataOnly);
     }

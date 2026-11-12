@@ -123,7 +123,7 @@ void Scene3dSession::synchronize()
         definitions.insert(definition.value("id").toString(), definition);
     }
     const auto schemaVersion = space.value("schemaVersion").toInt();
-    bool valid = space.isEmpty() || ((schemaVersion == 1 || schemaVersion == 2)
+    bool valid = space.isEmpty() || ((schemaVersion == 1 || schemaVersion == 2 || schemaVersion == 3)
         && space.value("unit").toString() == QStringLiteral("mm")
         && space.value("upAxis").toString() == QStringLiteral("z")
         && space.value("handedness").toString() == QStringLiteral("right"));
@@ -198,6 +198,7 @@ void Scene3dSession::synchronize()
         if (m_points.contains(hash)) continue;
         if (const auto requestId = m_project->requestPoints(hash)) m_pendingAssets.insert(hash, requestId);
     }
+    synchronizePointSetup();
     emit sceneChanged();
     emit selectedTransformChanged();
     emit geometryChanged();

@@ -31,7 +31,7 @@ ColumnLayout {
                 }
             }
             Text { visible: root.session.hasPoints; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-            Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: "尺寸与留距用于本次预览，关闭工程后恢复。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
             Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "五块板件的名义轮廓已生成，可切换到排版查看。18 mm 材料工艺与真实设备加工尚未验证。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Text { visible: root.session.hasPoints; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
@@ -44,7 +44,7 @@ ColumnLayout {
                 objectName: "engraveMargin"
                 visible: root.session.hasPoints
                 Layout.fillWidth: true
-                enabled: !root.session.previewLocked && !root.controller.project.busy
+                enabled: !root.session.previewLocked && !root.controller.project.busy && root.session.canPersistPointSetup
                 text: String(root.session.margin)
                 validator: DoubleValidator { bottom: 0; locale: "C" }
                 onActiveFocusChanged: if (activeFocus) {
@@ -86,7 +86,7 @@ ColumnLayout {
                 Item { Layout.fillWidth: true }
                 Text { text: root.session.sliceHeight.toFixed(1) + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             }
-            Slider { objectName: "engraveSlice"; visible: root.ready && root.session.sliceEnabled; Layout.fillWidth: true; from: 0; to: root.session.materialSize[2]; value: root.session.sliceHeight; onMoved: root.session.sliceHeight = value; Accessible.name: "剖切高度" }
+            Slider { objectName: "engraveSlice"; visible: root.ready && root.session.sliceEnabled; Layout.fillWidth: true; from: root.session.materialBounds.min[2]; to: root.session.materialBounds.max[2]; value: root.session.sliceHeight; onMoved: root.session.sliceHeight = value; Accessible.name: "剖切高度" }
             Text { visible: root.ready; Layout.fillWidth: true; text: "软件点序预览 · 尚未绑定设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Text { visible: !!root.session.error; Layout.fillWidth: true; text: root.session.error; color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         }

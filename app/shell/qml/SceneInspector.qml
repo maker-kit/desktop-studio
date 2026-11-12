@@ -92,7 +92,7 @@ StudioScrollView {
         }
         Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
-        Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: "尺寸用于本次预览，关闭工程后恢复。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         GridLayout {
             visible: root.session.hasPoints
             columns: 2
@@ -113,7 +113,7 @@ StudioScrollView {
                         property bool pendingEdit: false
                         objectName: "glassSize" + materialRow.index
                         Layout.fillWidth: true
-                        enabled: root.editable && !root.session.previewLocked
+                        enabled: root.editable && !root.session.previewLocked && root.session.canPersistPointSetup
                         text: String(root.session.materialSize[materialRow.index])
                         validator: DoubleValidator { bottom: 0.01; top: 100000; locale: "C" }
                         onActiveFocusChanged: if (activeFocus) {

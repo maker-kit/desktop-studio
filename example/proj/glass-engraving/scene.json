@@ -15,7 +15,7 @@
   ],
   "objects": [],
   "space3d": {
-    "schemaVersion": 1,
+    "schemaVersion": 3,
     "unit": "mm",
     "handedness": "right",
     "upAxis": "z",
@@ -67,6 +67,25 @@
           1.0
         ],
         "extensions": {}
+      }
+    ],
+    "pointEngravingSetups": [
+      {
+        "id": "glass-volume-a",
+        "nodeId": "mountain-instance",
+        "materialBoundsMm": {
+          "min": [
+            -30.0,
+            -20.0,
+            0.0
+          ],
+          "max": [
+            30.0,
+            20.0,
+            80.0
+          ]
+        },
+        "marginMm": 1.0
       }
     ],
     "extensions": {

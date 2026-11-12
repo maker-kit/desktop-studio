@@ -13,11 +13,17 @@
     {
       "kind": "project",
       "path": ".",
-      "formatVersion": 3
+      "formatVersion": 4
     },
     {
       "kind": "thumbnail",
       "path": "cover.svg"
     }
-  ]
+  ],
+  "checksums": {
+    "assets/ccb0c955b8121a830d3a955e9c6c8bda94b97bcd84c8b04d475508c2d9d010b8": "sha256:ccb0c955b8121a830d3a955e9c6c8bda94b97bcd84c8b04d475508c2d9d010b8",
+    "cover.svg": "sha256:4ec6614d8b13e07a6ca2b90d54656166545190eb803eec296acc08715c79b3f5",
+    "manifest.json": "sha256:16dacae2480ca9f7f963c7f117fc1dd7a5e2f6f02807b098190cebb878753d2f",
+    "scene.json": "sha256:19672b5eb78a8e2aedb9bc057c8b6beb8056507097dc2515db1986e895a6e733"
+  }
 }

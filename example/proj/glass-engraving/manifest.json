@@ -1,6 +1,6 @@
 {
   "app": "cavo",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "createdAtUnixMs": 1794096000000,
   "canvas": {
     "width": 400.0,

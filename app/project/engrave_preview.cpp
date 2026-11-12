@@ -22,8 +22,12 @@ EngravePreviewPtr EngravePreview::decode(const QByteArray &sequence, const QJson
     static const QRegularExpression hashPattern(QStringLiteral("^sha256:[0-9a-f]{64}$"));
     const auto hash = plan.value("planHash").toString();
     const auto count = plan.value("pointCount").toInteger(-1);
+    const bool persistent = request.contains("setupId");
+    if (persistent ? (request.value("setupId").toString().isEmpty()
+            || plan.value("setupId") != request.value("setupId") || plan.value("marginMm") != request.value("marginMm"))
+        : (plan.contains("setupId") || plan.contains("marginMm"))) return fail();
     if (sequence.isEmpty() || sequence.size() > 128LL * 1024 * 1024
-        || plan.value("schemaVersion").toInt() != 1 || !hashPattern.match(hash).hasMatch()
+        || plan.value("schemaVersion").toInt() != (persistent ? 2 : 1) || !hashPattern.match(hash).hasMatch()
         || plan.value("sourceRevision") != request.value("sourceRevision")
         || plan.value("sourceNodeId") != request.value("nodeId")
         || plan.value("assetHash") != request.value("assetHash")

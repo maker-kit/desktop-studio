@@ -12,7 +12,7 @@
 
 ## 现有 SDK 接线
 
-基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e` / dylib SHA-256 `b54a377a35037dd8d05ec1ce017189a2ad69151c94f3dd4ea13526575517cb3c`。当前消费新增家具入口的 `66704ea` / SHA-256 `335a89ab753fab30924585cbc4c359bd08fc0bd241eceed8ee2b68182118bf58`。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v2` 可读取且绑定历史已接，表面编辑 UI 仍待完成。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
+基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`。当前消费包含家具入口与 typed 点集材料的 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c`。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，表面编辑 UI 仍待完成。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
 
 | 能力 | 桌面消费方式 | 当前状态 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 不得从资产文件旁路建立另一套工程模型；大几何不经 QML QVariant 数组传输，渲染缓存按资产 hash 复用，实例仅持矩阵和稳定 ID。
 
-2026-11-12：表面绑定反向历史已接 `setSurfaceBinding`。binding-only 不重建二维对象；对象与绑定混合修改在同一个事务内先移除引用、恢复原 ID/叠放顺序、再恢复 definition/instance 绑定及顺序。历史比较只允许 SDK 规定的 v1→v2 单向升级差异，不忽略其他场景变化。真实 SDK 检查覆盖首次绑定升级、跨升级的早期历史、绑定对象移动、混合移除/删除的 undo/redo、保存重开与 `.cavo v4`；表面编辑产品 UI 尚待接入，材料持久化尚未接入。
+2026-11-12：表面绑定反向历史已接 `setSurfaceBinding`。binding-only 不重建二维对象；对象与绑定混合修改在同一个事务内先移除引用、恢复原 ID/叠放顺序、再恢复 definition/instance 绑定及顺序。历史比较只允许 SDK 规定的 v1→v2/v3、v2→v3 单向升级及空 typed 数组差异，不忽略其他场景变化。真实 SDK 检查覆盖首次绑定升级、跨升级的早期历史、绑定对象移动、混合移除/删除的 undo/redo、保存重开与 `.cavo v4`；表面编辑产品 UI 尚待接入。点集材料持久化见玻璃内雕部分。
 
 ## 渲染集成与依赖审核
 
@@ -54,7 +54,9 @@
 
 当前桌面已消费真实 `maker_project_start_engrave_points`，取消经 worker 定时轮询与 queued slot 处理。结果校验 root/revision/node/asset/material/留距以及 poll、plan、CBOR header 的 planHash/sourceRevision/count，拒绝 stale、缺批、错序和错误边界。每批最多 2048 点，原生不可变 C++ 缓存保留源序，大点数组不进 QML。Filament 使用 POINTS，播放只改变同一计划的索引范围，剖切使用同一 world-mm 点流。实际 GPU 点大小、透明合成和产品视觉仍未验证。
 
-`example/proj/glass-engraving` 保留原有 420 点坐标及顺序，迁移为 `x_mm,y_mm,z_mm` CSV，并修正精确 double bounds 和资产 hash；通用 editable 范例入口打开独立工程。桌面当前尺寸与留距仍为会话预览参数，界面显式告知关闭工程后恢复，不能宣称这两个参数随工程保存。SDK 新交付 `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c` 已提供材料/留距 typed setup，下一步消费；本轮桌子与玻璃 Main 离屏检查也已在该库通过。节点作者变换仍走 SDK 保存与历史；不通过改写 extensions 或旁路文件伪造持久化。
+`example/proj/glass-engraving` 保留原有 420 点坐标及顺序，使用 `x_mm,y_mm,z_mm` CSV 和精确 double bounds/资产 hash；通用 editable 范例入口打开独立工程。桌面已消费 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c` 的 `pointEngravingSetups`。尺寸与留距通过 `setPointEngravingSetup` 修改同一工程，保留稳定 setup ID，支持撤销/重做和保存重开；首次写入升级到 space3d schema3 / `.cavo v4`，删除后不降级。范例经真实 SDK apply/save/reopen 迁移，未改变节点、定义或点资产。旧 SDK 不支持持久材料设置时禁用参数修改并说明原因；旧 inline 计划兼容分支保留。
+
+正式点预览仅提交 `{schemaVersion:1,sourceRevision,setupId}`，adapter 同步从该 revision 的 SDK snapshot 冻结 node/asset/material/留距，并拒绝过期界面上下文。schema2 plan 必须与冻结的 setupId/marginMm 一致，poll 与 plan 同时校验 setupId；CBOR header 仍为 schema1。材料体渲染和剖切范围直接使用实际 world AABB，尺寸编辑保留原 XY 中心与底面 Z，不把平移后的材料重置到原点。真实 SDK 回归覆盖 v1/v2→v3、跨升级历史、材料与节点混合事务、保存重开和过期请求；实际 Main 离屏检查覆盖尺寸/留距输入、撤销/重做、保存重开与 schema2 计划，QML 无警告。实际 GPU 材料显示仍未验证。
 
 ## 跨仓缺口与实施顺序
 

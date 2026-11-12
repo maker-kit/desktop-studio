@@ -41,6 +41,9 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(int assemblyStep READ assemblyStep WRITE setAssemblyStep NOTIFY viewChanged)
     Q_PROPERTY(QString selectedLayoutObjectId READ selectedLayoutObjectId NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList materialSize READ materialSize NOTIFY previewChanged)
+    Q_PROPERTY(QVariantMap materialBounds READ materialBounds NOTIFY previewChanged)
+    Q_PROPERTY(bool pointSetupPersistent READ pointSetupPersistent NOTIFY previewChanged)
+    Q_PROPERTY(bool canPersistPointSetup READ canPersistPointSetup NOTIFY sceneChanged)
     Q_PROPERTY(qreal margin READ margin WRITE setMargin NOTIFY previewChanged)
     Q_PROPERTY(QString previewState READ previewState NOTIFY previewChanged)
     Q_PROPERTY(bool previewLocked READ previewLocked NOTIFY previewChanged)
@@ -75,6 +78,9 @@ public:
     Q_INVOKABLE void selectLayoutObject(const QString &id);
     Q_INVOKABLE bool setFurnitureParameter(const QString &key, qreal value, qulonglong sourceRevision);
     QVariantList materialSize() const { return m_materialSize; }
+    QVariantMap materialBounds() const { return m_materialBounds.toVariantMap(); }
+    bool pointSetupPersistent() const;
+    bool canPersistPointSetup() const;
     qreal margin() const { return m_margin; }
     void setMargin(qreal value);
     QString previewState() const { return m_previewState; }
@@ -116,6 +122,10 @@ private:
     void invalidatePointPreview();
     void initializePointPreview();
     void resetPointParameters();
+    const SceneNode *pointNode() const;
+    QJsonObject pointSetup() const;
+    void synchronizePointSetup();
+    bool applyPointSetup(const QJsonObject &bounds, qreal margin);
     QPointer<project::ProjectSession> m_project;
     QString m_root, m_selectedId, m_error;
     QString m_viewMode = "whole";
@@ -132,6 +142,8 @@ private:
     quint64 m_previewRequest = 0;
     QString m_previewState = "editing";
     QVariantList m_materialSize{60., 40., 80.};
+    QJsonObject m_materialBounds{{"min", QJsonArray{-30,-20,0}}, {"max", QJsonArray{30,20,80}}};
+    bool m_generateAfterSetup = false;
     qreal m_margin = 1, m_pointProgress = 1, m_sliceHeight = 80;
     bool m_sliceEnabled = false;
     QTimer m_playTimer;

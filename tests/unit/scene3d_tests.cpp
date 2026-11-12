@@ -119,6 +119,10 @@ private slots:
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
+    void pointSetupHistoryAndPersistence_data();
+    void pointSetupHistoryAndPersistence();
+    void persistentPointPlanRejectsMismatchedSetup();
+    void pointSetupSessionTracksWorldBounds();
     void pointSessionCancellationAndInvalidation();
     void pointPickingFollowsPlaybackAndSlice();
 };
@@ -221,9 +225,161 @@ void Scene3dTests::pointSessionCancellationAndInvalidation()
     QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QStringLiteral("ready"), 10000);
     scene.returnToPointEditing();
     QVERIFY(scene.setMaterialSize(10,10,10));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
     QVERIFY(scene.generatePointPreview());
     QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QStringLiteral("error"), 10000);
     QVERIFY(!scene.pointPreview()); QVERIFY(!scene.error().isEmpty());
+}
+
+void Scene3dTests::pointSetupHistoryAndPersistence_data()
+{
+    QTest::addColumn<int>("legacySchema");
+    QTest::newRow("schema1-to-3") << 1;
+    QTest::newRow("schema2-to-3") << 2;
+}
+
+void Scene3dTests::pointSetupSessionTracksWorldBounds()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("glass");
+    QVERIFY(copyGlass(root));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root));
+    QTRY_VERIFY(!project.busy() && scene.hasPoints() && !scene.loading());
+    QVERIFY(scene.canPersistPointSetup()); QVERIFY(scene.pointSetupPersistent());
+    const QJsonObject bounds{{"min", QJsonArray{-29,-19,-10}}, {"max", QJsonArray{31,21,70}}};
+    QVERIFY(project.applyCommand("setPointEngravingSetup", {{"id", "glass-volume-a"}, {"setup", QJsonObject{
+        {"nodeId", "mountain-instance"}, {"materialBoundsMm", bounds}, {"marginMm", 2}}}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(scene.materialBounds(), bounds.toVariantMap());
+    QCOMPARE(scene.materialSize(), QVariantList({60.,40.,80.}));
+    scene.setSliceHeight(-100); QCOMPARE(scene.sliceHeight(), -10.);
+    scene.setSliceHeight(100); QCOMPARE(scene.sliceHeight(), 70.);
+    QVERIFY(scene.setMaterialSize(75,40,80));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    const QJsonObject resized{{"min", QJsonArray{-36.5,-19,-10}}, {"max", QJsonArray{38.5,21,70}}};
+    QCOMPARE(scene.materialBounds(), resized.toVariantMap());
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root));
+    QTRY_VERIFY(!project.busy() && scene.hasPoints() && !scene.loading());
+    QCOMPARE(scene.materialBounds(), resized.toVariantMap()); QCOMPARE(scene.margin(), 2.);
+    QVERIFY(project.applyCommand("setPointEngravingSetup", {{"id", "glass-volume-a"}, {"setup", QJsonValue::Null}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QVERIFY(!scene.pointSetupPersistent());
+    const auto revision = project.revision();
+    QVERIFY(scene.generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QStringLiteral("ready"), 10000);
+    QVERIFY(scene.pointSetupPersistent()); QCOMPARE(project.revision(), revision + 1);
+    QCOMPARE(scene.pointPlan().value("sourceRevision").toULongLong(), project.revision());
+    QCOMPARE(scene.pointPlan().value("schemaVersion").toInt(), 2);
+    QVERIFY(!scene.pointPlan().value("setupId").toString().isEmpty());
+}
+
+void Scene3dTests::pointSetupHistoryAndPersistence()
+{
+    QFETCH(int, legacySchema);
+    QTemporaryDir directory;
+    const auto root = directory.filePath("glass");
+    QVERIFY(copyGlass(root));
+    // Derive an old-reader fixture before opening it; all edits below go through the SDK.
+    for (const auto *name : {"manifest.json", "scene.json"}) {
+        QFile file(root + '/' + name);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto document = QJsonDocument::fromJson(file.readAll()).object(); file.close();
+        if (QString::fromLatin1(name) == "manifest.json") document.insert("formatVersion", legacySchema == 1 ? 3 : 4);
+        else {
+            auto space = document.value("space3d").toObject();
+            space.insert("schemaVersion", legacySchema); space.remove("pointEngravingSetups");
+            if (legacySchema == 1) space.remove("surfaceBindings");
+            document.insert("space3d", space);
+        }
+        QVERIFY(writeFile(file.fileName(), QJsonDocument(document).toJson()));
+    }
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    auto revision = result.payload.value("revision").toInteger();
+    const auto apply = [&](const QJsonObject &batch) {
+        result = sdk.applyCommands(revision, batch);
+        if (result.ok) revision = result.payload.value("revision").toInteger();
+        return result.ok;
+    };
+    auto matrix = snapshotScene(sdk).value("space3d").toObject().value("nodes").toArray()[0].toObject().value("localTransform").toArray();
+    matrix[12] = 1;
+    QVERIFY2(apply({{"edits", QJsonArray{QJsonObject{{"kind", "set3dNodeTransform"}, {"id", "mountain-instance"}, {"localTransform", matrix}}}}}), qPrintable(result.message));
+    const auto beforeSetup = snapshotScene(sdk);
+    QJsonObject setup{{"nodeId", "mountain-instance"},
+        {"materialBoundsMm", QJsonObject{{"min", QJsonArray{-40,-30,-10}}, {"max", QJsonArray{40,30,90}}}}, {"marginMm", 2}};
+    QVERIFY2(apply({{"edits", QJsonArray{QJsonObject{{"kind", "setPointEngravingSetup"}, {"id", "volume"}, {"setup", setup}}}}}), qPrintable(result.message));
+    const auto configured = snapshotScene(sdk);
+    QCOMPARE(configured.value("space3d").toObject().value("schemaVersion").toInt(), 3);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QVERIFY(snapshotScene(sdk).value("space3d").toObject().value("pointEngravingSetups").toArray().isEmpty());
+    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("schemaVersion").toInt(), 3);
+    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("nodes"), beforeSetup.value("space3d").toObject().value("nodes"));
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), configured);
+    setup.insert("marginMm", 3); matrix[13] = 2;
+    QVERIFY2(apply({{"edits", QJsonArray{
+        QJsonObject{{"kind", "setPointEngravingSetup"}, {"id", "volume"}, {"setup", setup}},
+        QJsonObject{{"kind", "set3dNodeTransform"}, {"id", "mountain-instance"}, {"localTransform", matrix}}}}}), qPrintable(result.message));
+    const auto changed = snapshotScene(sdk);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), configured);
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), changed);
+    QVERIFY(sdk.saveProject(revision).ok);
+    result = sdk.openProject(root);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), changed);
+    QCOMPARE(sdk.snapshot().payload.value("formatVersion").toInt(), 4);
+    revision = result.payload.value("revision").toInteger();
+    QVERIFY(sdk.startEngravePoints(revision, {{"setupId", "volume"}}).ok);
+    EngravePreviewPtr preview;
+    result = finishPoints(sdk, preview);
+    QVERIFY2(result.ok && preview, qPrintable(result.message));
+    QCOMPARE(preview->plan.value("schemaVersion").toInt(), 2);
+    QCOMPARE(preview->plan.value("setupId").toString(), QStringLiteral("volume"));
+    QCOMPARE(preview->plan.value("marginMm").toInt(), 3);
+    QCOMPARE(preview->plan.value("materialBoundsMm"), setup.value("materialBoundsMm"));
+    QVERIFY(!sdk.startEngravePoints(revision - 1, {{"setupId", "volume"}}).ok);
+    QVERIFY(!sdk.startEngravePoints(revision, {{"setupId", "volume"}, {"marginMm", 1}}).ok);
+    QVERIFY(!sdk.startEngravePoints(revision, {{"setupId", "missing"}}).ok);
+}
+
+void Scene3dTests::persistentPointPlanRejectsMismatchedSetup()
+{
+    const QJsonObject bounds{{"min", QJsonArray{0,0,0}}, {"max", QJsonArray{10,10,10}}};
+    const QString hash = "sha256:" + QString(64, 'a');
+    const QJsonObject request{{"sourceRevision", 7}, {"setupId", "volume"}, {"marginMm", 1},
+        {"nodeId", "point-node"}, {"assetHash", "point-asset"}, {"materialBoundsMm", bounds}};
+    const QJsonObject pointBounds{{"min", QJsonArray{2,3,4}}, {"max", QJsonArray{2,3,4}}};
+    const QJsonObject plan{{"schemaVersion", 2}, {"planHash", hash}, {"sourceRevision", 7},
+        {"setupId", "volume"}, {"marginMm", 1}, {"sourceNodeId", "point-node"}, {"assetHash", "point-asset"},
+        {"materialBoundsMm", bounds}, {"usableBoundsMm", QJsonObject{{"min", QJsonArray{1,1,1}}, {"max", QJsonArray{9,9,9}}}},
+        {"pointBoundsMm", pointBounds}, {"pointCount", 1}, {"physicalMachine", false},
+        {"validation", "virtual-runtime-only"}, {"unit", "mm"}, {"coordinateSystem", "right-handed-z-up"}, {"ordering", "source"}};
+    const auto header = QCborValue::fromJsonValue(QJsonObject{{"schemaVersion", 1}, {"planHash", hash},
+        {"sourceRevision", 7}, {"pointCount", 1}, {"unit", "mm"}, {"coordinateSystem", "right-handed-z-up"}, {"boundsMm", pointBounds}});
+    const auto batch = QCborValue::fromJsonValue(QJsonObject{{"batchIndex", 0}, {"points", QJsonArray{
+        QJsonObject{{"sourceIndex", 0}, {"positionMm", QJsonArray{2,3,4}}}}}});
+    const auto sequence = header.toCbor() + batch.toCbor();
+    QString error;
+    QVERIFY2(EngravePreview::decode(sequence, plan, request, error), qPrintable(error));
+    for (const auto &pair : QList<QPair<QString,QJsonValue>>{{"setupId", "other"}, {"marginMm", 2}, {"schemaVersion", 1},
+            {"sourceRevision", 6}, {"materialBoundsMm", QJsonObject{}}}) {
+        auto forged = plan; forged.insert(pair.first, pair.second);
+        QVERIFY(!EngravePreview::decode(sequence, forged, request, error));
+    }
+    auto legacyRequest = request; legacyRequest.remove("setupId");
+    QVERIFY(!EngravePreview::decode(sequence, plan, legacyRequest, error));
+    auto legacyPlan = plan; legacyPlan.insert("schemaVersion", 1); legacyPlan.remove("setupId"); legacyPlan.remove("marginMm");
+    QVERIFY(EngravePreview::decode(sequence, legacyPlan, legacyRequest, error));
+    legacyPlan.insert("marginMm", 1);
+    QVERIFY(!EngravePreview::decode(sequence, legacyPlan, legacyRequest, error));
 }
 
 void Scene3dTests::pointPickingFollowsPlaybackAndSlice()
