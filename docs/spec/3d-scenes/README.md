@@ -74,6 +74,8 @@
 
 ## 跨仓缺口与实施顺序
 
+玻璃原型的“放到玻璃中心”已接右侧编辑面板，当前针对选中点集使用其真实材料设置。按 SDK 定义 bounds 与全部父级作者 double 矩阵计算世界 AABB 中心，再换算为局部平移；不把模型原点直接移到零点，不改变线性矩阵、资产或材料。居中提交一次可撤销事务，已经居中时不增加修订；忙碌、旧 revision 和点预览只读状态拒绝修改。真实 SDK 检查覆盖平移材料、嵌套镜像/旋转、重复点击、撤销重做与保存重开；实际 Main 离屏检查覆盖按钮、实际边界居中及居中后的同源点预览，无 QML 警告。GLB 网格尚无点集加工设置，不为它伪造可加工材料。
+
 SDK 已交付的领域接缝与桌面待办：
 
 1. 家具生成 C ABI 已由 SDK `66704ea` 交付并接入桌面，名义五板件与稳定 ID、真实范例、参数重生成、同工程二维排版和桌板表面编辑已贯通。完整几何撤销与 GPU 视觉仍待完成，应用不承担板件生成算法。
@@ -81,6 +83,16 @@ SDK 已交付的领域接缝与桌面待办：
 3. SDK 已提供 CSV 点资产 reader 与 `maker_project_start_engrave_points`，返回冻结 revision/planHash 的 world-mm CBOR Sequence 预览；桌面已接不可变点缓存、Filament 点拓扑、玻璃材料体/余量及同源点序播放。实际 GPU 效果仍未验证。原范例是旧 `x,y,z` CSV（不是 CAVOPTS），现已迁移并通过真实 open/save/check。
 4. 删除/替换三维节点/定义与导入撤销所需反向事务。当前节点变换/重挂可以先接，缺失删除不能用隐藏冒充。
 5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面已接表面二维编辑、SDK frame 映射、源内容纹理，以及 `c3caf35` 的 binding 专用 CAM 请求与同源软件预览。表面设备加工和 18 mm 板材加工均未开放。
+
+完整三维逆操作的最小需求如下，交总架构协调 SDK；这是待确认契约，不是已交付能力。优先复用现有 apply 的原子事务和 expectedRevision，不要求另起几何系统或在桌面生成 mesh。
+
+| 受阻桌面调用 | 当前缺口与最小契约 |
+| --- | --- |
+| `MakerSdkAdapter::importGltf` / `maker_project_start_import_gltf` | 当前成功后清空 undo/redo。需要能按快照中稳定 ID 原子移除本次新增节点/定义，并按原 ID、父级、作者矩阵、metadata 与原顺序恢复；重做复用原资产 hash，不能重新导入而生成另一批 ID。 |
+| 原型删除选中三维模型 | 当前没有节点/定义删除 edit。需要 SDK 明确子树移除与共享定义的引用规则，在同一事务中处理目标节点、其 surfaceBindings/pointEngravingSetups 等引用；其他实例引用的定义不可误删。还需恢复这些节点、引用与原顺序的逆操作，不能用隐藏替代。 |
+| `MakerSdkAdapter::generateFurniture` / `maker_project_generate_furniture` | 当前成功后清空 undo/redo；生成器替换同 ID definition 的几何与派生排版。需要原子恢复/替换 definition、node、派生二维对象及关联 binding/setup 的能力，保留 generator 参数、扩展字段、叠放顺序和旧资产 hash，使一次撤销恢复生成前完整工程、一次重做恢复生成结果。 |
+
+以上可由一套 SDK 校验的场景增删/替换事务，或 SDK 自有完整事务历史交付，具体 edit 名称由 SDK 确认。共同要求：expectedRevision 冲突全失败；任一悬空引用/非法层级全事务回滚；资产采用现有内容寻址 reader，并在历史仍引用时保持可恢复；保存重开可读取恢复后的完整工程。桌面负责既有撤销入口与选择恢复，不复制 SDK 几何、资产导入或引用完整性算法。只恢复节点矩阵的现有 `reparent3dNode` 不能覆盖定义增删/替换；因此当前三个调用的受限行为继续如实保留，不阻塞模型居中、等比尺寸等已有 transform 契约的功能。
 
 桌面基础快照/reader/GLB/事务历史已提交 `84949ac`，2D 原型纠偏已提交 `bb67d63`。继续在已有真实 mesh 接缝上完成场景产品路径，按 SDK 实际交付逐步接点集与板件，不等待全部领域能力齐备，也不把基础视口完成当作场景 2/3 完成。
 

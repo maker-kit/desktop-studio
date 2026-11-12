@@ -2,7 +2,9 @@
 #include "app/project/project_session.h"
 
 #include <array>
+#include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace cavo::scene3d {
 namespace {
@@ -36,7 +38,6 @@ bool Scene3dSession::beginNodeMove(const QString &id)
     selectNode(id);
     m_moveId = id;
     m_moveRevision = m_revision;
-    m_moveTransform = m_authorTransforms.value(id);
     m_moveOffset = {};
     return true;
 }
@@ -58,8 +59,16 @@ bool Scene3dSession::commitNodeMove()
     if (!movingNode()) return false;
     const auto id = m_moveId;
     const auto revision = m_moveRevision;
-    auto transform = m_moveTransform;
-    std::array<double, 3> offset{m_moveOffset.x(), m_moveOffset.y(), 0};
+    const auto transform = translatedNodeTransform(id, m_moveOffset.x(), m_moveOffset.y(), 0);
+    cancelNodeMove();
+    return !transform.isEmpty() && setLocalTransform(id, revision, transform.toVariantList());
+}
+
+QJsonArray Scene3dSession::translatedNodeTransform(const QString &id, double x, double y, double z) const
+{
+    if (!m_nodeIndex.contains(id)) return {};
+    auto transform = m_authorTransforms.value(id);
+    std::array<double, 3> offset{x, y, z};
     QVector<QString> ancestors;
     auto parent = m_nodes[m_nodeIndex.value(id)].parentId;
     while (!parent.isEmpty()) {
@@ -71,14 +80,65 @@ bool Scene3dSession::commitNodeMove()
         valid = inverseVector(m_authorTransforms.value(*it), offset);
     for (int axis = 0; valid && axis < 3; ++axis)
         transform[12 + axis] = transform[12 + axis].toDouble() + offset[axis];
-    cancelNodeMove();
-    return valid && setLocalTransform(id, revision, transform.toVariantList());
+    return valid ? transform : QJsonArray{};
+}
+
+QJsonObject Scene3dSession::authorWorldBounds(const QString &id) const
+{
+    if (!m_nodeIndex.contains(id)) return {};
+    const auto bounds = m_nodes[m_nodeIndex.value(id)].bounds;
+    const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+    if (low.size() != 3 || high.size() != 3) return {};
+    std::array<double, 3> minimum, maximum;
+    minimum.fill(std::numeric_limits<double>::max()); maximum.fill(std::numeric_limits<double>::lowest());
+    for (int corner = 0; corner < 8; ++corner) {
+        std::array<double, 3> point;
+        for (int axis = 0; axis < 3; ++axis) point[axis] = (corner & (1 << axis) ? high : low)[axis].toDouble();
+        auto ancestor = id;
+        while (!ancestor.isEmpty()) {
+            const auto matrix = m_authorTransforms.value(ancestor);
+            const auto source = point;
+            for (int row = 0; row < 3; ++row) {
+                point[row] = matrix[12+row].toDouble();
+                for (int column = 0; column < 3; ++column) point[row] += matrix[column*4+row].toDouble()*source[column];
+            }
+            ancestor = m_nodes[m_nodeIndex.value(ancestor)].parentId;
+        }
+        for (int axis = 0; axis < 3; ++axis) {
+            if (!std::isfinite(point[axis])) return {};
+            minimum[axis] = std::min(minimum[axis], point[axis]);
+            maximum[axis] = std::max(maximum[axis], point[axis]);
+        }
+    }
+    return {{"min", QJsonArray{minimum[0],minimum[1],minimum[2]}},
+            {"max", QJsonArray{maximum[0],maximum[1],maximum[2]}}};
+}
+
+bool Scene3dSession::centerSelectedInMaterial(qulonglong sourceRevision)
+{
+    if (!m_project || m_project->busy() || previewLocked() || surfaceEditing() || hasFurniture()
+        || sourceRevision != m_revision || sourceRevision != m_project->revision()
+        || m_selectedId.isEmpty() || !pointNode()) return false;
+    const auto bounds = authorWorldBounds(m_selectedId);
+    if (bounds.isEmpty()) return false;
+    const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+    const auto materialLow = m_materialBounds.value("min").toArray(), materialHigh = m_materialBounds.value("max").toArray();
+    std::array<double, 3> offset;
+    for (int axis = 0; axis < 3; ++axis) {
+        const auto target = materialLow[axis].toDouble()/2 + materialHigh[axis].toDouble()/2;
+        const auto source = low[axis].toDouble()/2 + high[axis].toDouble()/2;
+        offset[axis] = target - source;
+        if (std::abs(offset[axis]) <= 16*std::numeric_limits<double>::epsilon()*std::max({1.,std::abs(target),std::abs(source)}))
+            offset[axis] = 0;
+    }
+    const auto transform = translatedNodeTransform(m_selectedId, offset[0], offset[1], offset[2]);
+    return !transform.isEmpty() && setLocalTransform(m_selectedId, sourceRevision, transform.toVariantList());
 }
 
 void Scene3dSession::cancelNodeMove()
 {
     if (!movingNode()) return;
-    m_moveId.clear(); m_moveTransform = {}; m_moveOffset = {};
+    m_moveId.clear(); m_moveOffset = {};
     emit geometryChanged();
 }
 

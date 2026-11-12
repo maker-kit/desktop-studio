@@ -119,6 +119,7 @@ private slots:
     void furnitureViewsRemainSeparateFromProject();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void nodeMoveUsesAuthorHierarchyAndOneTransaction();
+    void centerPointModelUsesMaterialAndPreservesTransform();
     void cameraPlanarDragFollowsViewAndZoom();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
@@ -916,6 +917,57 @@ void Scene3dTests::realImportHistoryAndPersistence()
     }
     QVERIFY2(result.ok, qPrintable(result.message));
     QCOMPARE(snapshotScene(adapter), edited);
+}
+
+void Scene3dTests::centerPointModelUsesMaterialAndPreservesTransform()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("glass");
+    QVERIFY(copyGlass(root));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    const auto id = scene.renderNodes()[0].id;
+    QVERIFY(!scene.centerSelectedInMaterial(scene.revision()));
+    scene.selectNode(id);
+    const QJsonObject material{{"min",QJsonArray{11,-19,-10}}, {"max",QJsonArray{71,21,70}}};
+    QVERIFY(project.applyCommand("setPointEngravingSetup", {{"id","glass-volume-a"},{"setup",QJsonObject{
+        {"nodeId",id},{"materialBoundsMm",material},{"marginMm",1}}}})); QTRY_VERIFY(!project.busy());
+    const auto modelPath = directory.filePath("triangle.glb");
+    QVERIFY(writeFile(modelPath,triangleGlb()));
+    QVERIFY(project.importGltf(modelPath)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    QString parent;
+    for (const auto &candidate : scene.renderNodes()) if (candidate.definitionId.isEmpty()) parent = candidate.id;
+    QVERIFY(!parent.isEmpty());
+    const QJsonArray parentTransform{0,-1,0,0, -1,0,0,0, 0,0,1,0, 5,6,7,1};
+    QVERIFY(scene.setLocalTransform(parent,scene.revision(),parentTransform.toVariantList())); QTRY_VERIFY(!project.busy());
+    auto transform = scene.selectedTransform();
+    transform[0] = 0; transform[1] = -0.75; transform[4] = -0.75; transform[5] = 0; transform[10] = 0.75;
+    transform[12] = 100.123456789012; transform[13] = -70.123456789012; transform[14] = -20.25;
+    QVERIFY(scene.reparentNode(id,parent,scene.revision(),transform)); QTRY_VERIFY(!project.busy());
+    const auto revision = scene.revision();
+    QVERIFY(!scene.centerSelectedInMaterial(revision-1));
+    QVERIFY(scene.centerSelectedInMaterial(revision)); QTRY_VERIFY(!project.busy() && scene.revision()==revision+1);
+    const auto centered = scene.selectedTransform();
+    for (int i=0;i<12;++i) QCOMPARE(centered[i],transform[i]);
+    const auto node = scene.renderNodes()[0];
+    const auto low = node.bounds.value("min").toArray(), high = node.bounds.value("max").toArray();
+    const QVector3D center((low[0].toDouble()+high[0].toDouble())/2,
+        (low[1].toDouble()+high[1].toDouble())/2,(low[2].toDouble()+high[2].toDouble())/2);
+    QVERIFY((node.world.map(center)-QVector3D(41,1,30)).length() < .0001f);
+    QCOMPARE(scene.materialBounds(),material.toVariantMap());
+    const auto centeredRevision = scene.revision();
+    QVERIFY(scene.centerSelectedInMaterial(centeredRevision));
+    QCOMPARE(scene.revision(),centeredRevision); QVERIFY(!project.busy());
+    project.undo(); QTRY_VERIFY(!project.busy()); QCOMPARE(scene.selectedTransform(),transform);
+    project.redo(); QTRY_VERIFY(!project.busy()); QCOMPARE(scene.selectedTransform(),centered);
+    QVERIFY(scene.generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(),QStringLiteral("ready"),10000);
+    QVERIFY(!scene.centerSelectedInMaterial(scene.revision()));
+    scene.returnToPointEditing();
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    scene.selectNode(id); QCOMPARE(scene.selectedTransform(),centered);
 }
 
 void Scene3dTests::cameraPlanarDragFollowsViewAndZoom()

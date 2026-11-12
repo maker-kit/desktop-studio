@@ -92,6 +92,7 @@ StudioScrollView {
             PositionField { objectName: "nodePositionZ"; axis: 2 }
         }
         Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        ActionButton { objectName: "centerGlassModel"; visible: root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.session.nodes.some(function(node) { return node.id === root.session.selectedNodeId && node.kind === "pointSet" }); onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
         Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         GridLayout {

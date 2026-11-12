@@ -128,6 +128,7 @@ public:
     Q_INVOKABLE bool generatePointPreview();
     Q_INVOKABLE void returnToPointEditing();
     Q_INVOKABLE bool setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
+    Q_INVOKABLE bool centerSelectedInMaterial(qulonglong sourceRevision);
     bool beginNodeMove(const QString &id);
     bool previewNodeMove(const QPointF &worldOffset);
     bool commitNodeMove();
@@ -164,6 +165,8 @@ private:
     void synchronizeSurface();
     void rebuildSurfaceArtworks();
     void applyMovePreview(QVector<SceneNode> &nodes) const;
+    QJsonArray translatedNodeTransform(const QString &id, double x, double y, double z) const;
+    QJsonObject authorWorldBounds(const QString &id) const;
     QPointer<project::ProjectSession> m_project;
     QString m_root, m_selectedId, m_error;
     QString m_viewMode = "whole";
@@ -178,7 +181,6 @@ private:
     QHash<QString, QJsonArray> m_authorTransforms;
     QString m_moveId;
     quint64 m_moveRevision = 0;
-    QJsonArray m_moveTransform;
     QPointF m_moveOffset;
     QHash<QString, project::MeshAssetPtr> m_meshes;
     QHash<QString, project::PointAssetPtr> m_points;
