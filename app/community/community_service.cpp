@@ -190,6 +190,12 @@ void CommunityService::setAccessToken(const QString &accessToken)
     emit authenticationChanged();
 }
 
+void CommunityService::setConfigurationError(const QString &message)
+{
+    resetSession();
+    fail(message);
+}
+
 void CommunityService::listWorks(int offset, int limit)
 {
     if (offset > 0 && offset != m_nextListOffset) {

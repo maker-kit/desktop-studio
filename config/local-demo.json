@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "profile": "local-demo",
+  "community": {
+    "mcpUrl": "http://127.0.0.1:8082",
+    "assetHttpUrl": "http://127.0.0.1:8080",
+    "assetOwnerId": "demo-owner"
+  }
+}

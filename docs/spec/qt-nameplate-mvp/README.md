@@ -152,6 +152,8 @@ DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面�
 
 CommunityPort 通过 streamable HTTP MCP 使用 maker-cloud 社区能力，并复用现有 user JWT 与授权，不建立新账号系统。Qt UI 和 mako-tools 调用同一个 CommunityPort。
 
+正常应用启动从构建所选的非敏感 runtime JSON 资源加载社区与对象端点、owner；默认构建未配置，本机开发显式选择 local-demo profile，不隐式绑定生产包到本机转发。运行时 CAVO_RUNTIME_CONFIG 可选外部同格式文件，既有三个端点/owner 环境变量优先覆盖，发布 token 仍只走既有环境凭证。AppController 统一配置社区封面与工程下载；进入社区及错误重试重读配置并触发真实列表请求。配置错误、未配置、连接失败与真实空列表分别呈现，不将未发请求误报为社区无作品。
+
 一期直接使用已有语义：
 
 - `work.list`：分页浏览作品摘要；

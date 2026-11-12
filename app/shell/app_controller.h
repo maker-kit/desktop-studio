@@ -92,6 +92,7 @@ public:
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();
     Q_INVOKABLE void openSelectedCommunityWork();
+    Q_INVOKABLE void refreshCommunity();
     Q_INVOKABLE void openLocalExample(const QString &workId);
     Q_INVOKABLE QString preparePublishThumbnail();
     Q_INVOKABLE void publishCurrentProject(const QString &thumbnailPath);
@@ -110,6 +111,7 @@ signals:
     void selectedObjectChanged();
 
 private:
+    void configureCommunity();
     enum class Workflow {
         Idle,
         CameraTicket,

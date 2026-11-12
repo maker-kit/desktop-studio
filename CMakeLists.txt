@@ -60,6 +60,17 @@ if(NOT QT6_INSTALL_PREFIX)
 endif()
 configure_file(cmake/runtime-manifest.txt.in runtime-manifest.txt @ONLY)
 
+set(CAVO_RUNTIME_CONFIG_FILE "${CMAKE_CURRENT_SOURCE_DIR}/config/unconfigured.json"
+    CACHE FILEPATH "Non-secret runtime configuration bundled with this build")
+if(NOT EXISTS "${CAVO_RUNTIME_CONFIG_FILE}")
+    message(FATAL_ERROR "CAVO_RUNTIME_CONFIG_FILE does not exist")
+endif()
+function(cavo_add_runtime_configuration target)
+    set_source_files_properties("${CAVO_RUNTIME_CONFIG_FILE}" PROPERTIES QT_RESOURCE_ALIAS runtime.json)
+    qt_add_resources(${target} "${target}-runtime-configuration"
+        PREFIX "/cavo" FILES "${CAVO_RUNTIME_CONFIG_FILE}")
+endfunction()
+
 set(CAVO_APP_SOURCES
     app/shell/main.cpp
     app/shell/app_controller.cpp
@@ -67,6 +78,7 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller_projects.cpp
     app/shell/app_controller_artwork.cpp
     app/shell/app_controller.h
+    app/shell/runtime_configuration.h
     app/project/maker_sdk_port.h
     app/project/maker_sdk_adapter.cpp
     app/project/maker_sdk_history.cpp
@@ -216,6 +228,7 @@ target_link_libraries(cavo-studio PRIVATE
     Qt6::Network
     Qt6::Sql
 )
+cavo_add_runtime_configuration(cavo-studio)
 
 set_target_properties(cavo-studio PROPERTIES
     MACOSX_BUNDLE TRUE

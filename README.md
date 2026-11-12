@@ -25,7 +25,8 @@ Qt 采用有 LGPLv3 路线的必要模块并动态链接，具体模块、插件
 ```bash
 cmake -S . -B build -G Ninja \
   -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt \
-  -DCMAKE_BUILD_TYPE=Debug
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DCAVO_RUNTIME_CONFIG_FILE="$PWD/config/local-demo.json"
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ./build/cavo-studio.app/Contents/MacOS/cavo-studio
@@ -36,4 +37,10 @@ ctest --test-dir build --output-on-failure
 官方包解压目录（含 `include`、`lib/arm64` 和 `bin/matc`）。构建会校验固定哈希，
 不会自动下载依赖；不配置时仍可构建二维应用，三维视口明确提示渲染不可用。
 
-本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。真实 IoT 连接需要同时提供 `CAVO_IOT_APP_LIBRARY`、`CAVO_IOT_APP_CONFIG`、`CAVO_IOT_MAIN_TARGET` 和 `CAVO_IOT_CAMERA_TARGET`；真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。社区端点由 `CAVO_COMMUNITY_MCP_URL` 配置，发布时还需要 `CAVO_COMMUNITY_ACCESS_TOKEN`。封面与工程下载复用 `CAVO_IOT_HTTP_URL`、`CAVO_IOT_OWNER_ID` 对象存储配置；进入社区后自动加载公开作品，封面通过下载票据、大小、SHA-256 与 PNG 解码检查后缓存到本机。无封面或失败状态明确显示，图片作品可以浏览，仅有一个有效工程归档的作品才提供本地打开入口。本机演示的 `demo-owner` 是共享资产空间，不代表社区账号身份已绑定。密钥和短期 URL 不写入工程或仓库。
+本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。真实 IoT 连接需要同时提供 `CAVO_IOT_APP_LIBRARY`、`CAVO_IOT_APP_CONFIG`、`CAVO_IOT_MAIN_TARGET` 和 `CAVO_IOT_CAMERA_TARGET`；真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。
+
+上述本机开发命令显式选择 `config/local-demo.json`，将非敏感配置打入应用资源：社区 MCP 为 `http://127.0.0.1:8082`，对象 HTTP 为 `http://127.0.0.1:8080`，共享资产空间为 `demo-owner`。构建后直接运行二进制即可使用该配置，不依赖启动目录或 shell export。它依赖现有服务或转发已可达，不会启动或重启服务。其他构建默认选择 `config/unconfigured.json`，发布时应显式选择部署配置，不将本机转发地址作为生产默认。
+
+运行时可用 `CAVO_RUNTIME_CONFIG=/absolute/path/runtime.json` 选择同格式配置文件；`CAVO_COMMUNITY_MCP_URL`、`CAVO_IOT_HTTP_URL`、`CAVO_IOT_OWNER_ID` 分别覆盖对应字段，显式空值可禁用。社区封面与工程下载使用同一份对象配置。配置错误和连接失败显示真实错误并提供重试；重试和重新进入社区会重读配置。发布令牌仍仅通过既有 `CAVO_COMMUNITY_ACCESS_TOKEN` 环境凭证传入，不从配置文件读取。
+
+进入社区后自动分页加载公开作品，封面通过下载票据、大小、SHA-256 和 PNG/JPEG 解码检查后缓存到本机。无封面保持缺失，图片作品可以浏览，仅有一个有效工程归档的作品才提供本地打开入口。本机演示的 `demo-owner` 不代表社区账号身份已绑定。密钥和短期 URL 不写入工程或仓库。

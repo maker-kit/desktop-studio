@@ -76,6 +76,7 @@ target_compile_definitions(cavo-unit-tests PRIVATE
     CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
 )
 target_link_libraries(cavo-unit-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test Qt6::Sql)
+cavo_add_runtime_configuration(cavo-unit-tests)
 add_test(NAME cavo-unit-tests COMMAND cavo-unit-tests)
 set_tests_properties(cavo-unit-tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software")
 
@@ -117,6 +118,12 @@ target_include_directories(cavo-community-tests PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(cavo-community-tests PRIVATE CAVO_DEFAULT_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj")
 target_link_libraries(cavo-community-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Test)
 add_test(NAME cavo-community-tests COMMAND cavo-community-tests)
+
+qt_add_executable(cavo-runtime-configuration-tests unit/runtime_configuration_tests.cpp)
+target_include_directories(cavo-runtime-configuration-tests PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(cavo-runtime-configuration-tests PRIVATE Qt6::Core Qt6::Test)
+cavo_add_runtime_configuration(cavo-runtime-configuration-tests)
+add_test(NAME cavo-runtime-configuration-tests COMMAND cavo-runtime-configuration-tests)
 
 add_test(
     NAME cavo-prototype-contract

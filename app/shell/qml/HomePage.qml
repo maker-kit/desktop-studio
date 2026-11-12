@@ -10,7 +10,7 @@ Item {
     onPageChanged: {
         pendingCloudWorkId = ""
         if (cloudDetail) cloudDetail.close()
-        if (page === "community" && controller.community.configured) controller.community.listWorks()
+        if (page === "community") controller.refreshCommunity()
     }
     signal navigateRequested(string page)
     signal newProjectRequested(string prompt)
@@ -246,7 +246,8 @@ Item {
                 }
             }
             Text { visible: root.page === "community"; Layout.topMargin: 12; text: "作品与模板"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
-            Text { objectName: "communityStatus"; visible: root.page === "community"; Layout.fillWidth: true; text: root.controller.community.configured ? root.controller.community.statusLabel : "云社区尚未连接，可先体验本地范例。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { objectName: "communityStatus"; visible: root.page === "community"; Layout.fillWidth: true; text: root.controller.community.configured || root.controller.community.state === "error" ? root.controller.community.statusLabel : "云社区尚未连接，可先体验本地范例。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            ActionButton { objectName: "communityRetry"; visible: root.page === "community" && (root.controller.community.state === "error" || !root.controller.community.configured); text: "重试"; compact: true; flat: true; enabled: !root.controller.workflowBusy; onClicked: root.controller.refreshCommunity() }
             Flow {
                 id: cloudWorks
                 objectName: "cloudWorkGrid"

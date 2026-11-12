@@ -44,6 +44,7 @@ public:
     [[nodiscard]] bool authenticated() const;
     [[nodiscard]] QString endpoint() const;
     void setEndpoint(const QString &endpoint);
+    void setConfigurationError(const QString &message);
     void setAccessToken(const QString &accessToken);
     void setCoverConfiguration(const QString &assetBaseUrl, const QString &ownerId, const QString &cacheDirectory = {});
 

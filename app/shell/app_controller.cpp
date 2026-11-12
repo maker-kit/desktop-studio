@@ -1,4 +1,5 @@
 #include "app/shell/app_controller.h"
+#include "app/shell/runtime_configuration.h"
 #include "app/project/maker_sdk_adapter.h"
 
 #include <QCoreApplication>
@@ -50,6 +51,24 @@ QString defaultFontPostscriptName()
 
 namespace cavo::shell {
 
+void AppController::configureCommunity()
+{
+    const auto configuration = loadCommunityRuntimeConfiguration(QProcessEnvironment::systemEnvironment());
+    m_community.clearError();
+    m_community.setEndpoint(configuration.mcpUrl);
+    m_community.setAccessToken(qEnvironmentVariable("CAVO_COMMUNITY_ACCESS_TOKEN"));
+    m_community.setCoverConfiguration(configuration.assetHttpUrl, configuration.assetOwnerId);
+    m_assets.setConfiguration(configuration.assetHttpUrl, configuration.assetOwnerId);
+    if (!configuration.error.isEmpty()) m_community.setConfigurationError(configuration.error);
+}
+
+void AppController::refreshCommunity()
+{
+    if (workflowBusy()) return;
+    configureCommunity();
+    if (m_community.configured()) m_community.listWorks();
+}
+
 AppController::AppController(QObject *parent)
     : QObject(parent),
       m_project(std::make_unique<project::MakerSdkAdapter>(makerSdkLibraryPath()), this),
@@ -62,12 +81,7 @@ AppController::AppController(QObject *parent)
       m_agent(this)
 {
     setupProjectLibrary();
-    m_community.setEndpoint(qEnvironmentVariable("CAVO_COMMUNITY_MCP_URL"));
-    m_community.setAccessToken(qEnvironmentVariable("CAVO_COMMUNITY_ACCESS_TOKEN"));
-    m_community.setCoverConfiguration(qEnvironmentVariable("CAVO_IOT_HTTP_URL"),
-                                      qEnvironmentVariable("CAVO_IOT_OWNER_ID"));
-    m_assets.setConfiguration(qEnvironmentVariable("CAVO_IOT_HTTP_URL"),
-                              qEnvironmentVariable("CAVO_IOT_OWNER_ID"));
+    configureCommunity();
 
     connect(&m_layout, &layout::LayoutSession::layoutInvalidated,
             &m_process, &process::ProcessSession::invalidate);
