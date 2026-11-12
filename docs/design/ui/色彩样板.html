@@ -180,3 +180,92 @@
   window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
 })();
 </script>
+
+<!-- Warm orange saturation study -->
+<div style="margin-top:32px">
+<style>
+#cavo-soft-orange { color-scheme:light dark; font:14px/1.5 "Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; color:light-dark(#252A26,#EEF0EA); }
+#cavo-soft-orange * { box-sizing:border-box; }
+#cavo-soft-orange .so-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:22px; }
+#cavo-soft-orange .so-choice { font:inherit; text-align:left; border:1px solid light-dark(#DDE0D8,#414A40); padding:6px 6px 10px; border-radius:12px; background:light-dark(#F0F1ED,#252924); color:inherit; min-width:0; }
+#cavo-soft-orange .so-choice[aria-pressed="true"] { outline:2px solid light-dark(#252A26,#EEF0EA); outline-offset:2px; }
+#cavo-soft-orange .so-chip { display:block; height:72px; border-radius:7px; background:var(--swatch); }
+#cavo-soft-orange .so-choice strong { display:block; font-size:13px; font-weight:600; margin:8px 4px 0; }
+#cavo-soft-orange .so-choice code { display:block; font-size:12px; margin:3px 4px 0; color:light-dark(#646C64,#AAB2A8); }
+#cavo-soft-orange .so-status { margin:0 0 12px; font-size:13px; color:light-dark(#646C64,#AAB2A8); }
+#cavo-soft-orange .so-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+#cavo-soft-orange .so-panel { background:var(--bg); color:var(--ink); border:1px solid var(--line); padding:22px; border-radius:16px; min-width:0; }
+#cavo-soft-orange .so-light { color-scheme:light; --bg:#FAFAF7; --surface:#FFFFFF; --ink:#252A26; --muted:#646C64; --line:#DDE0D8; --tint:#FFF0E9; --text-accent:#9B3F16; }
+#cavo-soft-orange .so-dark { color-scheme:dark; --bg:#181B18; --surface:#252924; --ink:#EEF0EA; --muted:#AAB2A8; --line:#414A40; --tint:#432C21; --text-accent:#FFB08A; }
+#cavo-soft-orange .so-top { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+#cavo-soft-orange .so-logo { color:var(--text-accent); font-weight:600; font-size:21px; letter-spacing:-.04em; }
+#cavo-soft-orange .so-mode { color:var(--muted); font-size:12px; letter-spacing:.07em; }
+#cavo-soft-orange .so-heading { font-size:20px; font-weight:600; margin:26px 0 18px; }
+#cavo-soft-orange .so-input { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:15px; }
+#cavo-soft-orange .so-request { font-size:14px; margin:0 0 20px; }
+#cavo-soft-orange .so-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+#cavo-soft-orange .so-tag { background:var(--tint); color:var(--text-accent); padding:5px 9px; border-radius:6px; font-size:12px; }
+#cavo-soft-orange .so-action { background:var(--orange,#E66E3B); color:#252A26; border-radius:8px; padding:10px 15px; font-size:13px; font-weight:600; }
+#cavo-soft-orange .so-neutrals { display:flex; gap:8px 14px; flex-wrap:wrap; margin-top:18px; color:var(--muted); font-size:12px; }
+#cavo-soft-orange .so-neutrals span { display:flex; align-items:center; gap:6px; }
+#cavo-soft-orange .so-neutrals i { display:inline-block; width:14px; height:14px; border:1px solid var(--line); border-radius:4px; background:var(--neutral); }
+#cavo-soft-orange .so-light .so-base { --neutral:#FAFAF7; }
+#cavo-soft-orange .so-dark .so-base { --neutral:#181B18; }
+#cavo-soft-orange .so-light .so-layer { --neutral:#F0F1ED; }
+#cavo-soft-orange .so-dark .so-layer { --neutral:#30362F; }
+#cavo-soft-orange .so-light .so-ink { --neutral:#252A26; }
+#cavo-soft-orange .so-dark .so-ink { --neutral:#EEF0EA; }
+#cavo-soft-orange .so-note { margin:12px 0 0; color:light-dark(#646C64,#AAB2A8); font-size:12px; }
+@media(max-width:580px) { #cavo-soft-orange .so-pair { grid-template-columns:minmax(0,1fr); } #cavo-soft-orange .so-choices { gap:8px; } #cavo-soft-orange .so-choice strong { font-size:12px; } }
+</style>
+<section id="cavo-soft-orange" aria-label="暖橙轻微降低饱和度，浅色与深色同时比较">
+  <div class="so-choices" aria-label="暖橙饱和度候选">
+    <button type="button" class="so-choice cursor-interaction" data-color="#EF6A32" data-name="原暖橙" aria-pressed="false"><span class="so-chip" style="--swatch:#EF6A32"></span><strong>原暖橙</strong><code>#EF6A32</code></button>
+    <button type="button" class="so-choice cursor-interaction" data-color="#E66E3B" data-name="微降 · 推荐" aria-pressed="true"><span class="so-chip" style="--swatch:#E66E3B"></span><strong>微降 · 推荐</strong><code>#E66E3B</code></button>
+    <button type="button" class="so-choice cursor-interaction" data-color="#E26F3F" data-name="再柔一点" aria-pressed="false"><span class="so-chip" style="--swatch:#E26F3F"></span><strong>再柔一点</strong><code>#E26F3F</code></button>
+  </div>
+  <p class="so-status" aria-live="polite">当前：微降 · 推荐 #E66E3B</p>
+  <div class="so-pair">
+    <section class="so-panel so-light" aria-label="浅色模式">
+      <div class="so-top"><span class="so-logo">cavo</span><span class="so-mode">LIGHT</span></div>
+      <h3 class="so-heading">今天想做点儿什么？</h3>
+      <div class="so-input"><p class="so-request">做一块属于我的工作室铭牌</p><div class="so-actions"><span class="so-tag">铭牌</span><span class="so-action">开始创作</span></div></div>
+      <div class="so-neutrals"><span><i class="so-base" aria-hidden="true"></i>瓷白</span><span><i class="so-layer" aria-hidden="true"></i>雾灰</span><span><i class="so-ink" aria-hidden="true"></i>石墨</span></div>
+    </section>
+    <section class="so-panel so-dark" aria-label="深色模式">
+      <div class="so-top"><span class="so-logo">cavo</span><span class="so-mode">DARK</span></div>
+      <h3 class="so-heading">今天想做点儿什么？</h3>
+      <div class="so-input"><p class="so-request">做一块属于我的工作室铭牌</p><div class="so-actions"><span class="so-tag">铭牌</span><span class="so-action">开始创作</span></div></div>
+      <div class="so-neutrals"><span><i class="so-base" aria-hidden="true"></i>炭黑</span><span><i class="so-layer" aria-hidden="true"></i>深灰</span><span><i class="so-ink" aria-hidden="true"></i>浅灰字</span></div>
+    </section>
+  </div>
+  <p class="so-note">点击上方色块，同步比较 Light / Dark · Cavo 配色提案，待确认</p>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('cavo-soft-orange');
+  const choices = Array.from(root.querySelectorAll('[data-color]'));
+  function render(color) {
+    const selected = choices.find(choice => choice.dataset.color === color) || choices[1];
+    root.style.setProperty('--orange', selected.dataset.color);
+    choices.forEach(choice => choice.setAttribute('aria-pressed', String(choice === selected)));
+    root.querySelector('.so-status').textContent = '当前：' + selected.dataset.name + ' ' + selected.dataset.color;
+    return selected.dataset.color;
+  }
+  function restore(state) {
+    if (state?.modelContent?.softOrange) render(state.modelContent.softOrange);
+  }
+  choices.forEach(choice => choice.addEventListener('click', () => {
+    const selected = render(choice.dataset.color);
+    if (window.openai?.setWidgetState) {
+      const previous = window.openai.widgetState;
+      window.openai.setWidgetState({modelContent:{...previous?.modelContent,softOrange:selected},privateContent:previous?.privateContent || null}).catch(() => {});
+    }
+  }));
+  render('#E66E3B');
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+})();
+</script>
+
+</div>
