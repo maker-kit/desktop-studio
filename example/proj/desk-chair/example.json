@@ -1,19 +1,19 @@
 {
   "work_id": "desk-chair",
   "title": "单板榫卯桌",
-  "subtitle": "同一张板 · 五块榫卯板件 · 1:10示意",
-  "description": "名义2440 × 1220 × 18 mm单张板材切出桌板1、侧腿板2、横梁2；顶部榫头、桌板榫眼和横梁端榫对应，无外购连接件。当前二维工程按1:10展示。",
+  "subtitle": "同一张板 · 五块榫卯板件 · 全尺寸三维",
+  "description": "1200 × 700 × 740 mm 名义单板榫卯桌；2440 × 1220 × 18 mm 单张板材切出桌板 1、侧腿板 2、横梁 2。三维部件与二维排版共享稳定 ID，可调整整体参数重新生成。",
   "source": "local-example",
   "sort_order": 2,
   "cover": "cover.svg",
   "support": "editable",
-  "media_kind": "project-2d",
-  "supportNote": "当前为1:10二维可编辑示意，模型板材244 × 122 × 1.8 mm，对应名义板材2440 × 1220 × 18 mm。无螺丝、法兰或外购连接件。连接公差、铣刀内角避让和承载未验证，不是可投产图纸；尚无三维装配编辑。",
+  "media_kind": "project-3d",
+  "supportNote": "全尺寸三维与二维排版来自同一 SDK 板件生成事务；爆炸与装配步骤只改变显示。尺寸重生成会清空撤销历史。配合公差、材厚实测、刀具内角避让和承载未经验证，不是可投产图纸。",
   "artifacts": [
     {
       "kind": "project",
       "path": ".",
-      "formatVersion": 3
+      "formatVersion": 4
     },
     {
       "kind": "thumbnail",
@@ -21,8 +21,11 @@
     }
   ],
   "checksums": {
-    "manifest.json": "sha256:d4183b708cad24517ffe8af5b3dd6fc19ad0d4f6a1052ded48d91e37aa986023",
-    "scene.json": "sha256:d720fb966339f8761cecbf4793eb5eefc191a1468f4d8463ffe8efbcfc432099",
-    "cover.svg": "sha256:1a978121b9a1847432fccb9c4a4794e4e0cd6b30d98b77275a1c8a90c42eaa07"
+    "assets/782c1b5df38f6fc7e752070f901c7e5e1d30af0480fcf78f8f48d927a8a8b969": "sha256:782c1b5df38f6fc7e752070f901c7e5e1d30af0480fcf78f8f48d927a8a8b969",
+    "assets/8cf22810debc5740667d8b467ea9e33b765a6da7b75e9bebe64fae9803893619": "sha256:8cf22810debc5740667d8b467ea9e33b765a6da7b75e9bebe64fae9803893619",
+    "assets/f165a986523fa392cc6b059c7af97953da4e4c9387763ad9b220d665040401ff": "sha256:f165a986523fa392cc6b059c7af97953da4e4c9387763ad9b220d665040401ff",
+    "cover.svg": "sha256:1a978121b9a1847432fccb9c4a4794e4e0cd6b30d98b77275a1c8a90c42eaa07",
+    "manifest.json": "sha256:d00d7239e628b87be2fcdbc655ee8fb06386cd9f470639d43e9d33004b81d3f0",
+    "scene.json": "sha256:e6c68749910339e6db7e53646e78c16fb1dc549bed2c0e61837c25500e3da5dd"
   }
 }

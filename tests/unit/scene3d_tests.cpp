@@ -70,9 +70,9 @@ QJsonObject snapshotScene(MakerSdkAdapter &adapter)
     return adapter.snapshot().payload.value("scene").toObject();
 }
 
-bool copyGlass(const QString &target)
+bool copyExample(const QString &name, const QString &target)
 {
-    const QString source = QStringLiteral(CAVO_TEST_EXAMPLES_ROOT) + "/glass-engraving";
+    const QString source = QStringLiteral(CAVO_TEST_EXAMPLES_ROOT) + '/' + name;
     QDirIterator files(source, QDir::Files, QDirIterator::Subdirectories);
     while (files.hasNext()) {
         const auto path = files.next();
@@ -81,6 +81,8 @@ bool copyGlass(const QString &target)
     }
     return true;
 }
+
+bool copyGlass(const QString &target) { return copyExample("glass-engraving", target); }
 
 QJsonObject pointContext(const QJsonObject &scene)
 {
@@ -112,6 +114,8 @@ private slots:
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
     void surfaceBindingHistoryAndPersistence();
+    void furnitureRegenerationPreservesBindings();
+    void furnitureViewsRemainSeparateFromProject();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
@@ -321,6 +325,111 @@ void Scene3dTests::meshDecoderRejectsInvalidData()
     overflow.replace(8, 8, QByteArray(8, '\xff'));
     QVERIFY(!MeshAsset::decode(overflow, error));
     QVERIFY(!error.isEmpty());
+}
+
+void Scene3dTests::furnitureRegenerationPreservesBindings()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    qint64 revision = result.payload.value("revision").toInteger();
+    const auto original = snapshotScene(sdk);
+    QJsonObject top;
+    for (const auto &value : original.value("space3d").toObject().value("definitions").toArray())
+        if (value.toObject().value("extensions").toObject().value("generator").toObject().value("role") == "top") top = value.toObject();
+    QVERIFY(!top.isEmpty());
+    auto params = top.value("extensions").toObject().value("generator").toObject().value("params").toObject();
+    QCOMPARE(params.value("tableLengthMm").toDouble(), 1200.0);
+    const QJsonObject art{{"id", "table-title"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"name", "Decoration"}, {"d", "M0 0 L12 0 L12 10 L0 10 Z"}, {"transform", QJsonArray{1,0,0,1,0,0}}};
+    const QJsonObject binding{{"scope", "definition"}, {"definitionId", top.value("id")}, {"surface", "top"},
+        {"planeToDefinition", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,0,0,18,1}},
+        {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{1200,700}}}},
+        {"objectIds", QJsonArray{"table-title"}}, {"applyToAllInstances", true}};
+    result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "addObject"}, {"object", art}},
+        QJsonObject{{"kind", "setSurfaceBinding"}, {"id", "table-decoration"}, {"binding", binding}}}}});
+    QVERIFY2(result.ok, qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
+    const auto originalBindings = snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings");
+    params.insert("tableLengthMm", 1250);
+    result = sdk.generateFurniture(revision, params);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    QCOMPARE(result.payload.value("partCount").toInt(), 5);
+    QCOMPARE(result.payload.value("producible"), QJsonValue(false));
+    QVERIFY(result.payload.value("historyReset").toBool());
+    revision = result.payload.value("revision").toInteger();
+    const auto regenerated = snapshotScene(sdk);
+    QCOMPARE(regenerated.value("objects").toArray().size(), 6);
+    QCOMPARE(regenerated.value("space3d").toObject().value("surfaceBindings"), originalBindings);
+    QVERIFY(!sdk.generateFurniture(revision - 1, params).ok);
+    params.insert("tableLengthMm", 1100);
+    QVERIFY(!sdk.generateFurniture(revision, params).ok);
+    QCOMPARE(snapshotScene(sdk), regenerated);
+    QCOMPARE(sdk.snapshot().payload.value("revision").toInteger(), revision);
+    QVERIFY(sdk.saveProject(revision).ok);
+    QVERIFY(sdk.openProject(root).ok);
+    QCOMPARE(snapshotScene(sdk), regenerated);
+}
+
+void Scene3dTests::furnitureViewsRemainSeparateFromProject()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root));
+    QTRY_COMPARE(scene.nodes().size(), 6);
+    QTRY_VERIFY(!scene.loading());
+    QVERIFY(scene.hasFurniture());
+    const auto revision = project.revision();
+    const auto original = project.space3d();
+    const auto whole = scene.renderNodes();
+    scene.setViewMode("explode"); scene.setExplosion(1);
+    const auto exploded = scene.renderNodes();
+    QCOMPARE(exploded.size(), whole.size());
+    int changed = 0;
+    for (int i = 0; i < whole.size(); ++i) if (whole[i].world != exploded[i].world) ++changed;
+    QCOMPARE(changed, 5);
+    QCOMPARE(project.space3d(), original); QCOMPARE(project.revision(), revision);
+    scene.setViewMode("assembly");
+    QCOMPARE(scene.renderNodes().size(), 3);
+    scene.setAssemblyStep(1); QCOMPARE(scene.renderNodes().size(), 5);
+    scene.setAssemblyStep(2); QCOMPARE(scene.renderNodes().size(), 6);
+    scene.setViewMode("layout");
+    const auto layoutId = project.sceneObjects().first().toMap().value("id").toString();
+    scene.selectLayoutObject(layoutId);
+    QCOMPARE(scene.selectedLayoutObjectId(), layoutId);
+    QVERIFY(!scene.selectedNodeId().isEmpty());
+    QVERIFY(!scene.setFurnitureParameter("tableLengthMm", 1250, revision - 1));
+    QVERIFY(scene.setFurnitureParameter("tableLengthMm", 1250, revision));
+    QTRY_COMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 1250.0);
+    QTRY_VERIFY(!project.busy() && !scene.loading());
+    QCOMPARE(scene.nodes().size(), 6); QCOMPARE(project.sceneObjects().size(), 5);
+    QCOMPARE(scene.selectedLayoutObjectId(), layoutId);
+    QVERIFY(!project.canUndo());
+    const auto regenerated = project.space3d();
+    const auto regeneratedRevision = project.revision();
+    QSignalSpy failed(&project, &ProjectSession::commandFailed);
+    QVERIFY(scene.setFurnitureParameter("tableLengthMm", 100, regeneratedRevision));
+    QTRY_COMPARE(failed.count(), 1); QTRY_VERIFY(!project.busy());
+    QCOMPARE(project.space3d(), regenerated); QCOMPARE(project.revision(), regeneratedRevision);
+    QCOMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 1250.0);
+    const auto regularDiagnostics = project.furnitureDiagnostics().size();
+    QVERIFY(regularDiagnostics > 0);
+    QVERIFY(scene.setFurnitureParameter("tableLengthMm", 3000, project.revision()));
+    QTRY_COMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 3000.0);
+    QTRY_VERIFY(!project.busy());
+    QVERIFY(project.furnitureDiagnostics().size() > regularDiagnostics);
+    QVERIFY(scene.setFurnitureParameter("tableLengthMm", 1250, project.revision()));
+    QTRY_COMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 1250.0);
+    QTRY_VERIFY(!project.busy());
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.revision() > 0);
+    QCOMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 1250.0);
+    QCOMPARE(scene.viewMode(), "whole");
 }
 
 void Scene3dTests::surfaceBindingHistoryAndPersistence()

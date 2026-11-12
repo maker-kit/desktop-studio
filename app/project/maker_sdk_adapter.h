@@ -37,6 +37,7 @@ public:
                            const QString &mimeType, double widthMm, double heightMm) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
     PortResult importGltf(std::uint64_t revision, const QString &path) override;
+    PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params) override;
     PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data) override;
     PortResult pollCam() override;
     PortResult cancelCam() override;
@@ -134,6 +135,7 @@ private:
     ProjectJsonFn m_projectCheck = nullptr;
     ProjectRequestFn m_projectRefresh = nullptr;
     ProjectRequestFn m_projectApply = nullptr;
+    ProjectRequestFn m_generateFurniture = nullptr;
     ProjectRequestFn m_projectSave = nullptr;
     ProjectRequestFn m_projectCheckout = nullptr;
     ProjectStartTaskFn m_startCam = nullptr;

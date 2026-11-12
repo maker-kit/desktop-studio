@@ -99,6 +99,12 @@ public:
         Q_UNUSED(path)
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持 GLB/glTF 导入"));
     }
+    virtual PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(params)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持家具参数生成"));
+    }
     virtual PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data)
     {
         Q_UNUSED(revision)

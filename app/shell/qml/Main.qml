@@ -37,6 +37,8 @@ ApplicationWindow {
     property string relocatingProjectId: ""
     property bool renameOnOpen: false
     readonly property bool has3dScene: app.scene3d.nodes.length > 0
+    readonly property bool tableLayout: has3dScene && app.scene3d.hasFurniture && app.scene3d.viewMode === "layout"
+    readonly property bool show3dViewport: has3dScene && !tableLayout
     onHas3dSceneChanged: if (has3dScene) {
         closeFloatingMenu()
         if (secondaryPanel === "shape") secondaryPanel = ""
@@ -923,7 +925,7 @@ ApplicationWindow {
                                 id: sceneViewport
                                 objectName: "workspaceSceneViewport"
                                 anchors.fill: parent
-                                visible: window.has3dScene
+                                visible: window.show3dViewport
                                 session: app.scene3d
                                 backgroundColor: Theme.background
                             }
@@ -935,9 +937,39 @@ ApplicationWindow {
                                 z: 5
                                 ActionButton { text: "撤销"; iconName: "undo-2"; iconOnly: true; enabled: window.editingEnabled && app.project.canUndo; onClicked: app.project.undo() }
                                 ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; enabled: window.editingEnabled && app.project.canRedo; onClicked: app.project.redo() }
-                                ActionButton { text: "整体"; selected: !app.scene3d.selectedNodeId; compact: true; onClicked: app.scene3d.selectNode("") }
-                                ActionButton { text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
+                                ActionButton { visible: !app.scene3d.hasFurniture; text: "整体"; selected: !app.scene3d.selectedNodeId; compact: true; onClicked: app.scene3d.selectNode("") }
+                                Repeater {
+                                    model: app.scene3d.hasFurniture ? [{ mode: "whole", label: "整体" }, { mode: "explode", label: "爆炸" }, { mode: "layout", label: "排版" }, { mode: "assembly", label: "装配" }] : []
+                                    ActionButton {
+                                        required property var modelData
+                                        objectName: "furnitureView-" + modelData.mode
+                                        text: modelData.label
+                                        selected: app.scene3d.viewMode === modelData.mode
+                                        compact: true
+                                        onClicked: { app.scene3d.viewMode = modelData.mode; sceneViewport.fit() }
+                                    }
+                                }
+                                ActionButton { visible: window.show3dViewport; text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
                                 ActionButton { visible: app.scene3d.hasPoints; text: "玻璃体"; iconName: "box"; compact: true; selected: sceneViewport.showMaterial; onClicked: sceneViewport.showMaterial = !sceneViewport.showMaterial }
+                            }
+                            RowLayout {
+                                visible: window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "explode"
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottomMargin: 24
+                                width: Math.min(300, parent.width - 40)
+                                Text { text: "拆解"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                Slider { objectName: "furnitureExplosion"; Layout.fillWidth: true; from: 0; to: 1; value: app.scene3d.explosion; onMoved: app.scene3d.explosion = value; Accessible.name: "爆炸分离程度" }
+                                Text { text: Math.round(app.scene3d.explosion * 100) + "%"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                            }
+                            RowLayout {
+                                visible: window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "assembly"
+                                anchors.bottom: parent.bottom
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottomMargin: 24
+                                ActionButton { text: "上一步装配"; iconName: "chevron-down"; iconRotation: 90; iconOnly: true; enabled: app.scene3d.assemblyStep > 0; onClicked: --app.scene3d.assemblyStep }
+                                Text { text: (app.scene3d.assemblyStep + 1) + " / 3 · " + ["立起侧腿板", "横梁榫片插入腿板", "桌板套入顶部榫头"][app.scene3d.assemblyStep]; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12 }
+                                ActionButton { text: "下一步装配"; iconName: "chevron-down"; iconRotation: -90; iconOnly: true; enabled: app.scene3d.assemblyStep < 2; onClicked: ++app.scene3d.assemblyStep }
                             }
                             RowLayout {
                                 visible: window.has3dScene && app.scene3d.previewState === "ready"
@@ -951,7 +983,7 @@ ApplicationWindow {
                                 Text { text: Math.round(app.scene3d.pointProgress * 100) + "%"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                             }
                             RowLayout {
-                                visible: window.has3dScene
+                                visible: window.show3dViewport
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
                                 anchors.margins: 12
@@ -961,7 +993,7 @@ ApplicationWindow {
                                 ActionButton { text: "俯视"; compact: true; onClicked: sceneViewport.setView("top") }
                             }
                             Text {
-                                visible: window.has3dScene && (sceneViewport.status || app.scene3d.loading || app.scene3d.error)
+                                visible: window.show3dViewport && (sceneViewport.status || app.scene3d.loading || app.scene3d.error)
                                 anchors.centerIn: parent
                                 width: parent.width - 60
                                 horizontalAlignment: Text.AlignHCenter
@@ -974,7 +1006,7 @@ ApplicationWindow {
 
                             BatchCanvas {
                                 id: canvas
-                                visible: !window.has3dScene
+                                visible: !window.show3dViewport
                                 objectName: "workspaceCanvas"
                                 anchors.fill: parent
                                 anchors.leftMargin: 24
@@ -983,18 +1015,18 @@ ApplicationWindow {
                                 anchors.bottomMargin: 0
                                 materialRects: app.layout.materialRects
                                 layoutLocked: app.layout.locked
-                                editingEnabled: window.editingEnabled && !window.has3dScene
+                                editingEnabled: window.editingEnabled && !window.show3dViewport
                                 canvasColor: Theme.canvas
                                 previewSegments: app.process.previewSegments
                                 previewRasterRows: app.process.previewRasterRows
                                 sceneObjects: app.project.sceneObjects
                                 workspaceWidthMm: app.project.sceneCanvas.width || 400
                                 workspaceHeightMm: app.project.sceneCanvas.height || 280
-                                selectedObjectId: app.selectedObjectId
+                                selectedObjectId: window.tableLayout ? app.scene3d.selectedLayoutObjectId : app.selectedObjectId
                                 z: 2
                                 Accessible.name: "毫米工作区画布"
                                 onMaterialMoveCommitted: function(index, dxMm, dyMm) { app.layout.moveMaterial(index, dxMm, dyMm) }
-                                onObjectSelected: function(objectId) { app.selectSceneObject(objectId); if (objectId) window.inspectorTab = "edit" }
+                                onObjectSelected: function(objectId) { app.selectSceneObject(objectId); if (window.tableLayout) app.scene3d.selectLayoutObject(objectId); if (objectId) window.inspectorTab = "edit" }
                                 onObjectMoveCommitted: function(objectId, dxMm, dyMm) { app.moveSceneObject(objectId, dxMm, dyMm) }
                                 onObjectTransformCommitted: function(objectId, transform) { app.setSceneObjectTransform(objectId, transform) }
                                 onTextEditRequested: function(objectId) { inlineEditor.begin(objectId) }
@@ -1024,7 +1056,7 @@ ApplicationWindow {
                             }
 
                             CanvasRuler {
-                                visible: !window.has3dScene
+                                visible: !window.show3dViewport
                                 x: canvas.x
                                 y: 0
                                 width: canvas.width
@@ -1035,7 +1067,7 @@ ApplicationWindow {
                                 z: 4
                             }
                             CanvasRuler {
-                                visible: !window.has3dScene
+                                visible: !window.show3dViewport
                                 x: 0
                                 y: canvas.y
                                 width: 24
@@ -1047,7 +1079,7 @@ ApplicationWindow {
                                 z: 4
                             }
                             Rectangle {
-                                visible: !window.has3dScene
+                                visible: !window.show3dViewport
                                 anchors.left: parent.left
                                 anchors.bottom: parent.bottom
                                 anchors.margins: 8

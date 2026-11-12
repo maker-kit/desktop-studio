@@ -48,6 +48,7 @@ StudioScrollView {
         x: 14
         spacing: 12
         Item { Layout.preferredHeight: 2 }
+        FurnitureInspector { visible: root.session.hasFurniture; Layout.fillWidth: true; controller: root.controller; editable: root.editable }
         Repeater {
             model: root.session.nodes
             Button {

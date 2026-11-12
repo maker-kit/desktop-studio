@@ -35,6 +35,7 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(QVariantList sceneObjects READ sceneObjects NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap sceneCanvas READ sceneCanvas NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap scene3dCapabilities READ scene3dCapabilities NOTIFY capabilitiesChanged)
+    Q_PROPERTY(QStringList furnitureDiagnostics READ furnitureDiagnostics NOTIFY furnitureDiagnosticsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
@@ -56,6 +57,7 @@ public:
     [[nodiscard]] QVariantList sceneObjects() const;
     [[nodiscard]] QVariantMap sceneCanvas() const;
     QVariantMap scene3dCapabilities() const { return m_scene3dCapabilities.toVariantMap(); }
+    QStringList furnitureDiagnostics() const { return m_furnitureDiagnostics; }
     QJsonObject space3d() const { return m_scene.value("space3d").toObject(); }
     quint64 sceneRevision() const { return m_sceneRevision; }
     [[nodiscard]] bool busy() const;
@@ -81,6 +83,7 @@ public:
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm);
     Q_INVOKABLE bool importGltf(const QString &path);
+    bool generateFurniture(quint64 sourceRevision, const QJsonObject &params);
     quint64 requestMesh(const QString &hash);
     quint64 requestPoints(const QString &hash);
     quint64 requestPointPreview(const QJsonObject &context);
@@ -110,6 +113,7 @@ signals:
                              const QJsonObject &payload);
     void sdkAvailableChanged();
     void capabilitiesChanged();
+    void furnitureDiagnosticsChanged();
     void busyChanged();
     void objectAdded(const QString &id);
     void titleChanged();
@@ -162,6 +166,7 @@ signals:
     void imageRequested(quint64 requestId, quint64 expectedRevision, const QString &path,
                         const QString &mimeType, double widthMm, double heightMm);
     void gltfRequested(quint64 requestId, quint64 revision, const QString &path);
+    void furnitureRequested(quint64 requestId, quint64 revision, const QJsonObject &params);
     void meshRequested(quint64 requestId, quint64 revision, const QString &hash);
     void pointsRequested(quint64 requestId, quint64 revision, const QString &hash);
     void camRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
@@ -186,6 +191,7 @@ private:
     QString m_title = QStringLiteral("未打开工程");
     QString m_projectRoot;
     QStringList m_supportedBorderStyles;
+    QStringList m_furnitureDiagnostics;
     QString m_savedHeadToken, m_coverRoot, m_coverToken;
     quint64 m_coverCaptureId = 0, m_coverRevision = 0;
     QHash<quint64, QString> m_coverOutputs;

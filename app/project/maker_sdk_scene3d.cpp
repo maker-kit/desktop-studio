@@ -7,6 +7,20 @@
 
 namespace cavo::project {
 
+PortResult MakerSdkAdapter::generateFurniture(std::uint64_t revision, const QJsonObject &params)
+{
+    if (!m_project || !m_generateFurniture || m_capabilities.value("scene3d").toObject().value("parametricFurniture").toObject().isEmpty())
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持家具参数生成"));
+    if (m_task) return PortResult::failure("busy", QStringLiteral("已有 SDK 后台任务正在运行"));
+    auto result = projectRequest(m_generateFurniture, {{"schemaVersion", 1},
+        {"expectedRevision", static_cast<qint64>(revision)}, {"params", params}});
+    if (result.ok) {
+        m_undo.clear(); m_redo.clear();
+        result.payload.insert("historyReset", true);
+    }
+    return result;
+}
+
 PortResult MakerSdkAdapter::importGltf(std::uint64_t revision, const QString &path)
 {
     if (!m_project || !m_startImportGltf || !m_capabilities.value("scene3d").toObject().value("gltfImport").toBool())

@@ -132,6 +132,7 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, c
     result.payload.insert("supportedBorderStyles", m_capabilities.value("geometry").toObject().value("objectBorders"));
     auto scene3d = m_capabilities.value("scene3d").toObject();
     scene3d.insert("gltfImport", scene3d.value("gltfImport").toBool() && m_startImportGltf && m_openAssetReader);
+    if (!m_generateFurniture) scene3d.remove("parametricFurniture");
     result.payload.insert("scene3dCapabilities", scene3d);
     cacheCover(result.payload);
     return result;
@@ -719,6 +720,7 @@ bool MakerSdkAdapter::load()
     resolve(m_library, "maker_project_open_cover_reader", m_openCoverReader);
     resolve(m_library, "maker_sdk_capabilities", m_sdkCapabilities);
     resolve(m_library, "maker_project_start_import_gltf", m_startImportGltf);
+    resolve(m_library, "maker_project_generate_furniture", m_generateFurniture);
     resolve(m_library, "maker_project_open_asset_reader", m_openAssetReader);
     resolve(m_library, "maker_project_start_engrave_points", m_startEngravePoints);
     return true;

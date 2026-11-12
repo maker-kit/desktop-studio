@@ -26,13 +26,14 @@ ColumnLayout {
             RowLayout {
                 StudioIcon { name: "box"; color: Theme.accent; width: 24; height: 24 }
                 ColumnLayout {
-                    Text { text: root.session.hasPoints ? "玻璃内雕" : "三维模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+                    Text { text: root.session.hasPoints ? "玻璃内雕" : root.session.hasFurniture ? "单板榫卯桌" : "三维模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
                     Text { text: "预览模式 · 未连接设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 }
             }
             Text { visible: root.session.hasPoints; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
             Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: "尺寸与留距用于本次预览，关闭工程后恢复。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
+            Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "五块板件的名义轮廓已生成，可切换到排版查看。18 mm 材料工艺与真实设备加工尚未验证。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Text { visible: root.session.hasPoints; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
             Text { visible: root.session.hasPoints; text: "边缘留距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             StudioField {

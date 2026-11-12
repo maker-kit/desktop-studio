@@ -36,6 +36,7 @@ public slots:
     void importImage(quint64 requestId, quint64 expectedRevision, const QString &path,
                      const QString &mimeType, double widthMm, double heightMm);
     void importGltf(quint64 requestId, quint64 revision, const QString &path);
+    void generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &params);
     void readMesh(quint64 requestId, quint64 revision, const QString &hash);
     void readPoints(quint64 requestId, quint64 revision, const QString &hash);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);

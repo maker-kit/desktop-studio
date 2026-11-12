@@ -17,7 +17,7 @@ namespace cavo::project { class ProjectSession; }
 namespace cavo::scene3d {
 
 struct SceneNode {
-    QString id, name, parentId, definitionId, assetHash, geometryKind;
+    QString id, name, parentId, definitionId, assetHash, geometryKind, furnitureRole;
     QMatrix4x4 local, world;
     int depth = 0;
     qint64 pointCount = 0;
@@ -34,6 +34,12 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(qulonglong revision READ revision NOTIFY sceneChanged)
     Q_PROPERTY(QVariantList selectedTransform READ selectedTransform NOTIFY selectedTransformChanged)
     Q_PROPERTY(bool hasPoints READ hasPoints NOTIFY sceneChanged)
+    Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
+    Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
+    Q_PROPERTY(QString viewMode READ viewMode WRITE setViewMode NOTIFY viewChanged)
+    Q_PROPERTY(qreal explosion READ explosion WRITE setExplosion NOTIFY viewChanged)
+    Q_PROPERTY(int assemblyStep READ assemblyStep WRITE setAssemblyStep NOTIFY viewChanged)
+    Q_PROPERTY(QString selectedLayoutObjectId READ selectedLayoutObjectId NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList materialSize READ materialSize NOTIFY previewChanged)
     Q_PROPERTY(qreal margin READ margin WRITE setMargin NOTIFY previewChanged)
     Q_PROPERTY(QString previewState READ previewState NOTIFY previewChanged)
@@ -47,7 +53,7 @@ class Scene3dSession final : public QObject {
 public:
     explicit Scene3dSession(project::ProjectSession *project, QObject *parent = nullptr);
     QVariantList nodes() const;
-    const QVector<SceneNode> &renderNodes() const { return m_nodes; }
+    QVector<SceneNode> renderNodes() const;
     project::MeshAssetPtr mesh(const QString &hash) const { return m_meshes.value(hash); }
     project::PointAssetPtr points(const QString &hash) const { return m_points.value(hash); }
     QString selectedNodeId() const { return m_selectedId; }
@@ -57,6 +63,17 @@ public:
     QString projectRoot() const { return m_root; }
     QVariantList selectedTransform() const;
     bool hasPoints() const;
+    bool hasFurniture() const { return !furnitureParams().isEmpty(); }
+    QVariantMap furnitureParams() const;
+    QString viewMode() const { return m_viewMode; }
+    void setViewMode(const QString &mode);
+    qreal explosion() const { return m_explosion; }
+    void setExplosion(qreal value);
+    int assemblyStep() const { return m_assemblyStep; }
+    void setAssemblyStep(int value);
+    QString selectedLayoutObjectId() const;
+    Q_INVOKABLE void selectLayoutObject(const QString &id);
+    Q_INVOKABLE bool setFurnitureParameter(const QString &key, qreal value, qulonglong sourceRevision);
     QVariantList materialSize() const { return m_materialSize; }
     qreal margin() const { return m_margin; }
     void setMargin(qreal value);
@@ -91,6 +108,7 @@ signals:
     void selectedTransformChanged();
     void previewChanged();
     void playbackChanged();
+    void viewChanged();
 
 private:
     void synchronize();
@@ -100,6 +118,9 @@ private:
     void resetPointParameters();
     QPointer<project::ProjectSession> m_project;
     QString m_root, m_selectedId, m_error;
+    QString m_viewMode = "whole";
+    qreal m_explosion = 0.5;
+    int m_assemblyStep = 0;
     quint64 m_revision = 0;
     QVector<SceneNode> m_nodes;
     QHash<QString, qsizetype> m_nodeIndex;

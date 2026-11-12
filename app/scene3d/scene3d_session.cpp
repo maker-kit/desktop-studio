@@ -39,6 +39,8 @@ Scene3dSession::Scene3dSession(project::ProjectSession *project, QObject *parent
         m_pendingAssets.clear();
         m_meshes.clear();
         m_points.clear();
+        m_viewMode = "whole"; m_explosion = 0.5; m_assemblyStep = 0;
+        emit viewChanged();
         selectNode({});
         synchronize();
     });
@@ -137,6 +139,8 @@ void Scene3dSession::synchronize()
         node.geometryKind = definition.value("kind").toString();
         node.pointCount = definition.value("pointCount").toInteger();
         node.bounds = definition.value("boundsMm").toObject();
+        const auto generator = definition.value("extensions").toObject().value("generator").toObject();
+        if (generator.value("id").toString() == "single-sheet-table") node.furnitureRole = generator.value("role").toString();
         valid = valid && !node.id.isEmpty() && !m_nodeIndex.contains(node.id)
             && (node.definitionId.isEmpty() || definitions.contains(node.definitionId))
             && readMatrix(object.value("localTransform").toArray(), node.local);

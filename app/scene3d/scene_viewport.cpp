@@ -50,6 +50,7 @@ void SceneViewport::setSession(Scene3dSession *session)
         connect(session, &Scene3dSession::selectionChanged, this, &SceneViewport::synchronize);
         connect(session, &Scene3dSession::previewChanged, this, &SceneViewport::synchronize);
         connect(session, &Scene3dSession::playbackChanged, this, &SceneViewport::synchronize);
+        connect(session, &Scene3dSession::viewChanged, this, &SceneViewport::synchronize);
         connect(session, &QObject::destroyed, this, &SceneViewport::synchronize);
     }
     m_fitPending = true;

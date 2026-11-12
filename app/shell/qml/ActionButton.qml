@@ -11,6 +11,7 @@ Button {
     property bool iconTrailing: false
     property bool selected: false
     property int iconSize: iconOnly ? 15 : 17
+    property real iconRotation: 0
     font.family: Theme.fontFamily
     font.pixelSize: compact ? 12 : 13
     font.weight: Font.Normal
@@ -34,6 +35,7 @@ Button {
                 name: control.iconName
                 width: control.iconSize
                 height: control.iconSize
+                rotation: control.iconRotation
                 color: control.accent ? Theme.accentForeground : control.selected ? Theme.accent : Theme.text
                 anchors.verticalCenter: parent.verticalCenter
             }

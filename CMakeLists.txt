@@ -77,6 +77,7 @@ set(CAVO_APP_SOURCES
     app/project/engrave_preview.cpp
     app/project/maker_sdk_engrave.cpp
     app/scene3d/scene3d_session.cpp
+    app/scene3d/scene_furniture.cpp
     app/scene3d/scene3d_engrave.cpp
     app/scene3d/scene_camera.cpp
     app/scene3d/scene_viewport.cpp
@@ -136,6 +137,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ObjectInspector.qml
         app/shell/qml/ProcessInspector.qml
         app/shell/qml/SceneInspector.qml
+        app/shell/qml/FurnitureInspector.qml
         app/shell/qml/SceneProcessInspector.qml
         app/shell/qml/ActionButton.qml
         app/shell/qml/StudioIcon.qml

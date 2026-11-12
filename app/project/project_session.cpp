@@ -35,6 +35,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::textPreviewRequested, m_worker, &MakerSdkWorker::shapeText);
     connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
     connect(this, &ProjectSession::gltfRequested, m_worker, &MakerSdkWorker::importGltf);
+    connect(this, &ProjectSession::furnitureRequested, m_worker, &MakerSdkWorker::generateFurniture);
     connect(this, &ProjectSession::meshRequested, m_worker, &MakerSdkWorker::readMesh);
     connect(this, &ProjectSession::pointsRequested, m_worker, &MakerSdkWorker::readPoints);
     connect(this, &ProjectSession::pointPreviewRequested, m_worker, &MakerSdkWorker::generatePoints);
@@ -139,6 +140,19 @@ bool ProjectSession::importGltf(const QString &path)
     const auto requestId = beginOperation(QStringLiteral("gltf"));
     setStatusMessage(QStringLiteral("正在通过 maker-sdk 导入三维模型"));
     emit gltfRequested(requestId, m_revision, path);
+    return true;
+}
+
+bool ProjectSession::generateFurniture(quint64 sourceRevision, const QJsonObject &params)
+{
+    if (!m_sdkAvailable || !m_revision || sourceRevision != m_revision || busy()) return false;
+    if (m_scene3dCapabilities.value("parametricFurniture").toObject().isEmpty()) {
+        emit commandFailed("unsupported", QStringLiteral("当前 SDK 不支持家具参数生成"));
+        return false;
+    }
+    const auto requestId = beginOperation("furniture");
+    setStatusMessage(QStringLiteral("正在通过 maker-sdk 重新生成板件"));
+    emit furnitureRequested(requestId, sourceRevision, params);
     return true;
 }
 
@@ -598,6 +612,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     }
     if (operation == QStringLiteral("create") || operation == QStringLiteral("createNew")
         || operation == QStringLiteral("open")) {
+        m_furnitureDiagnostics.clear(); emit furnitureDiagnosticsChanged();
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);
@@ -632,7 +647,12 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         requestSceneRefresh();
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
-    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf")) {
+    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture")) {
+        if (operation == "furniture") {
+            m_furnitureDiagnostics.clear();
+            for (const auto &value : payload.value("diagnostics").toArray()) m_furnitureDiagnostics.append(value.toString());
+            emit furnitureDiagnosticsChanged();
+        }
         m_revision = payload.value(QStringLiteral("revision")).toInteger(m_revision + 1);
         m_dirty = payload.value(QStringLiteral("dirty")).toBool(true);
         cancelCover();
@@ -659,7 +679,9 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
             emit processingChanged();
         if (m_workspaceState != previousWorkspaceState)
             emit workspaceStateChanged();
-        setStatusMessage(operation == QStringLiteral("gltf")
+        setStatusMessage(operation == QStringLiteral("furniture")
+                             ? QStringLiteral("板件已重新生成；历史检查点已清空")
+                             : operation == QStringLiteral("gltf")
                              ? QStringLiteral("模型已导入；当前 SDK 不支持导入撤销，历史检查点已清空")
                              : payload.value("historyReset").toBool()
                              ? QStringLiteral("三维内容已添加；当前 SDK 不支持撤销新增节点，历史检查点已清空")
@@ -758,6 +780,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                           payload.value(QStringLiteral("formatVersion")).toInt());
         setStatusMessage(QStringLiteral("工程归档已导出并计算摘要"));
     } else if (operation == QStringLiteral("import")) {
+        m_furnitureDiagnostics.clear(); emit furnitureDiagnosticsChanged();
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);

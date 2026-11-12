@@ -1,13 +1,33 @@
 {
   "app": "cavo",
-  "formatVersion": 3,
-  "createdAtUnixMs": 1794096000000,
+  "formatVersion": 4,
+  "createdAtUnixMs": 1794457519452,
+  "title": "单板榫卯桌",
   "canvas": {
-    "width": 400.0,
-    "height": 280.0,
+    "width": 2440.0,
+    "height": 1220.0,
     "unit": "mm",
-    "background": "#E9EDF2"
+    "background": "#F7F4EE"
   },
-  "assets": [],
+  "assets": [
+    {
+      "hash": "8cf22810debc5740667d8b467ea9e33b765a6da7b75e9bebe64fae9803893619",
+      "name": "furniture-8cf22810debc.cavomesh",
+      "mime": "application/vnd.cavo.mesh+octet-stream;version=1",
+      "purpose": "geometry3d"
+    },
+    {
+      "hash": "782c1b5df38f6fc7e752070f901c7e5e1d30af0480fcf78f8f48d927a8a8b969",
+      "name": "furniture-782c1b5df38f.cavomesh",
+      "mime": "application/vnd.cavo.mesh+octet-stream;version=1",
+      "purpose": "geometry3d"
+    },
+    {
+      "hash": "f165a986523fa392cc6b059c7af97953da4e4c9387763ad9b220d665040401ff",
+      "name": "furniture-f165a986523f.cavomesh",
+      "mime": "application/vnd.cavo.mesh+octet-stream;version=1",
+      "purpose": "geometry3d"
+    }
+  ],
   "workspaceReference": null
 }

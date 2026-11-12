@@ -15,6 +15,11 @@ void MakerSdkWorker::importGltf(quint64 requestId, quint64 revision, const QStri
     finish(requestId, QStringLiteral("gltf"), m_port->importGltf(revision, path));
 }
 
+void MakerSdkWorker::generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &params)
+{
+    finish(requestId, QStringLiteral("furniture"), m_port->generateFurniture(revision, params));
+}
+
 void MakerSdkWorker::readMesh(quint64 requestId, quint64 revision, const QString &hash)
 {
     QByteArray data;
