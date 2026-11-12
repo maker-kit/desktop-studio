@@ -4,19 +4,17 @@ import QtQuick.Controls
 Button {
     id: control
     required property var work
+    property bool portrait: false
     implicitWidth: 248
-    implicitHeight: width / 1.7 + 68
+    implicitHeight: portrait ? width * 7 / 5 : width / 1.7 + 68
     padding: 0
     hoverEnabled: true
     Accessible.name: work.title || "范例"
     contentItem: Item {
-        Image {
+        WorkCover {
             width: parent.width
             height: parent.height - 68
-            source: control.work.coverSource || ""
-            sourceSize.width: Math.ceil(width * Screen.devicePixelRatio)
-            sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
-            fillMode: Image.PreserveAspectCrop
+            work: control.work
         }
         Column {
             anchors.left: parent.left

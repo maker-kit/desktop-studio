@@ -36,4 +36,4 @@ ctest --test-dir build --output-on-failure
 官方包解压目录（含 `include`、`lib/arm64` 和 `bin/matc`）。构建会校验固定哈希，
 不会自动下载依赖；不配置时仍可构建二维应用，三维视口明确提示渲染不可用。
 
-本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。真实 IoT 连接需要同时提供 `CAVO_IOT_APP_LIBRARY`、`CAVO_IOT_APP_CONFIG`、`CAVO_IOT_MAIN_TARGET` 和 `CAVO_IOT_CAMERA_TARGET`；真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。社区端点由 `CAVO_COMMUNITY_MCP_URL` 配置，发布时还需要 `CAVO_COMMUNITY_ACCESS_TOKEN`。密钥和短期 URL 不写入工程或仓库。
+本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。真实 IoT 连接需要同时提供 `CAVO_IOT_APP_LIBRARY`、`CAVO_IOT_APP_CONFIG`、`CAVO_IOT_MAIN_TARGET` 和 `CAVO_IOT_CAMERA_TARGET`；真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。社区端点由 `CAVO_COMMUNITY_MCP_URL` 配置，发布时还需要 `CAVO_COMMUNITY_ACCESS_TOKEN`。封面与工程下载复用 `CAVO_IOT_HTTP_URL`、`CAVO_IOT_OWNER_ID` 对象存储配置；进入社区后自动加载公开作品，封面通过下载票据、大小、SHA-256 与 PNG 解码检查后缓存到本机。无封面或失败状态明确显示，图片作品可以浏览，仅有一个有效工程归档的作品才提供本地打开入口。本机演示的 `demo-owner` 是共享资产空间，不代表社区账号身份已绑定。密钥和短期 URL 不写入工程或仓库。

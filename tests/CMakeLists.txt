@@ -34,6 +34,7 @@ qt_add_executable(cavo-unit-tests
     ../app/canvas/inline_text_layout.cpp
     ../app/canvas/inline_text_input.h
     ../app/community/community_service.cpp
+    ../app/community/community_covers.cpp
     ../app/community/example_projects.cpp
     ../app/community/community_service.h
     ../app/community/asset_service.cpp
@@ -92,6 +93,18 @@ target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO
 target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj")
 target_link_libraries(cavo-scene3d-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
 add_test(NAME cavo-scene3d-tests COMMAND cavo-scene3d-tests)
+
+qt_add_executable(cavo-community-tests
+    unit/community_tests.cpp
+    ../app/community/community_service.cpp
+    ../app/community/community_covers.cpp
+    ../app/community/example_projects.cpp
+    ../app/community/asset_service.cpp
+)
+target_include_directories(cavo-community-tests PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_definitions(cavo-community-tests PRIVATE CAVO_DEFAULT_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj")
+target_link_libraries(cavo-community-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Test)
+add_test(NAME cavo-community-tests COMMAND cavo-community-tests)
 
 add_test(
     NAME cavo-prototype-contract

@@ -132,6 +132,26 @@ QVariantMap CommunityService::localExample(const QString &workId) const
     return {};
 }
 QVariantMap CommunityService::workDetail() const { return m_workDetail; }
+bool CommunityService::workDetailOpenable() const
+{
+    if (m_workDetail.value("work_id").toString().isEmpty()) return false;
+    static const QRegularExpression objectRef(QStringLiteral("^cavo-object:owners/[0-9a-f]{64}/[0-9a-f]{32}$"));
+    static const QRegularExpression digest(QStringLiteral("^[0-9a-f]{64}$"));
+    int projects = 0;
+    bool valid = false;
+    for (const auto &value : m_workDetail.value("artifacts").toList()) {
+        const auto artifact = value.toMap();
+        if (artifact.value("kind").toString() != "project") continue;
+        ++projects;
+        valid = artifact.value("mime_type").toString() == "application/zip"
+            && artifact.value("format_version").toInt() > 0
+            && artifact.value("size_bytes").toLongLong() > 0
+            && artifact.value("size_bytes").toLongLong() <= 256LL * 1024 * 1024
+            && objectRef.match(artifact.value("url").toString()).hasMatch()
+            && digest.match(artifact.value("sha256").toString()).hasMatch();
+    }
+    return projects == 1 && valid;
+}
 QString CommunityService::lastPublishedWorkId() const { return m_lastPublishedWorkId; }
 bool CommunityService::configured() const { return m_endpoint.isValid() && !m_endpoint.isEmpty(); }
 bool CommunityService::authenticated() const { return !m_accessToken.isEmpty(); }
@@ -146,6 +166,7 @@ void CommunityService::setEndpoint(const QString &endpoint)
     resetSession();
     m_works.clear();
     m_workDetail.clear();
+    m_coverQueue.clear();
     m_lastPublishedWorkId.clear();
     setState(configured() ? QStringLiteral("idle") : QStringLiteral("unconfigured"),
              configured() ? QStringLiteral("社区已配置，尚未加载")
@@ -362,6 +383,7 @@ void CommunityService::handleToolResult(const QJsonObject &result)
         m_works.clear();
         for (const auto &item : items)
             m_works.append(item.toObject().toVariantMap());
+        prepareCovers();
         emit worksChanged();
         setState(QStringLiteral("ready"),
                  m_works.isEmpty() ? QStringLiteral("社区暂无作品")
@@ -370,6 +392,7 @@ void CommunityService::handleToolResult(const QJsonObject &result)
     }
     if (tool == QStringLiteral("work.get")) {
         m_workDetail = payload.toVariantMap();
+        prepareCovers();
         emit workDetailChanged();
         setState(QStringLiteral("ready"), QStringLiteral("作品详情已加载"));
         return;

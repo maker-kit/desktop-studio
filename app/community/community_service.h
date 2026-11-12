@@ -1,11 +1,14 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QHash>
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+#include "app/community/asset_service.h"
+#include <memory>
 
 class QNetworkReply;
 
@@ -18,6 +21,7 @@ class CommunityService final : public QObject {
     Q_PROPERTY(QVariantList works READ works NOTIFY worksChanged)
     Q_PROPERTY(QVariantList localExamples READ localExamples CONSTANT)
     Q_PROPERTY(QVariantMap workDetail READ workDetail NOTIFY workDetailChanged)
+    Q_PROPERTY(bool workDetailOpenable READ workDetailOpenable NOTIFY workDetailChanged)
     Q_PROPERTY(QString lastPublishedWorkId READ lastPublishedWorkId NOTIFY lastPublishedWorkIdChanged)
     Q_PROPERTY(bool configured READ configured NOTIFY endpointChanged)
     Q_PROPERTY(bool authenticated READ authenticated NOTIFY authenticationChanged)
@@ -32,12 +36,14 @@ public:
     [[nodiscard]] QVariantList localExamples() const;
     [[nodiscard]] QVariantMap localExample(const QString &workId) const;
     [[nodiscard]] QVariantMap workDetail() const;
+    [[nodiscard]] bool workDetailOpenable() const;
     [[nodiscard]] QString lastPublishedWorkId() const;
     [[nodiscard]] bool configured() const;
     [[nodiscard]] bool authenticated() const;
     [[nodiscard]] QString endpoint() const;
     void setEndpoint(const QString &endpoint);
     void setAccessToken(const QString &accessToken);
+    void setCoverConfiguration(const QString &assetBaseUrl, const QString &ownerId, const QString &cacheDirectory = {});
 
     Q_INVOKABLE void listWorks(int offset = 0, int limit = 12);
     Q_INVOKABLE void getWork(const QString &workId);
@@ -68,6 +74,10 @@ private:
     void resetSession();
     void fail(QString message);
     void setState(QString state, QString label);
+    void prepareCovers();
+    void nextCover();
+    void publishCover(const QString &hash, const QUrl &source, const QString &state);
+    void decorateCover(QVariantMap &work) const;
 
     QNetworkAccessManager m_network;
     QUrl m_endpoint;
@@ -85,6 +95,12 @@ private:
     QString m_statusLabel = QStringLiteral("设置 CAVO_COMMUNITY_MCP_URL 后连接真实社区");
     quint64 m_requestId = 0;
     bool m_requestActive = false;
+    std::unique_ptr<AssetService> m_coverAssets;
+    QString m_coverDirectory;
+    QHash<QString, QUrl> m_coverSources;
+    QHash<QString, QString> m_coverStates;
+    QList<QVariantMap> m_coverQueue;
+    QVariantMap m_activeCover;
 };
 
 } // namespace cavo::community

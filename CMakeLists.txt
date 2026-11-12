@@ -98,6 +98,7 @@ set(CAVO_APP_SOURCES
     app/canvas/inline_text_layout.cpp
     app/canvas/inline_text_input.h
     app/community/community_service.cpp
+    app/community/community_covers.cpp
     app/community/example_projects.cpp
     app/community/community_service.h
     app/community/asset_service.cpp
@@ -129,6 +130,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/CanvasToolbar.qml
         app/shell/qml/ArtworkPicker.qml
         app/shell/qml/ExampleCard.qml
+        app/shell/qml/WorkCover.qml
         app/shell/qml/InlineTextEditor.qml
         app/shell/qml/ObjectInspector.qml
         app/shell/qml/ProcessInspector.qml

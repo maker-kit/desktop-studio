@@ -64,6 +64,8 @@ AppController::AppController(QObject *parent)
     setupProjectLibrary();
     m_community.setEndpoint(qEnvironmentVariable("CAVO_COMMUNITY_MCP_URL"));
     m_community.setAccessToken(qEnvironmentVariable("CAVO_COMMUNITY_ACCESS_TOKEN"));
+    m_community.setCoverConfiguration(qEnvironmentVariable("CAVO_IOT_HTTP_URL"),
+                                      qEnvironmentVariable("CAVO_IOT_OWNER_ID"));
     m_assets.setConfiguration(qEnvironmentVariable("CAVO_IOT_HTTP_URL"),
                               qEnvironmentVariable("CAVO_IOT_OWNER_ID"));
 
@@ -705,8 +707,8 @@ void AppController::openSelectedCommunityWorkNow()
             ++projectCount;
         }
     }
-    if (workId.isEmpty() || projectCount != 1) {
-        showToast(QStringLiteral("所选社区作品必须包含且只包含一个工程归档"));
+    if (workId.isEmpty() || projectCount != 1 || !m_community.workDetailOpenable()) {
+        showToast(QStringLiteral("所选社区作品没有可用的工程归档"));
         return;
     }
     const auto cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)

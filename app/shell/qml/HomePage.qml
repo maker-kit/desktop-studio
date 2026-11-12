@@ -7,6 +7,11 @@ Item {
     id: root
     required property AppController controller
     required property string page
+    onPageChanged: {
+        pendingCloudWorkId = ""
+        if (cloudDetail) cloudDetail.close()
+        if (page === "community" && controller.community.configured) controller.community.listWorks()
+    }
     signal navigateRequested(string page)
     signal newProjectRequested(string prompt)
     signal openProjectRequested()
@@ -19,6 +24,7 @@ Item {
     signal enterWorkspaceRequested()
     signal settingsRequested()
     property var previewWork: ({})
+    property string pendingCloudWorkId: ""
     property int suggestionIndex: 0
     property int suggestionChars: 0
     property bool suggestionHolding: false
@@ -36,6 +42,19 @@ Item {
     function showPreview(work) {
         previewWork = work
         previewDialog.open()
+    }
+
+    Connections {
+        target: root.controller.community
+        function onStateChanged() {
+            if (root.controller.community.state === "error") root.pendingCloudWorkId = ""
+            if (root.page === "community" && root.pendingCloudWorkId
+                && root.controller.community.state === "ready"
+                && root.controller.community.workDetail.work_id === root.pendingCloudWorkId) {
+                root.pendingCloudWorkId = ""
+                cloudDetail.open()
+            }
+        }
     }
 
     Timer {
@@ -201,10 +220,10 @@ Item {
                 visible: root.page !== "recents"
                 Layout.fillWidth: true
                 Layout.topMargin: 12
-                Text { text: "社区灵感"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
-                Text { text: "本地范例"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                Text { text: root.page === "home" ? "社区灵感" : "本地范例"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+                Text { visible: root.page === "home"; text: "本地范例"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                 Item { Layout.fillWidth: true }
-                ActionButton { visible: root.page === "home"; text: "查看社区"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; onClicked: { root.navigateRequested("community"); if (root.controller.community.configured) root.controller.community.listWorks() } }
+                ActionButton { visible: root.page === "home"; text: "查看社区"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; onClicked: root.navigateRequested("community") }
             }
             GridLayout {
                 id: examples
@@ -226,24 +245,71 @@ Item {
                     }
                 }
             }
-            Text { visible: root.page === "community"; Layout.fillWidth: true; text: root.controller.community.configured ? root.controller.community.statusLabel : "云社区尚未连接，可先体验本地范例。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.page === "community"; Layout.topMargin: 12; text: "作品与模板"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold }
+            Text { objectName: "communityStatus"; visible: root.page === "community"; Layout.fillWidth: true; text: root.controller.community.configured ? root.controller.community.statusLabel : "云社区尚未连接，可先体验本地范例。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Flow {
+                id: cloudWorks
+                objectName: "cloudWorkGrid"
+                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (170 + spacing)))
                 visible: root.page === "community" && root.controller.community.works.length > 0
                 Layout.fillWidth: true
                 spacing: 16
                 Repeater {
                     model: root.controller.community.works
-                    ExampleCard { required property var modelData; width: (content.width - 48) / 4; work: modelData; onClicked: root.controller.community.getWork(modelData.work_id) }
+                    ExampleCard {
+                        required property var modelData
+                        objectName: "cloudWorkCard"
+                        width: Math.min(220, (cloudWorks.width - (cloudWorks.columns - 1) * cloudWorks.spacing) / cloudWorks.columns)
+                        portrait: true
+                        work: modelData
+                        enabled: root.controller.community.state !== "loading"
+                        onClicked: {
+                            root.pendingCloudWorkId = modelData.work_id
+                            root.controller.community.getWork(modelData.work_id)
+                        }
+                    }
                 }
             }
-            ColumnLayout {
-                visible: root.page === "community" && !!root.controller.community.workDetail.work_id
-                Layout.fillWidth: true
-                Text { text: root.controller.community.workDetail.title || ""; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14 }
-                Text { Layout.fillWidth: true; text: root.controller.community.workDetail.description || ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12; wrapMode: Text.WordWrap }
-                ActionButton { text: "打开为本地工程"; enabled: root.controller.assets.configured && !root.controller.workflowBusy; onClicked: root.openCloudProjectRequested() }
-            }
             Item { implicitHeight: 32 }
+        }
+    }
+    Dialog {
+        id: cloudDetail
+        objectName: "cloudWorkDetail"
+        anchors.centerIn: parent
+        width: Math.min(480, root.width - 80)
+        modal: true
+        padding: 20
+        background: Rectangle { color: Theme.surface; radius: 14; border.color: Theme.border }
+        contentItem: StudioScrollView {
+            id: detailScroll
+            implicitHeight: Math.min(root.height - 120, detailContent.implicitHeight)
+            contentWidth: availableWidth
+            ColumnLayout {
+                id: detailContent
+                width: detailScroll.availableWidth
+                spacing: 16
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text { Layout.fillWidth: true; text: root.controller.community.workDetail.title || "作品详情"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.Medium; wrapMode: Text.WordWrap }
+                    ActionButton { text: "关闭作品详情"; iconName: "x"; iconOnly: true; onClicked: cloudDetail.close() }
+                }
+                WorkCover { objectName: "cloudDetailCover"; Layout.fillWidth: true; Layout.preferredHeight: 180; work: root.controller.community.workDetail; fillMode: Image.PreserveAspectFit }
+                Text { Layout.fillWidth: true; text: root.controller.community.workDetail.description || ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12; wrapMode: Text.WordWrap }
+                Text { visible: !root.controller.community.workDetailOpenable; Layout.fillWidth: true; text: "此作品仅供浏览，未提供可打开的工程。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                Text { visible: root.controller.community.workDetailOpenable && !root.controller.assets.configured; Layout.fillWidth: true; text: "连接对象存储后可下载工程。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                ActionButton {
+                    objectName: "openCloudWorkButton"
+                    visible: root.controller.community.workDetailOpenable
+                    Layout.alignment: Qt.AlignRight
+                    text: "打开为本地工程"
+                    iconName: "arrow-up-right"
+                    iconTrailing: true
+                    accent: true
+                    enabled: root.controller.assets.configured && !root.controller.workflowBusy
+                    onClicked: { root.openCloudProjectRequested(); cloudDetail.close() }
+                }
+            }
         }
     }
     Dialog {
