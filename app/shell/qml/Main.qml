@@ -278,10 +278,13 @@ ApplicationWindow {
     FileDialog {
         id: modelDialog
         objectName: "modelImportDialog"
+        property string editRoot: ""
+        property string editSurface: ""
         title: "导入三维模型"
         fileMode: FileDialog.OpenFile
         nameFilters: ["glTF 模型 (*.glb *.gltf)"]
-        onAccepted: if (window.editingEnabled) app.project.importGltf(app.localPath(selectedFile))
+        onVisibleChanged: if (visible) { editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
+        onAccepted: if (window.editingEnabled && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.project.importGltf(app.localPath(selectedFile))
     }
     FileDialog {
         id: imageDialog
