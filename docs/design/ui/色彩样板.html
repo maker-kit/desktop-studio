@@ -1,0 +1,92 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+#cavo-material-colors { color-scheme:light dark; --cp-ink:light-dark(#272B2A,#EEF1EF); --cp-muted:light-dark(#626A65,#ABB5AE); --cp-line:light-dark(#DCE1DC,#414942); --cp-surface:light-dark(#F6F7F4,#252B27); color:var(--cp-ink); font:14px/1.5 "Avenir Next","PingFang SC","Microsoft YaHei",sans-serif; }
+#cavo-material-colors * { box-sizing:border-box; }
+#cavo-material-colors .mc-header { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 18px; margin-bottom:24px; padding-right:90px; }
+#cavo-material-colors h2 { font-size:25px; font-weight:600; letter-spacing:-.04em; margin:0; }
+#cavo-material-colors .mc-caption { font-size:12px; color:var(--cp-muted); }
+#cavo-material-colors h3 { margin:0 0 10px; font-size:14px; font-weight:600; letter-spacing:.04em; }
+#cavo-material-colors .mc-group + .mc-group { margin-top:22px; }
+#cavo-material-colors .mc-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+#cavo-material-colors .mc-option { display:block; width:100%; font:inherit; text-align:left; padding:6px 6px 10px; border:1px solid var(--cp-line); border-radius:14px; color:var(--cp-ink); background:var(--cp-surface); min-width:0; }
+#cavo-material-colors .mc-option[aria-pressed="true"] { outline:2px solid var(--cp-ink); outline-offset:2px; }
+#cavo-material-colors .mc-paint { display:block; border-radius:9px; height:88px; background:var(--paint); border:1px solid #0000000D; }
+#cavo-material-colors .mc-label { display:block; margin:8px 4px 0; font-weight:600; }
+#cavo-material-colors .mc-hex { display:block; margin:3px 4px 0; color:var(--cp-muted); font-size:12px; font-family:"SFMono-Regular",Consolas,monospace; }
+#cavo-material-colors .mc-focus { margin-top:26px; }
+#cavo-material-colors .mc-selected { display:flex; align-items:baseline; gap:8px 14px; flex-wrap:wrap; margin-bottom:12px; }
+#cavo-material-colors .mc-selected strong { font-size:18px; font-weight:600; }
+#cavo-material-colors .mc-selected code { color:var(--cp-muted); font-size:12px; }
+#cavo-material-colors .mc-finishes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+#cavo-material-colors .mc-finish { min-width:0; }
+#cavo-material-colors .mc-finish span { display:block; margin-top:7px; color:var(--cp-muted); font-size:12px; }
+#cavo-material-colors .mc-material { background-color:var(--selected,#9B9589); height:96px; border-radius:12px; border:1px solid #0000000D; }
+#cavo-material-colors .mc-satin { background-image:linear-gradient(125deg,#FFFFFF24,transparent 52%,#00000012); }
+#cavo-material-colors .mc-metal { background-image:linear-gradient(115deg,#0000001C 0%,transparent 30%,#FFFFFF4D 43%,#FFFFFF1F 52%,transparent 67%,#00000024 100%); }
+#cavo-material-colors .mc-footer { margin:14px 0 0; font-size:12px; color:var(--cp-muted); }
+@media(max-width:480px) { #cavo-material-colors .mc-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } #cavo-material-colors .mc-finishes { gap:8px; } #cavo-material-colors .mc-material { height:76px; } #cavo-material-colors .mc-header { padding-right:0; } }
+</style>
+<section id="cavo-material-colors" aria-label="Cavo 手机与汽车材质气质配色提案，待确认">
+  <div class="mc-header"><h2>Material Colors</h2><span class="mc-caption">手机 / 汽车气质 · 12 色提案</span></div>
+  <div class="mc-group">
+    <h3>中性 · 金属与陶瓷</h3>
+    <div class="mc-grid" aria-label="中性颜色">
+      <button type="button" class="mc-option cursor-interaction" data-name="陶瓷白" data-color="#F0F0E8" aria-pressed="false"><span class="mc-paint" style="--paint:#F0F0E8"></span><span class="mc-label">陶瓷白</span><span class="mc-hex">#F0F0E8</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="月光银" data-color="#CBD1D4" aria-pressed="false"><span class="mc-paint" style="--paint:#CBD1D4"></span><span class="mc-label">月光银</span><span class="mc-hex">#CBD1D4</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="原色钛灰" data-color="#9B9589" aria-pressed="true"><span class="mc-paint" style="--paint:#9B9589"></span><span class="mc-label">原色钛灰</span><span class="mc-hex">#9B9589</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="曜石黑" data-color="#292D30" aria-pressed="false"><span class="mc-paint" style="--paint:#292D30"></span><span class="mc-label">曜石黑</span><span class="mc-hex">#292D30</span></button>
+    </div>
+  </div>
+  <div class="mc-group">
+    <h3>低饱和 · 柔和与精致</h3>
+    <div class="mc-grid" aria-label="低饱和颜色">
+      <button type="button" class="mc-option cursor-interaction" data-name="香槟沙金" data-color="#C7AD91" aria-pressed="false"><span class="mc-paint" style="--paint:#C7AD91"></span><span class="mc-label">香槟沙金</span><span class="mc-hex">#C7AD91</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="雾霭蓝" data-color="#879DAF" aria-pressed="false"><span class="mc-paint" style="--paint:#879DAF"></span><span class="mc-label">雾霭蓝</span><span class="mc-hex">#879DAF</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="松石绿" data-color="#8EAAA0" aria-pressed="false"><span class="mc-paint" style="--paint:#8EAAA0"></span><span class="mc-label">松石绿</span><span class="mc-hex">#8EAAA0</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="陶土橘" data-color="#C3866B" aria-pressed="false"><span class="mc-paint" style="--paint:#C3866B"></span><span class="mc-label">陶土橘</span><span class="mc-hex">#C3866B</span></button>
+    </div>
+  </div>
+  <div class="mc-group">
+    <h3>鲜明 · 车漆与活力</h3>
+    <div class="mc-grid" aria-label="鲜明颜色">
+      <button type="button" class="mc-option cursor-interaction" data-name="湖湾蓝" data-color="#168B9A" aria-pressed="false"><span class="mc-paint" style="--paint:#168B9A"></span><span class="mc-label">湖湾蓝</span><span class="mc-hex">#168B9A</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="熔岩暖橙" data-color="#EF6A32" aria-pressed="false"><span class="mc-paint" style="--paint:#EF6A32"></span><span class="mc-label">熔岩暖橙</span><span class="mc-hex">#EF6A32</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="莓果红" data-color="#A83F4B" aria-pressed="false"><span class="mc-paint" style="--paint:#A83F4B"></span><span class="mc-label">莓果红</span><span class="mc-hex">#A83F4B</span></button>
+      <button type="button" class="mc-option cursor-interaction" data-name="琥珀黄" data-color="#E5BE3A" aria-pressed="false"><span class="mc-paint" style="--paint:#E5BE3A"></span><span class="mc-label">琥珀黄</span><span class="mc-hex">#E5BE3A</span></button>
+    </div>
+  </div>
+  <div class="mc-focus">
+    <div class="mc-selected" aria-live="polite"><strong id="mc-name">原色钛灰</strong><code id="mc-value">#9B9589</code><span class="mc-caption">点击色块比较材质</span></div>
+    <div class="mc-finishes">
+      <div class="mc-finish"><div class="mc-material"></div><span>纯色基准</span></div>
+      <div class="mc-finish"><div class="mc-material mc-satin"></div><span>柔雾示意</span></div>
+      <div class="mc-finish"><div class="mc-material mc-metal"></div><span>金属反光示意</span></div>
+    </div>
+  </div>
+  <p class="mc-footer">Cavo 提案，待确认 · 非品牌官方色卡或实物取色 · 材质为光影示意</p>
+</section>
+<script>
+(() => {
+  const root = document.getElementById('cavo-material-colors');
+  const options = Array.from(root.querySelectorAll('[data-color]'));
+  function render(color) {
+    const option = options.find(item => item.dataset.color === color) || options[2];
+    root.style.setProperty('--selected', option.dataset.color);
+    root.querySelector('#mc-name').textContent = option.dataset.name;
+    root.querySelector('#mc-value').textContent = option.dataset.color;
+    options.forEach(item => item.setAttribute('aria-pressed', String(item === option)));
+    return {color:option.dataset.color, name:option.dataset.name};
+  }
+  function restore(state) {
+    if (state?.modelContent?.color) render(state.modelContent.color);
+  }
+  options.forEach(option => option.addEventListener('click', () => {
+    const choice = render(option.dataset.color);
+    if (window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:choice, privateContent:null}).catch(() => {});
+  }));
+  render('#9B9589');
+  restore(window.openai?.widgetState);
+  window.addEventListener('openai:set_globals', event => restore(event.detail?.globals?.widgetState));
+})();
+</script>
