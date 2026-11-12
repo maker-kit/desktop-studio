@@ -42,6 +42,7 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(qulonglong revision READ revision NOTIFY sceneChanged)
     Q_PROPERTY(QVariantList selectedTransform READ selectedTransform NOTIFY selectedTransformChanged)
+    Q_PROPERTY(QVariantList selectedModelSize READ selectedModelSize NOTIFY selectedTransformChanged)
     Q_PROPERTY(bool hasPoints READ hasPoints NOTIFY sceneChanged)
     Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
@@ -82,6 +83,7 @@ public:
     quint64 revision() const { return m_revision; }
     QString projectRoot() const { return m_root; }
     QVariantList selectedTransform() const;
+    QVariantList selectedModelSize() const;
     bool hasPoints() const;
     bool hasFurniture() const { return !furnitureParams().isEmpty(); }
     QVariantMap furnitureParams() const;
@@ -129,6 +131,7 @@ public:
     Q_INVOKABLE void returnToPointEditing();
     Q_INVOKABLE bool setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
     Q_INVOKABLE bool centerSelectedInMaterial(qulonglong sourceRevision);
+    Q_INVOKABLE bool setModelWidth(const QString &id, qulonglong sourceRevision, qreal width);
     bool beginNodeMove(const QString &id);
     bool previewNodeMove(const QPointF &worldOffset);
     bool commitNodeMove();

@@ -92,6 +92,45 @@ StudioScrollView {
             PositionField { objectName: "nodePositionZ"; axis: 2 }
         }
         Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        Text { visible: root.session.selectedModelSize.length === 3; text: "尺寸 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        GridLayout {
+            visible: root.session.selectedModelSize.length === 3
+            columns: 2
+            Layout.fillWidth: true
+            Text { text: "宽 X"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            StudioField {
+                id: modelWidth
+                objectName: "nodeModelWidth"
+                property string editId: ""
+                property string editRoot: ""
+                property double editRevision: 0
+                property bool pendingEdit: false
+                Layout.fillWidth: true
+                enabled: root.editable && root.session.selectedModelSize.length === 3 && root.session.selectedModelSize[0] > 0
+                text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[0]) : ""
+                validator: DoubleValidator { bottom: 0; locale: "C" }
+                onActiveFocusChanged: if (activeFocus) {
+                    editId = root.session.selectedNodeId
+                    editRoot = root.controller.project.projectRoot
+                    editRevision = root.session.revision
+                    pendingEdit = false
+                }
+                onTextEdited: pendingEdit = true
+                onEditingFinished: {
+                    if (pendingEdit && acceptableInput && enabled && editId === root.session.selectedNodeId
+                            && editRoot === root.controller.project.projectRoot)
+                        root.session.setModelWidth(editId,editRevision,Number(text))
+                    pendingEdit = false
+                    text = Qt.binding(function() { return root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[0]) : "" })
+                }
+                Accessible.name: "模型宽度，按比例缩放"
+            }
+            Text { text: "深 Y"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            StudioField { objectName: "nodeModelDepth"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[1]) : ""; Accessible.name: "模型深度" }
+            Text { text: "高 Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            StudioField { objectName: "nodeModelHeight"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[2]) : ""; Accessible.name: "模型高度" }
+        }
+        Text { visible: root.session.selectedModelSize.length === 3; text: "按比例缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
         ActionButton { objectName: "centerGlassModel"; visible: root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.session.nodes.some(function(node) { return node.id === root.session.selectedNodeId && node.kind === "pointSet" }); onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
         Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }

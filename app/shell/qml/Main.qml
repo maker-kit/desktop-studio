@@ -341,8 +341,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { id: switchCancel; text: "取消"; compact: true; onClicked: switchProjectDialog.reject() }
-                ActionButton { objectName: "discardAndSwitch"; text: "不保存，继续"; compact: true; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("discard") } }
-                ActionButton { objectName: "saveAndSwitch"; text: "保存并继续"; compact: true; accent: true; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("save") } }
+                ActionButton { objectName: "discardAndSwitch"; text: "不保存，继续"; compact: true; enabled: !app.project.busy && !app.workflowBusy; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("discard") } }
+                ActionButton { objectName: "saveAndSwitch"; text: "保存并继续"; compact: true; accent: true; enabled: !app.project.busy && !app.workflowBusy; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("save") } }
             }
         }
     }

@@ -120,6 +120,7 @@ private slots:
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void nodeMoveUsesAuthorHierarchyAndOneTransaction();
     void centerPointModelUsesMaterialAndPreservesTransform();
+    void modelWidthScalesAroundCenterAndPreservesAsset();
     void cameraPlanarDragFollowsViewAndZoom();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
@@ -917,6 +918,70 @@ void Scene3dTests::realImportHistoryAndPersistence()
     }
     QVERIFY2(result.ok, qPrintable(result.message));
     QCOMPARE(snapshotScene(adapter), edited);
+}
+
+void Scene3dTests::modelWidthScalesAroundCenterAndPreservesAsset()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("glass"), modelPath = directory.filePath("triangle.glb");
+    QVERIFY(copyGlass(root)); QVERIFY(writeFile(modelPath,triangleGlb()));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    const auto id = scene.renderNodes()[0].id;
+    QVERIFY(project.importGltf(modelPath)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    QString parent, mesh;
+    for (const auto &node : scene.renderNodes()) {
+        if (node.definitionId.isEmpty()) parent = node.id;
+        if (node.geometryKind == "mesh") mesh = node.id;
+    }
+    const QJsonArray parentTransform{0,-0.5,0,0, -0.75,0,0,0, 0,0,0.8,0, 5,6,7,1};
+    QVERIFY(scene.setLocalTransform(parent,scene.revision(),parentTransform.toVariantList())); QTRY_VERIFY(!project.busy());
+    scene.selectNode(id);
+    auto transform = scene.selectedTransform(); transform[4] = 0.2; transform[12] = 2.123456789012;
+    QVERIFY(scene.reparentNode(id,parent,scene.revision(),transform)); QTRY_VERIFY(!project.busy());
+    const auto before = scene.renderNodes()[0];
+    const auto asset = scene.points(before.assetHash);
+    const auto definitions = project.space3d().value("definitions");
+    const auto low = before.bounds.value("min").toArray(), high = before.bounds.value("max").toArray();
+    const QVector3D center((low[0].toDouble()+high[0].toDouble())/2,
+        (low[1].toDouble()+high[1].toDouble())/2,(low[2].toDouble()+high[2].toDouble())/2);
+    const auto originalSize = scene.selectedModelSize();
+    QCOMPARE(originalSize.size(),3);
+    for (int axis=0;axis<3;++axis) {
+        QVector3D direction; direction[axis] = high[axis].toDouble()-low[axis].toDouble();
+        QVERIFY(qAbs(originalSize[axis].toDouble()-before.world.mapVector(direction).length()) < .0001);
+    }
+    const auto revision = scene.revision();
+    QVERIFY(!scene.setModelWidth(id,revision-1,10)); QVERIFY(!scene.setModelWidth(mesh,revision,10));
+    for (const double width : {0.,-1.,std::numeric_limits<double>::infinity(),std::numeric_limits<double>::quiet_NaN()})
+        QVERIFY(!scene.setModelWidth(id,revision,width));
+    const auto target = originalSize[0].toDouble()/2;
+    QVERIFY(scene.setModelWidth(id,revision,target)); QTRY_VERIFY(!project.busy() && scene.revision()==revision+1);
+    const auto resized = scene.selectedTransform();
+    const auto size = scene.selectedModelSize();
+    for (int axis=0;axis<3;++axis) QVERIFY(qAbs(size[axis].toDouble()-originalSize[axis].toDouble()/2) < 1e-10);
+    for (int column=0;column<3;++column)
+        for (int row=0;row<3;++row) QCOMPARE(resized[column*4+row].toDouble(),transform[column*4+row].toDouble()/2);
+    QVERIFY((scene.renderNodes()[0].world.map(center)-before.world.map(center)).length() < .0001f);
+    QCOMPARE(scene.points(before.assetHash).get(),asset.get()); QCOMPARE(project.space3d().value("definitions"),definitions);
+    QVERIFY(scene.renderNodes()[0].mirrored == before.mirrored);
+    const auto sizedRevision = scene.revision();
+    QVERIFY(scene.setModelWidth(id,sizedRevision,target)); QCOMPARE(scene.revision(),sizedRevision); QVERIFY(!project.busy());
+    project.undo(); QTRY_VERIFY(!project.busy()); QCOMPARE(scene.selectedTransform(),transform);
+    project.redo(); QTRY_VERIFY(!project.busy()); QCOMPARE(scene.selectedTransform(),resized);
+    QVERIFY(scene.centerSelectedInMaterial(scene.revision())); QTRY_VERIFY(!project.busy());
+    QVERIFY(scene.generatePointPreview()); QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(),QStringLiteral("ready"),10000);
+    QVERIFY(!scene.setModelWidth(id,scene.revision(),target/2));
+    scene.returnToPointEditing();
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    scene.selectNode(id); QCOMPARE(scene.selectedModelSize(),size);
+    scene.selectNode(mesh); QVERIFY(scene.selectedModelSize().size()==3);
+    const auto meshWidth = scene.selectedModelSize()[0].toDouble();
+    QVERIFY(scene.setModelWidth(mesh,scene.revision(),meshWidth/2)); QTRY_VERIFY(!project.busy());
+    QVERIFY(qAbs(scene.selectedModelSize()[0].toDouble()-meshWidth/2) < 1e-10);
+    scene.selectNode(parent); QVERIFY(scene.selectedModelSize().isEmpty());
 }
 
 void Scene3dTests::centerPointModelUsesMaterialAndPreservesTransform()

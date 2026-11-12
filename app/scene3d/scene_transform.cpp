@@ -135,6 +135,60 @@ bool Scene3dSession::centerSelectedInMaterial(qulonglong sourceRevision)
     return !transform.isEmpty() && setLocalTransform(m_selectedId, sourceRevision, transform.toVariantList());
 }
 
+QVariantList Scene3dSession::selectedModelSize() const
+{
+    if (hasFurniture() || !m_nodeIndex.contains(m_selectedId)) return {};
+    const auto &node = m_nodes[m_nodeIndex.value(m_selectedId)];
+    if (node.geometryKind != "mesh" && node.geometryKind != "pointSet") return {};
+    const auto low = node.bounds.value("min").toArray(), high = node.bounds.value("max").toArray();
+    if (low.size() != 3 || high.size() != 3) return {};
+    QVariantList size;
+    for (int axis = 0; axis < 3; ++axis) {
+        std::array<double, 3> direction{};
+        direction[axis] = high[axis].toDouble()-low[axis].toDouble();
+        auto ancestor = node.id;
+        while (!ancestor.isEmpty()) {
+            const auto matrix = m_authorTransforms.value(ancestor);
+            const auto source = direction;
+            for (int row = 0; row < 3; ++row) {
+                direction[row] = 0;
+                for (int column = 0; column < 3; ++column) direction[row] += matrix[column*4+row].toDouble()*source[column];
+            }
+            ancestor = m_nodes[m_nodeIndex.value(ancestor)].parentId;
+        }
+        const auto length = std::hypot(direction[0],direction[1],direction[2]);
+        if (!std::isfinite(length)) return {};
+        size.append(length);
+    }
+    return size;
+}
+
+bool Scene3dSession::setModelWidth(const QString &id, qulonglong sourceRevision, qreal width)
+{
+    if (!m_project || m_project->busy() || previewLocked() || surfaceEditing() || id != m_selectedId
+        || sourceRevision != m_revision || sourceRevision != m_project->revision() || !std::isfinite(width) || width <= 0) return false;
+    const auto size = selectedModelSize();
+    if (size.size() != 3 || size[0].toDouble() <= 0) return false;
+    const auto factor = width/size[0].toDouble();
+    if (!std::isfinite(factor) || factor <= 0) return false;
+    if (qFuzzyCompare(width,size[0].toDouble())) return true;
+    const auto bounds = m_nodes[m_nodeIndex.value(id)].bounds;
+    const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+    const auto original = m_authorTransforms.value(id);
+    auto transform = original;
+    // Scale around the geometry's center, preserving its position even when the
+    // imported node's origin is elsewhere or its parent is rotated or mirrored.
+    for (int row = 0; row < 3; ++row) {
+        double center = 0;
+        for (int column = 0; column < 3; ++column) {
+            center += original[column*4+row].toDouble()*(low[column].toDouble()/2+high[column].toDouble()/2);
+            transform[column*4+row] = original[column*4+row].toDouble()*factor;
+        }
+        transform[12+row] = original[12+row].toDouble()+(1-factor)*center;
+    }
+    return setLocalTransform(id,sourceRevision,transform.toVariantList());
+}
+
 void Scene3dSession::cancelNodeMove()
 {
     if (!movingNode()) return;
