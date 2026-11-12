@@ -154,23 +154,53 @@ QJsonObject Scene3dSession::authorWorldBounds(const QString &id) const
 
 bool Scene3dSession::centerSelectedInMaterial(qulonglong sourceRevision)
 {
+    if (m_selectedId.isEmpty() || !pointNode()) return false;
+    const auto low = m_materialBounds.value("min").toArray(), high = m_materialBounds.value("max").toArray();
+    return setModelCenter(m_selectedId,sourceRevision,0,0,(high[2].toDouble()-low[2].toDouble())/2);
+}
+
+QVariantList Scene3dSession::selectedModelCenter() const
+{
+    if (selectedModelSize().isEmpty()) return {};
+    const auto bounds = authorWorldBounds(m_selectedId);
+    if (bounds.isEmpty()) return {};
+    const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+    Vector origin{};
+    if (pointNode()) {
+        const auto materialLow = m_materialBounds.value("min").toArray(), materialHigh = m_materialBounds.value("max").toArray();
+        origin = {materialLow[0].toDouble()/2+materialHigh[0].toDouble()/2,
+                  materialLow[1].toDouble()/2+materialHigh[1].toDouble()/2,materialLow[2].toDouble()};
+    }
+    QVariantList center;
+    for (int axis=0;axis<3;++axis) {
+        const auto world = low[axis].toDouble()/2+high[axis].toDouble()/2;
+        const auto value = world-origin[axis];
+        const auto tolerance = 16*std::numeric_limits<double>::epsilon()*std::max({1.,std::abs(world),std::abs(origin[axis])});
+        center.append(std::abs(value) <= tolerance ? 0. : value);
+    }
+    return center;
+}
+
+bool Scene3dSession::setModelCenter(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z)
+{
     if (!m_project || m_project->busy() || previewLocked() || surfaceEditing() || hasFurniture()
         || sourceRevision != m_revision || sourceRevision != m_project->revision()
-        || m_selectedId.isEmpty() || !pointNode()) return false;
-    const auto bounds = authorWorldBounds(m_selectedId);
-    if (bounds.isEmpty()) return false;
+        || id != m_selectedId || !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return false;
+    const auto center = selectedModelCenter();
+    if (center.size() != 3) return false;
+    const auto bounds = authorWorldBounds(id);
     const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
-    const auto materialLow = m_materialBounds.value("min").toArray(), materialHigh = m_materialBounds.value("max").toArray();
-    std::array<double, 3> offset;
+    const Vector target{x,y,z};
+    Vector offset;
     for (int axis = 0; axis < 3; ++axis) {
-        const auto target = materialLow[axis].toDouble()/2 + materialHigh[axis].toDouble()/2;
-        const auto source = low[axis].toDouble()/2 + high[axis].toDouble()/2;
-        offset[axis] = target - source;
-        if (std::abs(offset[axis]) <= 16*std::numeric_limits<double>::epsilon()*std::max({1.,std::abs(target),std::abs(source)}))
+        const auto source = center[axis].toDouble();
+        offset[axis] = target[axis] - source;
+        if (std::abs(offset[axis]) <= 16*std::numeric_limits<double>::epsilon()*std::max({1.,std::abs(target[axis]),std::abs(source),
+                std::abs(low[axis].toDouble()),std::abs(high[axis].toDouble())}))
             offset[axis] = 0;
     }
-    const auto transform = translatedNodeTransform(m_selectedId, offset[0], offset[1], offset[2]);
-    return !transform.isEmpty() && setLocalTransform(m_selectedId, sourceRevision, transform.toVariantList());
+    const auto transform = translatedNodeTransform(id,offset[0],offset[1],offset[2]);
+    return !transform.isEmpty() && setLocalTransform(id,sourceRevision,transform.toVariantList());
 }
 
 QVariantList Scene3dSession::selectedModelSize() const

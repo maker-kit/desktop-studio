@@ -12,17 +12,22 @@ StudioScrollView {
     readonly property var session: controller.scene3d
     readonly property var matrix: session.selectedTransform
     readonly property var modelAngles: session.selectedModelRotation
+    readonly property var modelCenter: session.selectedModelCenter
+    readonly property var position: modelCenter.length === 3 ? modelCenter : matrix.length === 16 ? matrix.slice(12,15) : []
+    readonly property bool pointSelected: session.nodes.some(function(node) { return node.id === session.selectedNodeId && node.kind === "pointSet" })
     contentWidth: availableWidth
     function applyPosition(field) {
         if (!field.pendingEdit) return
         field.pendingEdit = false
         if (editable && field.acceptableInput && matrix.length === 16
                 && field.editId === session.selectedNodeId && field.editRoot === controller.project.projectRoot) {
-            const position = [matrix[12], matrix[13], matrix[14]]
-            position[field.axis] = Number(field.text)
-            session.setNodePosition(field.editId, field.editRevision, position[0], position[1], position[2])
+            const coordinates = root.position.slice()
+            coordinates[field.axis] = Number(field.text)
+            if (modelCenter.length === 3)
+                session.setModelCenter(field.editId,field.editRevision,coordinates[0],coordinates[1],coordinates[2])
+            else session.setNodePosition(field.editId,field.editRevision,coordinates[0],coordinates[1],coordinates[2])
         }
-        field.text = Qt.binding(function() { return root.matrix.length === 16 ? String(root.matrix[12 + field.axis]) : "" })
+        field.text = Qt.binding(function() { return root.position.length === 3 ? String(root.position[field.axis]) : "" })
     }
     component PositionField: StudioField {
         id: field
@@ -33,7 +38,7 @@ StudioScrollView {
         property bool pendingEdit: false
         Layout.fillWidth: true
         enabled: root.editable
-        text: root.matrix.length === 16 ? String(root.matrix[12 + axis]) : ""
+        text: root.position.length === 3 ? String(root.position[axis]) : ""
         validator: DoubleValidator { locale: "C" }
         onActiveFocusChanged: if (activeFocus) {
             editId = root.session.selectedNodeId
@@ -109,7 +114,7 @@ StudioScrollView {
         }
         ActionButton { objectName: "editTopSurface"; visible: root.session.canEditSurface; text: "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
         ActionButton { objectName: "importSceneModel"; text: "导入模型"; iconName: "plus"; compact: true; Layout.fillWidth: true; enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport; onClicked: root.importModelRequested() }
-        Text { visible: root.matrix.length === 16; text: "局部位置 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: root.matrix.length === 16; text: root.modelCenter.length === 3 ? "中心位置 · mm" : "局部位置 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {
             visible: root.matrix.length === 16
             columns: 2
@@ -121,7 +126,7 @@ StudioScrollView {
             Text { text: "Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             PositionField { objectName: "nodePositionZ"; axis: 2 }
         }
-        Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: root.modelCenter.length === 3 ? root.pointSelected ? "原点在玻璃底面中心，Z 向上。" : "工程坐标，Z 向上。" : "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         Text { visible: root.session.selectedModelSize.length === 3; text: "尺寸 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {
             visible: root.session.selectedModelSize.length === 3
@@ -173,7 +178,7 @@ StudioScrollView {
             Text { text: "Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             RotationField { objectName: "nodeRotationZ"; axis: 2 }
         }
-        ActionButton { objectName: "centerGlassModel"; visible: root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.session.nodes.some(function(node) { return node.id === root.session.selectedNodeId && node.kind === "pointSet" }); onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
+        ActionButton { objectName: "centerGlassModel"; visible: root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.pointSelected; onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
         Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         GridLayout {
