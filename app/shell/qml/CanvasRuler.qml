@@ -7,6 +7,7 @@ Item {
     property real workspaceScale: 1
     property real workspaceOrigin: 0
     property real workspaceLengthMm: 0
+    property real workspaceMinMm: 0
     readonly property real stepMm: Math.pow(10, Math.ceil(Math.log10(16 / Math.max(0.000001, workspaceScale))))
     readonly property int tickCount: Math.floor(workspaceLengthMm / stepMm) + 1
     clip: true
@@ -15,7 +16,7 @@ Item {
         model: ruler.tickCount
         delegate: Item {
             required property int index
-            readonly property real valueMm: index * ruler.stepMm
+            readonly property real valueMm: ruler.workspaceMinMm + index * ruler.stepMm
             x: ruler.vertical ? 0 : ruler.workspaceOrigin + valueMm * ruler.workspaceScale
             y: ruler.vertical ? ruler.workspaceOrigin + valueMm * ruler.workspaceScale : 0
             width: ruler.vertical ? ruler.width : 1

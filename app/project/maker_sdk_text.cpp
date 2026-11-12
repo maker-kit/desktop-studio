@@ -1,4 +1,5 @@
 #include "app/project/maker_sdk_adapter.h"
+#include "app/project/surface_binding.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -28,6 +29,12 @@ PortResult MakerSdkAdapter::shapeTextObject(const QJsonObject &request)
 
 PortResult MakerSdkAdapter::addText(std::uint64_t expectedRevision, const QString &content,
                                     const QString &fontPath, const QString &postscriptName)
+{
+    return addText(expectedRevision, content, fontPath, postscriptName, {});
+}
+
+PortResult MakerSdkAdapter::addText(std::uint64_t expectedRevision, const QString &content,
+                                    const QString &fontPath, const QString &postscriptName, const QJsonObject &surface)
 {
     if (content.trimmed().isEmpty() || postscriptName.trimmed().isEmpty())
         return PortResult::failure(QStringLiteral("invalid_argument"),
@@ -79,10 +86,7 @@ PortResult MakerSdkAdapter::addText(std::uint64_t expectedRevision, const QStrin
                               {QStringLiteral("airAssist"), false},
                               {QStringLiteral("lineIntervalMm"), 0.2}});
     object.insert(QStringLiteral("extensions"), QJsonObject{});
-    auto applied = applyCommands(
-        revision, {{QStringLiteral("edits"),
-                    QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
-                                           {QStringLiteral("object"), object}}}}});
+    auto applied = applyCommands(revision, {{"edits", objectCreationEdits(object, surface)}});
     if (applied.ok)
         applied.payload.insert(QStringLiteral("sceneObjectId"), objectId);
     return applied;

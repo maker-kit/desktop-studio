@@ -196,7 +196,7 @@ void AppController::applyPattern(const QString &key, const QVariantMap &geometry
     extensions.insert(QStringLiteral("cavoPattern"), key);
     object.insert(QStringLiteral("extensions"), extensions);
     const auto accepted = replace ? m_project.replaceObject(object)
-        : m_project.applyCommand(QStringLiteral("addObject"), {{QStringLiteral("object"), object}});
+        : m_project.addObject(object, m_scene3d.surfaceContext());
     if (accepted && !replace)
         m_pendingSelectionId = object.value(QStringLiteral("id")).toString();
     if (!accepted)

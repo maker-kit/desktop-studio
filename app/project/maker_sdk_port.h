@@ -69,6 +69,12 @@ public:
         Q_UNUSED(content)
         return PortResult::failure(QStringLiteral("unsupported"), QStringLiteral("文字更新不可用"));
     }
+    virtual PortResult addText(std::uint64_t revision, const QString &content, const QString &fontPath,
+                               const QString &postscriptName, const QJsonObject &surface)
+    {
+        if (surface.isEmpty()) return addText(revision, content, fontPath, postscriptName);
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 适配器不支持表面文字"));
+    }
     virtual PortResult shapeText(const QJsonObject &request)
     {
         Q_UNUSED(request)
@@ -93,6 +99,12 @@ public:
                                    QStringLiteral("maker-sdk 图片能力不可用"));
     }
     virtual PortResult startCam(std::uint64_t revision, const QJsonObject &context) = 0;
+    virtual PortResult importImage(std::uint64_t revision, const QString &path, const QString &mime,
+                                   double width, double height, const QJsonObject &surface)
+    {
+        if (surface.isEmpty()) return importImage(revision, path, mime, width, height);
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 适配器不支持表面图片"));
+    }
     virtual PortResult importGltf(std::uint64_t revision, const QString &path)
     {
         Q_UNUSED(revision)

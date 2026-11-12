@@ -29,12 +29,12 @@ public slots:
     void setCover(quint64 requestId, const QString &root, const QJsonObject &request, const QString &pngPath);
     void checkoutProject(quint64 requestId, quint64 expectedRevision);
     void addText(quint64 requestId, quint64 expectedRevision, const QString &content,
-                 const QString &fontPath, const QString &postscriptName);
+                 const QString &fontPath, const QString &postscriptName, const QJsonObject &surface);
     void updateText(quint64 requestId, quint64 expectedRevision, const QJsonObject &object,
                     const QString &content);
     void shapeText(quint64 requestId, const QJsonObject &request);
     void importImage(quint64 requestId, quint64 expectedRevision, const QString &path,
-                     const QString &mimeType, double widthMm, double heightMm);
+                     const QString &mimeType, double widthMm, double heightMm, const QJsonObject &surface);
     void importGltf(quint64 requestId, quint64 revision, const QString &path);
     void generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &params);
     void readMesh(quint64 requestId, quint64 revision, const QString &hash);

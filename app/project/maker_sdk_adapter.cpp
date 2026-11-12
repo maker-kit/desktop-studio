@@ -1,4 +1,5 @@
 #include "app/project/maker_sdk_adapter.h"
+#include "app/project/surface_binding.h"
 
 #include <QCborStreamReader>
 #include <QCborValue>
@@ -213,6 +214,12 @@ PortResult MakerSdkAdapter::checkoutProject(std::uint64_t expectedRevision)
 PortResult MakerSdkAdapter::importImage(std::uint64_t expectedRevision, const QString &path,
                                         const QString &mimeType, double widthMm, double heightMm)
 {
+    return importImage(expectedRevision, path, mimeType, widthMm, heightMm, {});
+}
+
+PortResult MakerSdkAdapter::importImage(std::uint64_t expectedRevision, const QString &path,
+                                        const QString &mimeType, double widthMm, double heightMm, const QJsonObject &surface)
+{
     if (mimeType.trimmed().isEmpty() || widthMm <= 0.0 || heightMm <= 0.0)
         return PortResult::failure(QStringLiteral("invalid_argument"),
                                    QStringLiteral("图片 MIME 与毫米尺寸无效"));
@@ -252,10 +259,7 @@ PortResult MakerSdkAdapter::importImage(std::uint64_t expectedRevision, const QS
                      {QStringLiteral("airAssist"), false},
                      {QStringLiteral("lineIntervalMm"), 0.2}}},
         {QStringLiteral("extensions"), QJsonObject{}}};
-    auto applied = applyCommands(
-        revision, {{QStringLiteral("edits"),
-                    QJsonArray{QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
-                                           {QStringLiteral("object"), object}}}}});
+    auto applied = applyCommands(revision, {{"edits", objectCreationEdits(object, surface)}});
     if (applied.ok) {
         applied.payload.insert(QStringLiteral("sceneObjectId"), objectId);
         applied.payload.insert(QStringLiteral("assetHash"), assetHash);

@@ -78,6 +78,8 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_engrave.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_furniture.cpp
+    app/scene3d/scene_surface.cpp
+    app/canvas/artwork_render.cpp
     app/scene3d/scene3d_engrave.cpp
     app/scene3d/scene_camera.cpp
     app/scene3d/scene_viewport.cpp

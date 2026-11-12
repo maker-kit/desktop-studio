@@ -40,7 +40,7 @@ QString pickMesh(const RenderScene &scene, const SceneCamera &camera, const QSiz
     float nearest = std::numeric_limits<float>::max();
     QString selected;
     for (const auto &node : scene.nodes) {
-        if (node.geometryKind == "materialVolume" || node.geometryKind == "materialEdges") continue;
+        if (node.geometryKind == "materialVolume" || node.geometryKind == "materialEdges" || node.geometryKind == "surfaceArtwork") continue;
         if (const auto points = scene.points.value(node.assetHash)) {
             const auto projection = camera.projection(viewport) * camera.view() * node.world;
             const auto limit = scene.pointPreview ? qsizetype(std::floor(points->positions.size() * scene.progress)) : points->positions.size();

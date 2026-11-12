@@ -66,6 +66,8 @@ public:
     Q_INVOKABLE bool openProject(const QString &directory);
     bool createNewProject(const QString &parentDirectory, const QString &name);
     Q_INVOKABLE bool applyCommand(const QString &kind, const QJsonObject &arguments = {});
+    bool addObject(const QJsonObject &object, const QJsonObject &surface = {});
+    bool deleteObject(const QString &id);
     Q_INVOKABLE bool generateCam(const QJsonObject &context);
     Q_INVOKABLE bool saveProject();
     Q_INVOKABLE bool renameProject(const QString &title);
@@ -79,9 +81,9 @@ public:
     Q_INVOKABLE bool exportArchive(const QString &destination);
     Q_INVOKABLE bool importArchive(const QString &archive, const QString &root);
     Q_INVOKABLE bool addText(const QString &content, const QString &fontPath,
-                             const QString &postscriptName);
+                             const QString &postscriptName, const QJsonObject &surface = {});
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
-                                 double widthMm, double heightMm);
+                                 double widthMm, double heightMm, const QJsonObject &surface = {});
     Q_INVOKABLE bool importGltf(const QString &path);
     bool generateFurniture(quint64 sourceRevision, const QJsonObject &params);
     quint64 requestMesh(const QString &hash);
@@ -160,11 +162,11 @@ signals:
     void saveRequested(quint64 requestId, quint64 expectedRevision);
     void checkoutRequested(quint64 requestId, quint64 expectedRevision);
     void textRequested(quint64 requestId, quint64 expectedRevision, const QString &content,
-                       const QString &fontPath, const QString &postscriptName);
+                       const QString &fontPath, const QString &postscriptName, const QJsonObject &surface);
     void textUpdateRequested(quint64 requestId, quint64 expectedRevision, const QJsonObject &object,
                              const QString &content);
     void imageRequested(quint64 requestId, quint64 expectedRevision, const QString &path,
-                        const QString &mimeType, double widthMm, double heightMm);
+                        const QString &mimeType, double widthMm, double heightMm, const QJsonObject &surface);
     void gltfRequested(quint64 requestId, quint64 revision, const QString &path);
     void furnitureRequested(quint64 requestId, quint64 revision, const QJsonObject &params);
     void meshRequested(quint64 requestId, quint64 revision, const QString &hash);

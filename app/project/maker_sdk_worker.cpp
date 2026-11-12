@@ -166,10 +166,10 @@ void MakerSdkWorker::checkoutProject(quint64 requestId, quint64 expectedRevision
 }
 
 void MakerSdkWorker::addText(quint64 requestId, quint64 expectedRevision, const QString &content,
-                             const QString &fontPath, const QString &postscriptName)
+                             const QString &fontPath, const QString &postscriptName, const QJsonObject &surface)
 {
     finish(requestId, QStringLiteral("apply"),
-           m_port->addText(expectedRevision, content, fontPath, postscriptName));
+           m_port->addText(expectedRevision, content, fontPath, postscriptName, surface));
 }
 
 void MakerSdkWorker::updateText(quint64 requestId, quint64 expectedRevision,
@@ -180,10 +180,10 @@ void MakerSdkWorker::updateText(quint64 requestId, quint64 expectedRevision,
 
 void MakerSdkWorker::importImage(quint64 requestId, quint64 expectedRevision,
                                  const QString &path, const QString &mimeType,
-                                 double widthMm, double heightMm)
+                                 double widthMm, double heightMm, const QJsonObject &surface)
 {
     finish(requestId, QStringLiteral("apply"),
-           m_port->importImage(expectedRevision, path, mimeType, widthMm, heightMm));
+           m_port->importImage(expectedRevision, path, mimeType, widthMm, heightMm, surface));
 }
 
 void MakerSdkWorker::shapeText(quint64 requestId, const QJsonObject &request)

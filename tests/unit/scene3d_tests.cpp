@@ -123,6 +123,8 @@ private slots:
     void pointSetupHistoryAndPersistence();
     void persistentPointPlanRejectsMismatchedSetup();
     void pointSetupSessionTracksWorldBounds();
+    void surfaceEditorPreservesPartAndStableBinding();
+    void surfaceTextAndImageShareProjectAndBinding();
     void pointSessionCancellationAndInvalidation();
     void pointPickingFollowsPlaybackAndSlice();
 };
@@ -139,6 +141,98 @@ void Scene3dTests::pointDecoderRejectsInvalidData()
     QCOMPARE(points->positions.size(), 2);
     QCOMPARE(points->authorMaximum[0], 1.1234567890123);
     QCOMPARE(points->positions.first().y(), 2.f);
+}
+
+void Scene3dTests::surfaceEditorPreservesPartAndStableBinding()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root));
+    QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
+    QString top;
+    for (const auto &node : scene.renderNodes()) if (node.furnitureRole == "top") top = node.id;
+    QVERIFY(!top.isEmpty()); scene.selectNode(top);
+    QVERIFY(scene.canEditSurface());
+    scene.setViewMode("explode"); scene.setExplosion(.7);
+    const auto nodes = project.space3d().value("nodes");
+    const auto revision = project.revision();
+    QVERIFY(scene.beginSurfaceEdit());
+    QCOMPARE(project.revision(), revision); QCOMPARE(scene.surfaceBounds().value("max").toList(), QVariantList({1200.,700.}));
+    const auto bindingId = scene.surfaceContext().value("id").toString();
+    const QJsonObject object{{"id", "surface-mark"}, {"layerId", "layer-default"}, {"name", "Surface mark"},
+        {"kind", "path"}, {"d", "M0 0 L20 0 L20 10 L0 10 Z"}, {"fillRule", "nonzero"},
+        {"transform", QJsonArray{1,0,0,1,100,100}}, {"output", false}, {"laser", QJsonValue::Null}};
+    QVERIFY(project.addObject(object, scene.surfaceContext()));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(project.revision(), revision + 1); QCOMPARE(scene.surfaceObjects().size(), 1);
+    QCOMPARE(scene.surfaceContext().value("id").toString(), bindingId);
+    QCOMPARE(project.space3d().value("surfaceBindings").toArray()[0].toObject().value("objectIds").toArray(), QJsonArray{"surface-mark"});
+    QCOMPARE(scene.surfaceArtworks().size(), 1); QVERIFY(!scene.surfaceArtworks()[0].texture.isNull());
+    const auto frame = scene.surfaceArtworks()[0].planeToDefinition;
+    QCOMPARE(frame.map(QVector3D{100,100,0}), QVector3D(100,100,18));
+    QVERIFY(project.applyCommand("translateObjects", {{"ids", QJsonArray{"surface-mark"}}, {"dxMm", 30}, {"dyMm", 20}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(scene.surfaceObjects()[0].toMap().value("transform").toList()[4].toDouble(), 130.);
+    const auto movedRevision = project.revision();
+    QSignalSpy failed(&project, &ProjectSession::commandFailed);
+    QVERIFY(project.applyCommand("translateObjects", {{"ids", QJsonArray{"surface-mark"}}, {"dxMm", 2000}, {"dyMm", 0}}));
+    QTRY_VERIFY(!project.busy()); QCOMPARE(failed.count(), 1); QCOMPARE(project.revision(), movedRevision);
+    QVERIFY(project.deleteObject("surface-mark"));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QVERIFY(scene.surfaceObjects().isEmpty()); QVERIFY(project.space3d().value("surfaceBindings").toArray().isEmpty());
+    QCOMPARE(scene.surfaceContext().value("id").toString(), bindingId);
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(scene.surfaceObjects().size(), 1); QCOMPARE(scene.surfaceContext().value("id").toString(), bindingId);
+    QCOMPARE(project.space3d().value("nodes"), nodes);
+    scene.endSurfaceEdit(); QVERIFY(!scene.surfaceEditing()); QCOMPARE(scene.selectedNodeId(), top);
+    QCOMPARE(scene.viewMode(), QStringLiteral("explode")); QCOMPARE(scene.explosion(), .7);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
+    scene.selectNode(top); QVERIFY(scene.beginSurfaceEdit());
+    QCOMPARE(scene.surfaceContext().value("id").toString(), bindingId); QCOMPARE(scene.surfaceObjects().size(), 1);
+    QCOMPARE(project.space3d().value("nodes"), nodes);
+}
+
+void Scene3dTests::surfaceTextAndImageShareProjectAndBinding()
+{
+    const QString font = QStringLiteral("/System/Library/Fonts/Supplemental/Arial Unicode.ttf");
+    if (!QFileInfo::exists(font)) QSKIP("Test font is unavailable");
+    QTemporaryDir directory;
+    const auto root = directory.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
+    for (const auto &node : scene.renderNodes()) if (node.furnitureRole == "top") scene.selectNode(node.id);
+    QVERIFY(scene.beginSurfaceEdit());
+    const auto id = scene.surfaceContext().value("id");
+    QVERIFY(project.addText("Surface", font, "ArialUnicodeMS", scene.surfaceContext()));
+    QTRY_VERIFY_WITH_TIMEOUT(!project.busy() && scene.surfaceObjects().size() == 1, 10000);
+    QCOMPARE(scene.surfaceObjects()[0].toMap().value("kind").toString(), QStringLiteral("text"));
+    const auto textId = scene.surfaceObjects()[0].toMap().value("id").toString();
+    QImage image(8,8,QImage::Format_RGBA8888); image.fill(Qt::red);
+    const auto path = directory.filePath("red.png"); QVERIFY(image.save(path));
+    QVERIFY(project.importImage(path, "image/png", 20,20,scene.surfaceContext()));
+    QTRY_VERIFY_WITH_TIMEOUT(!project.busy() && scene.surfaceObjects().size() == 2, 10000);
+    const auto objects = scene.surfaceObjects();
+    QCOMPARE(scene.surfaceContext().value("id"), id);
+    QCOMPARE(objects[1].toMap().value("kind").toString(), QStringLiteral("image"));
+    QVERIFY(!scene.surfaceArtworks().isEmpty());
+    bool red = false;
+    const auto texture = scene.surfaceArtworks()[0].texture;
+    for (int y = 0; y < texture.height() && !red; ++y)
+        for (int x = 0; x < texture.width() && !red; ++x) { const auto pixel = texture.pixelColor(x,y); red = pixel.red() > 240 && pixel.green() < 10 && pixel.alpha() > 240; }
+    QVERIFY(red);
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.surfaceObjects().size() == 1);
+    QCOMPARE(scene.surfaceObjects()[0].toMap().value("id").toString(), textId);
+    project.redo(); QTRY_VERIFY(!project.busy() && scene.surfaceObjects().size() == 2);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
+    for (const auto &node : scene.renderNodes()) if (node.furnitureRole == "top") scene.selectNode(node.id);
+    QVERIFY(scene.beginSurfaceEdit()); QCOMPARE(scene.surfaceObjects(), objects); QCOMPARE(scene.surfaceContext().value("id"), id);
 }
 
 void Scene3dTests::realPointPlanAndRevisionIsolation()

@@ -37,13 +37,24 @@ ApplicationWindow {
     property string relocatingProjectId: ""
     property bool renameOnOpen: false
     readonly property bool has3dScene: app.scene3d.nodes.length > 0
-    readonly property bool tableLayout: has3dScene && app.scene3d.hasFurniture && app.scene3d.viewMode === "layout"
-    readonly property bool show3dViewport: has3dScene && !tableLayout
+    readonly property bool surfaceEditing: app.scene3d.surfaceEditing
+    readonly property bool editing2d: !has3dScene || surfaceEditing
+    readonly property var surfaceBounds: surfaceEditing ? app.scene3d.surfaceBounds : ({min:[0,0],max:[400,280]})
+    readonly property bool tableLayout: has3dScene && !surfaceEditing && app.scene3d.hasFurniture && app.scene3d.viewMode === "layout"
+    readonly property bool show3dViewport: has3dScene && !tableLayout && !surfaceEditing
     onHas3dSceneChanged: if (has3dScene) {
         closeFloatingMenu()
         if (secondaryPanel === "shape") secondaryPanel = ""
         canvas.cancelInteraction()
         inlineEditor.cancel()
+    }
+    onSurfaceEditingChanged: {
+        closeFloatingMenu()
+        secondaryPanel = ""
+        canvas.cancelInteraction()
+        inlineEditor.cancel()
+        app.selectSceneObject("")
+        inspectorTab = "edit"
     }
     readonly property var selectedObject: {
         const objects = app.project.sceneObjects
@@ -130,7 +141,7 @@ ApplicationWindow {
     }
 
     function openPatternPicker() {
-        if (has3dScene) return
+        if (!editing2d) return
         closeFloatingMenu()
         secondaryPanel = "shape"
     }
@@ -186,14 +197,14 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && !inlineEditor.editing && app.project.canUndo; onActivated: app.project.undo() }
     Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && !inlineEditor.editing && app.project.canRedo; onActivated: app.project.redo() }
     Shortcut { sequences: ["Meta+J", "Ctrl+J"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: { closeFloatingMenu(); secondaryPanel = secondaryPanel === "ai" ? "" : "ai" } }
-    Shortcut { sequences: ["Meta+2", "Ctrl+2"]; context: Qt.ApplicationShortcut; enabled: !has3dScene && page === "workspace"; onActivated: openPatternPicker() }
-    Shortcut { sequences: ["Meta+3", "Ctrl+3"]; context: Qt.ApplicationShortcut; enabled: !has3dScene && page === "workspace"; onActivated: openFloatingMenu("image", imageRailButton.y + 2) }
-    Shortcut { sequences: ["Meta+4", "Ctrl+4"]; context: Qt.ApplicationShortcut; enabled: !has3dScene && page === "workspace"; onActivated: openFloatingMenu("text", textRailButton.y + 2) }
+    Shortcut { sequences: ["Meta+2", "Ctrl+2"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace"; onActivated: openPatternPicker() }
+    Shortcut { sequences: ["Meta+3", "Ctrl+3"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace"; onActivated: openFloatingMenu("image", imageRailButton.y + 2) }
+    Shortcut { sequences: ["Meta+4", "Ctrl+4"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace"; onActivated: openFloatingMenu("text", textRailButton.y + 2) }
     Shortcut { sequences: ["Meta+Alt+L", "Ctrl+Alt+L"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: inspectorTab = "edit" }
     Shortcut { sequences: ["Meta+,", "Ctrl+,"]; context: Qt.ApplicationShortcut; onActivated: settingsOpen = !settingsOpen }
-    Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: !has3dScene && page === "workspace" && editingEnabled; onActivated: app.applyPattern("rectangle", canvas.selectionGeometry) }
-    Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: !has3dScene && page === "workspace" && editingEnabled; onActivated: imageDialog.open() }
-    Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: !has3dScene && page === "workspace" && editingEnabled; onActivated: app.createText() }
+    Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: app.applyPattern("rectangle", canvas.selectionGeometry) }
+    Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: imageDialog.open() }
+    Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: app.createText() }
 
     Dialog {
         id: confirmationDialog
@@ -274,10 +285,13 @@ ApplicationWindow {
     }
     FileDialog {
         id: imageDialog
+        property string editRoot: ""
+        property string editSurface: ""
         title: "导入图片"
         fileMode: FileDialog.OpenFile
         nameFilters: ["图片文件 (*.png *.jpg *.jpeg *.webp)"]
-        onAccepted: if (window.editingEnabled) app.importImage(selectedFile)
+        onVisibleChanged: if (visible) { editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
+        onAccepted: if (window.editingEnabled && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.importImage(selectedFile)
     }
 
     FolderDialog {
@@ -641,7 +655,7 @@ ApplicationWindow {
                         spacing: 5
                         RailButton {
                             id: shapeRailButton
-                            visible: !window.has3dScene
+                            visible: window.editing2d
                             objectName: "shapeToolButton"
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "shapes"
@@ -657,7 +671,7 @@ ApplicationWindow {
                         }
                         RailButton {
                             id: imageRailButton
-                            visible: !window.has3dScene
+                            visible: window.editing2d
                             objectName: "imageToolButton"
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "image"
@@ -669,7 +683,7 @@ ApplicationWindow {
                         }
                         RailButton {
                             id: textRailButton
-                            visible: !window.has3dScene
+                            visible: window.editing2d
                             Layout.alignment: Qt.AlignHCenter
                             iconName: "type"
                             text: "文字"
@@ -887,12 +901,13 @@ ApplicationWindow {
                         spacing: 9
 
                         CanvasToolbar {
-                            visible: !window.has3dScene
+                            visible: window.editing2d
                             objectName: "canvasToolbar"
                             Layout.alignment: Qt.AlignHCenter
                             Layout.maximumWidth: canvasRegion.width - 26
                             Layout.bottomMargin: 4
                             controller: app
+                            surfaceMode: window.surfaceEditing
                             geometry: canvas.selectionGeometry
                             editable: window.editingEnabled
                             photoVisible: window.referencePhotoVisible
@@ -904,12 +919,20 @@ ApplicationWindow {
                             onPatternRequested: window.openPatternPicker()
                             onProportionalScalingRequested: canvas.proportionalScaling = !canvas.proportionalScaling
                             onCenterRequested: app.moveSceneObject(app.selectedObjectId,
-                                canvas.workspaceWidthMm / 2 - canvas.selectionGeometry.centerXMm,
-                                canvas.workspaceHeightMm / 2 - canvas.selectionGeometry.centerYMm)
+                                canvas.workspaceMinMm.x + canvas.workspaceWidthMm / 2 - canvas.selectionGeometry.centerXMm,
+                                canvas.workspaceMinMm.y + canvas.workspaceHeightMm / 2 - canvas.selectionGeometry.centerYMm)
                             onDeleteRequested: {
                                 window.pendingConfirmation = "deleteObject"
                                 confirmationDialog.open()
                             }
+                        }
+
+                        RowLayout {
+                            visible: window.surfaceEditing
+                            Layout.fillWidth: true
+                            ActionButton { objectName: "returnFromSurface"; text: "返回三维"; iconName: "arrow-left"; compact: true; enabled: !app.project.busy; onClicked: { app.beginProcessEdit(); app.scene3d.endSurfaceEdit() } }
+                            Text { text: app.scene3d.surfaceName + " · 上表面"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Text { text: app.scene3d.surfaceScopeLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                         }
 
                         Rectangle {
@@ -930,7 +953,7 @@ ApplicationWindow {
                                 backgroundColor: Theme.background
                             }
                             RowLayout {
-                                visible: window.has3dScene
+                                visible: window.has3dScene && !window.surfaceEditing
                                 anchors.top: parent.top
                                 anchors.topMargin: 12
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -1013,15 +1036,16 @@ ApplicationWindow {
                                 anchors.rightMargin: 0
                                 anchors.topMargin: 20
                                 anchors.bottomMargin: 0
-                                materialRects: app.layout.materialRects
+                                materialRects: window.surfaceEditing ? [] : app.layout.materialRects
                                 layoutLocked: app.layout.locked
                                 editingEnabled: window.editingEnabled && !window.show3dViewport
                                 canvasColor: Theme.canvas
                                 previewSegments: app.process.previewSegments
                                 previewRasterRows: app.process.previewRasterRows
-                                sceneObjects: app.project.sceneObjects
-                                workspaceWidthMm: app.project.sceneCanvas.width || 400
-                                workspaceHeightMm: app.project.sceneCanvas.height || 280
+                                sceneObjects: window.surfaceEditing ? app.scene3d.surfaceObjects : app.project.sceneObjects
+                                workspaceWidthMm: window.surfaceEditing ? window.surfaceBounds.max[0] - window.surfaceBounds.min[0] : app.project.sceneCanvas.width || 400
+                                workspaceHeightMm: window.surfaceEditing ? window.surfaceBounds.max[1] - window.surfaceBounds.min[1] : app.project.sceneCanvas.height || 280
+                                workspaceMinMm: window.surfaceEditing ? Qt.point(window.surfaceBounds.min[0], window.surfaceBounds.min[1]) : Qt.point(0,0)
                                 selectedObjectId: window.tableLayout ? app.scene3d.selectedLayoutObjectId : app.selectedObjectId
                                 z: 2
                                 Accessible.name: "毫米工作区画布"
@@ -1034,10 +1058,10 @@ ApplicationWindow {
 
                             InlineTextEditor {
                                 id: inlineEditor
-                                visible: !window.has3dScene && inlineEditor.editing
+                                visible: window.editing2d && inlineEditor.editing
                                 controller: app
                                 canvas: canvas
-                                editable: window.editingEnabled && !window.has3dScene
+                                editable: window.editingEnabled && window.editing2d
                                 z: 10
                             }
 
@@ -1064,6 +1088,7 @@ ApplicationWindow {
                                 workspaceScale: canvas.workspaceScale
                                 workspaceOrigin: canvas.workspaceOriginX
                                 workspaceLengthMm: canvas.workspaceWidthMm
+                                workspaceMinMm: canvas.workspaceMinMm.x
                                 z: 4
                             }
                             CanvasRuler {
@@ -1076,6 +1101,7 @@ ApplicationWindow {
                                 workspaceScale: canvas.workspaceScale
                                 workspaceOrigin: canvas.workspaceOriginY
                                 workspaceLengthMm: canvas.workspaceHeightMm
+                                workspaceMinMm: canvas.workspaceMinMm.y
                                 z: 4
                             }
                             Rectangle {
@@ -1092,7 +1118,7 @@ ApplicationWindow {
                                 Text {
                                     id: canvasStatus
                                     anchors.centerIn: parent
-                                    text: app.layout.photoAvailable ? app.layout.photoLabel
+                                    text: window.surfaceEditing ? app.scene3d.surfaceName + " · 上表面 · mm" : app.layout.photoAvailable ? app.layout.photoLabel
                                         : canvas.workspaceWidthMm + " × " + canvas.workspaceHeightMm + " mm 工作区"
                                     color: app.layout.calibrationValid ? Theme.success : Theme.textMuted
                                     font.family: Theme.fontFamily
@@ -1164,7 +1190,7 @@ ApplicationWindow {
                         ObjectInspector {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            visible: window.inspectorTab === "edit" && !window.has3dScene
+                            visible: window.inspectorTab === "edit" && window.editing2d
                             controller: app
                             onImportModelRequested: modelDialog.open()
                             selectedObject: window.selectedObject
@@ -1176,7 +1202,8 @@ ApplicationWindow {
                         ProcessInspector {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            visible: window.inspectorTab === "process" && !window.has3dScene
+                            visible: window.inspectorTab === "process" && window.editing2d
+                            surfaceMode: window.surfaceEditing
                             controller: app
                             selectedObject: window.selectedObject
                             editable: window.editingEnabled
@@ -1186,13 +1213,13 @@ ApplicationWindow {
                             objectName: "sceneInspector"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            visible: window.has3dScene && window.inspectorTab === "edit"
+                            visible: window.has3dScene && !window.surfaceEditing && window.inspectorTab === "edit"
                             controller: app
                             editable: window.editingEnabled
                             onImportModelRequested: modelDialog.open()
                         }
                         SceneProcessInspector {
-                            visible: window.has3dScene && window.inspectorTab === "process"
+                            visible: window.has3dScene && !window.surfaceEditing && window.inspectorTab === "process"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             controller: app

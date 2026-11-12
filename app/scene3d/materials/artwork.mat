@@ -1,0 +1,15 @@
+material {
+    name : CavoArtwork,
+    shadingModel : unlit,
+    blending : transparent,
+    doubleSided : true,
+    depthWrite : false,
+    requires : [ uv0 ],
+    parameters : [ { type : sampler2d, name : artwork } ]
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        material.baseColor = texture(materialParams_artwork, getUV0());
+    }
+}

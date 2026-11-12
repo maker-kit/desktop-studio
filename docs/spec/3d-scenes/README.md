@@ -12,7 +12,7 @@
 
 ## 现有 SDK 接线
 
-基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`。当前消费包含家具入口与 typed 点集材料的 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c`。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，表面编辑 UI 仍待完成。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
+基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`。当前消费包含家具入口与 typed 点集材料的 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c`。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，桌板表面编辑已复用既有二维工作区。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
 
 | 能力 | 桌面消费方式 | 当前状态 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 不得从资产文件旁路建立另一套工程模型；大几何不经 QML QVariant 数组传输，渲染缓存按资产 hash 复用，实例仅持矩阵和稳定 ID。
 
-2026-11-12：表面绑定反向历史已接 `setSurfaceBinding`。binding-only 不重建二维对象；对象与绑定混合修改在同一个事务内先移除引用、恢复原 ID/叠放顺序、再恢复 definition/instance 绑定及顺序。历史比较只允许 SDK 规定的 v1→v2/v3、v2→v3 单向升级及空 typed 数组差异，不忽略其他场景变化。真实 SDK 检查覆盖首次绑定升级、跨升级的早期历史、绑定对象移动、混合移除/删除的 undo/redo、保存重开与 `.cavo v4`；表面编辑产品 UI 尚待接入。点集材料持久化见玻璃内雕部分。
+2026-11-12：表面绑定反向历史已接 `setSurfaceBinding`。binding-only 不重建二维对象；对象与绑定混合修改在同一个事务内先移除引用、恢复原 ID/叠放顺序、再恢复 definition/instance 绑定及顺序。历史比较只允许 SDK 规定的 v1→v2/v3、v2→v3 单向升级及空 typed 数组差异，不忽略其他场景变化。真实 SDK 检查覆盖首次绑定升级、跨升级的早期历史、绑定对象移动、混合移除/删除的 undo/redo、保存重开与 `.cavo v4`。点集材料持久化见玻璃内雕部分。
 
 ## 渲染集成与依赖审核
 
@@ -36,7 +36,7 @@
 
 三维视口共用相机、GPU 几何、稳定 ID 拾取、高亮和变换操作柄。三角网格和点集使用明确不同的渲染拓扑。空间/体积检查消费 SDK 世界 bounds/诊断；不得把屏幕投影当几何判断。
 
-先前独立真实窗口探针已证实 WindowContainer 抢占原位置 QML 浮层输入，因此放弃该路径。此前原生纹理合成探针曾覆盖同 device、独立 queue、多帧复用与浮层点击，但这些结果不能代替产品集成 GPU 验证。当前产品源码已接中央 SceneViewport、网格/点缓存、拾取、高亮、相机、透明材料体、玻璃预览及桌子视图/参数 UI，并通过构建与离屏 Main/SDK 检查；实际 GPU 产品渲染仍未验证。gizmo 和表面编辑 UI 仍待完成。
+先前独立真实窗口探针已证实 WindowContainer 抢占原位置 QML 浮层输入，因此放弃该路径。此前原生纹理合成探针曾覆盖同 device、独立 queue、多帧复用与浮层点击，但这些结果不能代替产品集成 GPU 验证。当前产品源码已接中央 SceneViewport、网格/点缓存、拾取、高亮、相机、透明材料体、玻璃预览及桌子视图/参数/表面编辑 UI，并通过构建与离屏 Main/SDK 检查；实际 GPU 产品渲染仍未验证，gizmo 尚待完成。
 
 ## 单板榫卯桌
 
@@ -45,6 +45,12 @@
 整体尺寸与部件参数编辑通过 SDK 重新生成或编辑板件；二维排版是同一板件的派生布局，不把三维装配矩阵写成排版位置。边界/间距诊断及同源切割计划由 SDK 返回；未接入时禁用相应预览并显示真实原因。材厚实测、公差、刀具内角避让和承载未经验证，不输出可投产声明。
 
 当前 `maker_project_generate_furniture` 在 SDK worker 内同步执行一次事务，保留 expectedRevision 与稳定 ID；右侧整体长度/深度/高度/板厚读取 definition 中的 generator params，成功刷新同一工程。SDK 尚无完整几何逆操作，重生成会清空历史，界面明确提示。SDK 返回的诊断原样显示；超出板材是可编辑草稿诊断，不能误报为硬失败或可加工。该诊断列表仅为本次生成结果，尚未持久化；重开不冒充重新诊断。爆炸按实际世界 bounds 派生偏移，三步装配按 SDK part role 展示；均不修改作者坐标。排版使用既有 BatchCanvas 与原尺寸 canvas，选中经对象 extensions.partId 对应同一个三维节点。范例真实保存为五个 definition、六个 node、五个 layout path，共享三份内容寻址 mesh。
+
+选中 SDK 标记为 top 的网格部件后，可进入同工程的上表面编辑。复用 BatchCanvas、图案、文字轮廓、图片导入、对象编辑器和加工参数入口；画布采用 binding 的 surface-local bounds，隐藏板件切割排版对象。新对象与完整稳定 binding 在同一 SDK 事务中创建，删除同时移除引用，支持撤销/重做及保存重开。空表面进入不写工程；默认 frame 由真实定义 bounds 的上表面派生。已有 definition/instance scope 保持原值；新表面单实例使用 definition scope，共享定义默认仅当前 instance，界面明确显示作用范围。返回三维保留部件姿态、选中和爆炸/装配状态，不建立子工程。
+
+二维原始内容共用 canonical path 解析与源图绘制函数生成透明纹理，由 Filament 原生 textured material 经 `part.world * planeToDefinition` 显示；纹理只来自二维源内容，不读回三维帧，不替换原生三维渲染。离屏实际 Main 检查覆盖入口、1250×700 mm 表面、图案拖动、真实 SDK 文字/图片、删除撤销、返回三维和保存重开，QML 无警告。unit、scene3d 与原型契约检查通过；实际 GPU 纹理方向、透明合成与产品视觉仍未验证。本次无新增第三方依赖，沿用既有 Qt/Filament 许可审核结论。
+
+表面专用 CAM 尚缺 SDK 契约：当前请求遍历全工程 output，计划没有 binding/frame 身份，不能用于表面预览。界面保留参数编辑，但禁用表面计划生成/启动，控制器也拒绝三维工程绕过入口。缺口已报总架构协调 SDK；不本地筛选计划、不临时改 output、不建子工程，也不将该路径当作 18 mm 板材加工。
 
 ## 玻璃内雕
 
@@ -62,11 +68,11 @@
 
 SDK 已交付的领域接缝与桌面待办：
 
-1. 家具生成 C ABI 已由 SDK `66704ea` 交付并接入桌面，名义五板件与稳定 ID、真实范例、参数重生成和同工程二维排版已贯通。完整几何撤销、表面编辑产品 UI 与 GPU 视觉仍待完成，应用不承担板件生成算法。
+1. 家具生成 C ABI 已由 SDK `66704ea` 交付并接入桌面，名义五板件与稳定 ID、真实范例、参数重生成、同工程二维排版和桌板表面编辑已贯通。完整几何撤销与 GPU 视觉仍待完成，应用不承担板件生成算法。
 2. 单板排版边界/间距诊断与同源切割计划/预览；当前激光 2D CAM 不能宣称为 18 mm 板材铣削计划。
 3. SDK 已提供 CSV 点资产 reader 与 `maker_project_start_engrave_points`，返回冻结 revision/planHash 的 world-mm CBOR Sequence 预览；桌面已接不可变点缓存、Filament 点拓扑、玻璃材料体/余量及同源点序播放。实际 GPU 效果仍未验证。原范例是旧 `x,y,z` CSV（不是 CAVOPTS），现已迁移并通过真实 open/save/check。
 4. 删除/替换三维节点/定义与导入撤销所需反向事务。当前节点变换/重挂可以先接，缺失删除不能用隐藏冒充。
-5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面需支持 space3d v2、表面二维编辑、SDK frame 映射和同源预览，不将它混为 18 mm 板材加工。
+5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面已接表面二维编辑、SDK frame 映射及源内容纹理。binding 专用 CAM 请求和同源计划尚待 SDK 交付，不将它混为 18 mm 板材加工。
 
 桌面基础快照/reader/GLB/事务历史已提交 `84949ac`，2D 原型纠偏已提交 `bb67d63`。继续在已有真实 mesh 接缝上完成场景产品路径，按 SDK 实际交付逐步接点集与板件，不等待全部领域能力齐备，也不把基础视口完成当作场景 2/3 完成。
 

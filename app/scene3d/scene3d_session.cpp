@@ -35,6 +35,7 @@ Scene3dSession::Scene3dSession(project::ProjectSession *project, QObject *parent
     initializePointPreview();
     connect(project, &project::ProjectSession::sceneSnapshotChanged, this, &Scene3dSession::synchronize);
     connect(project, &project::ProjectSession::projectOpened, this, [this] {
+        endSurfaceEdit();
         m_revision = 0;
         m_pendingAssets.clear();
         m_meshes.clear();
@@ -199,6 +200,8 @@ void Scene3dSession::synchronize()
         if (const auto requestId = m_project->requestPoints(hash)) m_pendingAssets.insert(hash, requestId);
     }
     synchronizePointSetup();
+    synchronizeSurface();
+    rebuildSurfaceArtworks();
     emit sceneChanged();
     emit selectedTransformChanged();
     emit geometryChanged();

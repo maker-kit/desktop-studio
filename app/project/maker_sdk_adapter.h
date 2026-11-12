@@ -29,12 +29,16 @@ public:
     PortResult checkoutProject(std::uint64_t expectedRevision) override;
     PortResult addText(std::uint64_t expectedRevision, const QString &content,
                        const QString &fontPath, const QString &postscriptName) override;
+    PortResult addText(std::uint64_t revision, const QString &content, const QString &fontPath,
+                       const QString &postscriptName, const QJsonObject &surface) override;
     PortResult updateText(std::uint64_t expectedRevision, const QJsonObject &object,
                           const QString &content) override;
     PortResult shapeText(const QJsonObject &request) override;
     PortResult setCover(const QString &root, const QJsonObject &request, const QString &pngPath) override;
     PortResult importImage(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, double widthMm, double heightMm) override;
+    PortResult importImage(std::uint64_t revision, const QString &path, const QString &mime,
+                           double width, double height, const QJsonObject &surface) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
     PortResult importGltf(std::uint64_t revision, const QString &path) override;
     PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params) override;

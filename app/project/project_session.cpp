@@ -1,4 +1,5 @@
 #include "app/project/project_session.h"
+#include "app/project/surface_binding.h"
 #include "app/project/maker_sdk_worker.h"
 
 #include <QFileInfo>
@@ -255,6 +256,35 @@ bool ProjectSession::applyCommand(const QString &kind, const QJsonObject &argume
     return true;
 }
 
+bool ProjectSession::addObject(const QJsonObject &object, const QJsonObject &surface)
+{
+    if (!m_sdkAvailable || !m_revision || busy() || m_sceneRevision != m_revision) return false;
+    const auto request = beginOperation("addObject");
+    emit applyRequested(request, m_revision, {{"edits", objectCreationEdits(object, surface)}});
+    return true;
+}
+
+bool ProjectSession::deleteObject(const QString &id)
+{
+    if (!m_sdkAvailable || !m_revision || busy() || m_sceneRevision != m_revision || id.isEmpty()) return false;
+    QJsonArray edits;
+    for (const auto &value : space3d().value("surfaceBindings").toArray()) {
+        auto binding = value.toObject();
+        const auto bindingId = binding.take("id");
+        const auto oldIds = binding.value("objectIds").toArray();
+        if (!oldIds.contains(id)) continue;
+        QJsonArray ids;
+        for (const auto &objectId : oldIds) if (objectId != id) ids.append(objectId);
+        binding.insert("objectIds", ids);
+        edits.append(QJsonObject{{"kind", "setSurfaceBinding"}, {"id", bindingId},
+            {"binding", ids.isEmpty() ? QJsonValue::Null : QJsonValue(binding)}});
+    }
+    edits.append(QJsonObject{{"kind", "deleteObjects"}, {"ids", QJsonArray{id}}});
+    const auto request = beginOperation("deleteObjects");
+    emit applyRequested(request, m_revision, {{"edits", edits}});
+    return true;
+}
+
 void ProjectSession::undo()
 {
     if (!canUndo())
@@ -410,14 +440,14 @@ bool ProjectSession::importArchive(const QString &archive, const QString &root)
 }
 
 bool ProjectSession::addText(const QString &content, const QString &fontPath,
-                             const QString &postscriptName)
+                             const QString &postscriptName, const QJsonObject &surface)
 {
     if (!m_sdkAvailable || m_revision == 0 || content.trimmed().isEmpty()
         || fontPath.isEmpty() || postscriptName.isEmpty())
         return false;
     const auto requestId = beginOperation(QStringLiteral("text.add"));
     setStatusMessage(QStringLiteral("正在通过 maker-sdk 生成文字轮廓"));
-    emit textRequested(requestId, m_revision, content, fontPath, postscriptName);
+    emit textRequested(requestId, m_revision, content, fontPath, postscriptName, surface);
     return true;
 }
 
@@ -433,14 +463,14 @@ bool ProjectSession::updateText(const QJsonObject &object, const QString &conten
 }
 
 bool ProjectSession::importImage(const QString &path, const QString &mimeType,
-                                 double widthMm, double heightMm)
+                                 double widthMm, double heightMm, const QJsonObject &surface)
 {
     if (!m_sdkAvailable || m_revision == 0 || path.isEmpty() || mimeType.isEmpty()
         || widthMm <= 0.0 || heightMm <= 0.0)
         return false;
     const auto requestId = beginOperation(QStringLiteral("image.add"));
     setStatusMessage(QStringLiteral("正在通过 maker-sdk 导入图片"));
-    emit imageRequested(requestId, m_revision, path, mimeType, widthMm, heightMm);
+    emit imageRequested(requestId, m_revision, path, mimeType, widthMm, heightMm, surface);
     return true;
 }
 

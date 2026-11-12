@@ -77,6 +77,7 @@ StudioScrollView {
                 onClicked: root.session.selectNode(modelData.id)
             }
         }
+        ActionButton { objectName: "editTopSurface"; visible: root.session.canEditSurface; text: "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
         ActionButton { objectName: "importSceneModel"; text: "导入模型"; iconName: "plus"; compact: true; Layout.fillWidth: true; enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport; onClicked: root.importModelRequested() }
         Text { visible: root.matrix.length === 16; text: "局部位置 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {

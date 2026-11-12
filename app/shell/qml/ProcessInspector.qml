@@ -9,6 +9,7 @@ ColumnLayout {
 
     objectName: "processInspector"
     required property AppController controller
+    property bool surfaceMode: false
     required property var selectedObject
     required property bool editable
     signal editRequested()
@@ -92,6 +93,7 @@ ColumnLayout {
     spacing: 0
 
     RowLayout {
+        visible: !root.surfaceMode
         Layout.fillWidth: true
         Layout.preferredHeight: 54
         Layout.leftMargin: 14
@@ -118,6 +120,7 @@ ColumnLayout {
             Item { Layout.preferredHeight: 2 }
 
             Rectangle {
+                visible: !root.surfaceMode
                 Layout.fillWidth: true
                 implicitHeight: materialColumn.implicitHeight + 22
                 radius: 11
@@ -139,6 +142,8 @@ ColumnLayout {
                     }
                 }
             }
+
+            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: "上表面雕刻 · 与板件外形切割分开。表面专用路径预览正在接入；当前可编辑雕刻参数，尚不能生成或下发加工任务。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
 
             Rectangle {
                 Layout.fillWidth: true
@@ -317,7 +322,7 @@ ColumnLayout {
             accent: true
             implicitHeight: 41
             Layout.fillWidth: true
-            enabled: root.controller.project.revision > 0 && !root.controller.workflowBusy
+            enabled: !root.surfaceMode && root.controller.project.revision > 0 && !root.controller.workflowBusy
                      && !root.controller.project.busy
                      && root.controller.layout.locked
                      && root.controller.process.state !== "generating"
@@ -327,7 +332,7 @@ ColumnLayout {
         ActionButton {
             text: "开始加工"
             Layout.fillWidth: true
-            enabled: root.controller.process.canStart
+            enabled: !root.surfaceMode && root.controller.process.canStart
                      && root.controller.device.connectionState === "connected"
                      && (root.controller.process.physicalMachine || root.controller.device.simulated)
                      && root.controller.assets.configured

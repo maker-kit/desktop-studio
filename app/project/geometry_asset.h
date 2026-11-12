@@ -5,12 +5,14 @@
 #include <QString>
 #include <QVector>
 #include <QVector3D>
+#include <QVector2D>
 #include <memory>
 #include <array>
 
 namespace cavo::project {
 
 struct MeshAsset {
+    QVector<QVector2D> textureCoordinates;
     QVector<QVector3D> positions;
     QVector<quint32> indices;
     QVector3D minimum;

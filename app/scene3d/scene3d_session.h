@@ -6,6 +6,8 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QJsonArray>
+#include <QImage>
+#include <QRectF>
 #include <QMatrix4x4>
 #include <QObject>
 #include <QPointer>
@@ -25,6 +27,13 @@ struct SceneNode {
     bool mirrored = false;
 };
 
+struct SurfaceArtwork {
+    QString id, definitionId, nodeId, textureKey;
+    QMatrix4x4 planeToDefinition;
+    QRectF bounds;
+    QImage texture;
+};
+
 class Scene3dSession final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList nodes READ nodes NOTIFY sceneChanged)
@@ -40,6 +49,13 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(qreal explosion READ explosion WRITE setExplosion NOTIFY viewChanged)
     Q_PROPERTY(int assemblyStep READ assemblyStep WRITE setAssemblyStep NOTIFY viewChanged)
     Q_PROPERTY(QString selectedLayoutObjectId READ selectedLayoutObjectId NOTIFY selectionChanged)
+    Q_PROPERTY(bool surfaceEditing READ surfaceEditing NOTIFY surfaceChanged)
+    Q_PROPERTY(bool canEditSurface READ canEditSurface NOTIFY selectionChanged)
+    Q_PROPERTY(QString surfaceName READ surfaceName NOTIFY surfaceChanged)
+    Q_PROPERTY(QString surfaceTargetId READ surfaceTargetId NOTIFY surfaceChanged)
+    Q_PROPERTY(QString surfaceScopeLabel READ surfaceScopeLabel NOTIFY surfaceChanged)
+    Q_PROPERTY(QVariantMap surfaceBounds READ surfaceBounds NOTIFY surfaceChanged)
+    Q_PROPERTY(QVariantList surfaceObjects READ surfaceObjects NOTIFY surfaceChanged)
     Q_PROPERTY(QVariantList materialSize READ materialSize NOTIFY previewChanged)
     Q_PROPERTY(QVariantMap materialBounds READ materialBounds NOTIFY previewChanged)
     Q_PROPERTY(bool pointSetupPersistent READ pointSetupPersistent NOTIFY previewChanged)
@@ -77,6 +93,17 @@ public:
     QString selectedLayoutObjectId() const;
     Q_INVOKABLE void selectLayoutObject(const QString &id);
     Q_INVOKABLE bool setFurnitureParameter(const QString &key, qreal value, qulonglong sourceRevision);
+    bool surfaceEditing() const { return !m_surfaceNodeId.isEmpty(); }
+    bool canEditSurface() const;
+    QString surfaceName() const;
+    QString surfaceTargetId() const { return m_surfaceNodeId; }
+    QString surfaceScopeLabel() const;
+    QVariantMap surfaceBounds() const;
+    QVariantList surfaceObjects() const;
+    QJsonObject surfaceContext() const;
+    const QVector<SurfaceArtwork> &surfaceArtworks() const { return m_surfaceArtworks; }
+    Q_INVOKABLE bool beginSurfaceEdit();
+    Q_INVOKABLE void endSurfaceEdit();
     QVariantList materialSize() const { return m_materialSize; }
     QVariantMap materialBounds() const { return m_materialBounds.toVariantMap(); }
     bool pointSetupPersistent() const;
@@ -115,6 +142,7 @@ signals:
     void previewChanged();
     void playbackChanged();
     void viewChanged();
+    void surfaceChanged();
 
 private:
     void synchronize();
@@ -126,11 +154,16 @@ private:
     QJsonObject pointSetup() const;
     void synchronizePointSetup();
     bool applyPointSetup(const QJsonObject &bounds, qreal margin);
+    void synchronizeSurface();
+    void rebuildSurfaceArtworks();
     QPointer<project::ProjectSession> m_project;
     QString m_root, m_selectedId, m_error;
     QString m_viewMode = "whole";
     qreal m_explosion = 0.5;
     int m_assemblyStep = 0;
+    QString m_surfaceNodeId;
+    QJsonObject m_surfaceContext;
+    QVector<SurfaceArtwork> m_surfaceArtworks;
     quint64 m_revision = 0;
     QVector<SceneNode> m_nodes;
     QHash<QString, qsizetype> m_nodeIndex;

@@ -289,6 +289,10 @@ void AppController::dismissToast()
 
 void AppController::generateCam()
 {
+    if (!m_scene3d.nodes().isEmpty()) {
+        showToast(QStringLiteral("三维部件与表面专用加工计划尚未接入"));
+        return;
+    }
     if (m_project.revision() == 0) {
         showToast(QStringLiteral("请先创建或打开工程"));
         return;
@@ -379,7 +383,7 @@ void AppController::addRectangle()
                                                              {QStringLiteral("feedMmMin"), 800.0},
                                                              {QStringLiteral("repeat"), 1},
                                                              {QStringLiteral("airAssist"), false}}}};
-    if (m_project.applyCommand(QStringLiteral("addObject"), {{QStringLiteral("object"), object}}))
+    if (m_project.addObject(object, m_scene3d.surfaceContext()))
         m_pendingSelectionId = id;
     else
         showToast(m_project.statusMessage());
@@ -411,7 +415,7 @@ void AppController::addMountainPattern()
                      {QStringLiteral("airAssist"), false},
                      {QStringLiteral("lineIntervalMm"), 0.2}}},
         {QStringLiteral("extensions"), QJsonObject{}}};
-    if (m_project.applyCommand(QStringLiteral("addObject"), {{QStringLiteral("object"), object}}))
+    if (m_project.addObject(object, m_scene3d.surfaceContext()))
         m_pendingSelectionId = id;
     else
         showToast(m_project.statusMessage());
@@ -430,7 +434,7 @@ void AppController::addText(const QString &content)
         showToast(QStringLiteral("请通过 CAVO_DEFAULT_FONT_PATH 配置可用的 TTF 字体"));
         return;
     }
-    if (!m_project.addText(content, fontPath, defaultFontPostscriptName())) {
+    if (!m_project.addText(content, fontPath, defaultFontPostscriptName(), m_scene3d.surfaceContext())) {
         m_editCreatedText = false;
         showToast(QStringLiteral("文字内容无效或 maker-sdk 当前不可用"));
     }
@@ -483,7 +487,7 @@ void AppController::importImage(const QUrl &source)
     const auto widthMm = qMax(1.0, pixels.width() * scale);
     const auto heightMm = qMax(1.0, pixels.height() * scale);
     const auto mime = QMimeDatabase().mimeTypeForFile(path, QMimeDatabase::MatchContent).name();
-    if (!m_project.importImage(path, mime, widthMm, heightMm))
+    if (!m_project.importImage(path, mime, widthMm, heightMm, m_scene3d.surfaceContext()))
         showToast(QStringLiteral("图片导入参数无效或 maker-sdk 当前不可用"));
 }
 
@@ -583,9 +587,7 @@ void AppController::setSelectedProcess(qreal powerPercent, qreal feedMmMin,
 void AppController::deleteSelectedObject()
 {
     if (m_selectedObjectId.isEmpty()
-        || !m_project.applyCommand(QStringLiteral("deleteObjects"),
-                                   {{QStringLiteral("ids"),
-                                     QJsonArray{m_selectedObjectId}}}))
+        || !m_project.deleteObject(m_selectedObjectId))
         showToast(QStringLiteral("无法删除当前对象"));
 }
 
@@ -658,6 +660,10 @@ void AppController::capturePhoto()
 
 void AppController::startJob()
 {
+    if (!m_scene3d.nodes().isEmpty()) {
+        showToast(QStringLiteral("三维部件与表面尚未开放设备加工"));
+        return;
+    }
     if (workflowBusy()) {
         showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));
         return;

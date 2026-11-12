@@ -72,6 +72,26 @@ void SceneViewport::synchronize()
         for (const auto &node : m_scene.nodes)
             if (const auto mesh = m_session->mesh(node.assetHash)) m_scene.meshes.insert(node.assetHash, mesh);
             else if (const auto points = m_session->points(node.assetHash)) m_scene.points.insert(node.assetHash, points);
+        const auto parts = m_scene.nodes;
+        for (const auto &surface : m_session->surfaceArtworks()) {
+            auto quad = std::make_shared<project::MeshAsset>();
+            const auto &bounds = surface.bounds;
+            quad->minimum = {float(bounds.left()),float(bounds.top()),.1f};
+            quad->maximum = {float(bounds.right()),float(bounds.bottom()),.1f};
+            quad->positions = {{float(bounds.left()),float(bounds.top()),.1f}, {float(bounds.right()),float(bounds.top()),.1f},
+                {float(bounds.left()),float(bounds.bottom()),.1f}, {float(bounds.right()),float(bounds.bottom()),.1f}};
+            quad->textureCoordinates = {{0,0},{1,0},{0,1},{1,1}};
+            quad->indices = {0,2,1,1,2,3};
+            m_scene.meshes.insert(surface.textureKey, quad);
+            m_scene.textures.insert(surface.textureKey, surface.texture);
+            for (const auto &part : parts) {
+                if (!surface.nodeId.isEmpty() ? surface.nodeId != part.id : surface.definitionId != part.definitionId) continue;
+                SceneNode artwork; artwork.id = "@surface:" + surface.id + ':' + part.id;
+                artwork.assetHash = surface.textureKey; artwork.geometryKind = "surfaceArtwork";
+                artwork.world = part.world * surface.planeToDefinition;
+                m_scene.nodes.append(artwork);
+            }
+        }
         if (const auto preview = m_session->pointPreview()) {
             m_scene.pointPreview = true;
             m_scene.progress = m_session->pointProgress();

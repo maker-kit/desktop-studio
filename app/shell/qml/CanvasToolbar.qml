@@ -6,6 +6,7 @@ import Cavo.Studio
 Rectangle {
     id: root
     required property AppController controller
+    property bool surfaceMode: false
     required property var geometry
     required property bool editable
     required property bool photoVisible
@@ -49,8 +50,9 @@ Rectangle {
             ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; hoverTip: "重做"; enabled: root.editable && root.controller.project.canRedo; onClicked: root.controller.project.redo() }
             ActionButton { objectName: "canvasObjectMenuButton"; text: "元素操作"; iconName: "ellipsis-vertical"; iconOnly: true; hoverTip: "元素操作"; onClicked: objectMenu.open() }
         }
-        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 18; color: Theme.border }
+        Rectangle { visible: !root.surfaceMode; Layout.preferredWidth: 1; Layout.preferredHeight: 18; color: Theme.border }
         RowLayout {
+            visible: !root.surfaceMode
             spacing: 5
             objectName: "canvasCalibrationState"
             Rectangle { width: 5; height: 5; radius: 2.5; color: root.controller.layout.calibrationValid ? Theme.success : Theme.textMuted }
@@ -101,7 +103,7 @@ Rectangle {
             spacing: 2
             ActionButton {
                 objectName: "canvasPhotoVisibility"
-                visible: root.expanded
+                visible: root.expanded && !root.surfaceMode
                 text: root.photoVisible ? "隐藏底图" : "显示底图"
                 hoverTip: text
                 iconName: "camera"
@@ -149,11 +151,12 @@ Rectangle {
         id: toolsMenu
         x: root.width - width
         y: root.height + 4
-        MenuItem { objectName: "toolbarPhotoVisibility"; text: root.photoVisible ? "隐藏参考底图" : "显示参考底图"; enabled: root.controller.layout.photoAvailable; onTriggered: root.photoVisibilityRequested() }
+        MenuItem { objectName: "toolbarPhotoVisibility"; visible: !root.surfaceMode; text: root.photoVisible ? "隐藏参考底图" : "显示参考底图"; enabled: root.controller.layout.photoAvailable; onTriggered: root.photoVisibilityRequested() }
         MenuItem { text: "居中对象"; enabled: root.hasSelection && root.editable; onTriggered: root.centerRequested() }
         MenuSeparator {}
         MenuItem {
             objectName: "toolbarCapturePhoto"
+            visible: !root.surfaceMode
             text: "重新获取底板照片"
             enabled: root.editable && root.controller.device.connectionState === "connected"
                 && root.controller.device.cameraAvailable && root.controller.assets.configured

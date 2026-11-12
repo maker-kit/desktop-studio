@@ -82,7 +82,7 @@ if(CAVO_FILAMENT_ROOT)
     if(NOT matc_result EQUAL 0 OR NOT material_version STREQUAL "80")
         message(FATAL_ERROR "Filament 1.80.0 matc is required")
     endif()
-    foreach(material_name IN ITEMS surface points glass)
+    foreach(material_name IN ITEMS surface points glass artwork)
         set(material_output "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d/${material_name}.filamat")
         add_custom_command(OUTPUT "${material_output}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d"

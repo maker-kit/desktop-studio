@@ -35,6 +35,7 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(QVariantMap selectionGeometry READ selectionGeometry NOTIFY selectionGeometryChanged)
     Q_PROPERTY(qreal workspaceWidthMm READ workspaceWidthMm WRITE setWorkspaceWidthMm NOTIFY workspaceTransformChanged)
     Q_PROPERTY(qreal workspaceHeightMm READ workspaceHeightMm WRITE setWorkspaceHeightMm NOTIFY workspaceTransformChanged)
+    Q_PROPERTY(QPointF workspaceMinMm READ workspaceMinMm WRITE setWorkspaceMinMm NOTIFY workspaceTransformChanged)
 
 public:
     explicit BatchCanvas(QQuickItem *parent = nullptr);
@@ -73,6 +74,8 @@ public:
     void setWorkspaceWidthMm(qreal value);
     [[nodiscard]] qreal workspaceHeightMm() const;
     void setWorkspaceHeightMm(qreal value);
+    QPointF workspaceMinMm() const { return m_workspaceMinMm; }
+    void setWorkspaceMinMm(const QPointF &value);
     Q_INVOKABLE bool cancelInteraction();
 
 signals:
@@ -150,6 +153,7 @@ private:
     int m_batchNodeCount = 0;
     qreal m_workspaceWidthMm = 400;
     qreal m_workspaceHeightMm = 280;
+    QPointF m_workspaceMinMm;
 };
 
 } // namespace cavo::canvas

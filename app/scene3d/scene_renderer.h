@@ -28,6 +28,7 @@ struct RenderScene {
     QVector<SceneNode> nodes;
     QHash<QString, project::MeshAssetPtr> meshes;
     QHash<QString, project::PointAssetPtr> points;
+    QHash<QString, QImage> textures;
     QString selectedId;
     bool pointPreview = false;
     qreal progress = 1;
