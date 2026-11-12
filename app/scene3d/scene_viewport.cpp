@@ -23,6 +23,8 @@ SceneViewport::SceneViewport(QQuickItem *parent) : QQuickItem(parent)
     m_poll.setInterval(16);
     connect(&m_poll, &QTimer::timeout, this, &SceneViewport::advance);
     connect(this, &QQuickItem::visibleChanged, this, &SceneViewport::requestFrame);
+    connect(this, &QQuickItem::visibleChanged, this, [this] { if (!isVisible()) cancelGesture(); });
+    connect(this, &QQuickItem::activeFocusChanged, this, [this] { if (!hasActiveFocus()) cancelGesture(); });
     connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow *window) {
         disconnect(m_recordConnection);
         m_frame.reset(); m_renderer.reset(); m_rendererAttempted = false;
@@ -38,11 +40,18 @@ SceneViewport::SceneViewport(QQuickItem *parent) : QQuickItem(parent)
     });
 }
 
-SceneViewport::~SceneViewport() { disconnect(m_recordConnection); }
+SceneViewport::~SceneViewport()
+{
+    disconnect(m_recordConnection);
+    if (m_session) disconnect(m_session, nullptr, this, nullptr);
+    cancelGesture();
+}
 
 void SceneViewport::setSession(Scene3dSession *session)
 {
     if (m_session == session) return;
+    cancelGesture();
+    setMoveMode(false);
     if (m_session) disconnect(m_session, nullptr, this, nullptr);
     m_session = session;
     if (session) {
@@ -61,9 +70,11 @@ void SceneViewport::synchronize()
 {
     const auto root = m_session ? m_session->projectRoot() : QString{};
     const auto revision = m_session ? m_session->revision() : 0;
+    const bool changedProject = m_sourceRoot != root;
     if (m_sourceRoot != root || m_sourceRevision != revision) { m_frame.reset(); update(); }
     if (m_sourceRoot != root) m_fitPending = true;
     m_sourceRoot = root; m_sourceRevision = revision;
+    if (changedProject || (m_session && m_session->previewLocked())) setMoveMode(false);
     const bool emptyBefore = m_scene.meshes.isEmpty() && m_scene.points.isEmpty();
     m_scene = {};
     if (m_session) {
@@ -145,6 +156,21 @@ void SceneViewport::refreshStatus()
 }
 void SceneViewport::setBackgroundColor(const QColor &color) { if (m_background != color) { m_background = color; emit backgroundColorChanged(); requestFrame(); } }
 void SceneViewport::setShowMaterial(bool value) { if (m_showMaterial != value) { m_showMaterial = value; synchronize(); emit showMaterialChanged(); } }
+void SceneViewport::setMoveMode(bool value)
+{
+    value = value && m_editable;
+    if (m_moveMode == value) return;
+    m_moveMode = value; cancelGesture();
+    setCursor(value ? Qt::SizeAllCursor : Qt::OpenHandCursor);
+    emit moveModeChanged();
+}
+void SceneViewport::setEditable(bool value)
+{
+    if (m_editable == value) return;
+    m_editable = value;
+    if (!value) cancelGesture();
+    emit editableChanged();
+}
 void SceneViewport::requestFrame() { ++m_generation; m_requested = true; m_poll.start(); }
 void SceneViewport::fit() { QVector3D low, high; if (sceneBounds(m_scene, low, high)) m_camera.fit(low, high, size().toSize()); requestFrame(); }
 void SceneViewport::setView(const QString &name) { if (name == "top") m_camera.top(); else if (name == "front") m_camera.front(); else m_camera.isometric(); requestFrame(); }
@@ -188,9 +214,69 @@ QSGNode *SceneViewport::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
     return node;
 }
 
-void SceneViewport::mousePressEvent(QMouseEvent *event) { m_press = m_last = event->position(); event->accept(); }
-void SceneViewport::mouseMoveEvent(QMouseEvent *event) { const auto d = event->position() - m_last; m_last = event->position(); m_camera.orbit(-d.x() * .4f, d.y() * .4f); requestFrame(); event->accept(); }
-void SceneViewport::mouseReleaseEvent(QMouseEvent *event) { if ((event->position() - m_press).manhattanLength() < 4 && m_session) m_session->selectNode(pick(event->position())); event->accept(); }
-void SceneViewport::wheelEvent(QWheelEvent *event) { zoom(event->pixelDelta().isNull() ? event->angleDelta().y() / 120. : event->pixelDelta().y() / 40.); event->accept(); }
+void SceneViewport::cancelGesture()
+{
+    m_pressed = m_moveGesture = m_dragged = false;
+    if (m_session) m_session->cancelNodeMove();
+}
+
+void SceneViewport::mousePressEvent(QMouseEvent *event)
+{
+    cancelGesture();
+    forceActiveFocus(Qt::MouseFocusReason);
+    m_press = m_last = event->position();
+    m_pressed = true;
+    m_moveGesture = m_moveMode;
+    if (m_moveGesture && m_session && m_editable) {
+        auto id = pick(m_press);
+        if (id.isEmpty()) id = m_session->selectedNodeId();
+        m_session->beginNodeMove(id);
+    }
+    event->accept();
+}
+
+void SceneViewport::mouseMoveEvent(QMouseEvent *event)
+{
+    if (!m_pressed) { event->accept(); return; }
+    if (!m_dragged && (event->position() - m_press).manhattanLength() < 4) { event->accept(); return; }
+    m_dragged = true;
+    if (m_moveGesture) {
+        if (m_session && m_editable) m_session->previewNodeMove(m_camera.planarDrag(event->position() - m_press, size().toSize()));
+    } else {
+        const auto delta = event->position() - m_last;
+        m_camera.orbit(-delta.x() * .4f, delta.y() * .4f);
+        requestFrame();
+    }
+    m_last = event->position();
+    event->accept();
+}
+
+void SceneViewport::mouseReleaseEvent(QMouseEvent *event)
+{
+    const bool moving = m_pressed && m_moveGesture;
+    const bool clicked = m_pressed && !m_dragged;
+    m_pressed = m_moveGesture = false;
+    if (moving && m_session) {
+        if (m_dragged && m_editable && m_session->previewNodeMove(m_camera.planarDrag(event->position() - m_press, size().toSize())))
+            m_session->commitNodeMove();
+        else m_session->cancelNodeMove();
+    } else if (clicked && m_session) m_session->selectNode(pick(event->position()));
+    event->accept();
+}
+
+void SceneViewport::wheelEvent(QWheelEvent *event)
+{
+    cancelGesture();
+    zoom(event->pixelDelta().isNull() ? event->angleDelta().y() / 120. : event->pixelDelta().y() / 40.);
+    event->accept();
+}
+
+void SceneViewport::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Escape && m_pressed) { cancelGesture(); event->accept(); }
+    else QQuickItem::keyPressEvent(event);
+}
+
+void SceneViewport::mouseUngrabEvent() { cancelGesture(); QQuickItem::mouseUngrabEvent(); }
 
 } // namespace cavo::scene3d

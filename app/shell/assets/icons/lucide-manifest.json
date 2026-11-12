@@ -227,6 +227,20 @@
       "bytes": 401,
       "localPath": "box.svg",
       "localSha256": "8051b9130e7dd969a66c7f2a6f6d59853cc767fe5b449f5099db823a962453f6"
+    },
+    {
+      "path": "icons/orbit.svg",
+      "sha256": "e2b8b7d7f82044181860cbc2dab9b7e8d3c4778fbbce9a62f5c4038175f4faf4",
+      "bytes": 418,
+      "localPath": "orbit.svg",
+      "localSha256": "6f39c4a53a8808d4dcc16eb5e74699db45c0fd5b4566d6b07023f0803e00d74a"
+    },
+    {
+      "path": "icons/move-3d.svg",
+      "sha256": "1c76c067c9ef6922af206ca42fc275e82cb5c4413422ce284c7015d3682f55eb",
+      "bytes": 317,
+      "localPath": "move-3d.svg",
+      "localSha256": "3d98d1b049b66922f8e3cdde642d5adf9393aae43d4018097db7941cce06713f"
     }
   ]
 }

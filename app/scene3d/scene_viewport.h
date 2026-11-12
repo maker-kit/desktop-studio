@@ -14,6 +14,8 @@ class SceneViewport : public QQuickItem {
     Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor NOTIFY backgroundColorChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool showMaterial READ showMaterial WRITE setShowMaterial NOTIFY showMaterialChanged)
+    Q_PROPERTY(bool moveMode READ moveMode WRITE setMoveMode NOTIFY moveModeChanged)
+    Q_PROPERTY(bool editable READ editable WRITE setEditable NOTIFY editableChanged)
 public:
     explicit SceneViewport(QQuickItem *parent = nullptr);
     ~SceneViewport() override;
@@ -24,6 +26,10 @@ public:
     QString status() const { return m_status; }
     bool showMaterial() const { return m_showMaterial; }
     void setShowMaterial(bool value);
+    bool moveMode() const { return m_moveMode; }
+    void setMoveMode(bool value);
+    bool editable() const { return m_editable; }
+    void setEditable(bool value);
     Q_INVOKABLE void fit();
     Q_INVOKABLE void setView(const QString &name);
     Q_INVOKABLE void zoom(qreal steps);
@@ -35,6 +41,8 @@ signals:
     void backgroundColorChanged();
     void statusChanged();
     void showMaterialChanged();
+    void moveModeChanged();
+    void editableChanged();
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
@@ -43,6 +51,8 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+    void mouseUngrabEvent() override;
 
 private:
     void synchronize();
@@ -50,6 +60,7 @@ private:
     void advance();
     void setStatus(const QString &status);
     void refreshStatus();
+    void cancelGesture();
     QPointer<Scene3dSession> m_session;
     RenderScene m_scene;
     SceneCamera m_camera;
@@ -67,6 +78,8 @@ private:
     bool m_requested = true, m_fitPending = true, m_rendererAttempted = false;
     QPointF m_press, m_last;
     bool m_showMaterial = true;
+    bool m_moveMode = false, m_editable = false;
+    bool m_pressed = false, m_moveGesture = false, m_dragged = false;
 };
 
 } // namespace cavo::scene3d

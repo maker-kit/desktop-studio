@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QMatrix4x4>
+#include <QPointF>
 #include <QSize>
 #include <QVector3D>
 #include <utility>
@@ -19,6 +20,7 @@ public:
     QMatrix4x4 projection(const QSize &viewport) const;
     QVector3D eye() const;
     QVector3D center() const { return m_center; }
+    QPointF planarDrag(const QPointF &pixels, const QSize &viewport) const;
     float distance() const { return m_distance; }
     std::pair<float, float> clippingPlanes() const;
 

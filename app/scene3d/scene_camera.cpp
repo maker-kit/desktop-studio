@@ -35,6 +35,15 @@ void SceneCamera::front() { m_azimuth = -90; m_elevation = 0; }
 void SceneCamera::top() { m_azimuth = -90; m_elevation = 90; }
 void SceneCamera::isometric() { m_azimuth = -55; m_elevation = 30; }
 
+QPointF SceneCamera::planarDrag(const QPointF &pixels, const QSize &viewport) const
+{
+    if (viewport.isEmpty() || !qIsFinite(pixels.x()) || !qIsFinite(pixels.y())) return {};
+    const auto azimuth = qDegreesToRadians(double(m_azimuth));
+    const auto scale = 2 * double(m_distance) * qTan(qDegreesToRadians(double(FieldOfView) / 2)) / viewport.height();
+    const QPointF right(-qSin(azimuth), qCos(azimuth));
+    return (right * pixels.x() + QPointF(right.y(), -right.x()) * pixels.y()) * scale;
+}
+
 QVector3D SceneCamera::eye() const
 {
     const auto azimuth = qDegreesToRadians(m_azimuth), elevation = qDegreesToRadians(m_elevation);

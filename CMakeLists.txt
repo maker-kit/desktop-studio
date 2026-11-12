@@ -79,6 +79,7 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_cam.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_furniture.cpp
+    app/scene3d/scene_transform.cpp
     app/scene3d/scene_surface.cpp
     app/canvas/artwork_render.cpp
     app/scene3d/scene3d_engrave.cpp
@@ -172,6 +173,8 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/image-plus.svg
         app/shell/assets/icons/layers-2.svg
         app/shell/assets/icons/moon.svg
+        app/shell/assets/icons/orbit.svg
+        app/shell/assets/icons/move-3d.svg
         app/shell/assets/icons/mouse-pointer-2.svg
         app/shell/assets/icons/plus.svg
         app/shell/assets/icons/printer.svg

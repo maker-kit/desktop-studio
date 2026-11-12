@@ -128,6 +128,11 @@ public:
     Q_INVOKABLE bool generatePointPreview();
     Q_INVOKABLE void returnToPointEditing();
     Q_INVOKABLE bool setNodePosition(const QString &id, qulonglong sourceRevision, qreal x, qreal y, qreal z);
+    bool beginNodeMove(const QString &id);
+    bool previewNodeMove(const QPointF &worldOffset);
+    bool commitNodeMove();
+    void cancelNodeMove();
+    bool movingNode() const { return !m_moveId.isEmpty(); }
 
     Q_INVOKABLE void selectNode(const QString &id);
     Q_INVOKABLE bool setLocalTransform(const QString &id, qulonglong sourceRevision, const QVariantList &matrix);
@@ -158,6 +163,7 @@ private:
     bool applyPointSetup(const QJsonObject &bounds, qreal margin);
     void synchronizeSurface();
     void rebuildSurfaceArtworks();
+    void applyMovePreview(QVector<SceneNode> &nodes) const;
     QPointer<project::ProjectSession> m_project;
     QString m_root, m_selectedId, m_error;
     QString m_viewMode = "whole";
@@ -170,6 +176,10 @@ private:
     QVector<SceneNode> m_nodes;
     QHash<QString, qsizetype> m_nodeIndex;
     QHash<QString, QJsonArray> m_authorTransforms;
+    QString m_moveId;
+    quint64 m_moveRevision = 0;
+    QJsonArray m_moveTransform;
+    QPointF m_moveOffset;
     QHash<QString, project::MeshAssetPtr> m_meshes;
     QHash<QString, project::PointAssetPtr> m_points;
     QHash<QString, quint64> m_pendingAssets;

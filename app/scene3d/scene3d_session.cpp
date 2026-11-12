@@ -33,8 +33,11 @@ Scene3dSession::Scene3dSession(project::ProjectSession *project, QObject *parent
     : QObject(parent), m_project(project)
 {
     initializePointPreview();
+    connect(project, &project::ProjectSession::revisionChanged, this, &Scene3dSession::cancelNodeMove);
+    connect(project, &project::ProjectSession::busyChanged, this, [this] { if (m_project->busy()) cancelNodeMove(); });
     connect(project, &project::ProjectSession::sceneSnapshotChanged, this, &Scene3dSession::synchronize);
     connect(project, &project::ProjectSession::projectOpened, this, [this] {
+        cancelNodeMove();
         endSurfaceEdit();
         m_revision = 0;
         m_pendingAssets.clear();
@@ -101,6 +104,7 @@ void Scene3dSession::setError(const QString &error)
 void Scene3dSession::synchronize()
 {
     if (!m_project) return;
+    cancelNodeMove();
     if (m_root != m_project->projectRoot()) {
         invalidatePointPreview();
         resetPointParameters();
@@ -211,6 +215,7 @@ void Scene3dSession::synchronize()
 void Scene3dSession::selectNode(const QString &id)
 {
     if (id == m_selectedId || (!id.isEmpty() && !m_nodeIndex.contains(id))) return;
+    cancelNodeMove();
     m_selectedId = id;
     emit selectionChanged();
     emit selectedTransformChanged();

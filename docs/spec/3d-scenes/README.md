@@ -70,6 +70,8 @@
 
 正式点预览仅提交 `{schemaVersion:1,sourceRevision,setupId}`，adapter 同步从该 revision 的 SDK snapshot 冻结 node/asset/material/留距，并拒绝过期界面上下文。schema2 plan 必须与冻结的 setupId/marginMm 一致，poll 与 plan 同时校验 setupId；CBOR header 仍为 schema1。材料体渲染和剖切范围直接使用实际 world AABB，尺寸编辑保留原 XY 中心与底面 Z，不把平移后的材料重置到原点。真实 SDK 回归覆盖 v1/v2→v3、跨升级历史、材料与节点混合事务、保存重开和过期请求；实际 Main 离屏检查覆盖尺寸/留距输入、撤销/重做、保存重开与 schema2 计划，QML 无警告。实际 GPU 材料显示仍未验证。
 
+原型既有的“旋转视角 / 移动模型”工具已接同一视口，采用同版本官方 Lucide 图标。模型拖动按相机朝向与缩放换算世界 XY 位移，世界 Z 高度保持不变；右侧局部位置仍用于精确编辑。拖动只改变派生渲染矩阵，松开通过既有 set3dNodeTransform 提交一次 SDK 事务；父级旋转、缩放、镜像的逆换算使用作者 double 矩阵，不回写渲染 float 矩阵。Escape、输入取消、失焦、隐藏、切换工具/工程、工程修订变化或进入只读状态均清除暂态。一次撤销/重做覆盖整次移动，成功提交后保留移动工具。网格与点集复用同一路径，桌子部件不开放此自由移动工具；三轴 gizmo 仍待完成。真实 SDK 与实际 Main 离屏检查覆盖层级位移、取消、跨工程同 ID 拒绝、保存重开和点预览只读边界；实际 GPU 显示仍未验证。
+
 ## 跨仓缺口与实施顺序
 
 SDK 已交付的领域接缝与桌面待办：

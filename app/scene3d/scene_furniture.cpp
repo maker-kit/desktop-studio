@@ -54,6 +54,7 @@ void Scene3dSession::setAssemblyStep(int value)
 QVector<SceneNode> Scene3dSession::renderNodes() const
 {
     auto result = m_nodes;
+    applyMovePreview(result);
     if (!hasFurniture() || m_viewMode == "whole" || m_viewMode == "layout") return result;
     if (m_viewMode == "assembly") {
         result.removeIf([this](const SceneNode &node) {

@@ -25,6 +25,7 @@ qt_add_executable(cavo-unit-tests
     ../app/project/maker_sdk_cam.cpp
     ../app/scene3d/scene3d_session.cpp
     ../app/scene3d/scene_furniture.cpp
+    ../app/scene3d/scene_transform.cpp
     ../app/scene3d/scene_surface.cpp
     ../app/canvas/artwork_render.cpp
     ../app/scene3d/scene3d_engrave.cpp
@@ -84,6 +85,7 @@ qt_add_executable(cavo-scene3d-tests
     ../app/scene3d/scene_picking.cpp
     ../app/scene3d/scene3d_session.cpp
     ../app/scene3d/scene_furniture.cpp
+    ../app/scene3d/scene_transform.cpp
     ../app/scene3d/scene_surface.cpp
     ../app/canvas/artwork_render.cpp
     ../app/scene3d/scene3d_engrave.cpp

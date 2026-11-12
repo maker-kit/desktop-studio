@@ -953,6 +953,7 @@ ApplicationWindow {
                                 anchors.fill: parent
                                 visible: window.show3dViewport
                                 session: app.scene3d
+                                editable: window.editingEnabled
                                 backgroundColor: Theme.background
                             }
                             RowLayout {
@@ -961,6 +962,8 @@ ApplicationWindow {
                                 anchors.topMargin: 12
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 z: 5
+                                ActionButton { objectName: "sceneOrbitTool"; visible: !app.scene3d.hasFurniture; text: "旋转视角"; iconName: "orbit"; iconOnly: true; hoverTip: text; selected: !sceneViewport.moveMode; onClicked: sceneViewport.moveMode = false }
+                                ActionButton { objectName: "sceneMoveTool"; visible: !app.scene3d.hasFurniture; text: "移动模型"; iconName: "move-3d"; iconOnly: true; hoverTip: text; selected: sceneViewport.moveMode; enabled: window.editingEnabled; onClicked: sceneViewport.moveMode = true }
                                 ActionButton { text: "撤销"; iconName: "undo-2"; iconOnly: true; enabled: window.editingEnabled && app.project.canUndo; onClicked: app.project.undo() }
                                 ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; enabled: window.editingEnabled && app.project.canRedo; onClicked: app.project.redo() }
                                 ActionButton { visible: !app.scene3d.hasFurniture; text: "整体"; selected: !app.scene3d.selectedNodeId; compact: true; onClicked: app.scene3d.selectNode("") }

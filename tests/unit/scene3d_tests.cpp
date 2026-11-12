@@ -118,6 +118,8 @@ private slots:
     void furnitureRegenerationPreservesBindings();
     void furnitureViewsRemainSeparateFromProject();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
+    void nodeMoveUsesAuthorHierarchyAndOneTransaction();
+    void cameraPlanarDragFollowsViewAndZoom();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
     void pointSetupHistoryAndPersistence_data();
@@ -914,6 +916,103 @@ void Scene3dTests::realImportHistoryAndPersistence()
     }
     QVERIFY2(result.ok, qPrintable(result.message));
     QCOMPARE(snapshotScene(adapter), edited);
+}
+
+void Scene3dTests::cameraPlanarDragFollowsViewAndZoom()
+{
+    using cavo::scene3d::SceneCamera;
+    SceneCamera camera;
+    const QSize viewport(800,600);
+    camera.fit({-30,-20,0},{30,20,80},viewport);
+    camera.top();
+    const auto displacement = camera.planarDrag({40,20},viewport);
+    QVERIFY(displacement.x() > 0 && displacement.y() < 0);
+    const auto projection = camera.projection(viewport) * camera.view();
+    const auto start = (projection * QVector4D(camera.center(),1)).toVector3DAffine();
+    const auto end = (projection * QVector4D(camera.center()+QVector3D(displacement.x(),displacement.y(),0),1)).toVector3DAffine();
+    QVERIFY(qAbs((end.x()-start.x())*400-40) < .001);
+    QVERIFY(qAbs((start.y()-end.y())*300-20) < .001);
+    camera.zoom(2);
+    QVERIFY(camera.planarDrag({40,20},viewport).manhattanLength() < displacement.manhattanLength());
+    camera.front();
+    const auto front = camera.planarDrag({0,20},viewport);
+    QVERIFY(qAbs(front.x()) < .001 && front.y() < 0);
+    camera.isometric();
+    const auto iso = camera.planarDrag({40,0},viewport);
+    QVERIFY(iso.x() > 0 && iso.y() > 0);
+    QCOMPARE(camera.planarDrag({40,20},{}), QPointF{});
+}
+
+void Scene3dTests::nodeMoveUsesAuthorHierarchyAndOneTransaction()
+{
+    QTemporaryDir directory;
+    const auto modelPath = directory.filePath("triangle.glb");
+    QVERIFY(writeFile(modelPath, triangleGlb()));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    const auto firstRoot = directory.filePath("project");
+    QVERIFY(project.createProject(firstRoot)); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.importGltf(modelPath));
+    QTRY_VERIFY(!project.busy() && !scene.loading() && scene.renderNodes().size() == 3);
+    const auto nodes = scene.renderNodes();
+    const auto root = nodes[0].id, child = nodes[1].id, parent = nodes[2].id;
+    const QJsonArray rootTransform{0,-3,0,0, -2,0,0,0, 0,0,4,0, 1.123456789012,2,3,1};
+    const QJsonArray parentTransform{1,0,0,0, 0,0,1,0, 0,-1,0,0, 30,0,0,1};
+    auto childTransform = project.space3d().value("nodes").toArray()[1].toObject().value("localTransform").toArray();
+    childTransform[12] = 0.123456789012345;
+    QVERIFY(scene.setLocalTransform(root,scene.revision(),rootTransform.toVariantList())); QTRY_VERIFY(!project.busy());
+    QVERIFY(scene.setLocalTransform(parent,scene.revision(),parentTransform.toVariantList())); QTRY_VERIFY(!project.busy());
+    QVERIFY(scene.reparentNode(child,parent,scene.revision(),childTransform.toVariantList())); QTRY_VERIFY(!project.busy());
+    scene.selectNode(child);
+    const auto before = scene.renderNodes();
+    const auto author = project.space3d();
+    const auto revision = project.revision();
+    QVERIFY(!scene.beginNodeMove(root)); // Assembly groups are not movable model targets.
+    QVERIFY(scene.beginNodeMove(child));
+    for (int i = 1; i <= 6; ++i) QVERIFY(scene.previewNodeMove({double(i),double(-2*i)}));
+    QVERIFY(!scene.previewNodeMove({std::numeric_limits<double>::infinity(),0}));
+    QCOMPARE(project.revision(),revision);
+    QCOMPARE(project.space3d(),author);
+    QCOMPARE(scene.selectedTransform(),childTransform.toVariantList());
+    const auto preview = scene.renderNodes();
+    QVERIFY((preview[1].world.column(3).toVector3D()-before[1].world.column(3).toVector3D()-QVector3D(6,-12,0)).length() < .001f);
+    QCOMPARE(preview[0].world,before[0].world);
+    QCOMPARE(preview[2].world,before[2].world);
+    QVERIFY(scene.commitNodeMove());
+    QTRY_VERIFY(!project.busy() && scene.revision() == revision+1);
+    QVERIFY(!scene.movingNode());
+    const auto positioned = scene.selectedTransform();
+    for (int i = 0; i < 12; ++i) QCOMPARE(positioned[i],childTransform[i].toVariant());
+    QCOMPARE(positioned[12].toDouble(),childTransform[12].toDouble()+4);
+    QCOMPARE(positioned[13].toDouble(),childTransform[13].toDouble());
+    QCOMPARE(positioned[14].toDouble(),childTransform[14].toDouble()+3);
+    QVERIFY((scene.renderNodes()[1].world.column(3).toVector3D()-before[1].world.column(3).toVector3D()-QVector3D(6,-12,0)).length() < .001f);
+    project.undo(); QTRY_VERIFY(!project.busy());
+    QCOMPARE(scene.selectedTransform(),childTransform.toVariantList());
+    project.redo(); QTRY_VERIFY(!project.busy());
+    QCOMPARE(scene.selectedTransform(),positioned);
+    QVERIFY(scene.beginNodeMove(parent));
+    QVERIFY(scene.previewNodeMove({2,3}));
+    const auto movedFamily = scene.renderNodes();
+    scene.cancelNodeMove();
+    const auto family = scene.renderNodes();
+    for (const int index : {1,2})
+        QVERIFY((movedFamily[index].world.column(3).toVector3D()-family[index].world.column(3).toVector3D()-QVector3D(2,3,0)).length() < .001f);
+    QVERIFY(!scene.commitNodeMove());
+    QVERIFY(scene.beginNodeMove(child)); QVERIFY(scene.previewNodeMove({4,5}));
+    scene.selectNode(parent);
+    QVERIFY(!scene.movingNode() && !scene.commitNodeMove());
+    QVERIFY(scene.beginNodeMove(child)); QVERIFY(scene.previewNodeMove({4,5}));
+    QVERIFY(project.renameProject("Concurrent edit"));
+    QTRY_VERIFY(!project.busy());
+    QVERIFY(!scene.movingNode() && !scene.commitNodeMove());
+    QCOMPARE(scene.selectedTransform(),positioned);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(scene.beginNodeMove(child)); QVERIFY(scene.previewNodeMove({40,50}));
+    QVERIFY(project.createProject(directory.filePath("other"))); QTRY_VERIFY(!project.busy());
+    QVERIFY(!scene.movingNode() && !scene.commitNodeMove());
+    QVERIFY(project.openProject(firstRoot)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    scene.selectNode(child); QCOMPARE(scene.selectedTransform(),positioned);
 }
 
 void Scene3dTests::sessionSharesGeometryAndPreservesWorldOnReparent()
