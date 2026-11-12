@@ -111,6 +111,7 @@ private slots:
     void pickingResolvesNearestMirroredInstance();
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
+    void surfaceBindingHistoryAndPersistence();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void pointDecoderRejectsInvalidData();
     void realPointPlanAndRevisionIsolation();
@@ -320,6 +321,76 @@ void Scene3dTests::meshDecoderRejectsInvalidData()
     overflow.replace(8, 8, QByteArray(8, '\xff'));
     QVERIFY(!MeshAsset::decode(overflow, error));
     QVERIFY(!error.isEmpty());
+}
+
+void Scene3dTests::surfaceBindingHistoryAndPersistence()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("surface");
+    const auto model = directory.filePath("triangle.glb");
+    QVERIFY(writeFile(model, triangleGlb()));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.createProject(root);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    result = sdk.importGltf(result.payload.value("revision").toInteger(), model);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    qint64 revision = result.payload.value("revision").toInteger();
+    auto apply = [&](const QJsonObject &batch) {
+        result = sdk.applyCommands(revision, batch);
+        if (result.ok) revision = result.payload.value("revision").toInteger();
+        return result.ok;
+    };
+    const auto space = snapshotScene(sdk).value("space3d").toObject();
+    const auto definition = space.value("definitions").toArray()[0].toObject().value("id");
+    const auto instance = space.value("nodes").toArray()[1].toObject().value("id");
+    QJsonObject art{{"id", "surface-art"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"name", "Surface art"}, {"d", "M0 0 L6 0 L6 8 L0 8 Z"}, {"transform", QJsonArray{1,0,0,1,0,0}}};
+    auto label = art; label.insert("id", "surface-label");
+    QVERIFY2(apply({{"edits", QJsonArray{QJsonObject{{"kind", "addObject"}, {"object", art}},
+        QJsonObject{{"kind", "addObject"}, {"object", label}}}}}), qPrintable(result.message));
+    const auto originalObjects = snapshotScene(sdk).value("objects");
+    const QJsonArray plane{1,0,0,0,0,1,0,0,0,0,1,0,0,-30,20,1};
+    QJsonObject binding{{"scope", "definition"}, {"definitionId", definition}, {"surface", "top"},
+        {"planeToDefinition", plane}, {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{10,30}}}},
+        {"objectIds", QJsonArray{"surface-art"}}, {"applyToAllInstances", true}};
+    auto instanceBinding = binding;
+    instanceBinding.remove("definitionId");
+    instanceBinding.insert("scope", "instance"); instanceBinding.insert("nodeId", instance);
+    instanceBinding.insert("objectIds", QJsonArray{"surface-label"}); instanceBinding.insert("applyToAllInstances", false);
+    QVERIFY2(apply({{"edits", QJsonArray{QJsonObject{{"kind", "setSurfaceBinding"}, {"id", "definition-art"}, {"binding", binding}},
+        QJsonObject{{"kind", "setSurfaceBinding"}, {"id", "instance-art"}, {"binding", instanceBinding}}}}}), qPrintable(result.message));
+    const auto bound = snapshotScene(sdk);
+    QCOMPARE(bound.value("space3d").toObject().value("schemaVersion").toInt(), 2);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk).value("objects"), originalObjects);
+    QVERIFY(snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings").toArray().isEmpty());
+    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("schemaVersion").toInt(), 2);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QVERIFY(snapshotScene(sdk).value("objects").toArray().isEmpty());
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk).value("objects"), originalObjects);
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), bound);
+    QVERIFY2(apply({{"edits", QJsonArray{QJsonObject{{"kind", "translateObjects"}, {"ids", QJsonArray{"surface-art"}}, {"dxMm", 3}, {"dyMm", 4}}}}}), qPrintable(result.message));
+    const auto moved = snapshotScene(sdk);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), bound);
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), moved);
+    QVERIFY2(apply({{"edits", QJsonArray{QJsonObject{{"kind", "setSurfaceBinding"}, {"id", "definition-art"}, {"binding", QJsonValue::Null}},
+        QJsonObject{{"kind", "deleteObjects"}, {"ids", QJsonArray{"surface-art"}}}}}}), qPrintable(result.message));
+    const auto removed = snapshotScene(sdk);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), moved);
+    QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), removed);
+    QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), moved);
+    QVERIFY(sdk.saveProject(revision).ok);
+    result = sdk.openProject(root);
+    QVERIFY2(result.ok, qPrintable(result.message));
+    QCOMPARE(snapshotScene(sdk), moved);
+    QCOMPARE(sdk.snapshot().payload.value("formatVersion").toInt(), 4);
 }
 
 void Scene3dTests::realImportHistoryAndPersistence()

@@ -1,0 +1,168 @@
+#include "app/project/maker_sdk_adapter.h"
+
+#include <QHash>
+#include <algorithm>
+
+namespace cavo::project {
+namespace {
+
+QJsonValue borderDesign(const QJsonValue &value)
+{
+    if (!value.isObject()) return QJsonValue::Null;
+    const auto border = value.toObject();
+    return QJsonObject{{"style", border.value("style")}, {"paddingMm", border.value("paddingMm")},
+                       {"output", border.value("output")}, {"laser", border.value("laser")}};
+}
+
+bool matchesHistorySpace(const QJsonValue &expected, const QJsonValue &current)
+{
+    if (expected == current) return true;
+    auto before = expected.toObject();
+    auto after = current.toObject();
+    // Removing the first binding keeps the SDK's upgraded schema and file format.
+    if (before.value("schemaVersion").toInt() != 1 || after.value("schemaVersion").toInt() != 2)
+        return false;
+    before.remove("schemaVersion"); after.remove("schemaVersion");
+    if (before.value("surfaceBindings").toArray().isEmpty()) before.remove("surfaceBindings");
+    if (after.value("surfaceBindings").toArray().isEmpty()) after.remove("surfaceBindings");
+    return before == after;
+}
+
+void removeBindings(QJsonArray &edits, const QJsonArray &bindings)
+{
+    for (const auto &value : bindings)
+        edits.append(QJsonObject{{"kind", "setSurfaceBinding"}, {"id", value.toObject().value("id")},
+                                 {"binding", QJsonValue::Null}});
+}
+
+void restoreBindings(QJsonArray &edits, const QJsonArray &bindings)
+{
+    for (const auto &value : bindings) {
+        auto binding = value.toObject();
+        const auto id = binding.take("id");
+        edits.append(QJsonObject{{"kind", "setSurfaceBinding"}, {"id", id}, {"binding", binding}});
+    }
+}
+
+} // namespace
+
+PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch)
+{
+    const auto action = batch.value(QStringLiteral("action")).toString();
+    if (action == QStringLiteral("undoRefresh") || action == QStringLiteral("redoRefresh"))
+        return applyHistory(expectedRevision, action == QStringLiteral("undoRefresh"));
+    const auto before = snapshot();
+    if (!before.ok)
+        return before;
+    auto result = applyRaw(expectedRevision, batch);
+    if (result.ok) {
+        const auto after = snapshot();
+        const auto edits = batch.value("edits").toArray();
+        const bool creates3d = std::any_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            const auto kind = edit.toObject().value("kind").toString();
+            return kind == QStringLiteral("add3dNode") || kind == QStringLiteral("add3dDefinition");
+        });
+        if (creates3d) {
+            m_undo.clear();
+            m_redo.clear();
+            result.payload.insert("historyReset", true);
+            return result;
+        }
+        const bool metadataOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            return edit.toObject().value("kind").toString() == QStringLiteral("setProjectTitle");
+        });
+        const bool borderOnly = !edits.isEmpty() && std::all_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
+            return edit.toObject().value("kind").toString() == QStringLiteral("setObjectBorder");
+        });
+        m_undo.append({false,
+            before.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
+            after.payload.value(QStringLiteral("scene")).toObject().value(QStringLiteral("objects")).toArray(),
+            before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly, borderOnly,
+            before.payload.value("scene").toObject().value("space3d"),
+            after.payload.value("scene").toObject().value("space3d")});
+        result.payload.insert("metadataOnly", metadataOnly);
+        m_redo.clear();
+    }
+    return result;
+}
+
+PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool undo)
+{
+    auto &source = undo ? m_undo : m_redo;
+    auto &destination = undo ? m_redo : m_undo;
+    if (source.isEmpty())
+        return PortResult::failure(QStringLiteral("not_found"), QStringLiteral("没有可撤销或重做的修改"));
+    const auto entry = source.last();
+    PortResult result;
+    if (entry.refresh) {
+        result = applyRaw(expectedRevision, {{QStringLiteral("action"), undo
+            ? QStringLiteral("undoRefresh") : QStringLiteral("redoRefresh")}});
+    } else {
+        const auto current = snapshot();
+        if (!current.ok)
+            return current;
+        const auto objects = current.payload.value(QStringLiteral("scene")).toObject()
+                                 .value(QStringLiteral("objects")).toArray();
+        const auto expectedTitle = undo ? entry.afterTitle : entry.beforeTitle;
+        const auto expected3d = undo ? entry.after3d : entry.before3d;
+        if (objects != (undo ? entry.after : entry.before)
+            || (!expected3d.isUndefined() && !matchesHistorySpace(expected3d, current.payload.value("scene").toObject().value("space3d")))
+            || (!expectedTitle.isUndefined() && current.payload.value("projectTitle") != expectedTitle))
+            return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("场景已变化，无法应用历史修改"));
+        // Rebuild the object sequence in one SDK transaction to preserve stacking order.
+        QJsonArray edits;
+        const auto restoredTitle = undo ? entry.beforeTitle : entry.afterTitle;
+        if (!restoredTitle.isUndefined() && (entry.metadataOnly || restoredTitle != expectedTitle))
+            edits.append(QJsonObject{{"kind", "setProjectTitle"}, {"title", restoredTitle}});
+        const auto restored3d = undo ? entry.before3d : entry.after3d;
+        const auto restoredObjects = undo ? entry.before : entry.after;
+        const bool rebuildObjects = !entry.metadataOnly && !entry.borderOnly && objects != restoredObjects;
+        const auto existingBindings = expected3d.toObject().value("surfaceBindings").toArray();
+        const auto restoredBindings = restored3d.toObject().value("surfaceBindings").toArray();
+        const bool rebuildBindings = existingBindings != restoredBindings
+            || (rebuildObjects && (!existingBindings.isEmpty() || !restoredBindings.isEmpty()));
+        // Remove references before restoring objects, then restore binding order in the same transaction.
+        if (rebuildBindings) removeBindings(edits, existingBindings);
+        if (restored3d != expected3d) {
+            QHash<QString, QJsonObject> expectedNodes;
+            for (const auto &value : expected3d.toObject().value("nodes").toArray()) {
+                const auto node = value.toObject();
+                expectedNodes.insert(node.value("id").toString(), node);
+            }
+            for (const auto &value : restored3d.toObject().value("nodes").toArray()) {
+                const auto node = value.toObject();
+                if (expectedNodes.value(node.value("id").toString()) == node) continue;
+                edits.append(QJsonObject{{"kind", "reparent3dNode"}, {"id", node.value("id")},
+                    {"parentId", node.value("parentId").isUndefined() ? QJsonValue::Null : node.value("parentId")},
+                    {"localTransform", node.value("localTransform")}});
+            }
+        }
+        if (entry.borderOnly) {
+            const auto restored = undo ? entry.before : entry.after;
+            for (qsizetype i = 0; i < restored.size(); ++i) {
+                const auto object = restored.at(i).toObject();
+                if (object.value("border") == objects.at(i).toObject().value("border")) continue;
+                edits.append(QJsonObject{{"kind", "setObjectBorder"}, {"id", object.value("id")},
+                                         {"border", borderDesign(object.value("border"))}});
+            }
+        }
+        QJsonArray ids;
+        for (const auto &object : objects)
+            ids.append(object.toObject().value(QStringLiteral("id")));
+        if (rebuildObjects && !ids.isEmpty())
+            edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("deleteObjects")},
+                                      {QStringLiteral("ids"), ids}});
+        for (const auto &object : rebuildObjects ? restoredObjects : QJsonArray{})
+            edits.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("addObject")},
+                                      {QStringLiteral("object"), object}});
+        if (rebuildBindings) restoreBindings(edits, restoredBindings);
+        result = applyRaw(expectedRevision, {{QStringLiteral("edits"), edits}});
+        result.payload.insert("metadataOnly", entry.metadataOnly);
+    }
+    if (result.ok) {
+        destination.append(source.takeLast());
+    }
+    return result;
+}
+
+} // namespace cavo::project

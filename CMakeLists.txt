@@ -69,6 +69,7 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller.h
     app/project/maker_sdk_port.h
     app/project/maker_sdk_adapter.cpp
+    app/project/maker_sdk_history.cpp
     app/project/maker_sdk_text.cpp
     app/project/maker_sdk_cover.cpp
     app/project/maker_sdk_scene3d.cpp

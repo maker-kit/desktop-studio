@@ -117,7 +117,6 @@ private:
         QJsonValue afterTitle = QJsonValue::Undefined;
         bool metadataOnly = false;
         bool borderOnly = false;
-        bool nodesOnly = false;
         QJsonValue before3d = QJsonValue::Undefined;
         QJsonValue after3d = QJsonValue::Undefined;
     };

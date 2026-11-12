@@ -15,6 +15,7 @@ qt_add_executable(cavo-unit-tests
     ../app/project/maker_sdk_worker.cpp
     ../app/project/maker_sdk_worker.h
     ../app/project/maker_sdk_adapter.cpp
+    ../app/project/maker_sdk_history.cpp
     ../app/project/maker_sdk_text.cpp
     ../app/project/maker_sdk_cover.cpp
     ../app/project/maker_sdk_scene3d.cpp
@@ -82,6 +83,7 @@ qt_add_executable(cavo-scene3d-tests
     ../app/project/project_session.cpp
     ../app/project/maker_sdk_worker.cpp
     ../app/project/maker_sdk_adapter.cpp
+    ../app/project/maker_sdk_history.cpp
     ../app/project/maker_sdk_text.cpp
     ../app/project/maker_sdk_cover.cpp
     ../app/project/maker_sdk_scene3d.cpp
