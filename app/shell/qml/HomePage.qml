@@ -117,9 +117,10 @@ Item {
                 Text {
                     id: greeting
                     objectName: "homeGreeting"
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    anchors.alignWhenCentered: false
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     height: 39
+                    horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     rotation: -3
                     textFormat: Text.RichText
@@ -135,7 +136,7 @@ Item {
                     font.letterSpacing: -1
                     Accessible.name: "hi maker"
                 }
-                Text { id: question; objectName: "homeQuestion"; anchors.top: greeting.bottom; anchors.topMargin: 8; anchors.horizontalCenter: parent.horizontalCenter; anchors.alignWhenCentered: false; text: "今天想做点儿什么？"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14 }
+                Text { id: question; objectName: "homeQuestion"; anchors.top: greeting.bottom; anchors.topMargin: 8; anchors.left: parent.left; anchors.right: parent.right; horizontalAlignment: Text.AlignHCenter; text: "今天想做点儿什么？"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14 }
             }
             Rectangle {
                 objectName: "homePromptCard"
