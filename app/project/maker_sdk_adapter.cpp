@@ -179,6 +179,7 @@ PortResult MakerSdkAdapter::refreshProject(std::uint64_t expectedRevision,
                            {QStringLiteral("expectedRevision"), static_cast<qint64>(expectedRevision)},
                            {QStringLiteral("workspaceBaseToken"), workspaceBaseToken}});
     if (result.ok && result.payload.value(QStringLiteral("changed")).toBool()) {
+        if (recordCheckpoint(result, "refresh")) return result;
         auto beforeScene = before.payload.value(QStringLiteral("scene")).toObject();
         const auto after = snapshot();
         auto afterScene = after.payload.value(QStringLiteral("scene")).toObject();
@@ -192,6 +193,8 @@ PortResult MakerSdkAdapter::refreshProject(std::uint64_t expectedRevision,
         result.payload.insert("metadataOnly", metadataOnly);
         m_redo.clear();
     }
+    if (result.ok && !result.payload.value("changed").toBool())
+        result.payload.insert("historyRecorded", false);
     return result;
 }
 

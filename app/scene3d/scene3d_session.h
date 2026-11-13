@@ -150,6 +150,7 @@ public:
     bool movingNode() const { return !m_moveId.isEmpty(); }
 
     Q_INVOKABLE void selectNode(const QString &id);
+    Q_INVOKABLE bool deleteNodeSubtree(const QString &id, qulonglong sourceRevision);
     Q_INVOKABLE bool setLocalTransform(const QString &id, qulonglong sourceRevision, const QVariantList &matrix);
     Q_INVOKABLE bool reparentNode(const QString &id, const QString &parentId, qulonglong sourceRevision,
                                  const QVariantList &localTransform);

@@ -697,7 +697,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         } else if (pending == QStringLiteral("history.redo")) {
             ++m_undoDepth;
             m_redoDepth = qMax(0, m_redoDepth - 1);
-        } else {
+        } else if (payload.value("historyRecorded").toBool(true)) {
             ++m_undoDepth;
             m_redoDepth = 0;
         }
@@ -710,9 +710,13 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         if (m_workspaceState != previousWorkspaceState)
             emit workspaceStateChanged();
         setStatusMessage(operation == QStringLiteral("furniture")
-                             ? QStringLiteral("板件已重新生成；历史检查点已清空")
+                             ? payload.value("historyReset").toBool()
+                                 ? QStringLiteral("板件已重新生成；当前 SDK 不支持重生成撤销，历史检查点已清空")
+                                 : QStringLiteral("板件已重新生成，可通过撤销恢复")
                              : operation == QStringLiteral("gltf")
-                             ? QStringLiteral("模型已导入；当前 SDK 不支持导入撤销，历史检查点已清空")
+                             ? payload.value("historyReset").toBool()
+                                 ? QStringLiteral("模型已导入；当前 SDK 不支持导入撤销，历史检查点已清空")
+                                 : QStringLiteral("模型已导入，可通过撤销恢复")
                              : payload.value("historyReset").toBool()
                              ? QStringLiteral("三维内容已添加；当前 SDK 不支持撤销新增节点，历史检查点已清空")
                              : pending == QStringLiteral("host.apply")

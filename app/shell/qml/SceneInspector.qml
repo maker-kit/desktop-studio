@@ -9,6 +9,7 @@ StudioScrollView {
     required property AppController controller
     required property bool editable
     signal importModelRequested()
+    signal deleteNodeRequested()
     readonly property var session: controller.scene3d
     readonly property var matrix: session.selectedTransform
     readonly property var modelAngles: session.selectedModelRotation
@@ -117,6 +118,15 @@ StudioScrollView {
         }
         ActionButton { objectName: "editTopSurface"; visible: root.session.canEditSurface; text: "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
         ActionButton { objectName: "importSceneModel"; text: "导入模型"; iconName: "plus"; compact: true; Layout.fillWidth: true; enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport; onClicked: root.importModelRequested() }
+        ActionButton {
+            objectName: "deleteSceneNode"
+            text: "删除所选模型"
+            compact: true
+            Layout.fillWidth: true
+            visible: !!root.controller.project.scene3dCapabilities.subtreeDeletion?.checkpointed
+            enabled: root.editable && !!root.session.selectedNodeId && !root.session.previewLocked
+            onClicked: root.deleteNodeRequested()
+        }
         Text { visible: root.matrix.length === 16; text: root.modelCenter.length === 3 ? "中心位置 · mm" : "局部位置 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {
             visible: root.matrix.length === 16

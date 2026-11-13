@@ -15,6 +15,7 @@ PortResult MakerSdkAdapter::generateFurniture(std::uint64_t revision, const QJso
     auto result = projectRequest(m_generateFurniture, {{"schemaVersion", 1},
         {"expectedRevision", static_cast<qint64>(revision)}, {"params", params}});
     if (result.ok) {
+        if (recordCheckpoint(result, "generateFurniture")) return result;
         m_undo.clear(); m_redo.clear();
         result.payload.insert("historyReset", true);
     }
@@ -41,7 +42,7 @@ PortResult MakerSdkAdapter::importGltf(std::uint64_t revision, const QString &pa
     m_taskKind = TaskKind::Json;
     auto result = runJsonTask();
     if (result.ok) {
-        // The current SDK cannot remove imported 3D definitions/nodes in an inverse edit.
+        if (recordCheckpoint(result, "importGltf")) return result;
         m_undo.clear();
         m_redo.clear();
         result.payload.insert("historyReset", true);

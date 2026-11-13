@@ -31,6 +31,7 @@ class ProjectTabsTests : public QObject {
     Q_OBJECT
 private slots:
     void realHandlesHistoryAndCanonicalReuse();
+    void nativeCheckpointHistoryIsolatedAcrossContexts();
     void retainedCloseSaveAndExit();
     void failedCloseSaveRetainsContext();
     void agentIsolationAndSourceTools();
@@ -81,6 +82,44 @@ void ProjectTabsTests::realHandlesHistoryAndCanonicalReuse()
     QTRY_VERIFY(!app.projectOpening()); QCOMPARE(app.project(), a);
     QCOMPARE(creationFailed.size(), 1);
     QCOMPARE(app.projectTabs().size(), 2);
+}
+
+void ProjectTabsTests::nativeCheckpointHistoryIsolatedAcrossContexts()
+{
+    QTemporaryDir dir; AppController app;
+    QString error;
+    const auto aRoot = dir.filePath("A"), bRoot = dir.filePath("B");
+    QVERIFY(cavo::community::copyExampleProject(QStringLiteral(CAVO_DEFAULT_EXAMPLES_ROOT) + "/desk-chair", aRoot, error));
+    QVERIFY(cavo::community::copyExampleProject(QStringLiteral(CAVO_DEFAULT_EXAMPLES_ROOT) + "/desk-chair", bRoot, error));
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(aRoot))); QTRY_VERIFY(settled(app));
+    auto *a = app.project(); const auto idA = app.activeContextId();
+    const auto original = a->space3d();
+    auto params = QJsonObject::fromVariantMap(app.scene3d()->furnitureParams());
+    params.insert("tableLengthMm", 1250);
+    QVERIFY(a->generateFurniture(a->revision(), params)); QTRY_VERIFY(!a->busy());
+    const auto generatedA = a->space3d();
+    QVERIFY(a->renameProject("A edited")); QTRY_VERIFY(!a->busy());
+    const auto titleA = a->title();
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(bRoot))); QTRY_VERIFY(settled(app));
+    auto *b = app.project(); const auto idB = app.activeContextId();
+    params.insert("tableLengthMm", 1300);
+    QVERIFY(b->generateFurniture(b->revision(), params)); QTRY_VERIFY(!b->busy());
+    const auto generatedB = b->space3d(); const auto revisionB = b->revision();
+    // Both handles start their native stack at checkpoint-1; replay must stay with its owner.
+    QVERIFY(app.activateProject(idA));
+    a->undo(); QTRY_VERIFY(!a->busy());
+    QVERIFY(a->title() != titleA); QCOMPARE(a->space3d(), generatedA);
+    a->undo(); QTRY_VERIFY(!a->busy()); QCOMPARE(a->space3d(), original);
+    QCOMPARE(b->space3d(), generatedB); QCOMPARE(b->revision(), revisionB);
+    QVERIFY(app.activateProject(idB));
+    b->undo(); QTRY_VERIFY(!b->busy()); QCOMPARE(b->space3d(), original);
+    QVERIFY(a->canRedo() && b->canRedo());
+    QVERIFY(app.requestCloseProject(idA)); QVERIFY(app.confirmProjectClose("keep"));
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(aRoot))); QCOMPARE(app.project(), a);
+    a->redo(); QTRY_VERIFY(!a->busy()); QCOMPARE(a->space3d(), generatedA);
+    a->redo(); QTRY_VERIFY(!a->busy()); QCOMPARE(a->title(), titleA);
+    QCOMPARE(b->space3d(), original);
+    QVERIFY(app.activateProject(idB)); b->redo(); QTRY_VERIFY(!b->busy()); QCOMPARE(b->space3d(), generatedB);
 }
 
 void ProjectTabsTests::retainedCloseSaveAndExit()

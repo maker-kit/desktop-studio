@@ -87,6 +87,8 @@ private:
     PortResult shapeTextObject(const QJsonObject &request);
     PortResult applyRaw(std::uint64_t expectedRevision, const QJsonObject &batch);
     PortResult applyHistory(std::uint64_t expectedRevision, bool undo);
+    bool supportsCheckpoint(const QString &kind) const;
+    bool recordCheckpoint(PortResult &result, const QString &kind);
     PortResult jsonResult(maker_status status, maker_buffer &buffer);
     PortResult takePreview(QJsonObject &payload);
     PortResult readTaskReader(TaskTakeReaderFn takeReader, QByteArray &output,
@@ -126,6 +128,8 @@ private:
         bool borderOnly = false;
         QJsonValue before3d = QJsonValue::Undefined;
         QJsonValue after3d = QJsonValue::Undefined;
+        QString checkpointId;
+        QString transactionKind;
     };
     QList<HistoryEntry> m_undo;
     QList<HistoryEntry> m_redo;

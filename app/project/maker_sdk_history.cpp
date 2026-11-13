@@ -50,16 +50,58 @@ void restoreBindings(QJsonArray &edits, const QJsonArray &bindings)
 
 } // namespace
 
+bool MakerSdkAdapter::supportsCheckpoint(const QString &kind) const
+{
+    const auto history = m_capabilities.value("project").toObject().value("transactionHistory").toObject();
+    const auto actions = history.value("actions").toArray();
+    return actions.contains("undoTransaction") && actions.contains("redoTransaction")
+        && history.value("checkpointKinds").toArray().contains(kind)
+        && history.value("hostEditReplay") == "preserve-matching-redo-checkpoint";
+}
+
+bool MakerSdkAdapter::recordCheckpoint(PortResult &result, const QString &kind)
+{
+    if (!result.ok || !supportsCheckpoint(kind)) return false;
+    const auto id = result.payload.value("checkpointId").toString();
+    const bool recorded = result.payload.value("undoCheckpoint").toBool() && !id.isEmpty()
+        && result.payload.value("transactionKind") == kind;
+    result.payload.insert("historyRecorded", recorded);
+    if (recorded) {
+        HistoryEntry entry;
+        entry.checkpointId = id;
+        entry.transactionKind = kind;
+        m_undo.append(entry);
+        m_redo.clear();
+    }
+    return true;
+}
+
 PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const QJsonObject &batch)
 {
     const auto action = batch.value(QStringLiteral("action")).toString();
-    if (action == QStringLiteral("undoRefresh") || action == QStringLiteral("redoRefresh"))
+    if (action == QStringLiteral("undoRefresh") || action == QStringLiteral("redoRefresh")) {
+        if (batch.contains("edits") || batch.contains("historyReplay") || batch.contains("expectedCheckpointId"))
+            return PortResult::failure("invalid_argument", QStringLiteral("撤销或重做不能与编辑混合执行"));
         return applyHistory(expectedRevision, action == QStringLiteral("undoRefresh"));
+    }
+    if (!action.isEmpty() || batch.contains("historyReplay") || batch.contains("expectedCheckpointId"))
+        return PortResult::failure("invalid_argument", QStringLiteral("历史事务只能通过撤销或重做入口执行"));
+    for (const auto &value : batch.value("edits").toArray()) {
+        const auto edit = value.toObject();
+        if (edit.value("kind") == "delete3dNodeSubtree") {
+            if (!supportsCheckpoint("delete3dNodeSubtree"))
+                return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持模型删除撤销"));
+            if (edit.value("detachedObjects").toString("reject") != "reject")
+                return PortResult::failure("unsupported", QStringLiteral("删除模型前请先移除关联表面内容"));
+        }
+    }
     const auto before = snapshot();
     if (!before.ok)
         return before;
     auto result = applyRaw(expectedRevision, batch);
     if (result.ok) {
+        if (result.payload.value("transactionKind") == "delete3dNodeSubtree"
+            && recordCheckpoint(result, "delete3dNodeSubtree")) return result;
         const auto after = snapshot();
         const auto edits = batch.value("edits").toArray();
         const bool creates3d = std::any_of(edits.begin(), edits.end(), [](const QJsonValue &edit) {
@@ -84,6 +126,7 @@ PortResult MakerSdkAdapter::applyCommands(std::uint64_t expectedRevision, const 
             before.payload.value("projectTitle"), after.payload.value("projectTitle"), metadataOnly, borderOnly,
             before.payload.value("scene").toObject().value("space3d"),
             after.payload.value("scene").toObject().value("space3d")});
+        result.payload.insert("historyRecorded", true);
         result.payload.insert("metadataOnly", metadataOnly);
         m_redo.clear();
     }
@@ -98,7 +141,10 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
         return PortResult::failure(QStringLiteral("not_found"), QStringLiteral("没有可撤销或重做的修改"));
     const auto entry = source.last();
     PortResult result;
-    if (entry.refresh) {
+    if (!entry.checkpointId.isEmpty()) {
+        result = applyRaw(expectedRevision, {{"action", undo ? "undoTransaction" : "redoTransaction"},
+                                            {"expectedCheckpointId", entry.checkpointId}});
+    } else if (entry.refresh) {
         result = applyRaw(expectedRevision, {{QStringLiteral("action"), undo
             ? QStringLiteral("undoRefresh") : QStringLiteral("redoRefresh")}});
     } else {
@@ -173,7 +219,14 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
                 const auto id = setup.take("id");
                 edits.append(QJsonObject{{"kind", "setPointEngravingSetup"}, {"id", id}, {"setup", setup}});
             }
-        result = applyRaw(expectedRevision, {{QStringLiteral("edits"), edits}});
+        QJsonObject replay{{"edits", edits}};
+        // SDK checkpoints and host edits share one visible history, but have separate stacks.
+        for (auto it = m_redo.crbegin(); it != m_redo.crend(); ++it) {
+            if (it->checkpointId.isEmpty()) continue;
+            replay.insert("historyReplay", QJsonObject{{"preserveRedoCheckpointId", it->checkpointId}});
+            break;
+        }
+        result = applyRaw(expectedRevision, replay);
         result.payload.insert("metadataOnly", entry.metadataOnly);
     }
     if (result.ok) {

@@ -75,6 +75,16 @@ Scene3dSession::Scene3dSession(project::ProjectSession *project, QObject *parent
     synchronize();
 }
 
+bool Scene3dSession::deleteNodeSubtree(const QString &id, qulonglong sourceRevision)
+{
+    if (!m_project || m_project->busy() || previewLocked() || surfaceEditing() || movingNode()
+        || sourceRevision != m_revision || m_revision != m_project->revision()
+        || id.isEmpty() || id != m_selectedId || !m_nodeIndex.contains(id)
+        || !m_project->scene3dCapabilities().value("subtreeDeletion").toMap().value("checkpointed").toBool())
+        return false;
+    return m_project->applyCommand("delete3dNodeSubtree", {{"id", id}});
+}
+
 QVariantList Scene3dSession::nodes() const
 {
     QVariantList result;

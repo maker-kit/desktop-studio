@@ -248,7 +248,22 @@ Tab 关闭 X 按原型在 hover/键盘聚焦时显示，触摸常显。关闭活
 
 本批继承的 LayoutSession 与旧 session_tests 修改由其原 owner 继续保留，AppController 的 CAM 参数及迁入 ProjectContext 的布局绑定按 hunk 隔离，未混入多 Tab 提交。除工作树集成验证外，另从 Git index 导出不含这些继承修改的副本构建应用与多工程测试，验证提交可以独立使用。
 
-SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条件。收到 SDK owner 明确交付的契约、dylib 和验证信息后，消费顺序为：先在现有 adapter 统一接 checkpoint/historyReplay 并回归既有二维/AI 刷新历史，再接 GLB/点资产导入及 subtree 删除的完整撤销，最后接家具整体再生成撤销，并用两个工程上下文检查历史归属。不用宿主 scene 拷贝填补尚未交付的 SDK 能力，不重复轮询旧 HEAD；本方案阶段尚未声称已消费该批。
+SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条件。消费顺序为：先在现有 adapter 统一接 checkpoint/historyReplay 并回归既有二维/AI 刷新历史，再接 GLB 导入及 subtree 删除撤销，最后接家具整体再生成撤销，并用两个工程上下文检查历史归属。不用宿主 scene 拷贝填补 SDK 能力。
+
+2026-11-13 已消费 SDK `35d9fae` 的 `transactionHistory` 能力：adapter 在同一可见历史中保存普通编辑和不透明 `checkpointId`；原生记录通过 `undoTransaction/redoTransaction` 回放，普通逆编辑仅在存在原生 redo 时带匹配的 `historyReplay.preserveRedoCheckpointId`。新分支清 redo，失败不移动宿主栈；未改变的 refresh 不增历史。GLB 导入、家具重生成不再清空历史，保存保留历史，新 handle 重开不保留。原始 `add3dNode/add3dDefinition` 仍沿旧 SDK 能力边界重置历史，不承诺通用新增节点逆编辑。
+
+模型子树删除复用现有属性面板按钮、确认框、取消默认焦点与撤销入口。确认冻结 nodeId、revision、root 和 activation generation，过期交互拒绝；绑定表面仍有对象时由 SDK 原子拒绝。所有宿主入口均拒绝 `keepUnbound`，不增加解绑选项、gizmo 或依赖。SDK 动态库验证值：3,570,928 bytes，SHA256 `68d66ea4a6bebf0fa56a7e60b8aa0c26d0f6a49d130049f262067e66015d89f0`。
+
+真实 SDK 检查覆盖多个原生检查点与对象/标题/边框/三维矩阵的完整双向混合链、AI refresh 和无变化 refresh、点材料设置回放、GLB 源文件删除后的恢复、共享 definition/节点顺序、绑定内容删除失败、家具参数/部件矩阵/表面内容恢复，以及两个同时存活上下文内相同原生检查点编号的隔离。实际 Main 离屏 Qt 事件检查覆盖删除确认、Escape、撤销恢复、过期 revision 和 A→B→A generation 拒绝，QML warnings 为 0。检查使用离屏软件模式，不做可见窗口、截图、录屏、模型请求或真机加工。
+
+**SDK 未完成边界（已报总架构）：** `35d9fae` 的原生回放严格比较完整 typed snapshot，而普通编辑逆操作不能恢复下列变化，因此当前不能宣称任意编辑都可跨原生检查点撤销。
+
+- `GLB 导入 → 首次导入新图片/字体资产 → 撤销对象 → 撤销 GLB`：资产清单仍保留新条目，原生检查点报 revision_conflict。新资产导入也会清 SDK redo，宿主不能伪造保留。
+- `GLB 导入 → 添加表面对象/首次绑定 → 撤销绑定/对象 → 撤销 GLB`：可选字段/格式升级仍保留，同样报 revision_conflict。点设置的旧 schema 升级具有同类风险；已有 schema 3 的点设置混合回放单独验证。
+
+两条已运行的最小复现均确认拒绝前后 scene/revision 不被部分应用，adapter 仅在回放成功时移动历史栈。修复归 SDK owner，桌面不通过恢复宿主完整 scene、删除 manifest 或降级 schema 绕过；接缝修复交付后须补跨这些边界的完整回归。
+
+本轮结果：`cavo-scene3d-tests` 为 33 passed、0 failed；`cavo-project-tabs-tests` 沙箱内为 9 passed、2 failed，两项分别受临时封面目录写入和本机 HTTP fixture 监听限制，沙箱外仅复核这两项为 4 passed、0 failed（含 init/cleanup），其余不重复跑。应用构建成功，实际 Main 离屏检查 0 QML warnings。新增改动未涉及原 owner 的 LayoutSession/AppController/ProjectContext/旧 session_tests 未提交内容。
 
 ## 5. 照片定位与多铭牌布局
 

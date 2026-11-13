@@ -114,6 +114,11 @@ private slots:
     void pickingResolvesNearestMirroredInstance();
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
+    void mixedTransactionHistoryAndBranching();
+    void subtreeDeletionRestoresSharedDefinitionsAndRejectsArtwork();
+    void refreshCheckpointMixesWithManualHistory();
+    void deletionSessionRejectsStaleAndKeepsHistory();
+    void pointSetupAndTransformMixWithCheckpoints();
     void surfaceBindingHistoryAndPersistence();
     void furnitureRegenerationPreservesBindings();
     void furnitureViewsRemainSeparateFromProject();
@@ -136,6 +141,231 @@ private slots:
     void pointSessionCancellationAndInvalidation();
     void pointPickingFollowsPlaybackAndSlice();
 };
+
+void Scene3dTests::mixedTransactionHistoryAndBranching()
+{
+    QTemporaryDir dir;
+    const auto root = dir.filePath("mixed"), model = dir.filePath("triangle.glb");
+    QVERIFY(copyExample("desk-chair", root));
+    QVERIFY(writeFile(model, triangleGlb()));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root); QVERIFY2(result.ok, qPrintable(result.message));
+    auto revision = result.payload.value("revision").toInteger();
+    QList<QJsonObject> states{sdk.snapshot().payload};
+    auto remember = [&] {
+        if (!result.ok) return false;
+        revision = result.payload.value("revision").toInteger();
+        states.append(sdk.snapshot().payload);
+        return true;
+    };
+    auto apply = [&](const QJsonObject &edit) {
+        result = sdk.applyCommands(revision, {{"edits", QJsonArray{edit}}});
+        return remember();
+    };
+    const QJsonObject art{{"id", "manual-art"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"name", "Artwork"}, {"d", "M0 0 L12 0 L12 10 L0 10 Z"}, {"transform", QJsonArray{1,0,0,1,0,0}}};
+    QVERIFY2(apply({{"kind", "addObject"}, {"object", art}}), qPrintable(result.message));
+    const auto oldNodeCount = snapshotScene(sdk).value("space3d").toObject().value("nodes").toArray().size();
+    result = sdk.importGltf(revision, model); QVERIFY2(remember(), qPrintable(result.message));
+    QVERIFY(result.payload.value("historyRecorded").toBool());
+    QVERIFY(QFile::remove(model));
+    const auto importedNodes = snapshotScene(sdk).value("space3d").toObject().value("nodes").toArray();
+    auto transform = importedNodes[oldNodeCount + 1].toObject().value("localTransform").toArray();
+    transform[12] = 35;
+    QVERIFY2(apply({{"kind", "setProjectTitle"}, {"title", "Mixed history"}}), qPrintable(result.message));
+    QVERIFY2(apply({{"kind", "set3dNodeTransform"}, {"id", importedNodes[oldNodeCount + 1].toObject().value("id")},
+                    {"localTransform", transform}}), qPrintable(result.message));
+    QVERIFY2(apply({{"kind", "setObjectBorder"}, {"id", "manual-art"}, {"border", QJsonObject{
+        {"style", QJsonObject{{"kind", "solid"}}}, {"paddingMm", 2}, {"output", false}, {"laser", QJsonValue::Null}}}}), qPrintable(result.message));
+    auto params = snapshotScene(sdk).value("space3d").toObject().value("definitions").toArray()[0].toObject()
+        .value("extensions").toObject().value("generator").toObject().value("params").toObject();
+    params.insert("tableLengthMm", 1250);
+    result = sdk.generateFurniture(revision, params); QVERIFY2(remember(), qPrintable(result.message));
+    QVERIFY2(apply({{"kind", "translateObjects"}, {"ids", QJsonArray{"manual-art"}}, {"dxMm", 4}, {"dyMm", 5}}), qPrintable(result.message));
+    QVERIFY2(apply({{"kind", "delete3dNodeSubtree"}, {"id", importedNodes[oldNodeCount].toObject().value("id")}}), qPrintable(result.message));
+    QVERIFY(result.payload.value("historyRecorded").toBool());
+    // Save must preserve both host edits and the SDK checkpoint stack.
+    QVERIFY(sdk.saveProject(revision).ok);
+    for (qsizetype i = states.size() - 2; i >= 0; --i) {
+        result = sdk.applyCommands(revision, {{"action", "undoRefresh"}});
+        QVERIFY2(result.ok, qPrintable(QString("undo %1: %2").arg(i).arg(result.message)));
+        revision = result.payload.value("revision").toInteger();
+        const auto current = sdk.snapshot().payload;
+        QCOMPARE(current.value("scene"), states[i].value("scene"));
+        QCOMPARE(current.value("projectTitle"), states[i].value("projectTitle"));
+    }
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "undoRefresh"}}).ok);
+    for (qsizetype i = 1; i < states.size(); ++i) {
+        result = sdk.applyCommands(revision, {{"action", "redoRefresh"}});
+        QVERIFY2(result.ok, qPrintable(QString("redo %1: %2").arg(i).arg(result.message)));
+        revision = result.payload.value("revision").toInteger();
+        const auto current = sdk.snapshot().payload;
+        QCOMPARE(current.value("scene"), states[i].value("scene"));
+        QCOMPARE(current.value("projectTitle"), states[i].value("projectTitle"));
+    }
+    result = sdk.applyCommands(revision, {{"action", "undoRefresh"}});
+    QVERIFY(result.ok); revision = result.payload.value("revision").toInteger();
+    const auto beforeFailure = sdk.snapshot().payload;
+    QVERIFY(!sdk.applyCommands(revision - 1, {{"action", "redoRefresh"}}).ok);
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "redoTransaction"}, {"expectedCheckpointId", "wrong"}}).ok);
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "undoRefresh"}, {"edits", QJsonArray{}}}).ok);
+    QVERIFY(!sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "delete3dNodeSubtree"}, {"id", "missing"}}}}}).ok);
+    QCOMPARE(sdk.snapshot().payload, beforeFailure);
+    QVERIFY2(apply({{"kind", "setProjectTitle"}, {"title", "New branch"}}), qPrintable(result.message));
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "redoRefresh"}}).ok);
+    QVERIFY(sdk.saveProject(revision).ok);
+    QVERIFY(sdk.openProject(root).ok);
+    revision = sdk.snapshot().payload.value("revision").toInteger();
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "undoRefresh"}}).ok);
+}
+
+void Scene3dTests::subtreeDeletionRestoresSharedDefinitionsAndRejectsArtwork()
+{
+    QTemporaryDir dir; const auto model = dir.filePath("triangle.glb");
+    QVERIFY(writeFile(model, triangleGlb()));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.createProject(dir.filePath("project")); QVERIFY(result.ok);
+    auto revision = result.payload.value("revision").toInteger();
+    result = sdk.importGltf(revision, model); QVERIFY2(result.ok, qPrintable(result.message));
+    revision = result.payload.value("revision").toInteger();
+    const auto imported = snapshotScene(sdk), space = imported.value("space3d").toObject();
+    const auto nodes = space.value("nodes").toArray();
+    auto edit = [&](const QJsonObject &command) {
+        result = sdk.applyCommands(revision, {{"edits", QJsonArray{command}}});
+        if (result.ok) revision = result.payload.value("revision").toInteger();
+        return result.ok;
+    };
+    QVERIFY2(edit({{"kind", "delete3dNodeSubtree"}, {"id", nodes[1].toObject().value("id")}}), qPrintable(result.message));
+    const auto deleted = snapshotScene(sdk).value("space3d").toObject();
+    QCOMPARE(deleted.value("definitions"), space.value("definitions"));
+    QCOMPARE(deleted.value("nodes"), QJsonValue(QJsonArray{nodes[0], nodes[2]}));
+    result = sdk.applyCommands(revision, {{"action", "undoRefresh"}}); QVERIFY(result.ok);
+    revision = result.payload.value("revision").toInteger(); QCOMPARE(snapshotScene(sdk), imported);
+    const QJsonObject art{{"id", "art"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"name", "Artwork"}, {"d", "M0 0 L1 0 L1 1 Z"}, {"transform", QJsonArray{1,0,0,1,0,0}}};
+    QVERIFY(edit({{"kind", "addObject"}, {"object", art}}));
+    const QJsonObject binding{{"scope", "instance"}, {"nodeId", nodes[1].toObject().value("id")}, {"surface", "top"},
+        {"planeToDefinition", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,0,-30,20,1}},
+        {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{10,30}}}},
+        {"objectIds", QJsonArray{"art"}}, {"applyToAllInstances", false}};
+    QVERIFY2(edit({{"kind", "setSurfaceBinding"}, {"id", "bound"}, {"binding", binding}}), qPrintable(result.message));
+    const auto bound = sdk.snapshot().payload;
+    QVERIFY(!edit({{"kind", "delete3dNodeSubtree"}, {"id", nodes[0].toObject().value("id")}}));
+    QVERIFY(!edit({{"kind", "delete3dNodeSubtree"}, {"id", nodes[0].toObject().value("id")},
+                   {"detachedObjects", "keepUnbound"}}));
+    QCOMPARE(sdk.snapshot().payload, bound);
+    // Failure must leave the ordinary binding edit at the visible history top.
+    result = sdk.applyCommands(revision, {{"action", "undoRefresh"}}); QVERIFY2(result.ok, qPrintable(result.message));
+    revision = result.payload.value("revision").toInteger();
+    QVERIFY(snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings").toArray().isEmpty());
+    QVERIFY(edit({{"kind", "delete3dNodeSubtree"}, {"id", nodes[0].toObject().value("id")}}));
+    QVERIFY(snapshotScene(sdk).value("space3d").toObject().value("definitions").toArray().isEmpty());
+    result = sdk.applyCommands(revision, {{"action", "undoRefresh"}}); QVERIFY(result.ok);
+    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("nodes"), space.value("nodes"));
+}
+
+void Scene3dTests::refreshCheckpointMixesWithManualHistory()
+{
+    QTemporaryDir dir; const auto root = dir.filePath("project"), model = dir.filePath("triangle.glb");
+    QVERIFY(writeFile(model, triangleGlb()));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.createProject(root); QVERIFY(result.ok);
+    auto revision = result.payload.value("revision").toInteger();
+    result = sdk.importGltf(revision, model); QVERIFY(result.ok); revision = result.payload.value("revision").toInteger();
+    const auto imported = sdk.snapshot().payload;
+    result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "setProjectTitle"}, {"title", "Before AI"}}}}});
+    QVERIFY(result.ok); revision = result.payload.value("revision").toInteger();
+    const auto renamed = sdk.snapshot().payload;
+    result = sdk.checkoutProject(revision); QVERIFY(result.ok);
+    const auto token = result.payload.value("workspaceBaseToken").toString();
+    // Unchanged workspace contents do not create a checkpoint.
+    result = sdk.refreshProject(revision, token); QVERIFY(result.ok);
+    QVERIFY(!result.payload.value("changed").toBool()); QVERIFY(!result.payload.value("historyRecorded").toBool(true));
+    QFile file(root + "/workspace/scene.json"); QVERIFY(file.open(QIODevice::ReadOnly));
+    auto scene = QJsonDocument::fromJson(file.readAll()).object(); file.close();
+    scene.insert("objects", QJsonArray{QJsonObject{{"id", "ai-art"}, {"kind", "path"}, {"layerId", "layer-default"},
+        {"name", "AI artwork"}, {"d", "M0 0 L1 0 L1 1 Z"}, {"transform", QJsonArray{1,0,0,1,0,0}}}});
+    QVERIFY(writeFile(file.fileName(), QJsonDocument(scene).toJson()));
+    result = sdk.refreshProject(revision, token); QVERIFY2(result.ok, qPrintable(result.message));
+    QVERIFY(result.payload.value("historyRecorded").toBool()); revision = result.payload.value("revision").toInteger();
+    const auto refreshed = snapshotScene(sdk);
+    result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "translateObjects"},
+        {"ids", QJsonArray{"ai-art"}}, {"dxMm", 2}, {"dyMm", 3}}}}});
+    QVERIFY(result.ok); revision = result.payload.value("revision").toInteger();
+    const auto moved = snapshotScene(sdk);
+    for (const auto &expected : QList<QJsonObject>{refreshed, renamed.value("scene").toObject(),
+                                                 imported.value("scene").toObject()}) {
+        result = sdk.applyCommands(revision, {{"action", "undoRefresh"}}); QVERIFY2(result.ok, qPrintable(result.message));
+        revision = result.payload.value("revision").toInteger(); QCOMPARE(snapshotScene(sdk), expected);
+    }
+    result = sdk.checkoutProject(revision); QVERIFY(result.ok);
+    result = sdk.refreshProject(revision, result.payload.value("workspaceBaseToken").toString());
+    QVERIFY(result.ok); QVERIFY(!result.payload.value("changed").toBool());
+    QVERIFY(!result.payload.value("historyRecorded").toBool(true));
+    QCOMPARE(result.payload.value("revision").toInteger(), revision);
+    // The ordinary title and native refresh redo entries survive the no-op.
+    for (const auto &expected : QList<QJsonObject>{renamed.value("scene").toObject(), refreshed, moved}) {
+        result = sdk.applyCommands(revision, {{"action", "redoRefresh"}}); QVERIFY2(result.ok, qPrintable(result.message));
+        revision = result.payload.value("revision").toInteger(); QCOMPARE(snapshotScene(sdk), expected);
+    }
+}
+
+void Scene3dTests::deletionSessionRejectsStaleAndKeepsHistory()
+{
+    QTemporaryDir dir; const auto model = dir.filePath("triangle.glb");
+    QVERIFY(writeFile(model, triangleGlb()));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.createProject(dir.filePath("project"))); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.importGltf(model)); QTRY_VERIFY(!project.busy() && scene.nodes().size() == 3 && !scene.loading());
+    const auto imported = project.space3d(); const auto id = scene.nodes()[0].toMap().value("id").toString();
+    scene.selectNode(id); const auto revision = scene.revision();
+    QVERIFY(!scene.deleteNodeSubtree(id, revision - 1)); QVERIFY(!scene.deleteNodeSubtree("missing", revision));
+    QVERIFY(scene.deleteNodeSubtree(id, revision)); QVERIFY(!scene.deleteNodeSubtree(id, revision));
+    QTRY_VERIFY(!project.busy() && scene.nodes().isEmpty()); QVERIFY(project.canUndo());
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.nodes().size() == 3 && !scene.loading());
+    QCOMPARE(project.space3d(), imported); QVERIFY(project.canRedo());
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.nodes().isEmpty()); QVERIFY(!project.canUndo());
+    project.redo(); QTRY_VERIFY(!project.busy() && scene.nodes().size() == 3 && !scene.loading());
+    QCOMPARE(project.space3d(), imported);
+    project.redo(); QTRY_VERIFY(!project.busy() && scene.nodes().isEmpty()); QVERIFY(!project.canRedo());
+}
+
+void Scene3dTests::pointSetupAndTransformMixWithCheckpoints()
+{
+    QTemporaryDir dir; const auto root = dir.filePath("glass"), model = dir.filePath("triangle.glb");
+    QVERIFY(copyGlass(root)); QVERIFY(writeFile(model, triangleGlb()));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root); QVERIFY(result.ok);
+    auto revision = result.payload.value("revision").toInteger();
+    const QJsonValue nodeId("mountain-instance");
+    QJsonObject setup{{"nodeId", nodeId}, {"materialBoundsMm", QJsonObject{
+        {"min", QJsonArray{-30,-20,0}}, {"max", QJsonArray{30,20,80}}}}, {"marginMm", 1}};
+    auto apply = [&](const QJsonObject &edit) {
+        result = sdk.applyCommands(revision, {{"edits", QJsonArray{edit}}});
+        if (result.ok) revision = result.payload.value("revision").toInteger();
+        return result.ok;
+    };
+    QList<QJsonObject> states{snapshotScene(sdk)};
+    result = sdk.importGltf(revision, model); QVERIFY(result.ok); revision = result.payload.value("revision").toInteger();
+    states.append(snapshotScene(sdk));
+    const auto importedRoot = states.last().value("space3d").toObject().value("nodes").toArray()[1].toObject().value("id");
+    setup.insert("marginMm", 2);
+    QVERIFY2(apply({{"kind", "setPointEngravingSetup"}, {"id", "glass-volume-a"}, {"setup", setup}}), qPrintable(result.message));
+    states.append(snapshotScene(sdk));
+    auto transform = states.last().value("space3d").toObject().value("nodes").toArray()[0].toObject().value("localTransform").toArray();
+    transform[12] = 3;
+    QVERIFY(apply({{"kind", "set3dNodeTransform"}, {"id", nodeId}, {"localTransform", transform}})); states.append(snapshotScene(sdk));
+    QVERIFY(apply({{"kind", "delete3dNodeSubtree"}, {"id", importedRoot}})); states.append(snapshotScene(sdk));
+    for (qsizetype i = states.size() - 2; i >= 0; --i) {
+        result = sdk.applyCommands(revision, {{"action", "undoRefresh"}}); QVERIFY2(result.ok, qPrintable(result.message));
+        revision = result.payload.value("revision").toInteger(); QCOMPARE(snapshotScene(sdk), states[i]);
+    }
+    for (qsizetype i = 1; i < states.size(); ++i) {
+        result = sdk.applyCommands(revision, {{"action", "redoRefresh"}}); QVERIFY2(result.ok, qPrintable(result.message));
+        revision = result.payload.value("revision").toInteger(); QCOMPARE(snapshotScene(sdk), states[i]);
+    }
+}
 
 void Scene3dTests::pointDecoderRejectsInvalidData()
 {
@@ -693,12 +923,13 @@ void Scene3dTests::furnitureRegenerationPreservesBindings()
         QJsonObject{{"kind", "setSurfaceBinding"}, {"id", "table-decoration"}, {"binding", binding}}}}});
     QVERIFY2(result.ok, qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
     const auto originalBindings = snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings");
+    const auto beforeRegeneration = snapshotScene(sdk);
     params.insert("tableLengthMm", 1250);
     result = sdk.generateFurniture(revision, params);
     QVERIFY2(result.ok, qPrintable(result.message));
     QCOMPARE(result.payload.value("partCount").toInt(), 5);
     QCOMPARE(result.payload.value("producible"), QJsonValue(false));
-    QVERIFY(result.payload.value("historyReset").toBool());
+    QVERIFY(result.payload.value("historyRecorded").toBool());
     revision = result.payload.value("revision").toInteger();
     const auto regenerated = snapshotScene(sdk);
     QCOMPARE(regenerated.value("objects").toArray().size(), 6);
@@ -708,6 +939,13 @@ void Scene3dTests::furnitureRegenerationPreservesBindings()
     QVERIFY(!sdk.generateFurniture(revision, params).ok);
     QCOMPARE(snapshotScene(sdk), regenerated);
     QCOMPARE(sdk.snapshot().payload.value("revision").toInteger(), revision);
+    QVERIFY(sdk.saveProject(revision).ok);
+    result = sdk.applyCommands(revision, {{"action", "undoRefresh"}});
+    QVERIFY2(result.ok, qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
+    QCOMPARE(snapshotScene(sdk), beforeRegeneration);
+    result = sdk.applyCommands(revision, {{"action", "redoRefresh"}});
+    QVERIFY2(result.ok, qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
+    QCOMPARE(snapshotScene(sdk), regenerated);
     QVERIFY(sdk.saveProject(revision).ok);
     QVERIFY(sdk.openProject(root).ok);
     QCOMPARE(snapshotScene(sdk), regenerated);
@@ -749,7 +987,7 @@ void Scene3dTests::furnitureViewsRemainSeparateFromProject()
     QTRY_VERIFY(!project.busy() && !scene.loading());
     QCOMPARE(scene.nodes().size(), 6); QCOMPARE(project.sceneObjects().size(), 5);
     QCOMPARE(scene.selectedLayoutObjectId(), layoutId);
-    QVERIFY(!project.canUndo());
+    QVERIFY(project.canUndo());
     const auto regenerated = project.space3d();
     const auto regeneratedRevision = project.revision();
     QSignalSpy failed(&project, &ProjectSession::commandFailed);
@@ -862,7 +1100,7 @@ void Scene3dTests::realImportHistoryAndPersistence()
     const auto objects = snapshotScene(adapter).value("objects");
     result = adapter.importGltf(revision, modelPath);
     QVERIFY2(result.ok, qPrintable(result.message));
-    QVERIFY(result.payload.value("historyReset").toBool());
+    QVERIFY(result.payload.value("historyRecorded").toBool());
     revision = result.payload.value("revision").toInteger();
     const auto importedScene = snapshotScene(adapter);
     const auto space = importedScene.value("space3d").toObject();
@@ -881,7 +1119,15 @@ void Scene3dTests::realImportHistoryAndPersistence()
     result = adapter.readAsset(revision - 1, definition.value("assetHash").toString(), bytes);
     QVERIFY(!result.ok);
     QVERIFY(bytes.isEmpty());
-    QVERIFY(!adapter.applyCommands(revision, {{"action", "undoRefresh"}}).ok);
+    result = adapter.applyCommands(revision, {{"action", "undoRefresh"}});
+    QVERIFY2(result.ok, qPrintable(result.message));
+    revision = result.payload.value("revision").toInteger();
+    QVERIFY(snapshotScene(adapter).value("space3d").toObject().value("nodes").toArray().isEmpty());
+    QVERIFY(QFile::remove(modelPath));
+    result = adapter.applyCommands(revision, {{"action", "redoRefresh"}});
+    QVERIFY2(result.ok, qPrintable(result.message));
+    revision = result.payload.value("revision").toInteger();
+    QCOMPARE(snapshotScene(adapter), importedScene);
     QVERIFY(!adapter.importGltf(revision - 1, modelPath).ok);
     QVERIFY(writeFile(directory.filePath("invalid.glb"), "invalid"));
     QVERIFY(!adapter.importGltf(revision, directory.filePath("invalid.glb")).ok);
@@ -1279,7 +1525,7 @@ void Scene3dTests::sessionSharesGeometryAndPreservesWorldOnReparent()
     QVERIFY(project.importGltf(modelPath));
     QTRY_VERIFY(!project.busy() && scene.renderNodes().size() == 3 && !scene.loading());
     QVERIFY2(scene.error().isEmpty(), qPrintable(scene.error()));
-    QVERIFY(!project.canUndo());
+    QVERIFY(project.canUndo());
     const auto nodes = scene.renderNodes();
     QCOMPARE(nodes[1].assetHash, nodes[2].assetHash);
     QVERIFY(scene.mesh(nodes[1].assetHash));

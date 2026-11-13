@@ -60,6 +60,7 @@ ApplicationWindow {
     property bool projectTabOpen: false
     property string pendingConfirmation: ""
     property var pendingBorderTarget: ({})
+    property var pendingNodeTarget: ({})
     property var pendingRecentRecord: ({})
     property string relocatingProjectId: ""
     property bool renameOnOpen: false
@@ -259,6 +260,9 @@ ApplicationWindow {
             } else if (pendingConfirmation === "removeBorder") {
                 app.removeSelectedBorder(window.pendingBorderTarget.id, window.pendingBorderTarget.revision,
                                          window.pendingBorderTarget.root)
+            } else if (pendingConfirmation === "delete3dNode") {
+                if (window.editingEnabled && app.project.projectRoot === window.pendingNodeTarget.root)
+                    app.scene3d.deleteNodeSubtree(window.pendingNodeTarget.id, window.pendingNodeTarget.revision)
             } else if (pendingConfirmation === "closeProject") {
                 projectTabOpen = false
                 page = "home"
@@ -269,14 +273,16 @@ ApplicationWindow {
             }
             pendingConfirmation = ""
             window.pendingBorderTarget = ({})
+            window.pendingNodeTarget = ({})
             confirmationDialog.accept()
         }
-        onRejected: { pendingConfirmation = ""; window.pendingBorderTarget = ({}) }
+        onRejected: { pendingConfirmation = ""; window.pendingBorderTarget = ({}); window.pendingNodeTarget = ({}) }
         contentItem: ColumnLayout {
             spacing: 13
             Text {
                 text: pendingConfirmation === "removeRecent" ? "移除最近工程记录？"
                       : pendingConfirmation === "removeBorder" ? "移除边框？"
+                      : pendingConfirmation === "delete3dNode" ? "删除所选模型？"
                       : pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
                 color: Theme.text
                 font.family: Theme.fontFamily
@@ -288,6 +294,8 @@ ApplicationWindow {
                       ? "移除「" + window.pendingRecentRecord.title + "」的列表记录，磁盘工程文件会保留。"
                       : pendingConfirmation === "removeBorder"
                       ? "移除「" + window.pendingBorderTarget.name + "」的边框，保留对象内容，可通过撤销恢复。"
+                      : pendingConfirmation === "delete3dNode"
+                      ? "所选模型及其子级将被删除，可通过撤销恢复。若关联表面仍有加工内容，将无法删除。"
                       : pendingConfirmation === "deleteObject"
                       ? "对象将从当前 maker-sdk 工程中删除，可通过撤销恢复。"
                       : "仅关闭当前视图，不会删除工程文件；之后可从最近工程重新打开。"
@@ -301,7 +309,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { id: confirmationCancel; text: "取消"; compact: true; onClicked: confirmationDialog.reject() }
-                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
+                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" || pendingConfirmation === "delete3dNode" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
             }
         }
     }
@@ -1325,6 +1333,12 @@ ApplicationWindow {
                             controller: app
                             editable: window.editingEnabled
                             onImportModelRequested: modelDialog.open()
+                            onDeleteNodeRequested: {
+                                window.pendingNodeTarget = ({id: app.scene3d.selectedNodeId,
+                                    revision: app.scene3d.revision, root: app.project.projectRoot})
+                                window.pendingConfirmation = "delete3dNode"
+                                confirmationDialog.open()
+                            }
                         }
                         SceneProcessInspector {
                             visible: window.has3dScene && !window.surfaceEditing && window.inspectorTab === "process"
