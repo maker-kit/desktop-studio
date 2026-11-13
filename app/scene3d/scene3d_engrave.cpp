@@ -18,6 +18,10 @@ void Scene3dSession::initializePointPreview()
     connect(m_project, &project::ProjectSession::revisionChanged, this, &Scene3dSession::invalidatePointPreview);
     connect(m_project, &project::ProjectSession::projectOpened, this, [this] {
         m_generateAfterSetup = false;
+        m_continueSampling = false;
+        m_samplingRequest = 0;
+        m_sampledNode.clear();
+        m_samplingDrafts.clear();
         resetPointParameters(); invalidatePointPreview();
     });
     connect(this, &Scene3dSession::selectionChanged, this, &Scene3dSession::synchronizePointSetup);
@@ -33,6 +37,23 @@ void Scene3dSession::initializePointPreview()
             setError(message);
             m_pointProgress = 1;
             emit previewChanged(); emit playbackChanged(); emit geometryChanged();
+        });
+    connect(m_project, &project::ProjectSession::meshSamplingFinished, this,
+        [this](quint64 request, bool ok, const QString &message, const QJsonObject &payload) {
+            if (request != m_samplingRequest) return;
+            m_samplingRequest = 0;
+            if (!m_continueSampling || m_samplingRoot != m_project->projectRoot()) return;
+            m_continueSampling = false;
+            if (!ok) {
+                m_previewState = "error";
+                setError(message);
+                emit previewChanged();
+                return;
+            }
+            m_sampledNode = payload.value("nodeId").toString();
+            m_sampledRevision = payload.value("revision").toInteger();
+            m_previewState = "generating";
+            emit previewChanged();
         });
 }
 
@@ -67,6 +88,9 @@ void Scene3dSession::invalidatePointPreview()
 
 void Scene3dSession::returnToPointEditing()
 {
+    m_continueSampling = false;
+    m_sampledNode.clear();
+    if (m_samplingRequest && m_project) m_project->cancelMeshSampling();
     m_generateAfterSetup = false;
     invalidatePointPreview();
     synchronizePointSetup();
@@ -139,6 +163,13 @@ bool Scene3dSession::pointSetupPersistent() const { return !pointSetup().isEmpty
 
 bool Scene3dSession::applyPointSetup(const QJsonObject &bounds, qreal margin)
 {
+    if (canSampleMesh() && m_project && !m_project->busy() && !previewLocked()
+        && m_revision == m_project->revision()) {
+        m_samplingDrafts.insert(m_selectedId, {{"materialBoundsMm", bounds}, {"marginMm", margin},
+            {"targetSpacingMm", m_targetSpacing}});
+        synchronizePointSetup();
+        return true;
+    }
     const auto *node = pointNode();
     if (!node || !m_project || m_project->busy() || previewLocked() || m_revision != m_project->revision()
         || !canPersistPointSetup()) return false;
@@ -154,13 +185,20 @@ void Scene3dSession::synchronizePointSetup()
     const auto setup = pointSetup();
     if (setup.isEmpty()) {
         resetPointParameters();
-        emit previewChanged(); emit geometryChanged(); emit playbackChanged();
-        return;
+        if (canSampleMesh()) {
+            const auto draft = m_samplingDrafts.value(m_selectedId);
+            if (!draft.isEmpty()) {
+                m_materialBounds = draft.value("materialBoundsMm").toObject();
+                m_margin = draft.value("marginMm").toDouble(1);
+            }
+            m_targetSpacing = draft.value("targetSpacingMm").toDouble(1);
+        }
+    } else {
+        m_materialBounds = setup.value("materialBoundsMm").toObject();
+        m_margin = setup.value("marginMm").toDouble();
     }
-    m_materialBounds = setup.value("materialBoundsMm").toObject();
     const auto low = m_materialBounds.value("min").toArray(), high = m_materialBounds.value("max").toArray();
     m_materialSize = {high[0].toDouble()-low[0].toDouble(), high[1].toDouble()-low[1].toDouble(), high[2].toDouble()-low[2].toDouble()};
-    m_margin = setup.value("marginMm").toDouble();
     m_sliceHeight = qBound(low[2].toDouble(), m_sliceHeight, high[2].toDouble());
     emit previewChanged(); emit geometryChanged(); emit playbackChanged();
     if (m_generateAfterSetup) QTimer::singleShot(0, this, [this] {
@@ -174,6 +212,7 @@ bool Scene3dSession::generatePointPreview()
 {
     if (!m_project || m_project->busy() || previewLocked() || m_project->revision() != m_revision) return false;
     const auto *target = pointNode();
+    if (!target && canSampleMesh()) return startMeshSampling();
     if (!target) { setError(QStringLiteral("请选择一个真实点集；网格尚未转换为内雕点")); return false; }
     const auto setup = pointSetup();
     if (setup.isEmpty() && canPersistPointSetup()) {

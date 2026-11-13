@@ -135,7 +135,7 @@ void SceneViewport::synchronize()
                 m_scene.points.insert(node.assetHash, preview->points);
             }
         }
-        if (m_session->hasPoints() && m_showMaterial) {
+        if ((m_session->hasPoints() || m_session->canSampleMesh()) && m_showMaterial) {
             const auto bounds = m_session->materialBounds();
             const auto low = bounds.value("min").toList(), high = bounds.value("max").toList();
             auto box = std::make_shared<project::MeshAsset>();

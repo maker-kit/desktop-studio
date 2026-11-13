@@ -100,6 +100,7 @@ set(CAVO_APP_SOURCES
     app/scene3d/scene_surface.cpp
     app/canvas/artwork_render.cpp
     app/scene3d/scene3d_engrave.cpp
+    app/scene3d/scene3d_sampling.cpp
     app/scene3d/scene_camera.cpp
     app/scene3d/scene_viewport.cpp
     app/scene3d/scene_viewport.h

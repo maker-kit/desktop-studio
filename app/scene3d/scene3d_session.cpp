@@ -124,7 +124,8 @@ void Scene3dSession::synchronize()
         m_points.clear();
         selectNode({});
     }
-    if (m_revision != m_project->sceneRevision()) invalidatePointPreview();
+    if (m_revision != m_project->sceneRevision()
+        && (m_sampledNode.isEmpty() || m_sampledRevision != m_project->sceneRevision())) invalidatePointPreview();
     m_revision = m_project->sceneRevision();
     m_pendingAssets.clear();
     m_nodes.clear();
@@ -220,6 +221,7 @@ void Scene3dSession::synchronize()
     emit selectedTransformChanged();
     emit geometryChanged();
     emit loadingChanged();
+    continueSamplePreview();
 }
 
 void Scene3dSession::selectNode(const QString &id)
@@ -228,6 +230,7 @@ void Scene3dSession::selectNode(const QString &id)
     cancelNodeMove();
     m_selectedId = id;
     emit selectionChanged();
+    emit previewChanged();
     emit selectedTransformChanged();
 }
 

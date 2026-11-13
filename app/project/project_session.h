@@ -91,6 +91,8 @@ public:
     quint64 requestPoints(const QString &hash);
     quint64 requestPointPreview(const QJsonObject &context);
     void cancelPointPreview();
+    quint64 sampleMeshPoints(const QJsonObject &request);
+    void cancelMeshSampling();
     bool replaceObject(const QJsonObject &object);
     bool updateText(const QJsonObject &object, const QString &content);
     quint64 previewText(quint64 sourceRevision, const QJsonObject &object, const QString &content);
@@ -134,6 +136,8 @@ signals:
                      cavo::project::PointAssetPtr points, const QString &message);
     void pointPreviewReady(quint64 requestId, cavo::project::EngravePreviewPtr preview, const QString &message);
     void pointPreviewRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
+    void meshSamplingRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
+    void meshSamplingFinished(quint64 requestId, bool ok, const QString &message, const QJsonObject &payload);
     void projectChanged(qulonglong revision);
     void processingChanged();
     void projectOpened();

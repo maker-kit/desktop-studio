@@ -138,6 +138,17 @@ public:
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持点集预览"));
     }
     virtual PortResult cancelEngravePoints() { return PortResult::success(); }
+    virtual PortResult startSampleMeshPoints(std::uint64_t revision, const QJsonObject &request)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(request)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持模型表面采样"));
+    }
+    virtual PortResult pollSampleMeshPoints()
+    {
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持模型表面采样"));
+    }
+    virtual PortResult cancelSampleMeshPoints() { return PortResult::success(); }
     virtual PortResult startExportArchive(const QString &destination) = 0;
     virtual PortResult startImportArchive(const QString &archive, const QString &root) = 0;
     virtual PortResult pollArchive() = 0;

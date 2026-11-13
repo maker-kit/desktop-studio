@@ -114,6 +114,7 @@ private slots:
     void pickingResolvesNearestMirroredInstance();
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
+    void meshSamplingDraftPreviewHistoryAndReopen();
     void mixedTransactionHistoryAndBranching();
     void subtreeDeletionRestoresSharedDefinitionsAndRejectsArtwork();
     void refreshCheckpointMixesWithManualHistory();
@@ -1273,6 +1274,73 @@ void Scene3dTests::surfaceBindingHistoryAndPersistence()
     QVERIFY2(result.ok, qPrintable(result.message));
     QCOMPARE(snapshotScene(sdk), moved);
     QCOMPARE(sdk.snapshot().payload.value("formatVersion").toInt(), 4);
+}
+
+void Scene3dTests::meshSamplingDraftPreviewHistoryAndReopen()
+{
+    QTemporaryDir dir;
+    const auto root = dir.filePath("project"), model = dir.filePath("triangle.glb");
+    QVERIFY(writeFile(model, triangleGlb()));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    auto settled = [&] { return !project.busy() && scene.revision() == project.revision(); };
+    QVERIFY(project.createProject(root)); QTRY_VERIFY(settled());
+    QVERIFY(project.importGltf(model)); QTRY_VERIFY(settled());
+    const auto imported = project.space3d();
+    QString source;
+    for (const auto &value : scene.nodes())
+        if (value.toMap().value("kind") == "mesh") { source = value.toMap().value("id").toString(); break; }
+    QVERIFY(!source.isEmpty()); scene.selectNode(source); QVERIFY(scene.canSampleMesh());
+    const auto importedRevision = project.revision();
+    QVERIFY(scene.setMaterialSize(120, 80, 100)); scene.setMargin(2); scene.setTargetSpacing(1.5);
+    QCOMPARE(project.revision(), importedRevision);
+    QVERIFY(!scene.pointSetupPersistent());
+    scene.selectNode({}); scene.selectNode(source);
+    QCOMPARE(scene.materialSize(), QVariantList({120.,80.,100.}));
+    QCOMPARE(scene.margin(), 2.); QCOMPARE(scene.targetSpacing(), 1.5);
+    QVERIFY(scene.generatePointPreview());
+    QTRY_VERIFY_WITH_TIMEOUT(scene.previewState() == "ready" || scene.previewState() == "error", 10000);
+    QVERIFY2(scene.previewState() == "ready", qPrintable(scene.error()));
+    QVERIFY(settled()); QCOMPARE(project.revision(), importedRevision + 1);
+    QVERIFY(project.canUndo()); QVERIFY(scene.pointSetupPersistent());
+    const auto generated = project.space3d();
+    QCOMPARE(generated.value("nodes").toArray().size(), imported.value("nodes").toArray().size() + 1);
+    const auto pointId = scene.selectedNodeId();
+    QJsonObject provenance;
+    for (const auto &value : generated.value("definitions").toArray()) {
+        const auto candidate = value.toObject().value("extensions").toObject().value("derivedPointSet").toObject();
+        if (!candidate.isEmpty()) provenance = candidate;
+    }
+    QCOMPARE(provenance.value("sourceNodeId").toString(), source);
+    QCOMPARE(provenance.value("targetSpacingMm").toDouble(), 1.5);
+    QCOMPARE(scene.pointPlan().value("sourceNodeId").toString(), pointId);
+    QCOMPARE(scene.pointPlan().value("sourceRevision").toULongLong(), project.revision());
+    scene.returnToPointEditing(); project.undo(); QTRY_VERIFY(settled());
+    QCOMPARE(project.space3d(), imported);
+    project.redo(); QTRY_VERIFY(settled()); QCOMPARE(project.space3d(), generated);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(settled());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(settled()); QCOMPARE(project.space3d(), generated);
+    scene.selectNode(source); QVERIFY(scene.canSampleMesh());
+    QVERIFY(scene.setMaterialSize(120,80,100)); scene.setMargin(2); scene.setTargetSpacing(2);
+    QVERIFY(scene.generatePointPreview());
+    QTRY_VERIFY_WITH_TIMEOUT(scene.previewState() == "ready" || scene.previewState() == "error", 10000);
+    QVERIFY2(scene.previewState() == "ready", qPrintable(scene.error()));
+    QCOMPARE(scene.selectedNodeId(), pointId);
+    QCOMPARE(project.space3d().value("nodes").toArray().size(), generated.value("nodes").toArray().size());
+    scene.returnToPointEditing(); scene.selectNode(source);
+    QVERIFY(scene.setMaterialSize(1,1,1)); scene.setMargin(0);
+    const auto beforeFailure = project.space3d(); const auto revision = project.revision();
+    QVERIFY(scene.generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(scene.previewState(), QString("error"), 10000);
+    QTRY_VERIFY(settled()); QCOMPARE(project.revision(), revision); QCOMPARE(project.space3d(), beforeFailure);
+    scene.returnToPointEditing(); QVERIFY(scene.setMaterialSize(120,80,100)); scene.setMargin(2);
+    QVERIFY(scene.generatePointPreview()); scene.returnToPointEditing();
+    QTRY_VERIFY(settled()); QCOMPARE(scene.previewState(), QString("editing"));
+    QVERIFY(project.revision() == revision || project.revision() == revision + 1);
+    if (project.revision() == revision + 1) {
+        project.undo(); QTRY_VERIFY(settled());
+    }
+    QCOMPARE(project.space3d(), beforeFailure);
 }
 
 void Scene3dTests::realImportHistoryAndPersistence()

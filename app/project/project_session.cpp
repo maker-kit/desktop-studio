@@ -40,6 +40,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::meshRequested, m_worker, &MakerSdkWorker::readMesh);
     connect(this, &ProjectSession::pointsRequested, m_worker, &MakerSdkWorker::readPoints);
     connect(this, &ProjectSession::pointPreviewRequested, m_worker, &MakerSdkWorker::generatePoints);
+    connect(this, &ProjectSession::meshSamplingRequested, m_worker, &MakerSdkWorker::sampleMeshPoints);
     connect(m_worker, &MakerSdkWorker::pointPreviewReady, this,
         [this](quint64 requestId, EngravePreviewPtr preview, const QString &message) {
             const auto request = m_previewRequests.take(requestId);
@@ -178,6 +179,21 @@ quint64 ProjectSession::requestPointPreview(const QJsonObject &context)
 void ProjectSession::cancelPointPreview()
 {
     QMetaObject::invokeMethod(m_worker, &MakerSdkWorker::cancelPoints, Qt::QueuedConnection);
+}
+
+quint64 ProjectSession::sampleMeshPoints(const QJsonObject &request)
+{
+    if (!m_sdkAvailable || !m_revision || m_sceneRevision != m_revision || busy()
+        || !m_scene3dCapabilities.value("meshSurfaceSampling").toObject().value("checkpointed").toBool()) return 0;
+    const auto id = beginOperation("sampleMeshPoints");
+    setStatusMessage(QStringLiteral("正在生成模型表面候选点"));
+    emit meshSamplingRequested(id, m_revision, request);
+    return id;
+}
+
+void ProjectSession::cancelMeshSampling()
+{
+    QMetaObject::invokeMethod(m_worker, &MakerSdkWorker::cancelSampling, Qt::QueuedConnection);
 }
 
 quint64 ProjectSession::requestPoints(const QString &hash)
@@ -628,6 +644,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     const auto hostRequestId = m_hostRequests.take(requestId);
     const auto notifyBusy = qScopeGuard([this] { emit busyChanged(); });
     if (!ok) {
+        if (operation == "sampleMeshPoints") emit meshSamplingFinished(requestId, false, message, payload);
         if (payload.value("historyRecovery").toBool()) {
             m_revision = payload.value("revision").toInteger(m_revision);
             m_dirty = payload.value("dirty").toBool(m_dirty);
@@ -688,7 +705,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         requestSceneRefresh();
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
-    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture")) {
+    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture") || operation == "sampleMeshPoints") {
         if (payload.contains("historyRecorded") && !payload.value("historyRecorded").toBool()
             && payload.value("revision").toInteger() == static_cast<qint64>(m_revision)) {
             setStatusMessage(QStringLiteral("当前工程没有新修改"));
@@ -739,6 +756,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                              ? QStringLiteral("AI 修改已由 maker-sdk 原子应用")
                              : QStringLiteral("修改已由 maker-sdk 原子应用"));
         requestSceneRefresh();
+        if (operation == "sampleMeshPoints") {
+            setStatusMessage(QStringLiteral("模型表面候选点已生成，可撤销"));
+            emit meshSamplingFinished(requestId, true, {}, payload);
+        }
         const auto objectId = payload.value(QStringLiteral("sceneObjectId")).toString();
         if (!objectId.isEmpty())
             emit objectAdded(objectId);

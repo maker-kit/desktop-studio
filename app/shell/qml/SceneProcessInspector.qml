@@ -53,8 +53,8 @@ ColumnLayout {
                     Text { text: "预览模式 · 未连接设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 }
             }
-            Text { visible: root.session.hasPoints; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-            Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.session.hasPoints || root.session.canSampleMesh; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+            Text { visible: root.session.hasPoints || root.session.canSampleMesh; Layout.fillWidth: true; text: root.session.canSampleMesh ? "材料参数为采样草稿，生成候选点后随工程保存。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
             Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "五块板件的名义轮廓已生成，可切换到排版查看。18 mm 材料工艺与真实设备加工尚未验证。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             ColumnLayout {
@@ -127,30 +127,63 @@ ColumnLayout {
                     color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
             }
-            Text { visible: root.session.hasPoints; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
-            Text { visible: root.session.hasPoints; text: "边缘留距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            Text { visible: root.session.hasPoints || root.session.canSampleMesh; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+            Text { visible: root.session.hasPoints || root.session.canSampleMesh; text: "边缘留距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             StudioField {
                 id: marginField
+                contextController: root.controller
+                property string editId: ""
                 property string editRoot: ""
                 property double editRevision: 0
                 property bool pendingEdit: false
                 objectName: "engraveMargin"
-                visible: root.session.hasPoints
+                visible: root.session.hasPoints || root.session.canSampleMesh
                 Layout.fillWidth: true
-                enabled: !root.session.previewLocked && !root.controller.project.busy && root.session.canPersistPointSetup
+                enabled: !root.session.previewLocked && !root.controller.project.busy && (root.session.canPersistPointSetup || root.session.canSampleMesh)
                 text: String(root.session.margin)
                 validator: DoubleValidator { bottom: 0; locale: "C" }
                 onActiveFocusChanged: if (activeFocus) {
+                    editId = root.session.selectedNodeId
                     editRoot = root.controller.project.projectRoot
                     editRevision = root.session.revision
                     pendingEdit = false
                 }
                 onTextEdited: pendingEdit = true
                 onEditingFinished: {
-                    if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision)
+                    if (!editContextCurrent) return
+                    if (pendingEdit && acceptableInput && enabled && editId === root.session.selectedNodeId && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision)
                         root.session.margin = Number(text)
                     pendingEdit = false
                     text = Qt.binding(function() { return String(root.session.margin) })
+                }
+            }
+            Text { visible: root.session.canSampleMesh; text: "点间距示意 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+            StudioField {
+                objectName: "engraveSpacing"
+                contextController: root.controller
+                property string editId: ""
+                property string editRoot: ""
+                property double editRevision: 0
+                property bool pendingEdit: false
+                visible: root.session.canSampleMesh
+                Layout.fillWidth: true
+                enabled: !root.session.previewLocked && !root.controller.project.busy
+                text: String(root.session.targetSpacing)
+                validator: DoubleValidator { bottom: 0.2; top: 2; locale: "C" }
+                onActiveFocusChanged: if (activeFocus) {
+                    editId = root.session.selectedNodeId
+                    editRoot = root.controller.project.projectRoot
+                    editRevision = root.session.revision
+                    pendingEdit = false
+                }
+                onTextEdited: pendingEdit = true
+                onEditingFinished: {
+                    if (!editContextCurrent) return
+                    if (pendingEdit && acceptableInput && enabled && editId === root.session.selectedNodeId
+                            && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision)
+                        root.session.targetSpacing = Number(text)
+                    pendingEdit = false
+                    text = Qt.binding(function() { return String(root.session.targetSpacing) })
                 }
             }
             Text {
@@ -158,7 +191,7 @@ ColumnLayout {
                 visible: !root.session.hasFurniture || root.session.hasPoints
                 Layout.fillWidth: true
                 text: root.session.hasPoints ? root.ready ? "全部点已通过材料边界检查" : "生成预览时检查全部点与材料留距。"
-                    : "当前内容是三角网格，需要先导入内雕点集。"
+                    : root.session.canSampleMesh ? "仅生成模型表面的候选点，不填充内部体积；越过材料留距时整项失败。" : "请选择一个网格模型或内雕点集。"
                 color: root.ready ? Theme.success : Theme.textMuted
                 font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
             }
@@ -205,7 +238,7 @@ ColumnLayout {
             iconName: "scan-line"
             accent: true
             Layout.fillWidth: true
-            enabled: root.session.hasPoints && !root.controller.project.busy
+            enabled: (root.session.hasPoints || root.session.canSampleMesh) && !root.controller.project.busy
             onClicked: root.session.generatePointPreview()
         }
         ActionButton {

@@ -19,8 +19,8 @@ StudioScrollView {
     property bool glassTarget: false
     property real glassScrollY: 0
     property real modelScrollY: 0
-    readonly property bool modelTargetShown: !session.hasPoints || !glassTarget
-    readonly property bool materialTargetAvailable: pointSelected || !session.selectedNodeId
+    readonly property bool modelTargetShown: !(session.hasPoints || session.canSampleMesh) || !glassTarget
+    readonly property bool materialTargetAvailable: pointSelected || session.canSampleMesh || !session.selectedNodeId
     contentWidth: availableWidth
     function selectGlassTarget(value) {
         if (glassTarget === value) return
@@ -121,7 +121,7 @@ StudioScrollView {
         Button {
             id: glassButton
             objectName: "sceneGlassTarget"
-            visible: root.session.hasPoints
+            visible: (root.session.hasPoints || root.session.canSampleMesh)
             Layout.fillWidth: true
             implicitHeight: 42
             padding: 8
@@ -147,7 +147,7 @@ StudioScrollView {
                 required property var modelData
                 objectName: "sceneNode-" + modelData.id
                 Layout.fillWidth: true
-                implicitHeight: root.session.hasPoints ? 42 : 32
+                implicitHeight: (root.session.hasPoints || root.session.canSampleMesh) ? 42 : 32
                 text: modelData.name || modelData.id
                 readonly property bool selected: root.modelTargetShown && root.session.selectedNodeId === modelData.id
                 leftPadding: 8 + Math.min(8, modelData.depth) * 12
@@ -155,7 +155,7 @@ StudioScrollView {
                 hoverEnabled: true
                 contentItem: RowLayout {
                     spacing: 9
-                    StudioIcon { visible: root.session.hasPoints; name: nodeButton.modelData.kind === "pointSet" ? "trees" : "box"; color: nodeButton.selected ? Theme.accent : Theme.text }
+                    StudioIcon { visible: (root.session.hasPoints || root.session.canSampleMesh); name: nodeButton.modelData.kind === "pointSet" ? "trees" : "box"; color: nodeButton.selected ? Theme.accent : Theme.text }
                     Text {
                         text: nodeButton.text
                         Layout.fillWidth: true
@@ -166,7 +166,7 @@ StudioScrollView {
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }
-                    Text { visible: root.session.hasPoints; text: "模型"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted }
+                    Text { visible: (root.session.hasPoints || root.session.canSampleMesh); text: "模型"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted }
                 }
                 background: Rectangle { radius: 7; color: nodeButton.selected ? Theme.accentSoft : nodeButton.hovered ? Theme.surfaceRaised : "transparent"; border.color: nodeButton.visualFocus ? Theme.focusRing : "transparent" }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -255,11 +255,11 @@ StudioScrollView {
             Text { text: "Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             RotationField { objectName: "nodeRotationZ"; axis: 2 }
         }
-        ActionButton { objectName: "centerGlassModel"; visible: root.modelTargetShown && root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.pointSelected; onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
-        Text { visible: root.session.hasPoints && root.glassTarget; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
-        Text { visible: root.session.hasPoints && root.glassTarget; Layout.fillWidth: true; text: !root.materialTargetAvailable ? "当前模型没有内雕材料设置，请选择点模型。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        ActionButton { objectName: "centerGlassModel"; visible: root.modelTargetShown && (root.session.hasPoints || root.session.canSampleMesh) && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && (root.pointSelected || root.session.canSampleMesh); onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
+        Text { visible: (root.session.hasPoints || root.session.canSampleMesh) && root.glassTarget; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: (root.session.hasPoints || root.session.canSampleMesh) && root.glassTarget; Layout.fillWidth: true; text: !root.materialTargetAvailable ? "当前模型没有内雕材料设置，请选择点模型。" : root.session.canSampleMesh ? "材料尺寸为采样草稿，生成候选点后随工程保存。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         GridLayout {
-            visible: root.session.hasPoints && root.glassTarget
+            visible: (root.session.hasPoints || root.session.canSampleMesh) && root.glassTarget
             columns: 2
             Layout.fillWidth: true
             Repeater {
@@ -274,15 +274,17 @@ StudioScrollView {
                     StudioField {
                         contextController: root.controller
                         id: materialField
+                        property string editId: ""
                         property string editRoot: ""
                         property double editRevision: 0
                         property bool pendingEdit: false
                         objectName: "glassSize" + materialRow.index
                         Layout.fillWidth: true
-                        enabled: root.editable && root.materialTargetAvailable && !root.session.previewLocked && root.session.canPersistPointSetup
+                        enabled: root.editable && root.materialTargetAvailable && !root.session.previewLocked && (root.session.canPersistPointSetup || root.session.canSampleMesh)
                         text: root.materialTargetAvailable ? String(root.session.materialSize[materialRow.index]) : ""
                         validator: DoubleValidator { bottom: 0.01; top: 100000; locale: "C" }
                         onActiveFocusChanged: if (activeFocus) {
+                            editId = root.session.selectedNodeId
                             editRoot = root.controller.project.projectRoot
                             editRevision = root.session.revision
                             pendingEdit = false
@@ -290,7 +292,7 @@ StudioScrollView {
                         onTextEdited: pendingEdit = true
                         onEditingFinished: {
                             if (!editContextCurrent) return
-                            if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision) {
+                            if (pendingEdit && acceptableInput && enabled && editId === root.session.selectedNodeId && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision) {
                                 const sizes = root.session.materialSize.slice()
                                 sizes[materialRow.index] = Number(text)
                                 root.session.setMaterialSize(sizes[0], sizes[1], sizes[2])

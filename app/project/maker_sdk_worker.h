@@ -43,6 +43,8 @@ public slots:
     void cancelCam();
     void generatePoints(quint64 requestId, quint64 revision, const QJsonObject &context);
     void cancelPoints();
+    void sampleMeshPoints(quint64 requestId, quint64 revision, const QJsonObject &request);
+    void cancelSampling();
     void exportArchive(quint64 requestId, const QString &destination);
     void importArchive(quint64 requestId, const QString &archive, const QString &root);
     void cancelArchive();
@@ -61,6 +63,7 @@ signals:
 private slots:
     void pollCam();
     void pollPoints();
+    void pollSampling();
     void pollArchive();
 
 private:
@@ -71,6 +74,8 @@ private:
     QTimer *m_pointsTimer = nullptr;
     quint64 m_pointsRequestId = 0;
     bool m_pointsCancelled = false;
+    QTimer *m_samplingTimer = nullptr;
+    quint64 m_samplingRequestId = 0;
     QTimer *m_archiveTimer = nullptr;
     quint64 m_camRequestId = 0;
     quint64 m_archiveRequestId = 0;

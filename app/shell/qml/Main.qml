@@ -1063,7 +1063,7 @@ ApplicationWindow {
                                     }
                                 }
                                 ActionButton { visible: window.show3dViewport; text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
-                                ActionButton { visible: app.scene3d.hasPoints; text: "玻璃体"; iconName: "box"; compact: true; selected: sceneViewport.showMaterial; onClicked: sceneViewport.showMaterial = !sceneViewport.showMaterial }
+                                ActionButton { visible: app.scene3d.hasPoints || app.scene3d.canSampleMesh; text: "玻璃体"; iconName: "box"; compact: true; selected: sceneViewport.showMaterial; onClicked: sceneViewport.showMaterial = !sceneViewport.showMaterial }
                             }
                             RowLayout {
                                 visible: window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "explode"

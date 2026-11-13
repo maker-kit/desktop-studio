@@ -154,7 +154,7 @@ QJsonObject Scene3dSession::authorWorldBounds(const QString &id) const
 
 bool Scene3dSession::centerSelectedInMaterial(qulonglong sourceRevision)
 {
-    if (m_selectedId.isEmpty() || !pointNode()) return false;
+    if (m_selectedId.isEmpty() || (!pointNode() && !canSampleMesh())) return false;
     const auto low = m_materialBounds.value("min").toArray(), high = m_materialBounds.value("max").toArray();
     return setModelCenter(m_selectedId,sourceRevision,0,0,(high[2].toDouble()-low[2].toDouble())/2);
 }

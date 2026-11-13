@@ -86,6 +86,9 @@ MakerSdkWorker::MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *pare
     m_pointsTimer = new QTimer(this);
     m_pointsTimer->setInterval(30);
     connect(m_pointsTimer, &QTimer::timeout, this, &MakerSdkWorker::pollPoints);
+    m_samplingTimer = new QTimer(this);
+    m_samplingTimer->setInterval(30);
+    connect(m_samplingTimer, &QTimer::timeout, this, &MakerSdkWorker::pollSampling);
     m_archiveTimer = new QTimer(this);
     m_archiveTimer->setInterval(30);
     connect(m_archiveTimer, &QTimer::timeout, this, &MakerSdkWorker::pollArchive);
@@ -252,6 +255,8 @@ void MakerSdkWorker::cancelArchive()
 
 void MakerSdkWorker::shutdown()
 {
+    m_samplingTimer->stop();
+    if (m_samplingRequestId) m_port->cancelSampleMeshPoints();
     m_pointsTimer->stop();
     if (m_pointsRequestId) m_port->cancelEngravePoints();
     m_camTimer->stop();
@@ -274,6 +279,36 @@ void MakerSdkWorker::generatePoints(quint64 requestId, quint64 revision, const Q
     m_pointsRequestId = requestId;
     m_pointsCancelled = false;
     m_pointsTimer->start();
+}
+
+void MakerSdkWorker::sampleMeshPoints(quint64 requestId, quint64 revision, const QJsonObject &request)
+{
+    if (m_samplingRequestId) {
+        finish(requestId, "sampleMeshPoints", PortResult::failure("busy", QStringLiteral("已有表面采样任务正在运行")));
+        return;
+    }
+    const auto result = m_port->startSampleMeshPoints(revision, request);
+    if (!result.ok) { finish(requestId, "sampleMeshPoints", result); return; }
+    m_samplingRequestId = requestId;
+    m_samplingTimer->start();
+}
+
+void MakerSdkWorker::cancelSampling()
+{
+    if (m_samplingRequestId) m_port->cancelSampleMeshPoints();
+}
+
+void MakerSdkWorker::pollSampling()
+{
+    auto result = m_port->pollSampleMeshPoints();
+    const auto state = result.payload.value("state").toString();
+    if (result.ok && (state == "running" || state == "queued")) return;
+    m_samplingTimer->stop();
+    const auto request = std::exchange(m_samplingRequestId, 0);
+    if (result.ok && state != "succeeded")
+        result = PortResult::failure(state, result.payload.value("error").toString(state));
+    // A cancellation may arrive after commit; the successful mutation still belongs in history.
+    finish(request, "sampleMeshPoints", result);
 }
 
 void MakerSdkWorker::cancelPoints()

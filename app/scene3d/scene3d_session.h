@@ -47,6 +47,8 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(QVariantList selectedModelRotation READ selectedModelRotation NOTIFY selectedTransformChanged)
     Q_PROPERTY(QVariantList selectedModelCenter READ selectedModelCenter NOTIFY selectedTransformChanged)
     Q_PROPERTY(bool hasPoints READ hasPoints NOTIFY sceneChanged)
+    Q_PROPERTY(bool canSampleMesh READ canSampleMesh NOTIFY previewChanged)
+    Q_PROPERTY(qreal targetSpacing READ targetSpacing WRITE setTargetSpacing NOTIFY previewChanged)
     Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureLayoutAudit READ furnitureLayoutAudit NOTIFY sceneChanged)
@@ -93,6 +95,9 @@ public:
     QVariantList selectedModelRotation() const;
     QVariantList selectedModelCenter() const;
     bool hasPoints() const;
+    bool canSampleMesh() const;
+    qreal targetSpacing() const { return m_targetSpacing; }
+    void setTargetSpacing(qreal value);
     bool hasFurniture() const { return !furnitureParams().isEmpty(); }
     QVariantMap furnitureParams() const;
     QVariantMap furnitureLayoutAudit() const;
@@ -179,6 +184,8 @@ private:
     QJsonObject pointSetup() const;
     void synchronizePointSetup();
     bool applyPointSetup(const QJsonObject &bounds, qreal margin);
+    bool startMeshSampling();
+    void continueSamplePreview();
     void synchronizeSurface();
     void rebuildSurfaceArtworks();
     void applyMovePreview(QVector<SceneNode> &nodes) const;
@@ -208,6 +215,11 @@ private:
     QVariantList m_materialSize{60., 40., 80.};
     QJsonObject m_materialBounds{{"min", QJsonArray{-30,-20,0}}, {"max", QJsonArray{30,20,80}}};
     bool m_generateAfterSetup = false;
+    quint64 m_samplingRequest = 0, m_sampledRevision = 0;
+    QString m_samplingRoot, m_sampledNode;
+    bool m_continueSampling = false;
+    QHash<QString, QJsonObject> m_samplingDrafts;
+    qreal m_targetSpacing = 1;
     qreal m_margin = 1, m_pointProgress = 1, m_sliceHeight = 80;
     bool m_sliceEnabled = false;
     QTimer m_playTimer;
