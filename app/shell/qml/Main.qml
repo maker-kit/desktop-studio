@@ -544,7 +544,7 @@ ApplicationWindow {
         function onInlineTextEditRequested(id) { Qt.callLater(function() { inlineEditor.begin(id) }) }
         function onDarkModeChanged() { Theme.dark = app.darkMode }
         function onSelectedObjectChanged() {
-            if (app.selectedObjectId && !window.restoringContext)
+            if (app.selectedObjectId && !window.restoringContext && !window.tableLayout)
                 window.inspectorTab = "edit"
         }
     }
@@ -1087,7 +1087,15 @@ ApplicationWindow {
                                         text: modelData.label
                                         selected: app.scene3d.viewMode === modelData.mode
                                         compact: true
-                                        onClicked: { app.scene3d.viewMode = modelData.mode; sceneViewport.fit() }
+                                        onClicked: {
+                                            app.scene3d.viewMode = modelData.mode
+                                            window.inspectorTab = modelData.mode === "layout" ? "process" : "edit"
+                                            if (modelData.mode === "layout" && !app.scene3d.selectedLayoutObjectId) {
+                                                const top = app.project.sceneObjects.find(function(object) { return object.extensions?.derivedFrom === "furniture-part" && object.extensions?.furnitureRole === "top" })
+                                                if (top) app.scene3d.selectLayoutObject(top.id)
+                                            }
+                                            sceneViewport.fit()
+                                        }
                                     }
                                 }
                                 ActionButton { visible: window.show3dViewport; text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
@@ -1168,7 +1176,7 @@ ApplicationWindow {
                                 z: 2
                                 Accessible.name: "毫米工作区画布"
                                 onMaterialMoveCommitted: function(index, dxMm, dyMm) { app.layout.moveMaterial(index, dxMm, dyMm) }
-                                onObjectSelected: function(objectId) { app.selectSceneObject(objectId); if (window.tableLayout) app.scene3d.selectLayoutObject(objectId); if (objectId) window.inspectorTab = "edit" }
+                                onObjectSelected: function(objectId) { app.selectSceneObject(objectId); if (window.tableLayout) app.scene3d.selectLayoutObject(objectId); if (objectId && !window.tableLayout) window.inspectorTab = "edit" }
                                 onObjectMoveCommitted: function(objectId, dxMm, dyMm) { app.moveSceneObject(objectId, dxMm, dyMm) }
                                 onObjectTransformCommitted: function(objectId, transform) { app.setSceneObjectTransform(objectId, transform) }
                                 onTextEditRequested: function(objectId) { inlineEditor.begin(objectId) }
@@ -1348,6 +1356,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             controller: app
+                            editable: window.editingEnabled
+                            layoutGeometry: window.tableLayout ? canvas.selectionGeometry : ({})
                             onEditRequested: window.inspectorTab = "edit"
                             onExportPlanRequested: engravePlanDialog.open()
                         }

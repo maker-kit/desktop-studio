@@ -7,7 +7,16 @@ import Cavo.Studio
 ColumnLayout {
     id: root
     required property AppController controller
+    required property bool editable
+    property var layoutGeometry: ({})
     readonly property var session: controller.scene3d
+    readonly property var layoutObject: controller.project.sceneObjects.find(function(object) { return object.id === session.selectedLayoutObjectId }) || ({})
+    readonly property var layoutPosition: {
+        const t = layoutObject.transform
+        if (!t || t.length !== 6 || layoutGeometry.objectId !== layoutObject.id) return []
+        return [t[0] * layoutGeometry.localX + t[2] * layoutGeometry.localY + t[4],
+                t[1] * layoutGeometry.localX + t[3] * layoutGeometry.localY + t[5]]
+    }
     readonly property bool ready: session.previewState === "ready"
     readonly property bool generating: session.previewState === "generating"
     signal editRequested()
@@ -35,6 +44,53 @@ ColumnLayout {
             Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
             Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "五块板件的名义轮廓已生成，可切换到排版查看。18 mm 材料工艺与真实设备加工尚未验证。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            ColumnLayout {
+                visible: root.session.hasFurniture && root.session.viewMode === "layout"
+                Layout.fillWidth: true
+                spacing: 10
+                Text { Layout.fillWidth: true; text: (root.layoutObject.name || "选择板件") + " · 位置 mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; wrapMode: Text.WordWrap }
+                Repeater {
+                    model: ["X", "Y"]
+                    RowLayout {
+                        id: placement
+                        required property int index
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Text { text: placement.modelData; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.preferredWidth: 20 }
+                        StudioField {
+                            id: positionField
+                            objectName: "furnitureLayout" + placement.modelData
+                            contextController: root.controller
+                            property string editId: ""
+                            property string editRoot: ""
+                            property double editRevision: 0
+                            property bool pendingEdit: false
+                            Layout.fillWidth: true
+                            enabled: root.editable && root.layoutPosition.length === 2
+                            text: root.layoutPosition.length === 2 ? String(root.layoutPosition[placement.index]) : ""
+                            validator: DoubleValidator { locale: "C" }
+                            onActiveFocusChanged: if (activeFocus) {
+                                editId = root.layoutObject.id || ""
+                                editRoot = root.controller.project.projectRoot
+                                editRevision = root.controller.project.revision
+                                pendingEdit = false
+                            }
+                            onTextEdited: pendingEdit = true
+                            onEditingFinished: {
+                                if (!editContextCurrent) return
+                                if (pendingEdit && enabled && acceptableInput && editId === root.layoutObject.id
+                                        && editRoot === root.controller.project.projectRoot && editRevision === root.controller.project.revision) {
+                                    const delta = Number(text) - root.layoutPosition[placement.index]
+                                    if (delta !== 0) root.controller.moveSceneObject(editId, placement.index === 0 ? delta : 0, placement.index === 1 ? delta : 0)
+                                }
+                                pendingEdit = false
+                                text = Qt.binding(function() { return root.layoutPosition.length === 2 ? String(root.layoutPosition[placement.index]) : "" })
+                            }
+                        }
+                    }
+                }
+                Text { Layout.fillWidth: true; text: "板材左上角原点 · mm。可点选并拖动板件；边界与间距诊断尚未接入。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            }
             Text { visible: root.session.hasPoints; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
             Text { visible: root.session.hasPoints; text: "边缘留距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             StudioField {
@@ -62,6 +118,8 @@ ColumnLayout {
                 }
             }
             Text {
+                objectName: "pointPreviewAvailability"
+                visible: !root.session.hasFurniture || root.session.hasPoints
                 Layout.fillWidth: true
                 text: root.session.hasPoints ? root.ready ? "全部点已通过材料边界检查" : "生成预览时检查全部点与材料留距。"
                     : "当前内容是三角网格，需要先导入内雕点集。"
