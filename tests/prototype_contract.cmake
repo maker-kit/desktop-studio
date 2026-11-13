@@ -26,16 +26,20 @@ endfunction()
 # These are the approved v3.1 shell constants shared by the HTML baseline and Qt.
 assert_contains("${PROTOTYPE}" "grid-template-columns:64px 244px minmax(0,1fr) 236px" "prototype workspace columns")
 assert_contains("${PROTOTYPE}" ".cv-head{height:44px;min-height:44px" "prototype 44px top bar")
-assert_contains("${PROTOTYPE}" ".cv-canvas{padding:14px 13px 12px}" "prototype canvas padding")
 
 assert_contains("${MAIN_QML}" "height: 44" "Qt 44px top bar")
 assert_contains("${MAIN_QML}" "Layout.preferredWidth: 64" "Qt primary rail width")
 assert_contains("${MAIN_QML}" "Layout.preferredWidth: visible ? 244 : 0" "Qt secondary panel width")
 assert_contains("${MAIN_QML}" "Layout.preferredWidth: 236" "Qt inspector width")
-assert_contains("${MAIN_QML}" "anchors.leftMargin: 13" "Qt canvas left padding")
-assert_contains("${MAIN_QML}" "anchors.rightMargin: 13" "Qt canvas right padding")
-assert_contains("${MAIN_QML}" "anchors.topMargin: 14" "Qt canvas top padding")
-assert_contains("${MAIN_QML}" "anchors.bottomMargin: 12" "Qt canvas bottom padding")
+
+# The approved 2026-11-13 viewport correction supersedes the outer canvas padding.
+assert_contains("${PROTOTYPE}" ".cv-ruler-top{left:20px;right:0;top:0;" "prototype ruler at viewport top")
+assert_contains("${PROTOTYPE}" ".cv-ruler-left{left:0;top:20px;bottom:0;" "prototype ruler at viewport left")
+assert_contains("${MAIN_QML}" "objectName: \"workspaceHorizontalRuler\"" "Qt horizontal viewport ruler")
+assert_contains("${MAIN_QML}" "objectName: \"workspaceVerticalRuler\"" "Qt vertical viewport ruler")
+assert_contains("${MAIN_QML}" "objectName: \"canvasToolsOverlay\"" "Qt floating canvas tools")
+assert_contains("${MAIN_QML}" "anchors.fill: canvas" "Qt tools overlay follows the inner canvas")
+assert_contains("${MAIN_QML}" "anchors.horizontalCenter: parent.horizontalCenter" "Qt floating controls centered")
 
 assert_contains("${THEME_QML}" "dark ? \"#17191E\" : \"#F1F3F6\"" "Qt background token")
 assert_contains("${THEME_QML}" "dark ? \"#23262D\" : \"#FFFFFF\"" "Qt surface token")

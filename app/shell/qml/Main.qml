@@ -579,16 +579,24 @@ ApplicationWindow {
                 text: "cavo"
                 implicitWidth: 68
                 implicitHeight: 34
+                font.family: Theme.fontFamily
+                font.pixelSize: 21
+                font.weight: 750
+                font.letterSpacing: -1.6
                 hoverEnabled: true
                 onClicked: window.page = "home"
-                contentItem: Text {
-                    text: logoButton.text
-                    color: Theme.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 21
-                    font.weight: 750
-                    font.letterSpacing: -1.6
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: Item {
+                    implicitWidth: wordmark.implicitWidth
+                    implicitHeight: wordmark.implicitHeight
+                    Row {
+                        id: wordmark
+                        objectName: "brandWordmark"
+                        anchors.centerIn: parent
+                        spacing: 3
+                        Text { text: "ca"; color: Theme.text; font: logoButton.font }
+                        Text { objectName: "brandAccentLetter"; text: "v"; color: Theme.accent; font: logoButton.font }
+                        Text { text: "o"; color: Theme.text; font: logoButton.font }
+                    }
                 }
                 background: Rectangle {
                     radius: 8
