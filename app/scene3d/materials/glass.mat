@@ -9,6 +9,7 @@ material {
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        material.baseColor = materialParams.color;
+        material.baseColor = float4(materialParams.color.rgb * materialParams.color.a,
+                materialParams.color.a);
     }
 }
