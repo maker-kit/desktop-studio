@@ -177,6 +177,7 @@ signals:
     void meshRequested(quint64 requestId, quint64 revision, const QString &hash);
     void pointsRequested(quint64 requestId, quint64 revision, const QString &hash);
     void camRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
+    void camCancelRequested();
     void exportRequested(quint64 requestId, const QString &destination);
     void importRequested(quint64 requestId, const QString &archive, const QString &root);
 

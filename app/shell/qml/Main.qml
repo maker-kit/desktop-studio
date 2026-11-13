@@ -24,16 +24,18 @@ ApplicationWindow {
     onPageChanged: if (page !== "workspace") {
         app.agent.invalidateImagePicker()
         app.scene3d.playing = false
+        app.process.playing = false
     }
     property bool restoringContext: false
     property bool exitConfirmed: false
     onClosing: function(event) { event.accepted = exitConfirmed || app.requestExit() }
 
     function rememberContext() {
+        app.process.playing = false
         app.viewState = { secondaryPanel: secondaryPanel, inspectorTab: inspectorTab,
             photoVisible: referencePhotoVisible, proportional: canvas.proportionalScaling,
             artworkY: artworkScroll.contentItem.contentY, agentY: agentScroll.contentItem.contentY,
-            sceneInspector: sceneInspector.viewState() }
+            sceneInspector: sceneInspector.viewState(), sceneProcess: sceneProcessInspector.viewState() }
     }
     function restoreContext() {
         const state = app.viewState
@@ -47,6 +49,7 @@ ApplicationWindow {
             artworkScroll.contentItem.contentY = state.artworkY || 0
             agentScroll.contentItem.contentY = state.agentY || 0
             sceneInspector.restoreViewState(state.sceneInspector || {})
+            sceneProcessInspector.restoreViewState(state.sceneProcess || {})
             restoringContext = false
         })
     }
@@ -367,6 +370,7 @@ ApplicationWindow {
         property double editGeneration: -1
         property double editRevision: 0
         property string editPlanHash: ""
+        property bool routerPlan: false
         title: "导出预览计划"
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
@@ -375,9 +379,13 @@ ApplicationWindow {
             editGeneration = app.activationGeneration
             editRoot = app.project.projectRoot
             editRevision = app.scene3d.revision
-            editPlanHash = app.scene3d.pointPlan.planHash || ""
+            routerPlan = app.process.plan.process === "router2.5d"
+            editPlanHash = (routerPlan ? app.process.plan.planHash : app.scene3d.pointPlan.planHash) || ""
         }
-        onAccepted: if (editGeneration === app.activationGeneration) app.scene3d.exportPointPlan(app.localPath(selectedFile),editRoot,editRevision,editPlanHash)
+        onAccepted: if (editGeneration === app.activationGeneration) {
+            if (routerPlan) app.exportFurniturePlan(app.localPath(selectedFile),editRoot,editRevision,editPlanHash)
+            else app.scene3d.exportPointPlan(app.localPath(selectedFile),editRoot,editRevision,editPlanHash)
+        }
     }
 
     FolderDialog {
@@ -1146,6 +1154,34 @@ ApplicationWindow {
                                 onTextEditRequested: function(objectId) { inlineEditor.begin(objectId) }
                             }
 
+                            Item {
+                                visible: window.tableLayout && app.process.state === "ready" && app.process.plan.process === "router2.5d"
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.bottom: parent.bottom
+                                anchors.bottomMargin: 20
+                                width: Math.min(parent.width - 64, 480)
+                                height: routerPlayback.implicitHeight
+                                z: 4
+                                Rectangle { anchors.fill: parent; anchors.margins: -10; color: Theme.surface; radius: 8; border.color: Theme.border }
+                                ColumnLayout {
+                                    id: routerPlayback
+                                    anchors.fill: parent
+                                    spacing: 4
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        ActionButton { objectName: "routerPlay"; text: app.process.playing ? "暂停" : "播放"; compact: true; onClicked: app.process.playing = !app.process.playing }
+                                        Slider { objectName: "routerProgress"; Layout.fillWidth: true; from: 0; to: 1; value: app.process.previewProgress; onMoved: { app.process.playing = false; app.process.previewProgress = value } Accessible.name: "整板刀路预览位置" }
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "软件顺序预览 · " + (app.process.routerPass.passNumber || 0) + "/" + (app.process.routerPass.passCount || 0)
+                                            + " · 深度 " + Number(app.process.routerPass.depthMm || 0).toFixed(1) + " mm"
+                                            + (app.process.routerPass.tabLimited ? " · 连接桥限深 " + Number(app.process.routerPass.tabTopDepthMm).toFixed(1) + " mm" : "")
+                                        color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+
                             InlineTextEditor {
                                 id: inlineEditor
                                 visible: window.editing2d && inlineEditor.editing
@@ -1367,6 +1403,7 @@ ApplicationWindow {
                             }
                         }
                         SceneProcessInspector {
+                            id: sceneProcessInspector
                             visible: window.has3dScene && !window.surfaceEditing && window.inspectorTab === "process"
                             Layout.fillWidth: true
                             Layout.fillHeight: true

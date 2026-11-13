@@ -2,10 +2,18 @@
 
 #include <QFile>
 #include <QJsonArray>
+#include <QtMath>
 
 namespace cavo::process {
 
-ProcessSession::ProcessSession(QObject *parent) : QObject(parent) {}
+ProcessSession::ProcessSession(QObject *parent) : QObject(parent)
+{
+    m_playTimer.setInterval(50);
+    connect(&m_playTimer, &QTimer::timeout, this, [this] {
+        setPreviewProgress(qMin(1., m_previewProgress + .01));
+        if (m_previewProgress >= 1) setPlaying(false);
+    });
+}
 QString ProcessSession::state() const { return m_state; }
 QString ProcessSession::statusLabel() const { return m_statusLabel; }
 QString ProcessSession::planId() const { return m_planId; }
@@ -26,6 +34,7 @@ QVariantList ProcessSession::previewRasterRows() const { return m_previewRasterR
 
 void ProcessSession::requestGenerate()
 {
+    clearRouterPlayback();
     m_state = QStringLiteral("generating");
     m_statusLabel = QStringLiteral("正在请求 maker-sdk 生成 CAM");
     emit stateChanged();
@@ -36,6 +45,7 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
                                QString validation, QString jobPath, QString jobMime,
                                qint64 jobSizeBytes, QJsonObject preview, QJsonObject plan)
 {
+    clearRouterPlayback();
     if (!m_jobPath.isEmpty() && m_jobPath != jobPath)
         QFile::remove(m_jobPath);
     m_state = QStringLiteral("ready");
@@ -51,12 +61,20 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
     m_previewSegments = preview.value(QStringLiteral("segments")).toArray().toVariantList();
     m_previewRasterRows = preview.value(QStringLiteral("rasterRows")).toArray().toVariantList();
     m_plan = std::move(plan);
+    m_routerPasses = preview.value("routerPasses").toArray().toVariantList();
+    m_previewProgress = 1;
+    if (m_plan.value("process") == "router2.5d") {
+        m_statusLabel = QStringLiteral("整板刀路预览已就绪 · 仅软件几何预览");
+        rebuildRouterSegments();
+    }
     if (m_plan.contains("surfaceBinding")) m_statusLabel = QStringLiteral("上表面雕刻预览已就绪 · 仅软件模拟");
+    emit previewProgressChanged();
     emit stateChanged();
 }
 
 void ProcessSession::invalidate(const QString &reason)
 {
+    clearRouterPlayback();
     if (!m_jobPath.isEmpty())
         QFile::remove(m_jobPath);
     m_jobPath.clear();
@@ -77,6 +95,7 @@ void ProcessSession::invalidate(const QString &reason)
 
 void ProcessSession::setUnavailable(const QString &reason)
 {
+    clearRouterPlayback();
     m_state = QStringLiteral("unavailable");
     m_statusLabel = reason;
     m_planId.clear();
@@ -92,6 +111,59 @@ void ProcessSession::setUnavailable(const QString &reason)
     m_previewRasterRows.clear();
     m_plan = {};
     emit stateChanged();
+}
+
+void ProcessSession::clearRouterPlayback()
+{
+    m_playTimer.stop();
+    m_routerPasses.clear();
+    m_previewProgress = 1;
+    emit previewProgressChanged();
+}
+
+void ProcessSession::setPreviewProgress(qreal value)
+{
+    if (m_state != "ready" || m_routerPasses.isEmpty() || !qIsFinite(value)) return;
+    value = qBound(0., value, 1.);
+    if (value == m_previewProgress) return;
+    m_previewProgress = value;
+    rebuildRouterSegments();
+    emit previewProgressChanged();
+    emit stateChanged();
+}
+
+void ProcessSession::setPlaying(bool value)
+{
+    if (value == playing() || (value && (m_state != "ready" || m_routerPasses.isEmpty()))) return;
+    if (value) {
+        if (m_previewProgress >= 1) setPreviewProgress(0);
+        m_playTimer.start();
+    } else m_playTimer.stop();
+    emit previewProgressChanged();
+}
+
+QVariantMap ProcessSession::routerPass() const
+{
+    if (m_routerPasses.isEmpty()) return {};
+    const auto index = qMin(qsizetype(m_previewProgress * m_routerPasses.size()), m_routerPasses.size()-1);
+    auto result = m_routerPasses[index].toMap();
+    result.insert("passNumber", index + 1);
+    result.insert("passCount", m_routerPasses.size());
+    return result;
+}
+
+void ProcessSession::rebuildRouterSegments()
+{
+    m_previewSegments.clear();
+    const auto completed = m_previewProgress * m_routerPasses.size();
+    for (qsizetype index = 0; index < m_routerPasses.size() && index < completed; ++index) {
+        const auto pass = m_routerPasses[index].toMap();
+        const auto path = pass.value("path").toList();
+        const auto fraction = qMin(1., completed - index);
+        for (qsizetype point = 1; point < path.size() && point <= fraction*(path.size()-1); ++point)
+            m_previewSegments.append(QVariantMap{{"from", path[point-1]}, {"to", path[point]},
+                {"motion", "work"}, {"depthMm", pass.value("depthMm")}});
+    }
 }
 
 } // namespace cavo::process

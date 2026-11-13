@@ -31,7 +31,14 @@ ColumnLayout {
                 t[1] * layoutGeometry.localX + t[3] * layoutGeometry.localY + t[5]]
     }
     readonly property bool ready: session.previewState === "ready"
-    readonly property bool generating: session.previewState === "generating"
+    readonly property bool routerReady: session.hasFurniture && controller.process.state === "ready" && controller.process.plan.process === "router2.5d"
+    readonly property bool routerGenerating: session.hasFurniture && controller.process.state === "generating"
+    readonly property bool generating: session.previewState === "generating" || routerGenerating
+    property bool routerAttempted: false
+    property real routerTool: 6
+    property real routerStep: 3
+    function viewState() { return {tool: routerTool, step: routerStep, attempted: routerAttempted} }
+    function restoreViewState(state) { routerTool = state.tool || 6; routerStep = state.step || 3; routerAttempted = !!state.attempted }
     signal editRequested()
     signal exportPlanRequested()
     spacing: 0
@@ -56,7 +63,7 @@ ColumnLayout {
             Text { visible: root.session.hasPoints || root.session.canSampleMesh; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
             Text { visible: root.session.hasPoints || root.session.canSampleMesh; Layout.fillWidth: true; text: root.session.canSampleMesh ? "材料参数为采样草稿，生成候选点后随工程保存。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
-            Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "五块板件的名义轮廓已生成，可切换到排版查看。18 mm 材料工艺与真实设备加工尚未验证。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "孔槽 → 零件外轮廓 · 先内部，后外部。整板刀路仅供软件几何预览。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             ColumnLayout {
                 visible: root.session.hasFurniture && root.session.viewMode === "layout"
                 Layout.fillWidth: true
@@ -103,6 +110,55 @@ ColumnLayout {
                     }
                 }
                 Text { Layout.fillWidth: true; text: "板材左上角原点 · mm。可点选并拖动板件。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                ColumnLayout {
+                    visible: root.session.hasFurniture && root.session.viewMode === "layout"
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text { text: "加工参数"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+                    Text { Layout.fillWidth: true; text: (root.layoutAudit.sheetBoundsMm ? "板材 · " + (root.layoutAudit.sheetBoundsMm.max[0] - root.layoutAudit.sheetBoundsMm.min[0]) + " × " + (root.layoutAudit.sheetBoundsMm.max[1] - root.layoutAudit.sheetBoundsMm.min[1]) + " × " : "板厚 ") + root.session.furnitureParams.materialThicknessMm + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 10
+                        Repeater {
+                            model: ["铣刀直径 · mm", "每层深度 · mm"]
+                            ColumnLayout {
+                                id: routerFieldRow
+                                required property int index
+                                required property string modelData
+                                Layout.fillWidth: true
+                                Text { text: routerFieldRow.modelData; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                StudioField {
+                                    objectName: routerFieldRow.index === 0 ? "routerToolDiameter" : "routerStepDown"
+                                    contextController: root.controller
+                                    property string editRoot: ""
+                                    property double editRevision: 0
+                                    property bool pendingEdit: false
+                                    Layout.fillWidth: true
+                                    enabled: root.editable && !root.routerReady && !root.routerGenerating
+                                    text: String(routerFieldRow.index === 0 ? root.routerTool : root.routerStep)
+                                    validator: DoubleValidator { bottom: 1; top: routerFieldRow.index === 0 ? 8 : 5; locale: "C" }
+                                    onActiveFocusChanged: if (activeFocus) {
+                                        editRoot = root.controller.project.projectRoot
+                                        editRevision = root.session.revision
+                                        pendingEdit = false
+                                    }
+                                    onTextEdited: pendingEdit = true
+                                    onEditingFinished: {
+                                        if (!editContextCurrent) return
+                                        if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision) {
+                                            if (routerFieldRow.index === 0) root.routerTool = Number(text)
+                                            else root.routerStep = Number(text)
+                                        }
+                                        pendingEdit = false
+                                        text = Qt.binding(function() { return String(routerFieldRow.index === 0 ? root.routerTool : root.routerStep) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text { objectName: "routerPreviewStatus"; visible: root.routerAttempted || root.routerReady || root.routerGenerating || root.controller.process.stale; Layout.fillWidth: true; text: root.routerReady ? "整板软件几何预览 · 尚未绑定设备" : root.routerGenerating ? "正在生成整板刀路…" : root.controller.process.statusLabel; color: root.routerReady ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                }
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
@@ -225,7 +281,7 @@ ColumnLayout {
         Layout.margins: 14
         ActionButton {
             objectName: "engraveReturnEdit"
-            visible: root.session.previewLocked
+            visible: !root.session.hasFurniture && root.session.previewLocked
             text: root.generating ? "取消生成" : "返回编辑"
             iconName: "arrow-left"
             Layout.fillWidth: true
@@ -233,7 +289,7 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "generateEngravePreview"
-            visible: !root.session.previewLocked
+            visible: !root.session.hasFurniture && !root.session.previewLocked
             text: "生成内雕预览"
             iconName: "scan-line"
             accent: true
@@ -242,15 +298,33 @@ ColumnLayout {
             onClicked: root.session.generatePointPreview()
         }
         ActionButton {
+            objectName: "routerReturnEdit"
+            visible: root.session.hasFurniture && (root.routerReady || root.routerGenerating)
+            text: root.routerGenerating ? "取消生成" : "返回编辑"
+            iconName: "arrow-left"
+            Layout.fillWidth: true
+            onClicked: root.controller.cancelFurniturePreview()
+        }
+        ActionButton {
             objectName: "exportEngravePlan"
-            visible: root.ready
+            visible: root.ready || root.routerReady
             text: "导出预览计划"
             iconName: "scan-line"
-            hoverTip: "计划引用源工程的点资产，仅供软件预览。"
+            hoverTip: root.routerReady ? "导出整板软件几何计划，不能下发设备。" : "计划引用源工程的点资产，仅供软件预览。"
             accent: true
             Layout.fillWidth: true
             enabled: !root.controller.project.busy
             onClicked: root.exportPlanRequested()
+        }
+        ActionButton {
+            objectName: "generateRouterPreview"
+            visible: root.session.hasFurniture && root.session.viewMode === "layout" && !root.routerReady && !root.routerGenerating
+            text: "生成切割预览"
+            iconName: "scan-line"
+            accent: true
+            Layout.fillWidth: true
+            enabled: root.editable && !!root.layoutAudit.schemaVersion && root.layoutIssues.length === 0
+            onClicked: { root.routerAttempted = true; root.controller.generateFurniturePreview(root.routerTool, root.routerStep) }
         }
         BusyIndicator { visible: root.generating; running: visible; Layout.alignment: Qt.AlignHCenter; implicitWidth: 28; implicitHeight: 28 }
     }

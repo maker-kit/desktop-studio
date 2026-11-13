@@ -492,6 +492,7 @@ PortResult MakerSdkAdapter::readReader(maker_reader *reader, QByteArray &output,
 
 PortResult MakerSdkAdapter::takePreview(QJsonObject &payload)
 {
+    if (payload.value("plan").toObject().value("process") == "router2.5d") return takeRouterPreview(payload);
     QByteArray bytes;
     const auto read = readTaskReader(m_taskTakePreviewReader, bytes, 64LL * 1024 * 1024);
     if (!read.ok)

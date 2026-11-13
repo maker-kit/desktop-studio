@@ -65,6 +65,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
             emit pointsReady(requestId, revision, hash, points, message);
         });
     connect(this, &ProjectSession::camRequested, m_worker, &MakerSdkWorker::generateCam);
+    connect(this, &ProjectSession::camCancelRequested, m_worker, &MakerSdkWorker::cancelCam);
     connect(this, &ProjectSession::exportRequested, m_worker, &MakerSdkWorker::exportArchive);
     connect(this, &ProjectSession::importRequested, m_worker, &MakerSdkWorker::importArchive);
     connect(m_worker, &MakerSdkWorker::operationFinished,

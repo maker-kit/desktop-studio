@@ -52,6 +52,7 @@ bool AppController::activateContext(ProjectContext *ctx)
     if (m_current) {
         m_current->agent.invalidateImagePicker();
         m_current->scene3d.setPlaying(false);
+        m_current->process.setPlaying(false);
         m_current->scene3d.cancelNodeMove();
     }
     ctx->agent.invalidateImagePicker();
@@ -114,6 +115,7 @@ bool AppController::confirmProjectClose(const QString &choice)
 void AppController::finishClose(ProjectContext *ctx)
 {
     ctx->agent.invalidateImagePicker(); ctx->scene3d.setPlaying(false);
+    ctx->process.setPlaying(false);
     m_closeTarget.clear(); m_closeAfterSave = false;
     emit closeRequestChanged(); emit projectCloseCompleted();
     if (m_exiting) { QTimer::singleShot(0, this, &AppController::nextExitConfirmation); return; }

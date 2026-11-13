@@ -81,6 +81,10 @@ public:
     Q_INVOKABLE void cancelActivation();
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
+    Q_INVOKABLE bool generateFurniturePreview(qreal toolDiameter, qreal stepDown);
+    Q_INVOKABLE void cancelFurniturePreview();
+    Q_INVOKABLE bool exportFurniturePlan(const QString &destination, const QString &sourceRoot,
+                                         qulonglong revision, const QString &planHash);
     Q_INVOKABLE void beginProcessEdit();
     Q_INVOKABLE bool createProject(const QString &name, const QString &parentDirectory);
     Q_INVOKABLE void openProjectArchive(const QUrl &source);

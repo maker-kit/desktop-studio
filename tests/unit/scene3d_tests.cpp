@@ -127,6 +127,7 @@ private slots:
     void furnitureRegenerationPreservesBindings();
     void furnitureViewsRemainSeparateFromProject();
     void furnitureAuditTracksEditsHistoryAndReopen();
+    void routerPlanUsesFrozenAuditWithoutDeviceJob();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void nodeMoveUsesAuthorHierarchyAndOneTransaction();
     void centerPointModelUsesMaterialAndPreservesTransform();
@@ -607,6 +608,69 @@ void Scene3dTests::surfaceTextAndImageShareProjectAndBinding()
     QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
     for (const auto &node : scene.renderNodes()) if (node.furnitureRole == "top") scene.selectNode(node.id);
     QVERIFY(scene.beginSurfaceEdit()); QCOMPARE(scene.surfaceObjects(), objects); QCOMPARE(scene.surfaceContext().value("id"), id);
+}
+
+void Scene3dTests::routerPlanUsesFrozenAuditWithoutDeviceJob()
+{
+    QTemporaryDir dir; const auto root = dir.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root); QVERIFY2(result.ok, qPrintable(result.message));
+    auto revision = result.payload.value("revision").toInteger();
+    QJsonObject params{{"toolDiameterMm",6}, {"stockThicknessMm",18}, {"stepDownMm",3},
+        {"stockAllowanceMm",0}, {"insideCornerRelief","dogbone"},
+        {"tabs",QJsonObject{{"widthMm",8}, {"heightMm",5}, {"countPerOuterContour",4}}}};
+    QJsonObject context{{"furnitureLayoutId","furniture-single-sheet-table"}, {"router",params}};
+    const auto before = sdk.snapshot().payload;
+    auto poll = [&] {
+        for (int i = 0; i < 1000; ++i) {
+            auto next = sdk.pollCam(); const auto state = next.payload.value("state").toString();
+            if (!next.ok || (state != "running" && state != "queued")) return next;
+            QTest::qWait(5);
+        }
+        return PortResult::failure("timeout", "Router did not finish");
+    };
+    auto invalid = context; invalid.insert("surfaceBindingId","conflicting-surface");
+    QVERIFY(!sdk.startCam(revision,invalid).ok);
+    invalid = context; invalid.insert("jobOutputPath",dir.filePath("forbidden.gcode"));
+    QVERIFY(!sdk.startCam(revision,invalid).ok);
+    QVERIFY2(sdk.startCam(revision,context).ok, "start virtual router");
+    result = poll(); QVERIFY2(result.ok, qPrintable(result.message));
+    QCOMPARE(result.payload.value("state").toString(), QString("succeeded"));
+    QVERIFY(!result.payload.contains("jobPath")); QVERIFY(!QFile::exists(dir.filePath("forbidden.gcode")));
+    const auto plan = result.payload.value("plan").toObject();
+    QCOMPARE(plan.value("schemaVersion").toInt(),3); QCOMPARE(plan.value("process").toString(),QString("router2.5d"));
+    QCOMPARE(plan.value("validation").toString(),QString("virtual-geometry-only"));
+    QCOMPARE(plan.value("physicalMachine"),QJsonValue(false));
+    QCOMPARE(sdk.snapshot().payload,before);
+    const auto passes = result.payload.value("preview").toObject().value("routerPasses").toArray();
+    QVERIFY(!passes.isEmpty()); bool limited15=false,limited18=false;
+    for (const auto &value : passes) {
+        const auto pass = value.toObject();
+        if (pass.value("kind") != "router-profile-outside") continue;
+        if (pass.value("depthMm").toDouble() > 13) {
+            QCOMPARE(pass.value("tabLimited"),QJsonValue(true)); QCOMPARE(pass.value("tabTopDepthMm").toDouble(),13.);
+            limited15 |= pass.value("depthMm").toDouble() == 15;
+            limited18 |= pass.value("depthMm").toDouble() == 18;
+        }
+    }
+    QVERIFY(limited15 && limited18);
+    QVERIFY(sdk.startCam(revision,context).ok);
+    const auto auditBefore = before.value("scene").toObject().value("layers");
+    result = sdk.applyCommands(revision, {{"edits",QJsonArray{QJsonObject{{"kind","translateObjects"},
+        {"ids",QJsonArray{"furniture-single-sheet-table-layout-top"}}, {"dxMm",-50}, {"dyMm",0}}}}});
+    QVERIFY2(result.ok,qPrintable(result.message)); revision = result.payload.value("revision").toInteger();
+    result = poll(); QVERIFY(!result.ok || result.payload.value("state") != "succeeded");
+    result = sdk.applyCommands(revision,{{"action","undoRefresh"}}); QVERIFY(result.ok);
+    revision = result.payload.value("revision").toInteger();
+    QCOMPARE(snapshotScene(sdk).value("layers"),auditBefore);
+    QVERIFY(sdk.startCam(revision,context).ok); QVERIFY(sdk.cancelCam().ok);
+    result = poll(); QVERIFY(!result.ok || result.payload.value("state") != "succeeded");
+    params.insert("stockThicknessMm",19); context.insert("router",params);
+    result = sdk.startCam(revision,context);
+    if (result.ok) result = poll();
+    QVERIFY(!result.ok || result.payload.value("state") != "succeeded");
+    QCOMPARE(sdk.snapshot().payload.value("revision").toInteger(), revision);
 }
 
 void Scene3dTests::surfaceCamFreezesBindingAndRejectsStale()

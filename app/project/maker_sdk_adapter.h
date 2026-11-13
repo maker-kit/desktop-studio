@@ -100,6 +100,11 @@ private:
     bool recordCheckpoint(PortResult &result, const QString &kind);
     PortResult jsonResult(maker_status status, maker_buffer &buffer);
     PortResult takePreview(QJsonObject &payload);
+    PortResult freezeRouterRequest(std::uint64_t revision, const QJsonObject &context,
+                                   QJsonObject &request, QJsonObject &frozen);
+    PortResult validateRouterPlan(const QJsonObject &plan, const QJsonObject &poll,
+                                  const QJsonObject &current);
+    PortResult takeRouterPreview(QJsonObject &payload);
     PortResult readTaskReader(TaskTakeReaderFn takeReader, QByteArray &output,
                               qint64 maximumBytes);
     PortResult readReader(maker_reader *reader, QByteArray &output, qint64 maximumBytes);

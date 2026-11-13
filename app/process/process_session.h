@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QVariantList>
+#include <QTimer>
 
 namespace cavo::process {
 
@@ -23,6 +24,9 @@ class ProcessSession final : public QObject {
     Q_PROPERTY(QVariantList previewSegments READ previewSegments NOTIFY stateChanged)
     Q_PROPERTY(QVariantList previewRasterRows READ previewRasterRows NOTIFY stateChanged)
     Q_PROPERTY(QVariantMap plan READ plan NOTIFY stateChanged)
+    Q_PROPERTY(qreal previewProgress READ previewProgress WRITE setPreviewProgress NOTIFY previewProgressChanged)
+    Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY previewProgressChanged)
+    Q_PROPERTY(QVariantMap routerPass READ routerPass NOTIFY previewProgressChanged)
 
 public:
     explicit ProcessSession(QObject *parent = nullptr);
@@ -41,6 +45,11 @@ public:
     [[nodiscard]] QVariantList previewSegments() const;
     [[nodiscard]] QVariantList previewRasterRows() const;
     QVariantMap plan() const { return m_plan.toVariantMap(); }
+    qreal previewProgress() const { return m_previewProgress; }
+    void setPreviewProgress(qreal value);
+    bool playing() const { return m_playTimer.isActive(); }
+    void setPlaying(bool value);
+    QVariantMap routerPass() const;
 
     Q_INVOKABLE void requestGenerate();
     void markReady(QString planId, QString artifactHash, bool physicalMachine, QString validation,
@@ -52,8 +61,11 @@ public:
 signals:
     void generationRequested();
     void stateChanged();
+    void previewProgressChanged();
 
 private:
+    void rebuildRouterSegments();
+    void clearRouterPlayback();
     QString m_state = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("等待 maker-sdk 与锁定布局");
     QString m_planId;
@@ -64,6 +76,9 @@ private:
     QVariantList m_previewSegments;
     QVariantList m_previewRasterRows;
     QJsonObject m_plan;
+    QVariantList m_routerPasses;
+    qreal m_previewProgress = 1;
+    QTimer m_playTimer;
     qint64 m_jobSizeBytes = 0;
     bool m_physicalMachine = false;
 };

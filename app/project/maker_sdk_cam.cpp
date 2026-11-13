@@ -12,7 +12,10 @@ PortResult MakerSdkAdapter::startCam(std::uint64_t revision, const QJsonObject &
         return PortResult::failure(QStringLiteral("no_project"), QStringLiteral("尚未打开 maker-sdk 工程"));
     if (m_task)
         return PortResult::failure(QStringLiteral("busy"), QStringLiteral("已有 CAM 任务正在运行"));
-    const auto profileId = context.value(QStringLiteral("profileId")).toString(QStringLiteral("cavo-virtual-c-v1"));
+    const bool router = context.contains("furnitureLayoutId");
+    if (router && context.contains("surfaceBindingId"))
+        return PortResult::failure("invalid_argument", QStringLiteral("整板与表面加工范围不能混用"));
+    const auto profileId = context.value(QStringLiteral("profileId")).toString(router ? "cavo-virtual-router-v1" : "cavo-virtual-c-v1");
     const auto profileVersion = context.value(QStringLiteral("profileVersion")).toString(QStringLiteral("1"));
     QJsonObject request{{QStringLiteral("schemaVersion"), 1},
                         {QStringLiteral("sourceRevision"), static_cast<qint64>(revision)},
@@ -20,6 +23,10 @@ PortResult MakerSdkAdapter::startCam(std::uint64_t revision, const QJsonObject &
                                                                        {QStringLiteral("version"), profileVersion}}},
                         {QStringLiteral("toleranceMm"), context.value(QStringLiteral("toleranceMm")).toDouble(0.05)}};
     QJsonObject frozen = request;
+    if (router) {
+        const auto result = freezeRouterRequest(revision, context, request, frozen);
+        if (!result.ok) return result;
+    }
     if (context.contains("surfaceBindingId")) {
         const auto capability = m_capabilities.value("scene3d").toObject().value("surfaceBindings").toObject().value("surfacePlan").toObject();
         if (!supportsSurfacePlan(capability))
@@ -73,7 +80,11 @@ PortResult MakerSdkAdapter::pollCam()
             return PortResult::failure("stale", QStringLiteral("源工程已变化，请重新生成加工预览"));
         const auto binding = m_camRequest.value("surfaceBinding");
         const bool surface = binding.isObject();
-        if (plan.payload.value("schemaVersion").toInt() != (surface ? 2 : 1)
+        const bool router = m_camRequest.contains("furnitureLayoutId");
+        if (router) {
+            const auto validation = validateRouterPlan(plan.payload, result.payload, current.payload);
+            if (!validation.ok) return validation;
+        } else if (plan.payload.value("schemaVersion").toInt() != (surface ? 2 : 1)
             || plan.payload.value("sourceRevision") != m_camRequest.value("sourceRevision")
             || plan.payload.value("machineProfile") != m_camRequest.value("machineProfile")
             || plan.payload.value("surfaceBinding") != binding
@@ -89,8 +100,10 @@ PortResult MakerSdkAdapter::pollCam()
         result.payload[QStringLiteral("planId")] = result.payload.value(QStringLiteral("planHash"));
         const auto preview = takePreview(result.payload);
         if (!preview.ok) return preview;
-        const auto job = takeJobArtifact(m_taskPath, result.payload);
-        if (!job.ok) return job;
+        if (!router) {
+            const auto job = takeJobArtifact(m_taskPath, result.payload);
+            if (!job.ok) return job;
+        }
     }
     return result;
 }

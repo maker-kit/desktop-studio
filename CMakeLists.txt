@@ -81,6 +81,7 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller_context.cpp
     app/shell/app_controller_tabs.cpp
     app/shell/app_controller_workflows.cpp
+    app/shell/app_controller_router.cpp
     app/shell/app_controller_artwork.cpp
     app/shell/app_controller.h
     app/shell/runtime_configuration.h
@@ -94,6 +95,7 @@ set(CAVO_APP_SOURCES
     app/project/engrave_preview.cpp
     app/project/maker_sdk_engrave.cpp
     app/project/maker_sdk_cam.cpp
+    app/project/maker_sdk_router.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_furniture.cpp
     app/scene3d/scene_transform.cpp
