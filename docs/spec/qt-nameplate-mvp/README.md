@@ -280,9 +280,9 @@ PNG 沿现有 `ProjectSession::importImage` / SDK 图片资产路径进入工程
 
 重开内部实例从公共资产读取接口恢复源，可继续编辑；保存保留对象 id、层/顺序、名称、transform、output、laser、adjustments、边框设计和无关 extensions。已缩放图片沿对象当前物理宽高保存，源 bounds/DPI 保持独立；SDK 按新内容重算边框派生哈希。root/revision/源 hash 冲突拒绝保存，未知 link、source MIME 或 renderer 版本只读保留已有 PNG 显示/软件 CAM。此链尚无 QML 工具入口：首页手绘卡片、绘图工具栏、原始笔迹重开入口及移动布局均待用户批准原型，场景 4 尚不能由用户完整体验。
 
-针对性 `cavo-ink-tests` 增补源精确往返、同 DPI 像素一致、重开笔画历史、未知版本及非法数据不改变输出元数据，结果 10 passed、0 failed、0 skipped（含 init/cleanup）。`cavo-ink-project-tests` 使用真实 SDK，覆盖源/PNG 四种新增与复用组合、一次撤销和完整 redo、源资产随历史增减、无变化保存、新建重复对象、保存重开继续编辑、物理宽高与对象元数据保留、源/revision 冲突、导入失败回滚，以及未知 codec/link/MIME/renderer 的只读保存与同源虚拟 raster CAM，结果 13 passed、0 failed、0 skipped。应用构建成功，未新增依赖或改变 Qt 许可边界；均使用三项离屏软件环境，无可见窗口或截图。
+针对性 `cavo-ink-tests` 增补源精确往返、同 DPI 像素一致、重开笔画历史、未知版本及非法数据不改变输出元数据，结果 10 passed、0 failed、0 skipped（含 init/cleanup）。`cavo-ink-project-tests` 使用真实 SDK，覆盖源/PNG 四种新增与复用组合、一次撤销和完整 redo、源资产随历史增减、无变化保存、新建重复对象、保存重开继续编辑、物理宽高与对象元数据保留、源/revision 冲突、导入失败回滚与会话 revision/历史同步，以及未知 codec/link/MIME/renderer 的只读保存与同源虚拟 raster CAM，结果 14 passed、0 failed、0 skipped。应用构建成功，未新增依赖或改变 Qt 许可边界；均使用三项离屏软件环境，无可见窗口或截图。
 
-本轮共享历史接缝回归另发现待 SDK 修复项，源消费暂不标整体验收完成：`assetObjectHistoryAcrossCheckpoints` 的 image/font/两种首次 schema 升级共四行，在最后撤销最早 GLB checkpoint 时被严格 snapshot 匹配拒绝；`failedAssetObjectCreationSynchronizesSession` 通过。用本轮改动前的宿主历史实现独立链接当前 SDK `bc95bca`（SHA `ea89d2f108e5e7786feb4e5ebc548140f90801981b013c26c53311225d11419d`），同样复现四行失败。checkpoint 后与最后 undo 前的原始 manifest 完全一致，scene 唯一差异为旧范例 `cavoFurnitureLayout` 审计扩展数值由整数变浮点（如 `20`→`20.0`）；Qt JSON 语义比较相等，但 SDK 严格快照仍拒绝。已报总架构协调 SDK owner；不放松匹配、不删除扩展、不跳过旧用例。未重跑无关场景/GPU 矩阵或操作用户应用进程。
+本轮共享历史接缝曾发现旧范例家具审计的整数/浮点表示变化（如 `20`→`20.0`）导致最早 GLB checkpoint 严格匹配失败，改动前宿主基线也可复现。SDK owner 在 `c72ac0c` 修复派生写入点：重算的 typed 审计未变化时保留原始 layer extension，真正几何变化仍重算并校验；不放松 checkpoint 匹配，也不增加 Desktop 数值归一化、扩展丢弃或例库补偿。当前正式 release SHA 为 `453dc87dc8130d1d9d25576fb33a751ffcf9d54c1c1b56dafbdb41c54dcaf0eb`，已重新配置构建并写入 `build/runtime-manifest.txt`。应用侧复验 `assetObjectHistoryAcrossCheckpoints` 四行及 `failedAssetObjectCreationSynchronizesSession`，结果 7 passed、0 failed；手绘工程链使用同一正式 release 的上述 14 项也全部通过，内部源消费接缝已闭合。未重跑无关场景/GPU 矩阵或操作用户应用进程，最终工具界面与真实手写笔体验仍待接线和用户验收。
 
 ## 5. 照片定位与多铭牌布局
 

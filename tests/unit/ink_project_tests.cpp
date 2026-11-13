@@ -78,6 +78,7 @@ private slots:
     void editableInstanceSaveReopen();
     void replacementPreservesObject();
     void conflictsAndImportRollback();
+    void failedStoreSynchronizesSession();
     void unknownSourcesRemainReadOnly_data();
     void unknownSourcesRemainReadOnly();
 };
@@ -236,6 +237,22 @@ void InkProjectTests::conflictsAndImportRollback()
     result = sdk.storeInkDrawing(revision - 1, request(objects(sdk)[0].toObject()), source(Qt::blue), png(Qt::blue)); QVERIFY(!result.ok);
     QCOMPARE(sdk.snapshot().payload, before);
     result = sdk.applyCommands(revision, {{"action", "undoRefresh"}}); QVERIFY(result.ok); QCOMPARE(sdk.snapshot().payload.value("scene"), initial);
+}
+
+void InkProjectTests::failedStoreSynchronizesSession()
+{
+    QTemporaryDir dir; ProjectSession project(std::make_unique<MakerSdkAdapter>(library));
+    InkProjectSession ink(&project);
+    QVERIFY(project.createProject(dir.filePath("project"))); QTRY_VERIFY(settled(project));
+    const auto revision = project.revision(); QSignalSpy stored(&project, &ProjectSession::inkStored);
+    QVERIFY(project.storeInkDrawing(revision, request(), source(), source()));
+    QTRY_VERIFY(settled(project)); QCOMPARE(stored.size(), 1); QVERIFY(!stored[0][1].toBool());
+    QCOMPARE(project.revision(), revision + 2);
+    QVERIFY(project.sceneObjects().isEmpty()); QVERIFY(!project.canUndo()); QVERIFY(!project.canRedo());
+    QVERIFY(ink.create(bounds, 254)); *ink.drawing() = drawing();
+    QVERIFY(ink.save()); QTRY_VERIFY(settled(project) && !ink.busy());
+    QVERIFY(ink.editable()); QCOMPARE(project.sceneObjects().size(), 1); QVERIFY(project.canUndo());
+    project.undo(); QTRY_VERIFY(settled(project)); QVERIFY(project.sceneObjects().isEmpty()); QVERIFY(!project.canUndo());
 }
 
 void InkProjectTests::unknownSourcesRemainReadOnly_data()
