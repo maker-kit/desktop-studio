@@ -117,6 +117,8 @@ set(CAVO_APP_SOURCES
     app/process/process_session.h
     app/canvas/batch_canvas.cpp
     app/canvas/batch_canvas.h
+    app/canvas/ink_drawing.cpp
+    app/canvas/ink_drawing.h
     app/canvas/inline_text_input.cpp
     app/canvas/inline_text_layout.cpp
     app/canvas/inline_text_input.h

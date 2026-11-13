@@ -1,3 +1,14 @@
+qt_add_executable(cavo-ink-tests
+    unit/ink_drawing_tests.cpp
+    ../app/canvas/ink_drawing.cpp
+    ../app/canvas/ink_drawing.h
+)
+target_include_directories(cavo-ink-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(cavo-ink-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+add_test(NAME cavo-ink-tests COMMAND cavo-ink-tests)
+set_tests_properties(cavo-ink-tests PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
+
 qt_add_executable(cavo-unit-tests
     unit/session_tests.cpp
     ../app/shell/app_controller.cpp

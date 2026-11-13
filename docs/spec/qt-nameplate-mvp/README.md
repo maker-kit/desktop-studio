@@ -266,6 +266,18 @@ SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条�
 
 本轮结果：`cavo-scene3d-tests` 为 38 passed、0 failed、0 skipped；新增字体失败分支后仅重跑对应方法为 3 passed、0 failed（含 init/cleanup）。多工程的两个历史用例为 4 passed、0 failed；实际 AppController 原生检查点隔离的加载来源复核为 3 passed、0 failed。dyld 日志确认 adapter 与 AppController 均实际加载 `/Users/qy/code/my-github/xt-line/maker-kit/maker-sdk/target/release/libmaker_sdk.dylib`，其 SHA 与重新配置后的 `build/runtime-manifest.txt` 一致，源码 revision 为 `fdbe293e4b5531bb802759915e604bac362441f4`。应用构建成功。仍使用三项离屏软件环境，不重复无关 UI/封面/IoT 检查，未改 SDK 业务代码或新增依赖，继承的其他 owner 修改未混入本轮。
 
+### 4.5 手绘输入与透明 PNG 核心
+
+2026-11-13 按总架构连续交付指令先实现无界面核心，入口与界面等待手绘原型确认。`app/canvas/ink_drawing.{h,cpp}` 接受笔画的局部毫米坐标、颜色、笔宽、压感和橡皮擦；Qt pointer 接缝接受鼠标、手写笔和触摸事件，由宿主传入现有二维视口的 item→mm 变换。无压感设备按满压处理，同一笔画只消费发起设备及 pointer ID，其他指针不串写，触摸取消不形成笔画。真实笔硬件及视口工具模式尚未接入或验收，不把合成事件检查说成硬件完成。
+
+源笔画及未完成笔画保留在独立核心实例的内存中，支持笔画撤销/重做、取消、清空后撤销和新分支清除 redo；预览可渲染进行中的笔画，导出须先结束笔画。清空确认由后续已确认界面调用既有确认机制。透明底、颜色与橡皮擦使用 Qt 现有绘图能力；同一半透明笔画重叠部分只填充一次。PNG 按显式 boundsMm 和 DPI 生成，不从屏幕像素截图或限制输出清晰度，保留 DPI 元数据并原子保存。输出拒绝非法数值、超大尺寸或分配失败，不写坏已有目标。
+
+PNG 沿现有 `ProjectSession::importImage` / SDK 图片资产路径进入工程，物理宽高独立于 DPI；不新增笔迹工程 schema。真实 SDK 探针已验证生成透明 PNG→标准图片对象/内容寻址资产→保存→删除临时源 PNG→重开→同源虚拟 raster CAM/预览，计划显式 `physicalMachine:false / virtual-runtime-only`，没有设备执行。核心与测试仅使用既有 Qt Core/Gui/Test，无新依赖，沿用既有许可结论。
+
+保留可继续编辑的笔迹源是既有用户确认目标；目前仅在核心实例内存中保留，跨重启的源笔迹持久化及其与派生 PNG 的关联契约尚待对齐，不能把图片保存当作该目标完成。当前也没有新增首页手绘卡片、绘图工具栏、原始笔迹重开入口或移动端布局，场景 4 尚不能由用户完整体验。
+
+针对性 `cavo-ink-tests` 覆盖压感/物理坐标与双输出分辨率、透明度、橡皮擦、历史/取消、Qt 鼠标/笔/触摸接缝、PNG 重读/DPI及无效输出；结果 8 passed、0 failed、0 skipped（含 init/cleanup）。上述真实 SDK 软件链路另以临时探针验证，不重跑历史、IoT、封面等无关检查；全程使用三项离屏软件环境，无可见窗口或截图。
+
 ## 5. 照片定位与多铭牌布局
 
 照片参考至少包含：
