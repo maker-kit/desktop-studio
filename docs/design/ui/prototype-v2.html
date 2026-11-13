@@ -478,6 +478,101 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-workspace{flex:1;height:auto;min-height:0;overflow:auto;overscroll-behavior:contain}
     #cavo-design .cv-inspector,#cavo-design .g3-inspector,#cavo-design .a3-inspector{min-height:0;overflow:hidden}
     @media(max-width:700px){#cavo-design .cv-v2-community{padding:24px 16px}}
+#cavo-design .dx{--dx-ink:var(--cv-ink);--dx-muted:var(--cv-muted);--dx-panel:var(--cv-panel);--dx-soft:var(--cv-soft);--dx-line:var(--cv-line);--dx-accent:var(--cv-blue);--dx-tint:var(--cv-blue-soft);--dx-button:var(--cv-button);--dx-on:var(--cv-button-ink);--dx-good:var(--cv-good);height:100%;min-height:0;min-width:0;color:var(--dx-ink);font-size:13px;line-height:1.5}
+#cavo-design .dx *{box-sizing:border-box}
+#cavo-design .dx svg{width:20px;height:20px;flex-shrink:0}
+#cavo-design .dx h1,#cavo-design .dx h2,#cavo-design .dx p{margin:0}
+#cavo-design .dx h1{font-size:18px;font-weight:600}
+#cavo-design .dx h2{font-size:25px;font-weight:600;letter-spacing:-.6px}
+#cavo-design .dx button{min-height:44px;border-radius:9px;font-size:13px;gap:8px;cursor:pointer}
+#cavo-design .dx button:disabled{cursor:default;opacity:.5}
+#cavo-design .dx .dx-primary{background:var(--dx-button);color:var(--dx-on);padding:10px 14px;white-space:nowrap}
+#cavo-design .dx .dx-secondary{background:var(--dx-soft);color:var(--dx-ink);padding:10px 14px}
+#cavo-design .dx-shell{height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--dx-panel)}
+#cavo-design .dx-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 24px;border-bottom:1px solid var(--dx-line);flex-shrink:0}
+#cavo-design .dx-header small{color:var(--dx-muted);font-size:11px}
+#cavo-design .dx-body{display:flex;flex:1;min-height:0;overflow:hidden}
+#cavo-design .dx-list{width:270px;flex-shrink:0;overflow:auto;padding:12px;border-right:1px solid var(--dx-line);overscroll-behavior:contain}
+#cavo-design .dx-group-title{font-size:12px;color:var(--dx-muted);display:flex;justify-content:space-between;padding:8px 10px}
+#cavo-design .dx-saved{margin-top:24px}
+#cavo-design .dx .dx-device-row{width:100%;display:flex;align-items:center;justify-content:flex-start;padding:16px 10px;border-radius:10px;text-align:left;gap:12px;background:transparent;color:var(--dx-ink)}
+#cavo-design .dx .dx-device-row[aria-pressed=true]{background:var(--dx-tint);color:var(--dx-ink)}
+#cavo-design .dx-device-row>svg{margin-left:auto;width:15px;color:var(--dx-muted)}
+#cavo-design .dx-machine-icon{width:44px;height:44px;flex-shrink:0;display:grid;place-items:center;background:var(--dx-soft);border-radius:12px;color:var(--dx-accent)}
+#cavo-design .dx-row-copy{display:grid;gap:2px;min-width:0}
+#cavo-design .dx-row-copy strong{font-size:14px;font-weight:600}
+#cavo-design .dx-row-copy small{font-size:11px;color:var(--dx-muted)}
+#cavo-design .dx-row-status{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--dx-muted)}
+#cavo-design .dx-dot{width:6px;height:6px;border-radius:50%;background:var(--dx-good);display:inline-block;flex-shrink:0}
+#cavo-design .dx-offline{background:var(--dx-muted)}
+#cavo-design .dx-main{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain}
+#cavo-design .dx-detail,#cavo-design .dx-flow{padding:28px;max-width:720px;margin:auto}
+#cavo-design .dx-detail-top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}
+#cavo-design .dx-eyebrow{display:block;font-size:11px;color:var(--dx-muted);margin-bottom:8px}
+#cavo-design .dx-detail-copy>p{margin:5px 0 10px;color:var(--dx-muted)}
+#cavo-design .dx-state{display:flex;align-items:center;gap:7px;font-size:12px}
+#cavo-design .dx-machine-art{width:150px;height:110px;position:relative;flex-shrink:0;perspective:240px}
+#cavo-design .dx-machine-lid{position:absolute;left:12px;right:12px;top:4px;height:37px;border:2px solid var(--dx-accent);background:var(--dx-tint);transform:skewX(-13deg);border-radius:7px 7px 2px 2px}
+#cavo-design .dx-machine-bed{position:absolute;left:7px;right:7px;top:47px;height:43px;border:2px solid var(--dx-line);border-radius:5px;background:repeating-linear-gradient(90deg,var(--dx-panel) 0 9px,var(--dx-line) 10px 11px);transform:rotateX(35deg);display:grid;place-items:center}
+#cavo-design .dx-machine-bed span{font-size:9px;letter-spacing:2px;background:var(--dx-panel);padding:3px;color:var(--dx-muted)}
+#cavo-design .dx-machine-base{position:absolute;left:4px;right:4px;top:87px;height:16px;border-radius:3px 3px 8px 8px;border:1px solid var(--dx-line);background:var(--dx-soft)}
+#cavo-design .dx-current{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dx-accent);margin:16px 0}
+#cavo-design .dx-current svg{width:15px}
+#cavo-design .dx-facts{display:grid;grid-template-columns:1fr 1fr;gap:22px 16px;margin:25px 0;padding:24px 0;border-top:1px solid var(--dx-line);border-bottom:1px solid var(--dx-line)}
+#cavo-design .dx-facts div{min-width:0}#cavo-design .dx-facts dt{font-size:11px;color:var(--dx-muted);margin-bottom:4px}#cavo-design .dx-facts dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+#cavo-design .dx-section-title{font-size:12px;font-weight:600;margin-bottom:10px}
+#cavo-design .dx-chips{display:flex;flex-wrap:wrap;gap:7px}
+#cavo-design .dx-chips span{padding:5px 9px;background:var(--dx-soft);border-radius:6px;font-size:11px}
+#cavo-design .dx-job{margin-top:26px;padding-top:22px;border-top:1px solid var(--dx-line)}
+#cavo-design .dx-job>strong{font-size:15px;font-weight:500}
+#cavo-design .dx-job>p,#cavo-design .dx-detail-actions>p{font-size:11px;color:var(--dx-muted);margin-top:5px}
+#cavo-design .dx progress{display:block;width:100%;height:7px;margin:12px 0;accent-color:var(--dx-accent)}
+#cavo-design .dx-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+#cavo-design .dx-detail-actions{margin-top:26px}
+#cavo-design .dx-connected{display:flex;align-items:center;gap:7px;color:var(--dx-good);font-size:12px}
+#cavo-design .dx-footnote{color:var(--dx-muted);font-size:10px;margin-top:20px;line-height:1.7}
+#cavo-design .dx-list>.dx-footnote{padding:0 10px}
+#cavo-design .dx-description{color:var(--dx-muted);font-size:13px;line-height:1.8;margin:10px 0 25px}
+#cavo-design .dx .dx-method{width:100%;display:flex;justify-content:flex-start;text-align:left;gap:14px;padding:18px 14px;border:1px solid var(--dx-line);border-radius:12px;margin-top:10px;background:var(--dx-panel)}
+#cavo-design .dx .dx-method-primary{background:var(--dx-tint);border-color:transparent}
+#cavo-design .dx-method>svg:first-child{width:26px;height:26px;color:var(--dx-accent)}
+#cavo-design .dx-method>svg:last-child{width:16px;margin-left:auto;color:var(--dx-muted)}
+#cavo-design .dx-method span{display:grid;gap:3px}#cavo-design .dx-method strong{font-size:14px;font-weight:500}#cavo-design .dx-method small{font-size:11px;color:var(--dx-muted)}
+#cavo-design .dx-upcoming{display:flex;justify-content:space-between;padding:18px 14px;color:var(--dx-muted);font-size:12px}
+#cavo-design .dx-upcoming small{font-size:10px}
+#cavo-design .dx-scan-window{height:240px;max-width:340px;margin:24px auto;background:var(--dx-soft);border-radius:18px;position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:9px;color:var(--dx-muted)}
+#cavo-design .dx-scan-window>svg{width:46px;height:46px;color:var(--dx-accent)}
+#cavo-design .dx-scan-window small{font-size:11px}
+#cavo-design .dx-scan-corners{position:absolute;inset:25px;border:2px dashed var(--dx-accent);border-radius:12px;opacity:.5}
+#cavo-design .dx-notice{font-size:12px;color:var(--dx-accent);background:var(--dx-tint);padding:12px;border-radius:8px;margin:16px 0}
+#cavo-design .dx-error{font-size:12px;line-height:1.7;color:var(--dx-ink);border-left:3px solid var(--dx-accent);padding:8px 12px;background:var(--dx-soft);margin-top:15px}
+#cavo-design .dx-demo-options{margin-top:25px;color:var(--dx-muted);font-size:11px}
+#cavo-design .dx-code-form{display:grid;gap:10px;margin-top:25px}
+#cavo-design .dx-code-form label{font-size:12px;font-weight:600}
+#cavo-design .dx-code-form input{height:48px;min-width:0;width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid var(--dx-line);border-radius:9px;background:var(--dx-soft);color:var(--dx-ink)}
+#cavo-design .dx-code-form small{color:var(--dx-muted);font-size:11px}
+#cavo-design .dx-verify{display:grid;justify-items:center;gap:9px;padding:28px;border:1px solid var(--dx-line);border-radius:16px;margin:22px 0}
+#cavo-design .dx-verify>svg{width:42px;height:42px;color:var(--dx-accent)}
+#cavo-design .dx-verify strong{font-size:20px}#cavo-design .dx-verify span,#cavo-design .dx-verify small{font-size:12px;color:var(--dx-muted)}
+#cavo-design .dx-verify code{background:var(--dx-soft);padding:7px 12px;border-radius:6px;font:13px ui-monospace,monospace;letter-spacing:1px}
+#cavo-design .dx-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#cavo-design .dx[data-layout=mobile] .dx-header{padding:16px;gap:8px}
+#cavo-design .dx[data-layout=mobile] .dx-header>div{margin-right:auto}
+#cavo-design .dx[data-layout=mobile] .dx-list{width:100%;border:0;padding:10px}
+#cavo-design .dx[data-layout=mobile] .dx-main{width:100%}
+#cavo-design .dx[data-layout=mobile] .dx-detail,#cavo-design .dx[data-layout=mobile] .dx-flow{padding:22px 18px}
+#cavo-design .dx[data-layout=mobile] .dx-machine-art{width:110px;transform:scale(.85);transform-origin:right center}
+#cavo-design .dx[data-layout=mobile] .dx-back{width:36px;min-width:36px;padding:0}
+#cavo-design .dx[data-layout=mobile] .dx-header h1{font-size:15px}
+#cavo-design .dx[data-layout=mobile] .dx-header small{font-size:10px}
+#cavo-design .dx[data-layout=mobile] .dx-row-status{font-size:11px}
+@media(max-width:900px){#cavo-design .dx[data-layout=wide] .dx-list{width:238px}#cavo-design .dx[data-layout=wide] .dx-detail,#cavo-design .dx[data-layout=wide] .dx-flow{padding:22px}#cavo-design .dx[data-layout=wide] .dx-machine-art{width:105px;transform:scale(.85);transform-origin:right center}}
+
+#cavo-design #cv-device-overlay{align-items:center;justify-content:center;padding:28px}
+#cavo-design #cv-device-dialog{width:min(960px,100%);height:min(720px,100%);padding:0;overflow:hidden;position:relative}
+#cavo-design #cv-device-close{position:absolute;right:12px;top:17px;z-index:2;width:36px;padding:0}
+#cavo-design #cv-device-experience .dx-header{padding-right:62px}
+
   </style>
   <div class="cv-app">
     <header class="cv-head">
@@ -492,7 +587,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       </div>
     </header>
     <section class="cv-home" id="cv-home" aria-label="Cavo 首页">
-      <nav class="cv-home-rail" aria-label="首页导航"><button class="cursor-interaction" data-action="home" aria-label="首页" aria-keyshortcuts="Meta+Shift+H" data-rail-hint="首页   ⇧⌘H"><i data-lucide="house" aria-hidden="true"></i></button></nav>
+      <nav class="cv-home-rail" aria-label="首页导航"><button class="cursor-interaction" data-action="home" aria-label="首页" aria-keyshortcuts="Meta+Shift+H" data-rail-hint="首页   ⇧⌘H"><i data-lucide="house" aria-hidden="true"></i></button><button type="button" data-action="device" aria-label="设备" data-rail-hint="设备"><i data-lucide="printer" aria-hidden="true"></i></button></nav>
       <main class="cv-home-content">
         <div class="cv-home-top-actions"><div class="cv-home-actions"><button class="cursor-interaction" data-action="new-project"><i data-lucide="plus" aria-hidden="true"></i>新建作品</button><button class="cursor-interaction" data-action="import-project"><i data-lucide="folder-open" aria-hidden="true"></i>打开工程</button></div></div>
         <div class="cv-home-hero"><h1 class="cv-greeting" aria-label="hi maker"><span aria-hidden="true"><span class="cv-greeting-hi">hi </span><span class="cv-greeting-m">m</span><span class="cv-greeting-a">a</span><span class="cv-greeting-k">k</span><span class="cv-greeting-e">e</span><span class="cv-greeting-r">r</span></span></h1><p class="cv-home-question">今天想做点儿什么？</p></div>
@@ -793,10 +888,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     <div id="cv-context-menu" class="cv-context-menu" role="menu" aria-label="画布操作" hidden></div>
     <div id="cv-device-overlay" class="cv-device-overlay" hidden>
       <section id="cv-device-dialog" class="cv-device-dialog" role="dialog" aria-modal="true" aria-labelledby="cv-device-title">
-        <header><h2 id="cv-device-title">设备管理</h2><button class="cursor-interaction" id="cv-device-close" aria-label="关闭设备管理"><i data-lucide="x" aria-hidden="true"></i></button></header>
-        <div class="cv-device-entry"><i data-lucide="printer" aria-hidden="true"></i><div><strong>设备 A</strong><small>状态：已连接 · 当前加工设备</small></div></div>
-        <dl><dt>设备类型</dt><dd>模拟激光雕刻设备</dd><dt>工作范围</dt><dd>400 × 400 mm</dd><dt>设备能力</dt><dd>底板拍照 · 2D 雕刻</dd><dt>当前作业</dt><dd id="cv-device-job">空闲</dd><dt>连接来源</dt><dd>本地交互演示</dd></dl>
-        <p>列表与详情为设计示意，未连接真实设备。</p>
+        <h2 id="cv-device-title" class="cv-sr-only">设备管理</h2><button class="cursor-interaction" id="cv-device-close" aria-label="关闭设备管理"><i data-lucide="x" aria-hidden="true"></i></button>
+        <div id="cv-device-experience" class="dx" data-layout="wide"></div>
       </section>
     </div>
     <div id="cv-community-overlay" class="cv-community-overlay" hidden>
@@ -814,6 +907,66 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     (()=>{
       const root=document.getElementById('cavo-design');
       const $=s=>root.querySelector(s), $$=s=>Array.from(root.querySelectorAll(s));
+      function createDeviceExperience(host,{wide=false,desktop=false,getJob,openJob,openPhoto}){
+        const iconNodes={"QrCode":[["rect",{"width":"5","height":"5","x":"3","y":"3","rx":"1"}],["rect",{"width":"5","height":"5","x":"16","y":"3","rx":"1"}],["rect",{"width":"5","height":"5","x":"3","y":"16","rx":"1"}],["path",{"d":"M21 16h-3a2 2 0 0 0-2 2v3"}],["path",{"d":"M21 21v.01"}],["path",{"d":"M12 7v3a2 2 0 0 1-2 2H7"}],["path",{"d":"M3 12h.01"}],["path",{"d":"M12 3h.01"}],["path",{"d":"M12 16v.01"}],["path",{"d":"M16 12h1"}],["path",{"d":"M21 12v.01"}],["path",{"d":"M12 21v-1"}]],"Plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"ArrowLeft":[["path",{"d":"m12 19-7-7 7-7"}],["path",{"d":"M19 12H5"}]],"ChevronRight":[["path",{"d":"m9 18 6-6-6-6"}]],"Wifi":[["path",{"d":"M12 20h.01"}],["path",{"d":"M2 8.82a15 15 0 0 1 20 0"}],["path",{"d":"M5 12.859a10 10 0 0 1 14 0"}],["path",{"d":"M8.5 16.429a5 5 0 0 1 7 0"}]],"Printer":[["path",{"d":"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"}],["path",{"d":"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"}],["rect",{"x":"6","y":"14","width":"12","height":"8","rx":"1"}]],"Monitor":[["rect",{"width":"20","height":"14","x":"2","y":"3","rx":"2"}],["line",{"x1":"8","x2":"16","y1":"21","y2":"21"}],["line",{"x1":"12","x2":"12","y1":"17","y2":"21"}]],"Camera":[["path",{"d":"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"}],["circle",{"cx":"12","cy":"13","r":"3"}]],"Link":[["path",{"d":"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"}],["path",{"d":"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"}]],"Check":[["path",{"d":"M20 6 9 17l-5-5"}]],"X":[["path",{"d":"M18 6 6 18"}],["path",{"d":"m6 6 12 12"}]],"RefreshCw":[["path",{"d":"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"}],["path",{"d":"M21 3v5h-5"}],["path",{"d":"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"}],["path",{"d":"M8 16H3v5"}]],"TriangleAlert":[["path",{"d":"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"}],["path",{"d":"M12 9v4"}],["path",{"d":"M12 17h.01"}]],"ScanLine":[["path",{"d":"M3 7V5a2 2 0 0 1 2-2h2"}],["path",{"d":"M17 3h2a2 2 0 0 1 2 2v2"}],["path",{"d":"M21 17v2a2 2 0 0 1-2 2h-2"}],["path",{"d":"M7 21H5a2 2 0 0 1-2-2v-2"}],["path",{"d":"M7 12h10"}]]};
+        const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+iconNodes[name].map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(' ')+'></'+tag+'>').join('')+'</svg>';
+        const devices=[
+          {id:'a',name:'创作台 A',model:'Studio 400 · 样例',code:'CAVO-A104',serial:'DEMO-A104',online:true,connected:true,current:true,area:'400 × 400 mm',firmware:'1.4.2 · 示例',network:'工作室网络 · 示例',capabilities:['2D 雕刻','材料拍照']},
+          {id:'b',name:'创作台 B',model:'Studio 400 · 样例',code:'CAVO-B208',serial:'DEMO-B208',online:true,connected:false,current:false,area:'400 × 400 mm',firmware:'1.4.2 · 示例',network:'工作室网络 · 示例',capabilities:['2D 雕刻','材料拍照']},
+          {id:'c',name:'内雕工作站',model:'Glass 100 · 样例',code:'CAVO-C306',serial:'DEMO-C306',online:false,connected:false,current:false,area:'100 × 100 × 80 mm',firmware:'上次记录 1.2.0',network:'离线 · 上次记录',capabilities:['玻璃内雕']}
+        ];
+        let page='list',selected='a',message='',source='',codeValue='';
+        const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const selectedDevice=()=>devices.find(d=>d.id===selected);
+        const button=(action,label,primary=false,disabled=false)=>`<button type="button" data-dx="${action}" class="${primary?'dx-primary':'dx-secondary'}" ${disabled?'disabled':''}>${label}</button>`;
+        const notice=text=>`<div class="dx-notice" role="status">${text}</div>`;
+        function row(d){return `<button type="button" class="dx-device-row" data-dx-device="${d.id}" aria-pressed="${selected===d.id&&page==='detail'}"><span class="dx-machine-icon">${icon('Printer')}</span><span class="dx-row-copy"><strong>${d.name}</strong><small>${d.model}</small><span class="dx-row-status"><i class="dx-dot ${d.online?'':'dx-offline'}"></i>${d.online?(d.connected?'已连接':'在线 · 尚未连接'):'离线'}${d.current?' · 当前加工设备':''}</span></span>${icon('ChevronRight')}</button>`;}
+        function list(){return `<aside class="dx-list" aria-label="设备列表"><div class="dx-group-title">在线设备 <span>2</span></div>${devices.filter(d=>d.online).map(row).join('')}<div class="dx-group-title dx-saved">已保存 · 离线 <span>1</span></div>${devices.filter(d=>!d.online).map(row).join('')}<p class="dx-footnote">本地设备样例 · 连接状态不代表真实设备</p></aside>`;}
+        function detail(){
+          const d=selectedDevice();
+          return `<section class="dx-detail" aria-label="设备详情"><div class="dx-detail-top"><div class="dx-detail-copy"><span class="dx-eyebrow">设备详情</span><h2>${d.name}</h2><p>${d.model}</p><div class="dx-state"><i class="dx-dot ${d.online?'':'dx-offline'}"></i>${d.online?(d.connected?'已连接':'在线 · 尚未连接'):'设备离线'}</div></div><div class="dx-machine-art" aria-hidden="true"><div class="dx-machine-lid"></div><div class="dx-machine-bed"><span>CAVO</span></div><div class="dx-machine-base"></div></div></div>${message?notice(message):''}${d.current?'<div class="dx-current">'+icon('Check')+' 当前加工设备</div>':''}<dl class="dx-facts"><div><dt>设备编号</dt><dd>${d.serial}</dd></div><div><dt>工作范围</dt><dd>${d.area}</dd></div><div><dt>连接状态</dt><dd>${d.online?(d.connected?'已连接 · 本地演示':'在线，等待连接'):'不可连接'}</dd></div><div><dt>网络</dt><dd>${d.network}</dd></div><div><dt>固件版本</dt><dd>${d.firmware}</dd></div><div><dt>连接来源</dt><dd>${d.id==='b'&&d.connected?source+' · 示例':d.current?'既有本地演示':d.online?'在线列表样例':'已保存记录'}</dd></div></dl><div class="dx-section-title">设备能力</div><div class="dx-chips">${d.capabilities.map(c=>'<span>'+c+'</span>').join('')}</div>${d.current?'<section class="dx-job"><div class="dx-section-title">当前作业</div><strong data-dx-job-label></strong><progress data-dx-job-progress max="100" aria-label="当前设备作业进度" hidden></progress><p>与工程加工页共用同一份本地作业状态</p><div class="dx-actions">'+button('job','查看工程作业')+button('photo','材料照片')+'</div></section>':''}<div class="dx-detail-actions">${!d.online?button('offline','等待设备上线',false,true):!d.connected?button('verify','连接此设备',true):'<span class="dx-connected">'+icon('Check')+' 已连接</span>'}${!d.online?'<p>检查设备电源与网络，恢复在线后再连接。</p>':''}</div><p class="dx-footnote">设备参数与连接流程均为设计样例，不发送加工命令。</p></section>`;
+        }
+        function add(){return `<section class="dx-flow"><span class="dx-eyebrow">连接设备</span><h2>找到你的创作伙伴</h2><p class="dx-description">扫描机身或设备屏幕上的连接码，也可以输入设备码。</p><button class="dx-method dx-method-primary" type="button" data-dx="scan">${icon('QrCode')}<span><strong>扫码连接</strong><small>${desktop?'使用摄像头扫描设备连接码':'对准设备连接二维码'}</small></span>${icon('ChevronRight')}</button><button class="dx-method" type="button" data-dx="code">${icon('Link')}<span><strong>输入设备码</strong><small>没有摄像头，或暂时无法扫码</small></span>${icon('ChevronRight')}</button><button class="dx-method" type="button" data-dx="list">${icon('Wifi')}<span><strong>查看在线设备</strong><small>从在线列表核对并连接</small></span>${icon('ChevronRight')}</button><div class="dx-upcoming"><span>附近设备发现</span><small>后续支持</small></div><p class="dx-footnote">本稿不调用相机、蓝牙或网络，使用明确标识的样例体验。</p></section>`;}
+        function scan(){return `<section class="dx-flow"><span class="dx-eyebrow">扫码连接</span><h2>对准设备连接码</h2><p class="dx-description">请在设备端打开连接二维码，并核对识别到的设备。</p><div class="dx-scan-window" aria-label="相机预览示意"><div class="dx-scan-corners"></div>${icon('ScanLine')}<span>相机预览区</span><small>本稿不启用相机</small></div>${message?'<div class="dx-error" role="alert">'+message+'</div>':''}<div class="dx-actions">${button('recognize','识别示例二维码',true)}${button('code','输入设备码')}</div><details class="dx-demo-options"><summary>体验扫描异常</summary><div class="dx-actions">${button('scan-error','无法识别')}${button('no-camera','没有相机权限')}</div></details></section>`;}
+        function code(){return `<section class="dx-flow"><span class="dx-eyebrow">输入设备码</span><h2>设备码在哪里？</h2><p class="dx-description">在设备机身标签或屏幕的连接信息中查看。</p><form class="dx-code-form"><label for="dx-device-code">设备码</label><input id="dx-device-code" name="deviceCode" placeholder="例如 CAVO-B208" value="${escape(codeValue)}" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="dx-code-help${message?' dx-code-error':''}" ${message?'aria-invalid="true"':''}><small id="dx-code-help">体验样例：CAVO-B208</small>${message?'<div id="dx-code-error" class="dx-error" role="alert">'+message+'</div>':''}<button type="submit" class="dx-primary">查找设备</button></form><p class="dx-footnote">仅查询本地样例，不连接真实服务。</p></section>`;}
+        function verify(){const d=selectedDevice();return `<section class="dx-flow"><span class="dx-eyebrow">确认设备</span><h2>是这台设备吗？</h2><p class="dx-description">连接前，请对照机身名称与设备编号。</p><div class="dx-verify">${icon('Printer')}<strong>${d.name}</strong><span>${d.model}</span><code>${d.code}</code><small>${d.online?'在线':'离线'} · ${d.area}</small></div>${!d.online?notice('这台设备当前离线，请检查电源与网络。'):d.connected?notice('这台设备已经连接，无需重复添加。'):notice('确认只建立连接，不会启动加工。')}<div class="dx-actions">${button(d.connected?'detail':'connect',d.connected?'查看设备详情':'确认连接',true,!d.online)}${button('scan','重新扫码')}</div></section>`;}
+        function render(){
+          const showList=wide||page==='list';
+          host.innerHTML=`<div class="dx-shell"><header class="dx-header">${!wide&&page!=='list'?'<button type="button" class="dx-back" data-dx="back" aria-label="返回设备列表">'+icon('ArrowLeft')+'</button>':''}<div><h1>${page==='list'||wide?'2 台在线':{detail:'设备详情',add:'添加设备',scan:'扫码连接',code:'输入设备码',verify:'确认设备'}[page]}</h1><small>本地样例 · 待确认设计</small></div>${button('add',icon('Plus')+' 添加设备',true)}</header><div class="dx-body ${showList?'dx-with-list':''}">${showList?list():''}${wide||page!=='list'?'<main class="dx-main">'+({list:detail,detail,add,scan,code,verify}[page])()+'</main>':''}</div><span class="dx-sr" role="status" aria-live="polite">${message}</span></div>`;
+          refreshJob();
+        }
+        function refreshJob(){
+          const node=host.querySelector('[data-dx-job-label]');if(!node)return;
+          const job=getJob();node.textContent=job.label;
+          const bar=host.querySelector('[data-dx-job-progress]');bar.hidden=!job.active;
+          if(job.indeterminate){bar.removeAttribute('value');bar.setAttribute('aria-valuetext','正在装载');}else{bar.value=job.progress||0;bar.setAttribute('aria-valuetext',job.label);}
+        }
+        function navigate(next){message='';page=next;render();host.querySelector('.dx-main')?.scrollTo(0,0);host.querySelector('.dx-back, input, .dx-primary')?.focus({preventScroll:true});}
+        host.addEventListener('click',event=>{
+          const item=event.target.closest('[data-dx-device]');
+          if(item){selected=item.dataset.dxDevice;navigate('detail');return;}
+          const action=event.target.closest('[data-dx]')?.dataset.dx;if(!action)return;
+          if(['add','scan','code','detail','list'].includes(action)){if(action==='code')codeValue='';navigate(action);}
+          else if(action==='back')navigate('list');
+          else if(action==='recognize'){selected='b';source='扫码';navigate('verify');}
+          else if(action==='verify'){source='在线列表';navigate('verify');}
+          else if(action==='connect'){const d=selectedDevice();if(!d.online)return;d.connected=true;page='detail';message='已连接 · 本地演示。已有工程与作业不会自动切换设备。';render();}
+          else if(action==='scan-error'||action==='no-camera'){message=action==='scan-error'?'无法识别设备连接码，请调整距离后重试，或输入设备码。':'没有相机权限。可在系统设置中允许相机访问，或直接输入设备码。';render();}
+          else if(action==='job')openJob();
+          else if(action==='photo')openPhoto();
+        });
+        host.addEventListener('submit',event=>{
+          if(!event.target.matches('.dx-code-form'))return;event.preventDefault();
+          codeValue=event.target.elements.deviceCode.value.trim().toUpperCase();
+          const found=devices.find(d=>d.code===codeValue);
+          if(!found){message='没有找到这台设备，请检查设备码。';render();host.querySelector('input').focus();return;}
+          selected=found.id;source='设备码';navigate('verify');
+        });
+        host.addEventListener('keydown',event=>{if(event.key==='Escape'&&page!=='list'){event.stopPropagation();navigate('list');}});
+        render();return {render,refreshJob,show:()=>refreshJob()};
+      }
+
+      let deviceStudy=null;
       const state={dark:window.matchMedia('(prefers-color-scheme: dark)').matches,colors:{light:'cabernet',dark:'tiffany'},view:'home',menu:'ai',popup:'',selectedTool:'',project:'studio',ideaCreated:false,homePrompt:'',tab:'properties',inspectorTab:'edit',preview:false,moved:false,canRedo:false,photo:true,zoom:100,locked:true};
       const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null,assembly:null};
       const closedProjects=new Set();
@@ -975,7 +1128,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       }
       function npRender(){
         const active=npActive();root.classList.toggle('np-mode',active);$('#np-context').hidden=!active;$('#np-panel').hidden=!active;$('#np-object-editor').hidden=!(active&&state.menu==='layers'&&np.phase==='edit');$('#np-art').toggleAttribute('hidden',!active);$('#cv-original-art').toggleAttribute('hidden',active);$('#np-presets').hidden=!active;$('#np-cursor').hidden=!active;
-        $('#cv-device-job').textContent=active?({edit:'空闲',preview:'预览中',download:'正在下载作业',load:'正在装载作业',ready:'作业就绪',running:'正在加工 · '+np.progress+'%',done:'加工完成',stopped:'已停止'}[np.phase]):'空闲';
+        deviceStudy?.refreshJob();
         $('.cv-bed-caption').textContent=active?'工作区 400 × 400 mm':'400 × 400 mm';
         $('.cv-device strong').textContent=active?'模拟设备 A':'设备 A';
         if(!active){$('#cv-properties').hidden=true;$('#cv-process').hidden=false;$$('[data-action="photo"]').forEach(b=>{b.setAttribute('aria-label','显示或隐藏参考底图');b.setAttribute('data-tooltip','参考底图');b.disabled=false;});$('[data-action="preview"]').disabled=false;$('.cv-toolbar-state-label').textContent='已校准';$('.cv-toolbar-state .cv-dot').style.opacity='1';const dims=$$('.cv-inline-dimensions b');['40.0',state.moved?'28.0':'25.0','80.0','32.0','0°'].forEach((v,i)=>{if(dims[i])dims[i].textContent=v;});const compact=$$('.cv-size-compact b');['40.0 mm',(state.moved?'28.0':'25.0')+' mm','80.0 mm','32.0 mm','0°'].forEach((v,i)=>{if(compact[i])compact[i].textContent=v;});return;}
@@ -1275,7 +1428,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         add('撤销','undo-2','undo',!npActive()||npBusy()||!np.history.length,'⌘Z');add('重做','redo-2','redo',!npActive()||npBusy()||!np.future.length,'⇧⌘Z');add('适应视口','scan','fit',false,'F');
         menu.hidden=false;icons();const app=$('.cv-app').getBoundingClientRect();menu.style.left=Math.max(8,Math.min(x-app.left,app.width-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(y-app.top,app.height-menu.offsetHeight-8))+'px';menu.querySelector('button:not(:disabled)')?.focus();
       }
-      function closeDevices(){$('#cv-device-overlay').hidden=true;$('[data-action="device"]').focus();}
+      let deviceReturn=null;
+      function closeDevices(){$('#cv-device-overlay').hidden=true;deviceReturn?.focus();}
       $('#cv-device-close').addEventListener('click',closeDevices);
       $('#cv-device-overlay').addEventListener('click',e=>{if(e.target===e.currentTarget)closeDevices();});
       $('#cv-context-menu').addEventListener('keydown',e=>{
@@ -1321,7 +1475,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
           case'zoom-out':state.zoom=Math.max(80,state.zoom-10);break;
           case'fit':state.zoom=100;feedback('画布适应视口');break;
           case'object-menu':{const rect=b.getBoundingClientRect();showContext(rect.left,rect.bottom+6,b);return;}
-          case'device':closeContext();$('#cv-device-job').textContent=npActive()?({edit:'空闲',preview:'预览中',download:'正在下载作业',load:'正在装载作业',ready:'作业就绪',running:'正在加工 · '+np.progress+'%',done:'加工完成',stopped:'已停止'}[np.phase]):'空闲';$('#cv-device-overlay').hidden=false;$('#cv-device-close').focus();break;
+          case'device':closeContext();deviceReturn=b;deviceStudy?.show();$('#cv-device-overlay').hidden=false;$('#cv-device-close').focus();break;
           case'attach':feedback('图片输入入口示意');break;
         }
         render();
@@ -1369,7 +1523,10 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       root.addEventListener('keydown',e=>{
         if(!$('#cv-confirm-overlay').hidden){if(e.key==='Tab'){const items=[$('#cv-confirm-cancel'),$('#cv-confirm-accept')];e.preventDefault();items[(items.indexOf(document.activeElement)+(e.shiftKey?-1:1)+items.length)%items.length].focus();}return;}
         if(!$('#cv-community-overlay').hidden){if(e.key==='Tab'){const items=$('.cv-community-actions').hidden?[$('#cv-community-close')]:[$('#cv-community-close'),$('#cv-community-use')];e.preventDefault();items[(items.indexOf(document.activeElement)+(e.shiftKey?-1:1)+items.length)%items.length].focus();}return;}
-        if(!$('#cv-device-overlay').hidden){if(e.key==='Tab'){e.preventDefault();$('#cv-device-close').focus();}return;}
+        if(!$('#cv-device-overlay').hidden){if(e.key==='Tab'){
+          const items=Array.from($('#cv-device-dialog').querySelectorAll('button,input,select,textarea,a[href]')).filter(el=>!el.disabled&&el.getClientRects().length);
+          const first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}
+        }return;}
         const key=e.key.toLowerCase(),command=e.metaKey||e.ctrlKey;let target=null;
         if(!$('#cv-context-menu').hidden)return;
         if((e.key==='Delete'||e.key==='Backspace')&&state.view==='studio'&&npActive()&&np.phase==='edit'&&!e.target.closest('input,textarea,select,[contenteditable="true"]')){e.preventDefault();canvasCommand('delete');return;}
@@ -1709,6 +1866,10 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 
       $('.cv-app').append($('.cv-appearance'));
       root.addEventListener('cv-open-community-project',event=>{const title=event.detail.title;if(/玻璃/.test(title))g3Open();else if(/桌|榫卯/.test(title))a3Open();else openProject(/门牌/.test(title)?'door':'studio');icons();feedback('已进入对应的本地范例演示；未加载或加工真实云端工程。');});
+      deviceStudy=createDeviceExperience($('#cv-device-experience'),{wide:true,desktop:true,getJob:()=>{
+        const phase=npActive()?np.phase:'edit',labels={edit:'暂无作业',preview:'预览待确认',download:'正在下载',load:'正在装载',ready:'文件已就绪',running:'正在加工',done:'加工完成',stopped:'加工已停止'};
+        return {label:(labels[phase]||'暂无作业')+(phase==='running'?' · '+np.progress+'%':''),active:['download','load','ready','running'].includes(phase),progress:['download','load','ready'].includes(phase)?np.transfer:np.progress,indeterminate:phase==='load'};
+      },openJob:()=>{closeDevices();if(!npActive())npOpen();inspector('process');},openPhoto:()=>{closeDevices();if(!npActive())npOpen();feedback('材料照片入口 · 本地示例，不调用真实设备');}});
       render();npOpen();openMenu('shape');icons();
       if(globalThis.ResizeObserver){const observer=new ResizeObserver(drawRulers);observer.observe($('#cv-bed'));}else window.addEventListener('resize',drawRulers);
     })();
@@ -1803,6 +1964,53 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Image studies: Cleveland Museum of Art Open Access, CC0 1.0. Per-item provenance retained in embedded catalog. Resized JPEG display copies; original assets unchanged.
+-->
+
+<!-- Device UI icons: Lucide 1.8.0 bundled subset.
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 -->
 </template>
 <script>
