@@ -46,7 +46,7 @@ ColumnLayout {
         }
     }
     Text { Layout.fillWidth: true; text: "单张板材 · " + root.session.furnitureParams.sheetLengthMm + " × " + root.session.furnitureParams.sheetWidthMm + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
-    Text { Layout.fillWidth: true; text: "改尺寸会重新生成板件并清空撤销历史。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+    Text { Layout.fillWidth: true; text: "改尺寸会重新生成板件，支持撤销与重做。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
     Text { Layout.fillWidth: true; text: "名义榫卯结构，配合公差、刀具避让和承载尚未验证。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
     Text { visible: root.controller.project.furnitureDiagnostics.length > 0; Layout.fillWidth: true; text: root.controller.project.furnitureDiagnostics.join("\n"); color: Theme.warning; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
 }

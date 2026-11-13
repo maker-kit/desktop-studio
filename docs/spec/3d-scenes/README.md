@@ -6,19 +6,19 @@
 
 先贯通单板榫卯桌的三维部件与二维排版，再用同一三维视口接入玻璃内雕。右侧沿用编辑/加工，AI 沿用左侧 mako-tools，手动和 AI 共享 SDK 事务、修订、失效与保存。不开通用 CAD、装配求解或家具平台，不使用 Qt Quick 3D，不把 HTML 演示算法复制进生产。
 
-工程唯一事实是 maker-sdk 的 `.cavo v3/v4`，首次表面绑定升级到 v4，移除后不降级。三维采用 `space3d`：毫米、右手系、Z 向上，column-major 矩阵，`world = parentWorld * local`。二维仍为毫米、左上原点、Y 向下。两种视口保持各自相机/缩放；显示转换不修改工程。相机、拾取、高亮、操作柄、爆炸偏移、装配步骤属于桌面派生显示，不写回节点装配位置。拖动中暂态预览，释放提交一个带 expectedRevision 的 SDK 原子事务，取消/冲突恢复 SDK 快照。
+工程唯一事实是 maker-sdk 的 `.cavo v3/v4`，首次表面绑定升级到 v4，普通移除绑定不降级；显式撤销格式升级检查点可恢复升级前格式。三维采用 `space3d`：毫米、右手系、Z 向上，column-major 矩阵，`world = parentWorld * local`。二维仍为毫米、左上原点、Y 向下。两种视口保持各自相机/缩放；显示转换不修改工程。相机、拾取、高亮、操作柄、爆炸偏移、装配步骤属于桌面派生显示，不写回节点装配位置。拖动中暂态预览，释放提交一个带 expectedRevision 的 SDK 原子事务，取消/冲突恢复 SDK 快照。
 
 范例集中于 `example/proj`，通用加载，不按范例 ID 在 QML 或控制器分支造几何。真实工程使用原尺寸；桌子范例已由真实 SDK 生成的五件全尺寸板件替换原有 1:10 二维示意。视口从工程 canvas 和实际内容计算适应范围，消除固定 400×280 限制。
 
 ## 现有 SDK 接线
 
-基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`，typed 点集材料由 `67201b5` 引入。当前消费包含表面专用 CAM 的 SDK `c3caf35` / dylib SHA-256 `afb8390232efbdc9a8cf6583be6114cd19771a95e59bdd66f638ed40ae121767`，大小 3,512,080 字节。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，桌板表面编辑已复用既有二维工作区。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
+基础接线原使用 SDK `8109ef1d2a4cc2435c996d217bb638cdb7e8c1ef`（GLB 保存哈希问题已修复），points 与绑定使用 `c6f1b2c3f4297ec77f3681325d5f7135148a0e0e`，typed 点集材料由 `67201b5` 引入。当前消费 SDK `fdbe293e4b5531bb802759915e604bac362441f4` / dylib SHA-256 `02b51c0ae85ef3555e1b663129a8805d8e804717478f929758350d5ca5631eee`，大小 3,570,928 字节，包含表面专用 CAM 和原生事务检查点。points task 已接异步生成/取消、原生点缓存和同源播放/剖切；`space3d v1/v2/v3` 可读取且绑定/材料历史已接，桌板表面编辑已复用既有二维工作区。构建 manifest 中的 source checkout revision 仅记录配置时源码状态，不能代替预构建动态库的交付版本。
 
 | 能力 | 桌面消费方式 | 当前状态 |
 | --- | --- | --- |
 | 快照/定义/实例/层级 | `maker_project_scene` 的 space3d | 已接稳定 ID、父子层级、世界矩阵与镜像状态，右侧树选择与视口共享选中态 |
 | 节点变换/重挂 | 现有 apply：set3dNodeTransform / reparent3dNode | 已接精确作者 double 矩阵、expectedRevision 与反向历史；右侧局部位置编辑不改线性变换 |
-| GLB/受限 glTF | `maker_project_start_import_gltf` + task/reader 所有权 | 已接异步适配、导入入口与错误交互；导入无删除逆操作，成功后重置历史 |
+| GLB/受限 glTF | `maker_project_start_import_gltf` + task/reader 所有权 | 已接异步适配、导入入口与错误交互；导入通过 SDK 原生检查点支持撤销/重做，重复导入不增加历史 |
 | 几何资产 | `maker_project_open_asset_reader`，按源 revision/hash 读取 | 已解码不可变 C++ MeshAsset，按 hash 共享 CPU/GPU 网格；大几何不进 QML |
 | 保存重开 | 现有 save/HEAD/check/archive | GLB 真实 SDK 保存重开检查通过，共用工程格式 |
 
@@ -44,7 +44,7 @@
 
 整体尺寸与部件参数编辑通过 SDK 重新生成或编辑板件；二维排版是同一板件的派生布局，不把三维装配矩阵写成排版位置。边界/间距诊断及同源切割计划由 SDK 返回；未接入时禁用相应预览并显示真实原因。材厚实测、公差、刀具内角避让和承载未经验证，不输出可投产声明。
 
-当前 `maker_project_generate_furniture` 在 SDK worker 内同步执行一次事务，保留 expectedRevision 与稳定 ID；右侧整体长度/深度/高度/板厚读取 definition 中的 generator params，成功刷新同一工程。SDK 尚无完整几何逆操作，重生成会清空历史，界面明确提示。SDK 返回的诊断原样显示；超出板材是可编辑草稿诊断，不能误报为硬失败或可加工。该诊断列表仅为本次生成结果，尚未持久化；重开不冒充重新诊断。爆炸按实际世界 bounds 派生偏移，三步装配按 SDK part role 展示；均不修改作者坐标。排版使用既有 BatchCanvas 与原尺寸 canvas，选中经对象 extensions.partId 对应同一个三维节点。范例真实保存为五个 definition、六个 node、五个 layout path，共享三份内容寻址 mesh。
+当前 `maker_project_generate_furniture` 在 SDK worker 内同步执行一次事务，保留 expectedRevision 与稳定 ID；右侧整体长度/深度/高度/板厚读取 definition 中的 generator params，成功刷新同一工程。重生成已接 SDK 原生事务检查点，支持撤销/重做并与普通编辑共享历史。SDK 返回的诊断原样显示；超出板材是可编辑草稿诊断，不能误报为硬失败或可加工。该诊断列表仅为本次生成结果，尚未持久化；重开不冒充重新诊断。爆炸按实际世界 bounds 派生偏移，三步装配按 SDK part role 展示；均不修改作者坐标。排版使用既有 BatchCanvas 与原尺寸 canvas，选中经对象 extensions.partId 对应同一个三维节点。范例真实保存为五个 definition、六个 node、五个 layout path，共享三份内容寻址 mesh。
 
 选中 SDK 标记为 top 的网格部件后，可进入同工程的上表面编辑。复用 BatchCanvas、图案、文字轮廓、图片导入、对象编辑器和加工参数入口；画布采用 binding 的 surface-local bounds，隐藏板件切割排版对象。新对象与完整稳定 binding 在同一 SDK 事务中创建，删除同时移除引用，支持撤销/重做及保存重开。空表面进入不写工程；默认 frame 由真实定义 bounds 的上表面派生。已有 definition/instance scope 保持原值；新表面单实例使用 definition scope，共享定义默认仅当前 instance，界面明确显示作用范围。返回三维保留部件姿态、选中和爆炸/装配状态，不建立子工程。
 
@@ -66,7 +66,7 @@
 
 当前桌面已消费真实 `maker_project_start_engrave_points`，取消经 worker 定时轮询与 queued slot 处理。结果校验 root/revision/node/asset/material/留距以及 poll、plan、CBOR header 的 planHash/sourceRevision/count，拒绝 stale、缺批、错序和错误边界。每批最多 2048 点，原生不可变 C++ 缓存保留源序，大点数组不进 QML。Filament 使用 POINTS，播放只改变同一计划的索引范围，剖切使用同一 world-mm 点流。实际 GPU 点大小、透明合成和产品视觉仍未验证。
 
-`example/proj/glass-engraving` 保留原有 420 点坐标及顺序，使用 `x_mm,y_mm,z_mm` CSV 和精确 double bounds/资产 hash；通用 editable 范例入口打开独立工程。桌面已消费 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c` 的 `pointEngravingSetups`。尺寸与留距通过 `setPointEngravingSetup` 修改同一工程，保留稳定 setup ID，支持撤销/重做和保存重开；首次写入升级到 space3d schema3 / `.cavo v4`，删除后不降级。范例经真实 SDK apply/save/reopen 迁移，未改变节点、定义或点资产。旧 SDK 不支持持久材料设置时禁用参数修改并说明原因；旧 inline 计划兼容分支保留。
+`example/proj/glass-engraving` 保留原有 420 点坐标及顺序，使用 `x_mm,y_mm,z_mm` CSV 和精确 double bounds/资产 hash；通用 editable 范例入口打开独立工程。桌面已消费 SDK `67201b5` / dylib SHA-256 `e7b9cd46c2aec507183f13878801a09bbb020b0b62180b309e64b0dbeb8f504c` 的 `pointEngravingSetups`。尺寸与留距通过 `setPointEngravingSetup` 修改同一工程，保留稳定 setup ID，支持撤销/重做和保存重开；首次写入升级到 space3d schema3 / `.cavo v4`，普通删除不降级；显式撤销升级检查点可恢复升级前格式。范例经真实 SDK apply/save/reopen 迁移，未改变节点、定义或点资产。旧 SDK 不支持持久材料设置时禁用参数修改并说明原因；旧 inline 计划兼容分支保留。
 
 正式点预览仅提交 `{schemaVersion:1,sourceRevision,setupId}`，adapter 同步从该 revision 的 SDK snapshot 冻结 node/asset/material/留距，并拒绝过期界面上下文。schema2 plan 必须与冻结的 setupId/marginMm 一致，poll 与 plan 同时校验 setupId；CBOR header 仍为 schema1。材料体渲染和剖切范围直接使用实际 world AABB，尺寸编辑保留原 XY 中心与底面 Z，不把平移后的材料重置到原点。真实 SDK 回归覆盖 v1/v2→v3、跨升级历史、材料与节点混合事务、保存重开和过期请求；实际 Main 离屏检查覆盖尺寸/留距输入、撤销/重做、保存重开与 schema2 计划，QML 无警告。实际 GPU 材料显示仍未验证。
 
@@ -84,25 +84,21 @@
 
 原型“导出预览计划”已接系统保存入口，原样序列化当前 SDK 计划 JSON，不另造格式或从渲染 float 点缓存反推坐标。保留 schema、sourceRevision、planHash、材料、作者矩阵、pointStream 资产引用及 `physicalMachine:false / virtual-runtime-only`；文件依赖源工程点资产，不是自包含点流或设备作业。对话框冻结 root/revision/planHash，接受时再次核对当前 ready 计划；取消、返回编辑、重生成或换工程后的旧返回不得写文件。QSaveFile 原子写入，失败保留目标文件；导出不改工程或解锁编辑。真实 SDK 和实际 Main 离屏检查覆盖 JSON 与 SDK 计划一致、源身份、旧对话框拒绝及已有文件不被截断，未打开原生文件对话框。
 
+## 当前手动体验路径
+
+从首页“社区灵感 / 本地范例”卡片，或左侧“社区”中的“本地范例”，直接点击范例。应用复制为独立本地工程；保存、撤销/重做和多工程 Tab 沿用既有入口。
+
+- 场景 2：点击“玻璃内雕” → 右侧“编辑”选择点模型，调整中心位置、宽 X 等比尺寸、XYZ 旋转或“放到玻璃中心”，修改玻璃尺寸 → 右侧“加工”调整留距并点击“生成内雕预览” → 中央播放/进度/剖切 → “导出预览计划”或“返回编辑”。默认范例使用原有 420 点；导入 GLB 目前只提供 mesh 显示与编辑，不生成内雕点。导出的 SDK JSON 引用源工程点资产，`physicalMachine:false`，不是自包含点流或设备作业。
+- 场景 3：点击“单板榫卯桌” → 顶部“整体 / 爆炸 / 切割排版 / 装配”，爆炸滑块与三步装配只改显示 → 右侧“编辑”调整整桌长/深/高/板厚，重生成可撤销/重做 → 选择桌板并点击“编辑上表面”，在同工程二维局部毫米画布添加文字/图案/图片 → 右侧“加工”生成表面软件预览，或“返回三维”。“切割排版”显示同源五板件与选择，不代表已具备整板切割计划。
+
 ## 跨仓缺口与实施顺序
 
-SDK 已交付的领域接缝与桌面待办：
+2026-11-13：SDK `fdbe293` 已由桌面 `f8f6a4a` 消费。GLB 导入、确认后的模型子树删除、家具重生成，以及资产导入/首次格式升级与普通编辑混合撤销均已接通；本批结果和边界统一见 [Qt MVP 规格 4.4](../qt-nameplate-mvp/README.md#44-多工程-tab-保留上下文)，不重复历史验收。
 
-1. 家具生成 C ABI 已由 SDK `66704ea` 交付并接入桌面，名义五板件与稳定 ID、真实范例、参数重生成、同工程二维排版和桌板表面编辑已贯通。完整几何撤销与 GPU 视觉仍待完成，应用不承担板件生成算法。
-2. 单板排版边界/间距诊断与同源切割计划/预览；当前激光 2D CAM 不能宣称为 18 mm 板材铣削计划。
-3. SDK 已提供 CSV 点资产 reader 与 `maker_project_start_engrave_points`，返回冻结 revision/planHash 的 world-mm CBOR Sequence 预览；桌面已接不可变点缓存、Filament 点拓扑、玻璃材料体/余量及同源点序播放。实际 GPU 效果仍未验证。原范例是旧 `x,y,z` CSV（不是 CAVOPTS），现已迁移并通过真实 open/save/check。
-4. 删除/替换三维节点/定义与导入撤销所需反向事务。当前节点变换/重挂可以先接，缺失删除不能用隐藏冒充。
-5. SDK 已提供 `setSurfaceBinding` definition/instance scope 与反向删除；桌面已接表面二维编辑、SDK frame 映射、源内容纹理，以及 `c3caf35` 的 binding 专用 CAM 请求与同源软件预览。表面设备加工和 18 mm 板材加工均未开放。
-
-完整三维逆操作的最小需求如下，交总架构协调 SDK；这是待确认契约，不是已交付能力。优先复用现有 apply 的原子事务和 expectedRevision，不要求另起几何系统或在桌面生成 mesh。
-
-| 受阻桌面调用 | 当前缺口与最小契约 |
-| --- | --- |
-| `MakerSdkAdapter::importGltf` / `maker_project_start_import_gltf` | 当前成功后清空 undo/redo。需要能按快照中稳定 ID 原子移除本次新增节点/定义，并按原 ID、父级、作者矩阵、metadata 与原顺序恢复；重做复用原资产 hash，不能重新导入而生成另一批 ID。 |
-| 原型删除选中三维模型 | 当前没有节点/定义删除 edit。需要 SDK 明确子树移除与共享定义的引用规则，在同一事务中处理目标节点、其 surfaceBindings/pointEngravingSetups 等引用；其他实例引用的定义不可误删。还需恢复这些节点、引用与原顺序的逆操作，不能用隐藏替代。 |
-| `MakerSdkAdapter::generateFurniture` / `maker_project_generate_furniture` | 当前成功后清空 undo/redo；生成器替换同 ID definition 的几何与派生排版。需要原子恢复/替换 definition、node、派生二维对象及关联 binding/setup 的能力，保留 generator 参数、扩展字段、叠放顺序和旧资产 hash，使一次撤销恢复生成前完整工程、一次重做恢复生成结果。 |
-
-以上可由一套 SDK 校验的场景增删/替换事务，或 SDK 自有完整事务历史交付，具体 edit 名称由 SDK 确认。共同要求：expectedRevision 冲突全失败；任一悬空引用/非法层级全事务回滚；资产采用现有内容寻址 reader，并在历史仍引用时保持可恢复；保存重开可读取恢复后的完整工程。桌面负责既有撤销入口与选择恢复，不复制 SDK 几何、资产导入或引用完整性算法。只恢复节点矩阵的现有 `reparent3dNode` 不能覆盖定义增删/替换；因此当前三个调用的受限行为继续如实保留，不阻塞模型居中、等比尺寸等已有 transform 契约的功能。
+1. 玻璃内雕仍缺 mesh→点采样；现有 420 点范例可预览，任意 GLB 不能据此宣称可内雕。点间距输入应等待 SDK 采样契约，不由桌面虚构参数或点流。
+2. 单板榫卯桌仍缺持久化的板件排版边界/间距诊断与同源切割计划。当前激光 2D CAM 及桌板表面软件 CAM 不能作为 18 mm 板材铣削计划；等待 SDK 领域交付后接入已有“加工”路径。
+3. 现有前端与原型仍有具体差异：玻璃编辑区当前把模型树与材料尺寸放在同一面板，没有原型独立选择“玻璃体 / 模型”的编辑切换。这不依赖新 SDK，本批仅记录，未扩展交互。桌子按钮文案已对齐原型“切割排版”，并修正重生成会清空历史的旧提示。三轴 gizmo 未完成，按总架构要求暂不独立扩展。
+4. 实际 GPU 的网格、点大小、透明玻璃、表面纹理与产品视觉仍未验证，离屏检查不能作为视觉验收。物理内雕、整板工艺及设备执行均未开放；无真机不阻塞前述软件计划能力。
 
 桌面基础快照/reader/GLB/事务历史已提交 `84949ac`，2D 原型纠偏已提交 `bb67d63`。继续在已有真实 mesh 接缝上完成场景产品路径，按 SDK 实际交付逐步接点集与板件，不等待全部领域能力齐备，也不把基础视口完成当作场景 2/3 完成。
 

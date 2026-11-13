@@ -1078,7 +1078,7 @@ ApplicationWindow {
                                 ActionButton { text: "重做"; iconName: "redo-2"; iconOnly: true; enabled: window.editingEnabled && app.project.canRedo; onClicked: app.project.redo() }
                                 ActionButton { visible: !app.scene3d.hasFurniture; text: "整体"; selected: !app.scene3d.selectedNodeId; compact: true; onClicked: app.scene3d.selectNode("") }
                                 Repeater {
-                                    model: app.scene3d.hasFurniture ? [{ mode: "whole", label: "整体" }, { mode: "explode", label: "爆炸" }, { mode: "layout", label: "排版" }, { mode: "assembly", label: "装配" }] : []
+                                    model: app.scene3d.hasFurniture ? [{ mode: "whole", label: "整体" }, { mode: "explode", label: "爆炸" }, { mode: "layout", label: "切割排版" }, { mode: "assembly", label: "装配" }] : []
                                     ActionButton {
                                         required property var modelData
                                         objectName: "furnitureView-" + modelData.mode
