@@ -205,6 +205,7 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/sparkles.svg
         app/shell/assets/icons/sun.svg
         app/shell/assets/icons/type.svg
+        app/shell/assets/icons/trees.svg
         app/shell/assets/icons/undo-2.svg
         app/shell/assets/icons/x.svg
         app/shell/assets/icons/LICENSE.lucide

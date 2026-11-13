@@ -241,6 +241,13 @@
       "bytes": 317,
       "localPath": "move-3d.svg",
       "localSha256": "3d98d1b049b66922f8e3cdde642d5adf9393aae43d4018097db7941cce06713f"
+    },
+    {
+      "path": "icons/trees.svg",
+      "sha256": "5bd0ff178d40b8c81dd38180dae0683aa9bc89c71b204167e06d2a3a0d506563",
+      "bytes": 441,
+      "localPath": "trees.svg",
+      "localSha256": "035cf6c0507e200009ad901aaed98d4beab7fcab9de5f509d6d681957ab5e8e9"
     }
   ]
 }

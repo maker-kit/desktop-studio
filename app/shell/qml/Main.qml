@@ -32,7 +32,8 @@ ApplicationWindow {
     function rememberContext() {
         app.viewState = { secondaryPanel: secondaryPanel, inspectorTab: inspectorTab,
             photoVisible: referencePhotoVisible, proportional: canvas.proportionalScaling,
-            artworkY: artworkScroll.contentItem.contentY, agentY: agentScroll.contentItem.contentY }
+            artworkY: artworkScroll.contentItem.contentY, agentY: agentScroll.contentItem.contentY,
+            sceneInspector: sceneInspector.viewState() }
     }
     function restoreContext() {
         const state = app.viewState
@@ -45,6 +46,7 @@ ApplicationWindow {
             if (generation !== app.activationGeneration) return
             artworkScroll.contentItem.contentY = state.artworkY || 0
             agentScroll.contentItem.contentY = state.agentY || 0
+            sceneInspector.restoreViewState(state.sceneInspector || {})
             restoringContext = false
         })
     }
@@ -1326,6 +1328,7 @@ ApplicationWindow {
                             onEditRequested: window.inspectorTab = "edit"
                         }
                         SceneInspector {
+                            id: sceneInspector
                             objectName: "sceneInspector"
                             Layout.fillWidth: true
                             Layout.fillHeight: true

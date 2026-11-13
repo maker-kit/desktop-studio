@@ -16,7 +16,37 @@ StudioScrollView {
     readonly property var modelCenter: session.selectedModelCenter
     readonly property var position: modelCenter.length === 3 ? modelCenter : matrix.length === 16 ? matrix.slice(12,15) : []
     readonly property bool pointSelected: session.nodes.some(function(node) { return node.id === session.selectedNodeId && node.kind === "pointSet" })
+    property bool glassTarget: false
+    property real glassScrollY: 0
+    property real modelScrollY: 0
+    readonly property bool modelTargetShown: !session.hasPoints || !glassTarget
+    readonly property bool materialTargetAvailable: pointSelected || !session.selectedNodeId
     contentWidth: availableWidth
+    function selectGlassTarget(value) {
+        if (glassTarget === value) return
+        if (glassTarget) glassScrollY = contentItem.contentY
+        else modelScrollY = contentItem.contentY
+        glassTarget = value
+        const generation = controller.activationGeneration
+        Qt.callLater(function() {
+            if (generation === controller.activationGeneration)
+                root.contentItem.contentY = root.glassTarget ? root.glassScrollY : root.modelScrollY
+        })
+    }
+    function viewState() {
+        return { glassTarget: glassTarget, glassY: glassTarget ? contentItem.contentY : glassScrollY,
+            modelY: glassTarget ? modelScrollY : contentItem.contentY }
+    }
+    function restoreViewState(state) {
+        glassTarget = !!state.glassTarget
+        glassScrollY = state.glassY || 0
+        modelScrollY = state.modelY || 0
+        contentItem.contentY = glassTarget ? glassScrollY : modelScrollY
+    }
+    Connections {
+        target: root.session
+        function onSelectionChanged() { root.selectGlassTarget(false) }
+    }
     function applyPosition(field) {
         if (!field.pendingEdit) return
         field.pendingEdit = false
@@ -88,6 +118,28 @@ StudioScrollView {
         spacing: 12
         Item { Layout.preferredHeight: 2 }
         FurnitureInspector { visible: root.session.hasFurniture; Layout.fillWidth: true; controller: root.controller; editable: root.editable }
+        Button {
+            id: glassButton
+            objectName: "sceneGlassTarget"
+            visible: root.session.hasPoints
+            Layout.fillWidth: true
+            implicitHeight: 42
+            padding: 8
+            hoverEnabled: true
+            text: "玻璃体"
+            contentItem: RowLayout {
+                spacing: 9
+                StudioIcon { name: "box"; color: root.glassTarget ? Theme.accent : Theme.text }
+                Text { text: glassButton.text; Layout.fillWidth: true; font.family: Theme.fontFamily; font.pixelSize: 12; color: root.glassTarget ? Theme.accent : Theme.text }
+                Text { text: "参考"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted }
+            }
+            background: Rectangle { radius: 7; color: root.glassTarget ? Theme.accentSoft : glassButton.hovered ? Theme.surfaceRaised : "transparent"; border.color: glassButton.visualFocus ? Theme.focusRing : "transparent" }
+            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            Accessible.name: text
+            Accessible.checkable: true
+            Accessible.checked: root.glassTarget
+            onClicked: root.selectGlassTarget(true)
+        }
         Repeater {
             model: root.session.nodes
             Button {
@@ -95,28 +147,36 @@ StudioScrollView {
                 required property var modelData
                 objectName: "sceneNode-" + modelData.id
                 Layout.fillWidth: true
-                implicitHeight: 32
+                implicitHeight: root.session.hasPoints ? 42 : 32
                 text: modelData.name || modelData.id
-                readonly property bool selected: root.session.selectedNodeId === modelData.id
+                readonly property bool selected: root.modelTargetShown && root.session.selectedNodeId === modelData.id
                 leftPadding: 8 + Math.min(8, modelData.depth) * 12
                 rightPadding: 8
                 hoverEnabled: true
-                contentItem: Text {
-                    text: nodeButton.text
-                    font.family: Theme.fontFamily
-                    font.pixelSize: 12
-                    font.weight: nodeButton.modelData.depth === 0 ? Font.Medium : Font.Normal
-                    color: nodeButton.selected ? Theme.accent : Theme.text
-                    verticalAlignment: Text.AlignVCenter
-                    elide: Text.ElideRight
+                contentItem: RowLayout {
+                    spacing: 9
+                    StudioIcon { visible: root.session.hasPoints; name: nodeButton.modelData.kind === "pointSet" ? "trees" : "box"; color: nodeButton.selected ? Theme.accent : Theme.text }
+                    Text {
+                        text: nodeButton.text
+                        Layout.fillWidth: true
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 12
+                        font.weight: nodeButton.modelData.depth === 0 ? Font.Medium : Font.Normal
+                        color: nodeButton.selected ? Theme.accent : Theme.text
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    Text { visible: root.session.hasPoints; text: "模型"; font.family: Theme.fontFamily; font.pixelSize: 10; color: Theme.textMuted }
                 }
                 background: Rectangle { radius: 7; color: nodeButton.selected ? Theme.accentSoft : nodeButton.hovered ? Theme.surfaceRaised : "transparent"; border.color: nodeButton.visualFocus ? Theme.focusRing : "transparent" }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 Accessible.name: text
-                onClicked: root.session.selectNode(modelData.id)
+                Accessible.checkable: true
+                Accessible.checked: selected
+                onClicked: { root.selectGlassTarget(false); root.session.selectNode(modelData.id) }
             }
         }
-        ActionButton { objectName: "editTopSurface"; visible: root.session.canEditSurface; text: "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
+        ActionButton { objectName: "editTopSurface"; visible: root.modelTargetShown && root.session.canEditSurface; text: "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
         ActionButton { objectName: "importSceneModel"; text: "导入模型"; iconName: "plus"; compact: true; Layout.fillWidth: true; enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport; onClicked: root.importModelRequested() }
         ActionButton {
             objectName: "deleteSceneNode"
@@ -124,12 +184,12 @@ StudioScrollView {
             compact: true
             Layout.fillWidth: true
             visible: !!root.controller.project.scene3dCapabilities.subtreeDeletion?.checkpointed
-            enabled: root.editable && !!root.session.selectedNodeId && !root.session.previewLocked
+            enabled: root.editable && root.modelTargetShown && !!root.session.selectedNodeId && !root.session.previewLocked
             onClicked: root.deleteNodeRequested()
         }
-        Text { visible: root.matrix.length === 16; text: root.modelCenter.length === 3 ? "中心位置 · mm" : "局部位置 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: root.modelTargetShown && root.matrix.length === 16; text: root.modelCenter.length === 3 ? "中心位置 · mm" : "局部位置 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {
-            visible: root.matrix.length === 16
+            visible: root.modelTargetShown && root.matrix.length === 16
             columns: 2
             Layout.fillWidth: true
             Text { text: "X"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
@@ -139,10 +199,10 @@ StudioScrollView {
             Text { text: "Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             PositionField { objectName: "nodePositionZ"; axis: 2 }
         }
-        Text { visible: root.matrix.length === 16; Layout.fillWidth: true; text: root.modelCenter.length === 3 ? root.pointSelected ? "原点在玻璃底面中心，Z 向上。" : "工程坐标，Z 向上。" : "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
-        Text { visible: root.session.selectedModelSize.length === 3; text: "尺寸 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: root.modelTargetShown && root.matrix.length === 16; Layout.fillWidth: true; text: root.modelCenter.length === 3 ? root.pointSelected ? "原点在玻璃底面中心，Z 向上。" : "工程坐标，Z 向上。" : "相对父级原点，Z 向上。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        Text { visible: root.modelTargetShown && root.session.selectedModelSize.length === 3; text: "尺寸 · mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {
-            visible: root.session.selectedModelSize.length === 3
+            visible: root.modelTargetShown && root.session.selectedModelSize.length === 3
             columns: 2
             Layout.fillWidth: true
             Text { text: "宽 X"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
@@ -182,10 +242,10 @@ StudioScrollView {
             StudioField {
                 contextController: root.controller; objectName: "nodeModelHeight"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[2]) : ""; Accessible.name: "模型高度" }
         }
-        Text { visible: root.session.selectedModelSize.length === 3; text: "按比例缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-        Text { visible: root.modelAngles.length === 3; text: "局部旋转 · °"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: root.modelTargetShown && root.session.selectedModelSize.length === 3; text: "按比例缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+        Text { visible: root.modelTargetShown && root.modelAngles.length === 3; text: "局部旋转 · °"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
         GridLayout {
-            visible: root.modelAngles.length === 3
+            visible: root.modelTargetShown && root.modelAngles.length === 3
             columns: 2
             Layout.fillWidth: true
             Text { text: "X"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
@@ -195,11 +255,11 @@ StudioScrollView {
             Text { text: "Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             RotationField { objectName: "nodeRotationZ"; axis: 2 }
         }
-        ActionButton { objectName: "centerGlassModel"; visible: root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.pointSelected; onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
-        Text { visible: root.session.hasPoints; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
-        Text { visible: root.session.hasPoints; Layout.fillWidth: true; text: root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+        ActionButton { objectName: "centerGlassModel"; visible: root.modelTargetShown && root.session.hasPoints && root.matrix.length === 16; text: "放到玻璃中心"; iconName: "align-center-horizontal"; compact: true; Layout.fillWidth: true; enabled: root.editable && root.pointSelected; onClicked: root.session.centerSelectedInMaterial(root.session.revision) }
+        Text { visible: root.session.hasPoints && root.glassTarget; text: "透明玻璃 · 长方体"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+        Text { visible: root.session.hasPoints && root.glassTarget; Layout.fillWidth: true; text: !root.materialTargetAvailable ? "当前模型没有内雕材料设置，请选择点模型。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改尺寸或生成预览后，材料设置将随工程保存。" : "当前 SDK 不支持保存材料设置，请更新 SDK。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         GridLayout {
-            visible: root.session.hasPoints
+            visible: root.session.hasPoints && root.glassTarget
             columns: 2
             Layout.fillWidth: true
             Repeater {
@@ -219,8 +279,8 @@ StudioScrollView {
                         property bool pendingEdit: false
                         objectName: "glassSize" + materialRow.index
                         Layout.fillWidth: true
-                        enabled: root.editable && !root.session.previewLocked && root.session.canPersistPointSetup
-                        text: String(root.session.materialSize[materialRow.index])
+                        enabled: root.editable && root.materialTargetAvailable && !root.session.previewLocked && root.session.canPersistPointSetup
+                        text: root.materialTargetAvailable ? String(root.session.materialSize[materialRow.index]) : ""
                         validator: DoubleValidator { bottom: 0.01; top: 100000; locale: "C" }
                         onActiveFocusChanged: if (activeFocus) {
                             editRoot = root.controller.project.projectRoot
@@ -236,7 +296,7 @@ StudioScrollView {
                                 root.session.setMaterialSize(sizes[0], sizes[1], sizes[2])
                             }
                             pendingEdit = false
-                            text = Qt.binding(function() { return String(root.session.materialSize[materialRow.index]) })
+                            text = Qt.binding(function() { return root.materialTargetAvailable ? String(root.session.materialSize[materialRow.index]) : "" })
                         }
                     }
                 }
