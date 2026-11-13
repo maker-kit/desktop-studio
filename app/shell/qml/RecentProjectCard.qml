@@ -5,22 +5,27 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     required property var record
+    property bool compact: false
     signal openRequested()
     signal relocateRequested()
     signal renameRequested()
     signal removeRequested()
-    implicitHeight: 174
+    implicitHeight: compact ? 80 : 174
     radius: 12
     color: Theme.surface
     border.color: Theme.border
 
-    ColumnLayout {
+    GridLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 8
+        anchors.margins: root.compact ? 10 : 12
+        columns: root.compact ? 2 : 1
+        columnSpacing: 8
+        rowSpacing: root.compact ? 0 : 8
         Button {
-            Layout.fillWidth: true
+            Layout.fillWidth: !root.compact
             Layout.fillHeight: true
+            Layout.preferredWidth: root.compact ? 64 : -1
+            Layout.rowSpan: root.compact ? 2 : 1
             padding: 0
             hoverEnabled: true
             Accessible.name: root.record.title

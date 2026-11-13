@@ -180,7 +180,7 @@ Item {
                 }
             }
             RowLayout {
-                visible: root.page === "home"
+                visible: root.page === "home" && root.controller.projectLibrary.records.length > 0
                 Layout.fillWidth: true
                 Text { text: "继续创作"; font.family: Theme.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold; color: Theme.text }
                 Item { Layout.fillWidth: true }
@@ -189,15 +189,16 @@ Item {
             GridLayout {
                 id: recentGrid
                 objectName: "recentProjectGrid"
-                visible: root.page === "home" || root.page === "recents"
+                visible: (root.page === "home" || root.page === "recents") && root.controller.projectLibrary.records.length > 0
                 Layout.fillWidth: true
-                columns: content.width >= 1040 ? 4 : 2
+                columns: Math.min(4, Math.max(1, Math.floor((content.width + columnSpacing) / (185 + columnSpacing))))
                 columnSpacing: 12
                 rowSpacing: 12
                 Repeater {
                     model: root.page === "home" ? root.controller.projectLibrary.records.slice(0, 4) : root.controller.projectLibrary.records
                     RecentProjectCard {
                         required property var modelData
+                        compact: root.page === "home"
                         objectName: "recentProjectCard"
                         Layout.fillWidth: true
                         Layout.preferredWidth: (content.width - (recentGrid.columns - 1) * 12) / recentGrid.columns
@@ -211,7 +212,7 @@ Item {
                 }
             }
             Text {
-                visible: root.page !== "community" && root.controller.projectLibrary.ready && !root.controller.projectLibrary.records.length
+                visible: root.page === "recents" && root.controller.projectLibrary.ready && !root.controller.projectLibrary.records.length
                 text: "尚无最近工程"
                 font.family: Theme.fontFamily
                 font.pixelSize: 12
@@ -231,7 +232,7 @@ Item {
                 objectName: "localExampleGrid"
                 visible: root.page !== "recents"
                 Layout.fillWidth: true
-                columns: content.width >= 1040 ? 4 : content.width >= 520 ? 2 : 1
+                columns: Math.min(4, Math.max(1, Math.floor((content.width + columnSpacing) / (170 + columnSpacing))))
                 columnSpacing: 16
                 rowSpacing: 16
                 Repeater {
