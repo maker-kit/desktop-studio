@@ -287,9 +287,17 @@ PortResult MakerSdkAdapter::importAsset(std::uint64_t expectedRevision, const QS
     if (data.size() != file.size())
         return PortResult::failure(QStringLiteral("asset_file_read"),
                                    QStringLiteral("未能完整读取导入资产"));
+    return importAssetBytes(expectedRevision, data, QFileInfo(path).fileName(), mimeType, purpose);
+}
+
+PortResult MakerSdkAdapter::importAssetBytes(std::uint64_t expectedRevision, const QByteArray &data,
+                                             const QString &name, const QString &mimeType, const QString &purpose)
+{
+    if (!m_project || m_task || data.isEmpty() || data.size() > 256LL * 1024 * 1024)
+        return PortResult::failure("asset_invalid", QStringLiteral("工程未就绪或资产为空、超过 256 MiB"));
     const QJsonObject request{{QStringLiteral("schemaVersion"), 1},
                               {QStringLiteral("expectedRevision"), static_cast<qint64>(expectedRevision)},
-                              {QStringLiteral("name"), QFileInfo(path).fileName()},
+                              {QStringLiteral("name"), name},
                               {QStringLiteral("mime"), mimeType},
                               {QStringLiteral("purpose"), purpose}};
     const auto requestBytes = QJsonDocument(request).toJson(QJsonDocument::Compact);

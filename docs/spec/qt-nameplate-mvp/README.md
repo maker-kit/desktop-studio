@@ -274,9 +274,15 @@ SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条�
 
 PNG 沿现有 `ProjectSession::importImage` / SDK 图片资产路径进入工程，物理宽高独立于 DPI；不新增笔迹工程 schema。真实 SDK 探针已验证生成透明 PNG→标准图片对象/内容寻址资产→保存→删除临时源 PNG→重开→同源虚拟 raster CAM/预览，计划显式 `physicalMachine:false / virtual-runtime-only`，没有设备执行。核心与测试仅使用既有 Qt Core/Gui/Test，无新依赖，沿用既有许可结论。
 
-保留可继续编辑的笔迹源是既有用户确认目标；目前仅在核心实例内存中保留，跨重启的源笔迹持久化及其与派生 PNG 的关联契约尚待对齐，不能把图片保存当作该目标完成。当前也没有新增首页手绘卡片、绘图工具栏、原始笔迹重开入口或移动端布局，场景 4 尚不能由用户完整体验。
+2026-11-13 继续实现源持久化的内部应用链。Desktop 的 `ink_source.cpp` 编解码自有 JSON v1：`codec:maker-desktop-ink / schemaVersion:1 / rendererVersion:1 / unit:mm`，保留显式 bounds/DPI、采样点局部毫米坐标与压感、笔宽、RGBA16 和橡皮擦；上限 64 MiB/一百万采样点，未结束笔画禁止保存。重开后恢复笔画基线，新笔画继续独立撤销/重做；未知 codec、renderer、单位或版本及非法数据不覆盖当前图片。
 
-针对性 `cavo-ink-tests` 覆盖压感/物理坐标与双输出分辨率、透明度、橡皮擦、历史/取消、Qt 鼠标/笔/触摸接缝、PNG 重读/DPI及无效输出；结果 8 passed、0 failed、0 skipped（含 init/cleanup）。上述真实 SDK 软件链路另以临时探针验证，不重跑历史、IoT、封面等无关检查；全程使用三项离屏软件环境，无可见窗口或截图。
+`InkProjectSession` 经现有 `ProjectSession` worker 调用 SDK：源以 `application/vnd.maker-desktop.ink+json;version=1 / purpose:inkSource`、透明 PNG 以 `image/png / purpose:inkDerivedImage` 导入 CAS，再创建标准 image 或沿正式 `replaceInkDrawing` DTO 原位替换。关联使用 SDK `cavoInkDrawing.schemaVersion:1`，不新增工程 schema、旁车文件或 SDK 笔刷。一次保存仅形成一个宿主历史项：撤销先对象反向 edit、再从新到旧撤销实际 import checkpoint；重做先从旧到新恢复资产、再对象 edit。相同 hash 的导入不记录 checkpoint，无变化保存不改变 revision/历史；失败导入撤回已成功的资产，并同步会话 revision。保留旧 source/PNG 资产引用，不主动 GC。
+
+重开内部实例从公共资产读取接口恢复源，可继续编辑；保存保留对象 id、层/顺序、名称、transform、output、laser、adjustments、边框设计和无关 extensions。已缩放图片沿对象当前物理宽高保存，源 bounds/DPI 保持独立；SDK 按新内容重算边框派生哈希。root/revision/源 hash 冲突拒绝保存，未知 link、source MIME 或 renderer 版本只读保留已有 PNG 显示/软件 CAM。此链尚无 QML 工具入口：首页手绘卡片、绘图工具栏、原始笔迹重开入口及移动布局均待用户批准原型，场景 4 尚不能由用户完整体验。
+
+针对性 `cavo-ink-tests` 增补源精确往返、同 DPI 像素一致、重开笔画历史、未知版本及非法数据不改变输出元数据，结果 10 passed、0 failed、0 skipped（含 init/cleanup）。`cavo-ink-project-tests` 使用真实 SDK，覆盖源/PNG 四种新增与复用组合、一次撤销和完整 redo、源资产随历史增减、无变化保存、新建重复对象、保存重开继续编辑、物理宽高与对象元数据保留、源/revision 冲突、导入失败回滚，以及未知 codec/link/MIME/renderer 的只读保存与同源虚拟 raster CAM，结果 13 passed、0 failed、0 skipped。应用构建成功，未新增依赖或改变 Qt 许可边界；均使用三项离屏软件环境，无可见窗口或截图。
+
+本轮共享历史接缝回归另发现待 SDK 修复项，源消费暂不标整体验收完成：`assetObjectHistoryAcrossCheckpoints` 的 image/font/两种首次 schema 升级共四行，在最后撤销最早 GLB checkpoint 时被严格 snapshot 匹配拒绝；`failedAssetObjectCreationSynchronizesSession` 通过。用本轮改动前的宿主历史实现独立链接当前 SDK `bc95bca`（SHA `ea89d2f108e5e7786feb4e5ebc548140f90801981b013c26c53311225d11419d`），同样复现四行失败。checkpoint 后与最后 undo 前的原始 manifest 完全一致，scene 唯一差异为旧范例 `cavoFurnitureLayout` 审计扩展数值由整数变浮点（如 `20`→`20.0`）；Qt JSON 语义比较相等，但 SDK 严格快照仍拒绝。已报总架构协调 SDK owner；不放松匹配、不删除扩展、不跳过旧用例。未重跑无关场景/GPU 矩阵或操作用户应用进程。
 
 ## 5. 照片定位与多铭牌布局
 

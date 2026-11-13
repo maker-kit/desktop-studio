@@ -37,6 +37,9 @@ public slots:
                      const QString &mimeType, double widthMm, double heightMm, const QJsonObject &surface);
     void importGltf(quint64 requestId, quint64 revision, const QString &path);
     void generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &params);
+    void storeInkDrawing(quint64 requestId, quint64 revision, const QJsonObject &request,
+                          const QByteArray &source, const QByteArray &png);
+    void readInkSource(quint64 requestId, quint64 revision, const QString &id);
     void readMesh(quint64 requestId, quint64 revision, const QString &hash);
     void readPoints(quint64 requestId, quint64 revision, const QString &hash);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);
@@ -59,6 +62,8 @@ signals:
                    cavo::project::MeshAssetPtr mesh, const QString &message);
     void pointsReady(quint64 requestId, quint64 revision, const QString &hash,
                      cavo::project::PointAssetPtr points, const QString &message);
+    void inkSourceReady(quint64 requestId, quint64 revision, const QString &id, const QByteArray &source,
+                         const QJsonObject &payload, const QString &message);
 
 private slots:
     void pollCam();

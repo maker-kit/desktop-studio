@@ -41,6 +41,16 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::pointsRequested, m_worker, &MakerSdkWorker::readPoints);
     connect(this, &ProjectSession::pointPreviewRequested, m_worker, &MakerSdkWorker::generatePoints);
     connect(this, &ProjectSession::meshSamplingRequested, m_worker, &MakerSdkWorker::sampleMeshPoints);
+    connect(this, &ProjectSession::inkStoreRequested, m_worker, &MakerSdkWorker::storeInkDrawing);
+    connect(this, &ProjectSession::inkSourceRequested, m_worker, &MakerSdkWorker::readInkSource);
+    connect(m_worker, &MakerSdkWorker::inkSourceReady, this,
+        [this](quint64 requestId, quint64 revision, const QString &id, const QByteArray &source,
+               const QJsonObject &payload, const QString &message) {
+            const auto request = m_assetRequests.take(requestId);
+            if (request.root != m_projectRoot || request.revision != m_revision
+                || revision != request.revision || id != request.hash) return;
+            emit inkSourceReady(requestId, revision, id, source, payload, message);
+        });
     connect(m_worker, &MakerSdkWorker::pointPreviewReady, this,
         [this](quint64 requestId, EngravePreviewPtr preview, const QString &message) {
             const auto request = m_previewRequests.take(requestId);
@@ -195,6 +205,24 @@ quint64 ProjectSession::sampleMeshPoints(const QJsonObject &request)
 void ProjectSession::cancelMeshSampling()
 {
     QMetaObject::invokeMethod(m_worker, &MakerSdkWorker::cancelSampling, Qt::QueuedConnection);
+}
+
+quint64 ProjectSession::storeInkDrawing(quint64 revision, const QJsonObject &request,
+                                       const QByteArray &source, const QByteArray &png)
+{
+    if (!m_sdkAvailable || !revision || revision != m_revision || m_sceneRevision != m_revision || busy()) return 0;
+    const auto id = beginOperation("ink");
+    emit inkStoreRequested(id, revision, request, source, png);
+    return id;
+}
+
+quint64 ProjectSession::requestInkSource(const QString &id)
+{
+    if (!m_sdkAvailable || !m_revision || m_sceneRevision != m_revision || busy() || id.isEmpty()) return 0;
+    const auto request = ++m_nextRequestId;
+    m_assetRequests.insert(request, {m_projectRoot, m_revision, id});
+    emit inkSourceRequested(request, m_revision, id);
+    return request;
 }
 
 quint64 ProjectSession::requestPoints(const QString &hash)
@@ -666,6 +694,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
             emit camGenerationFailed(message);
         if (!hostRequestId.isEmpty())
             emit hostOperationFinished(hostRequestId, false, code, message, {});
+        if (operation == "ink") emit inkStored(requestId, false, message, payload);
         emit commandFailed(code, message);
         return;
     }
@@ -706,10 +735,11 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         requestSceneRefresh();
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
-    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture") || operation == "sampleMeshPoints") {
+    } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture") || operation == "sampleMeshPoints" || operation == "ink") {
         if (payload.contains("historyRecorded") && !payload.value("historyRecorded").toBool()
             && payload.value("revision").toInteger() == static_cast<qint64>(m_revision)) {
             setStatusMessage(QStringLiteral("当前工程没有新修改"));
+            if (operation == "ink") emit inkStored(requestId, true, {}, payload);
             return;
         }
         if (operation == "furniture") {
@@ -760,6 +790,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         if (operation == "sampleMeshPoints") {
             setStatusMessage(QStringLiteral("模型表面候选点已生成，可撤销"));
             emit meshSamplingFinished(requestId, true, {}, payload);
+        }
+        if (operation == "ink") {
+            setStatusMessage(QStringLiteral("手绘源与图片已写入工程，可撤销"));
+            emit inkStored(requestId, true, {}, payload);
         }
         const auto objectId = payload.value(QStringLiteral("sceneObjectId")).toString();
         if (!objectId.isEmpty())

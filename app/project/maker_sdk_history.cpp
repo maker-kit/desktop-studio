@@ -143,23 +143,27 @@ PortResult MakerSdkAdapter::applyHistory(std::uint64_t expectedRevision, bool un
     if (source.isEmpty())
         return PortResult::failure(QStringLiteral("not_found"), QStringLiteral("没有可撤销或重做的修改"));
     const auto entry = source.last();
+    // Empty IDs denote the host edit; assets undo newest first and redo oldest first.
+    auto steps = entry.assetCheckpointIds;
+    if (undo) { std::reverse(steps.begin(), steps.end()); steps.prepend(QString{}); }
+    else steps.append(QString{});
     PortResult result;
-    if (entry.assetCheckpointId.isEmpty()) {
-        result = replayHistoryEntry(expectedRevision, entry, undo);
-    } else {
-        // One user action: undo object before asset; redo asset before object.
-        result = undo ? replayHistoryEntry(expectedRevision, entry, true)
-                      : replayCheckpoint(expectedRevision, entry.assetCheckpointId, false);
-        if (!result.ok) return result;
-        const auto revision = result.payload.value("revision").toInteger();
-        auto second = undo ? replayCheckpoint(revision, entry.assetCheckpointId, true)
-                           : replayHistoryEntry(revision, entry, false);
-        if (!second.ok) {
-            const auto recovered = undo ? replayHistoryEntry(revision, entry, false)
-                                       : replayCheckpoint(revision, entry.assetCheckpointId, true);
-            return historyRecovery(second, !recovered.ok);
+    quint64 revision = expectedRevision;
+    QStringList completed;
+    for (const auto &id : steps) {
+        result = id.isEmpty() ? replayHistoryEntry(revision, entry, undo) : replayCheckpoint(revision, id, undo);
+        if (!result.ok) {
+            if (completed.isEmpty()) return result;
+            for (auto it = completed.crbegin(); it != completed.crend(); ++it) {
+                const auto recovered = it->isEmpty() ? replayHistoryEntry(revision, entry, !undo)
+                                                     : replayCheckpoint(revision, *it, !undo);
+                if (!recovered.ok) return historyRecovery(result, true);
+                revision = recovered.payload.value("revision").toInteger();
+            }
+            return historyRecovery(result, false);
         }
-        result = second;
+        revision = result.payload.value("revision").toInteger();
+        completed.append(id);
     }
     if (result.ok) destination.append(source.takeLast());
     return result;
@@ -196,6 +200,12 @@ PortResult MakerSdkAdapter::replayHistoryEntry(std::uint64_t expectedRevision, c
             || (!expected3d.isUndefined() && !matchesHistorySpace(expected3d, current.payload.value("scene").toObject().value("space3d")))
             || (!expectedTitle.isUndefined() && current.payload.value("projectTitle") != expectedTitle))
             return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("场景已变化，无法应用历史修改"));
+        if (!entry.forwardEdits.isEmpty()) {
+            QJsonObject replay{{"edits", undo ? entry.reverseEdits : entry.forwardEdits}};
+            if (!m_checkpointRedo.isEmpty())
+                replay.insert("historyReplay", QJsonObject{{"preserveRedoCheckpointId", m_checkpointRedo.last()}});
+            return applyRaw(expectedRevision, replay);
+        }
         // Rebuild the object sequence in one SDK transaction to preserve stacking order.
         QJsonArray edits;
         const auto restoredTitle = undo ? entry.beforeTitle : entry.afterTitle;
@@ -271,7 +281,7 @@ PortResult MakerSdkAdapter::applyAssetObject(const PortResult &asset, const QJso
     auto result = applyCommands(asset.payload.value("revision").toInteger(), batch);
     if (!result.ok) return rollbackAsset(asset, result);
     if (asset.payload.value("undoCheckpoint").toBool() && supportsCheckpoint("importAsset"))
-        m_undo.last().assetCheckpointId = asset.payload.value("checkpointId").toString();
+        m_undo.last().assetCheckpointIds.append(asset.payload.value("checkpointId").toString());
     return result;
 }
 
@@ -284,6 +294,21 @@ PortResult MakerSdkAdapter::rollbackAsset(const PortResult &asset, PortResult fa
     // The failed user action has no visible history item; a new branch already cleared redo.
     m_checkpointRedo.clear();
     return historyRecovery(failure, !restored.ok, true);
+}
+
+PortResult MakerSdkAdapter::rollbackAssets(const QList<PortResult> &assets, PortResult failure)
+{
+    if (assets.isEmpty()) return failure;
+    const auto current = snapshot();
+    if (!current.ok) return historyRecovery(failure, true);
+    auto revision = current.payload.value("revision").toInteger();
+    for (auto it = assets.crbegin(); it != assets.crend(); ++it) {
+        const auto restored = replayCheckpoint(revision, it->payload.value("checkpointId").toString(), true);
+        if (!restored.ok) return historyRecovery(failure, true);
+        revision = restored.payload.value("revision").toInteger();
+    }
+    m_checkpointRedo.clear();
+    return historyRecovery(failure, false, true);
 }
 
 PortResult MakerSdkAdapter::historyRecovery(PortResult failure, bool reset, bool redoCleared)

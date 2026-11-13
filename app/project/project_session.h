@@ -93,6 +93,8 @@ public:
     void cancelPointPreview();
     quint64 sampleMeshPoints(const QJsonObject &request);
     void cancelMeshSampling();
+    quint64 storeInkDrawing(quint64 revision, const QJsonObject &request, const QByteArray &source, const QByteArray &png);
+    quint64 requestInkSource(const QString &id);
     bool replaceObject(const QJsonObject &object);
     bool updateText(const QJsonObject &object, const QString &content);
     quint64 previewText(quint64 sourceRevision, const QJsonObject &object, const QString &content);
@@ -138,6 +140,11 @@ signals:
     void pointPreviewRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
     void meshSamplingRequested(quint64 requestId, quint64 revision, const QJsonObject &context);
     void meshSamplingFinished(quint64 requestId, bool ok, const QString &message, const QJsonObject &payload);
+    void inkStoreRequested(quint64 requestId, quint64 revision, const QJsonObject &request, const QByteArray &source, const QByteArray &png);
+    void inkStored(quint64 requestId, bool ok, const QString &message, const QJsonObject &payload);
+    void inkSourceRequested(quint64 requestId, quint64 revision, const QString &id);
+    void inkSourceReady(quint64 requestId, quint64 revision, const QString &id, const QByteArray &source,
+                         const QJsonObject &payload, const QString &message);
     void projectChanged(qulonglong revision);
     void processingChanged();
     void projectOpened();

@@ -40,6 +40,9 @@ public:
     PortResult importImage(std::uint64_t revision, const QString &path, const QString &mime,
                            double width, double height, const QJsonObject &surface) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
+    PortResult storeInkDrawing(std::uint64_t revision, const QJsonObject &request,
+                               const QByteArray &source, const QByteArray &png) override;
+    PortResult readInkSource(std::uint64_t revision, const QString &id, QByteArray &source) override;
     PortResult importGltf(std::uint64_t revision, const QString &path) override;
     PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params) override;
     PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data) override;
@@ -87,6 +90,9 @@ private:
     PortResult projectRequest(ProjectRequestFn function, const QJsonObject &request);
     PortResult importAsset(std::uint64_t expectedRevision, const QString &path,
                            const QString &mimeType, const QString &purpose);
+    PortResult importAssetBytes(std::uint64_t revision, const QByteArray &data, const QString &name,
+                                const QString &mimeType, const QString &purpose);
+    PortResult rollbackAssets(const QList<PortResult> &assets, PortResult failure);
     PortResult runJsonTask();
     PortResult shapeTextObject(const QJsonObject &request);
     PortResult applyRaw(std::uint64_t expectedRevision, const QJsonObject &batch);
@@ -144,7 +150,8 @@ private:
         QJsonValue after3d = QJsonValue::Undefined;
         QString checkpointId;
         QString transactionKind;
-        QString assetCheckpointId;
+        QStringList assetCheckpointIds;
+        QJsonArray forwardEdits, reverseEdits;
     };
     QList<HistoryEntry> m_undo;
     QList<HistoryEntry> m_redo;

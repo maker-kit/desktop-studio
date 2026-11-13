@@ -99,6 +99,22 @@ public:
                                    QStringLiteral("maker-sdk 图片能力不可用"));
     }
     virtual PortResult startCam(std::uint64_t revision, const QJsonObject &context) = 0;
+    virtual PortResult storeInkDrawing(std::uint64_t revision, const QJsonObject &request,
+                                       const QByteArray &source, const QByteArray &png)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(request)
+        Q_UNUSED(source)
+        Q_UNUSED(png)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持可编辑手绘资产"));
+    }
+    virtual PortResult readInkSource(std::uint64_t revision, const QString &id, QByteArray &source)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(id)
+        source.clear();
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持笔迹源读取"));
+    }
     virtual PortResult importImage(std::uint64_t revision, const QString &path, const QString &mime,
                                    double width, double height, const QJsonObject &surface)
     {

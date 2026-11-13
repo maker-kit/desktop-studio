@@ -96,6 +96,7 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_engrave.cpp
     app/project/maker_sdk_cam.cpp
     app/project/maker_sdk_router.cpp
+    app/project/maker_sdk_ink.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_furniture.cpp
     app/scene3d/scene_transform.cpp
@@ -121,6 +122,9 @@ set(CAVO_APP_SOURCES
     app/canvas/batch_canvas.cpp
     app/canvas/batch_canvas.h
     app/canvas/ink_drawing.cpp
+    app/canvas/ink_source.cpp
+    app/canvas/ink_project_session.cpp
+    app/canvas/ink_project_session.h
     app/canvas/ink_drawing.h
     app/canvas/inline_text_input.cpp
     app/canvas/inline_text_layout.cpp

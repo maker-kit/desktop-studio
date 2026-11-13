@@ -2,6 +2,9 @@
 
 #include <QFile>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <QTemporaryDir>
 #include <QTabletEvent>
 #include <QTouchEvent>
@@ -19,6 +22,8 @@ private slots:
     void qtPointerInput();
     void pngRoundTrip();
     void invalidInputAndOutput();
+    void editableSourceRoundTrip();
+    void sourceVersionsAndMalformedData();
 };
 
 void InkDrawingTests::pressureAndOutputResolution()
@@ -159,6 +164,61 @@ void InkDrawingTests::invalidInputAndOutput()
     QVERIFY(ink.render({0, 0, 9000, 9000}, 25.4, error).isNull());
     QVERIFY(ink.render({nan, 0, 10, 10}, 300, error).isNull());
     QVERIFY(ink.render({}, 300, error).isNull());
+}
+
+void InkDrawingTests::editableSourceRoundTrip()
+{
+    InkDrawing ink;
+    const QRectF bounds(-10, -5, 20, 10);
+    const auto color = QColor::fromRgba64(1000, 23000, 50000, 32000);
+    QVERIFY(ink.beginStroke(1, {{-5, 0}, .2}, color, 2.3));
+    QString error;
+    QVERIFY(ink.encodeSource(bounds, 317.5, error).isEmpty());
+    QVERIFY(ink.appendPoint(1, {{5, 0}, .9}));
+    QVERIFY(ink.endStroke(1));
+    QVERIFY(ink.beginStroke(2, {{0, 0}, .7}, Qt::black, 1.25, true));
+    QVERIFY(ink.endStroke(2));
+    const auto source = ink.encodeSource(bounds, 317.5, error);
+    QVERIFY2(!source.isEmpty(), qPrintable(error));
+    QRectF restoredBounds; qreal dpi = 0; bool unsupported = true;
+    auto restored = InkDrawing::decodeSource(source, restoredBounds, dpi, error, unsupported);
+    QVERIFY2(restored.has_value(), qPrintable(error));
+    QVERIFY(!unsupported); QCOMPARE(restoredBounds, bounds); QCOMPARE(dpi, 317.5);
+    QCOMPARE(restored->encodeSource(bounds, dpi, error), source);
+    QCOMPARE(restored->strokes()[0].color.rgba64(), color.rgba64());
+    QCOMPARE(restored->strokes()[0].points[1].pressure, .9);
+    QCOMPARE(restored->strokes()[0].points[1].positionMm, QPointF(5, 0));
+    QCOMPARE(restored->render(bounds, dpi, error), ink.render(bounds, dpi, error));
+    QVERIFY(!restored->canUndo());
+    QVERIFY(restored->beginStroke(3, {{3, 2}, 1}, Qt::blue, .7));
+    QVERIFY(restored->endStroke(3));
+    const auto edited = restored->encodeSource(bounds, dpi, error);
+    QVERIFY(restored->undo()); QCOMPARE(restored->encodeSource(bounds, dpi, error), source);
+    QVERIFY(restored->redo()); QCOMPARE(restored->encodeSource(bounds, dpi, error), edited);
+}
+
+void InkDrawingTests::sourceVersionsAndMalformedData()
+{
+    InkDrawing ink; QString error;
+    QVERIFY(ink.beginStroke(1, {{0, 0}, 1}, Qt::black, 1)); QVERIFY(ink.endStroke(1));
+    const auto object = QJsonDocument::fromJson(ink.encodeSource({0, 0, 10, 10}, 254, error)).object();
+    const auto check = [&](const QJsonObject &changed, bool expectedUnsupported) {
+        QRectF bounds(1, 2, 3, 4); qreal dpi = 99; bool unsupported = false;
+        const auto decoded = InkDrawing::decodeSource(QJsonDocument(changed).toJson(), bounds, dpi, error, unsupported);
+        return !decoded && unsupported == expectedUnsupported && !error.isEmpty()
+            && bounds == QRectF(1, 2, 3, 4) && dpi == 99;
+    };
+    for (const auto *key : {"schemaVersion", "rendererVersion"}) {
+        auto changed = object; changed.insert(key, 2); QVERIFY(check(changed, true));
+    }
+    auto changed = object; changed.insert("unit", "px"); QVERIFY(check(changed, true));
+    changed = object; changed.insert("boundsMm", QJsonArray{0, 0, -1, 2}); QVERIFY(check(changed, false));
+    changed = object; changed.insert("dpi", "254"); QVERIFY(check(changed, false));
+    auto stroke = object.value("strokes").toArray()[0].toObject();
+    stroke.insert("points", QJsonArray{QJsonArray{0, 0, 1.1}});
+    changed = object; changed.insert("strokes", QJsonArray{stroke}); QVERIFY(check(changed, false));
+    stroke = object.value("strokes").toArray()[0].toObject(); stroke.insert("rgba16", QJsonArray{0, 1, 2, 1.5});
+    changed = object; changed.insert("strokes", QJsonArray{stroke}); QVERIFY(check(changed, false));
 }
 
 QTEST_MAIN(InkDrawingTests)

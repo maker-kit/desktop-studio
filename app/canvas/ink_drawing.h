@@ -37,6 +37,9 @@ public:
     const QVector<Stroke> &strokes() const { return m_strokes; }
     QImage render(const QRectF &boundsMm, qreal dpi, QString &error) const;
     bool writePng(const QString &path, const QRectF &boundsMm, qreal dpi, QString &error) const;
+    QByteArray encodeSource(const QRectF &boundsMm, qreal dpi, QString &error) const;
+    static std::optional<InkDrawing> decodeSource(const QByteArray &source, QRectF &boundsMm,
+                                                 qreal &dpi, QString &error, bool &unsupported);
 
 private:
     struct Edit { QVector<Stroke> removed, added; };

@@ -1,6 +1,7 @@
 qt_add_executable(cavo-ink-tests
     unit/ink_drawing_tests.cpp
     ../app/canvas/ink_drawing.cpp
+    ../app/canvas/ink_source.cpp
     ../app/canvas/ink_drawing.h
 )
 target_include_directories(cavo-ink-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
@@ -42,6 +43,7 @@ qt_add_executable(cavo-unit-tests
     ../app/project/maker_sdk_engrave.cpp
     ../app/project/maker_sdk_cam.cpp
     ../app/project/maker_sdk_router.cpp
+    ../app/project/maker_sdk_ink.cpp
     ../app/scene3d/scene3d_session.cpp
     ../app/scene3d/scene_furniture.cpp
     ../app/scene3d/scene_transform.cpp
@@ -140,11 +142,29 @@ qt_add_executable(cavo-scene3d-tests
     ../app/project/maker_sdk_engrave.cpp
     ../app/project/maker_sdk_cam.cpp
     ../app/project/maker_sdk_router.cpp
+    ../app/project/maker_sdk_ink.cpp
 )
 target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
 target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj")
 target_link_libraries(cavo-scene3d-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
 add_test(NAME cavo-scene3d-tests COMMAND cavo-scene3d-tests)
+
+get_target_property(cavo_ink_project_sources cavo-scene3d-tests SOURCES)
+list(FILTER cavo_ink_project_sources INCLUDE REGEX "^\\.\\./app/project/")
+qt_add_executable(cavo-ink-project-tests
+    unit/ink_project_tests.cpp
+    ../app/canvas/ink_drawing.cpp
+    ../app/canvas/ink_source.cpp
+    ../app/canvas/ink_project_session.cpp
+    ../app/canvas/ink_project_session.h
+    ${cavo_ink_project_sources}
+)
+target_include_directories(cavo-ink-project-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
+target_compile_definitions(cavo-ink-project-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}")
+target_link_libraries(cavo-ink-project-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+add_test(NAME cavo-ink-project-tests COMMAND cavo-ink-project-tests)
+set_tests_properties(cavo-ink-project-tests PROPERTIES ENVIRONMENT
+    "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
 
 qt_add_executable(cavo-community-tests
     unit/community_tests.cpp

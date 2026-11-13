@@ -20,6 +20,19 @@ void MakerSdkWorker::generateFurniture(quint64 requestId, quint64 revision, cons
     finish(requestId, QStringLiteral("furniture"), m_port->generateFurniture(revision, params));
 }
 
+void MakerSdkWorker::storeInkDrawing(quint64 requestId, quint64 revision, const QJsonObject &request,
+                                     const QByteArray &source, const QByteArray &png)
+{
+    finish(requestId, "ink", m_port->storeInkDrawing(revision, request, source, png));
+}
+
+void MakerSdkWorker::readInkSource(quint64 requestId, quint64 revision, const QString &id)
+{
+    QByteArray source;
+    const auto result = m_port->readInkSource(revision, id, source);
+    emit inkSourceReady(requestId, revision, id, source, result.payload, result.message);
+}
+
 void MakerSdkWorker::readMesh(quint64 requestId, quint64 revision, const QString &hash)
 {
     QByteArray data;
