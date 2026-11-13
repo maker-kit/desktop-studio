@@ -19,9 +19,28 @@ void AppController::continuePublishAfterSave()
 void AppController::setupProjectLibrary()
 {
     connect(&m_projectLibrary, &project::ProjectLibrary::failed, this, &AppController::showToast);
-    connect(&m_device, &device::DeviceSession::stateChanged, this, [this] {
-        for (auto *ctx : m_contexts) ctx->process.invalidate(QStringLiteral("设备连接或能力已变化"));
+    const auto invalidatePlans = [this] {
+        for (auto *ctx : m_contexts) ctx->process.invalidate(QStringLiteral("设备连接、能力或标定已变化"));
+    };
+    connect(&m_device, &device::DeviceSession::stateChanged, this,
+            [this, invalidatePlans, connection = m_device.connectionState(),
+             camera = m_device.cameraAvailable(), simulated = m_device.simulated()]() mutable {
+        if (connection == m_device.connectionState() && camera == m_device.cameraAvailable()
+            && simulated == m_device.simulated()) return;
+        connection = m_device.connectionState(); camera = m_device.cameraAvailable(); simulated = m_device.simulated();
+        invalidatePlans();
     });
+    auto contextChanged = [invalidatePlans, previous = QJsonObject{}](const QJsonObject &state) mutable {
+        auto next = previous;
+        for (const auto *key : {"device_id", "runtime_id", "capability_revision", "workspace_id",
+                                "calibration_id", "calibration_revision", "calibration"})
+            if (state.contains(key)) next.insert(key, state.value(key));
+        if (next == previous) return;
+        previous = next; invalidatePlans();
+    };
+    connect(&m_device, &device::DeviceSession::cameraStateReceived, this, contextChanged);
+    connect(&m_device, &device::DeviceSession::jobStateReceived, this,
+            [contextChanged](const QJsonObject &state, bool) mutable { contextChanged(state); });
 }
 
 bool AppController::renameCurrentProject(const QString &title)

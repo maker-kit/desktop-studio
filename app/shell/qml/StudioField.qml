@@ -6,7 +6,13 @@ TextField {
     property var contextController: null
     property double editGeneration: -1
     readonly property bool editContextCurrent: !contextController || editGeneration === contextController.activationGeneration
-    onActiveFocusChanged: if (activeFocus && contextController) editGeneration = contextController.activationGeneration
+    Connections {
+        target: control
+        function onActiveFocusChanged() {
+            if (control.activeFocus && control.contextController)
+                control.editGeneration = control.contextController.activationGeneration
+        }
+    }
     implicitHeight: 34
     leftPadding: 10
     rightPadding: 10

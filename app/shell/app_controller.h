@@ -130,6 +130,7 @@ signals:
     void projectSwitchConfirmationRequested();
     void projectSwitchCancelled();
     void projectViewRequested();
+    void projectCreationFailed(const QString &message);
     void inlineTextEditRequested(const QString &id);
     void localExampleOpening();
     void localExamplePreviewRequested(const QVariantMap &work);
@@ -152,6 +153,7 @@ private:
         LocalImporting,
         CommunityDownloading,
         CommunityImporting,
+        PublishThumbnail,
         PublishSaving,
         PublishChecking,
         PublishExporting,
@@ -231,6 +233,7 @@ private:
     QVariantMap m_publishProjectArtifact;
     QVariantMap m_publishThumbnailArtifact;
     QVariantMap m_jobArtifact;
+    QVariantMap m_jobOwnership;
     Workflow m_workflow = Workflow::Idle;
     bool m_darkMode = false;
 };

@@ -32,6 +32,7 @@ public:
     [[nodiscard]] int jobProgress() const;
     [[nodiscard]] bool simulated() const;
     [[nodiscard]] bool configured() const;
+    bool jobDispatchPending() const { return m_jobDispatchActive; }
 
     Q_INVOKABLE void connectDevice();
     Q_INVOKABLE void disconnectDevice();
@@ -45,6 +46,7 @@ signals:
     void operationRejected(const QString &code, const QString &message);
     void cameraStateReceived(const QJsonObject &state);
     void jobStateReceived(const QJsonObject &state, bool activeDispatch);
+    void jobDispatchAccepted(const QString &jobId);
 
     void connectRequested();
     void closeRequested();

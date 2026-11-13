@@ -1,0 +1,389 @@
+#include "app/shell/app_controller.h"
+#include "app/community/example_projects.h"
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLibrary>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTest>
+
+using cavo::shell::AppController;
+
+namespace {
+bool settled(AppController &app) { return !app.projectOpening() && !app.project()->busy(); }
+QJsonObject fixtureRecord(QLibrary &fixture)
+{
+    const auto read = reinterpret_cast<int (*)(uint8_t *, size_t, size_t *)>(fixture.resolve("cavo_fixture_record"));
+    QByteArray bytes(65536, '\0'); size_t size = 0;
+    if (!read || read(reinterpret_cast<uint8_t *>(bytes.data()), bytes.size(), &size)) return {};
+    return QJsonDocument::fromJson(bytes.left(size)).object();
+}
+}
+
+class ProjectTabsTests : public QObject {
+    Q_OBJECT
+private slots:
+    void realHandlesHistoryAndCanonicalReuse();
+    void retainedCloseSaveAndExit();
+    void failedCloseSaveRetainsContext();
+    void agentIsolationAndSourceTools();
+    void mixedScenesAndPausedPoints();
+    void delayedCoverKeepsSource();
+    void camAndDeviceOwnership();
+    void publishPreparationKeepsSource();
+};
+
+void ProjectTabsTests::realHandlesHistoryAndCanonicalReuse()
+{
+    QTemporaryDir dir;
+    AppController app;
+    QVERIFY(app.createProject("A", dir.path()));
+    // A second click while opening must not allocate another SDK handle.
+    QVERIFY(!app.createProject("duplicate", dir.path()));
+    QTRY_VERIFY(settled(app));
+    auto *a = app.project(); const auto idA = app.activeContextId();
+    QCOMPARE(app.projectTabs().size(), 1);
+    app.addRectangle(); QTRY_VERIFY(!a->busy());
+    QVERIFY(a->dirty() && a->canUndo());
+    const auto contentA = a->sceneObjects(); const auto revisionA = a->revision();
+    const auto selectedA = app.selectedObjectId();
+    app.setViewState({{"inspectorTab", "process"}});
+    QVERIFY(app.createProject("B", dir.path())); QTRY_VERIFY(settled(app));
+    auto *b = app.project(); const auto idB = app.activeContextId();
+    QVERIFY(a != b);
+    // The same object ID is valid in separate real SDK projects.
+    QVERIFY(b->addObject(QJsonObject::fromVariantMap(contentA[0].toMap())));
+    QTRY_VERIFY(!b->busy());
+    const auto contentB = b->sceneObjects(); const auto revisionB = b->revision();
+    QVERIFY(app.activateProject(idA));
+    QCOMPARE(app.project(), a); QCOMPARE(a->revision(), revisionA);
+    QCOMPARE(a->sceneObjects(), contentA); QCOMPARE(app.selectedObjectId(), selectedA);
+    QCOMPARE(app.viewState().value("inspectorTab").toString(), QString("process"));
+    a->undo(); QTRY_VERIFY(!a->busy()); QVERIFY(a->sceneObjects().isEmpty());
+    QCOMPARE(b->revision(), revisionB); QCOMPARE(b->sceneObjects(), contentB);
+    QVERIFY(app.activateProject(idB)); b->undo(); QTRY_VERIFY(!b->busy());
+    QVERIFY(b->sceneObjects().isEmpty()); QVERIFY(a->canRedo());
+    QVERIFY(QFile::link(a->projectRoot(), dir.filePath("alias-A")));
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(dir.filePath("alias-A"))));
+    QCOMPARE(app.project(), a); QCOMPARE(app.projectTabs().size(), 2);
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(dir.filePath("missing"))));
+    QTRY_VERIFY(!app.projectOpening()); QCOMPARE(app.project(), a);
+    QCOMPARE(app.projectTabs().size(), 2);
+    QSignalSpy creationFailed(&app, &AppController::projectCreationFailed);
+    QVERIFY(app.createProject("A", dir.path())); // Worker-side create failure must also clear pending state.
+    QTRY_VERIFY(!app.projectOpening()); QCOMPARE(app.project(), a);
+    QCOMPARE(creationFailed.size(), 1);
+    QCOMPARE(app.projectTabs().size(), 2);
+}
+
+void ProjectTabsTests::retainedCloseSaveAndExit()
+{
+    QTemporaryDir dir; AppController app;
+    QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
+    auto *a = app.project(); const auto idA = app.activeContextId();
+    app.addRectangle(); QTRY_VERIFY(!a->busy());
+    QVERIFY(app.createProject("B", dir.path())); QTRY_VERIFY(settled(app));
+    auto *b = app.project(); const auto idB = app.activeContextId();
+    app.addRectangle(); QTRY_VERIFY(!b->busy());
+    QVERIFY(app.requestCloseProject(idA));
+    QCOMPARE(app.projectCloseRequest().value("id").toString(), idA);
+    QVERIFY(!app.activateProject(idA));
+    a->undo(); QTRY_VERIFY(!a->busy());
+    QVERIFY(!app.confirmProjectClose("keep")); QCOMPARE(app.projectTabs().size(), 2);
+    QVERIFY(app.confirmProjectClose("cancel")); QCOMPARE(app.projectTabs().size(), 2);
+    a->redo(); QTRY_VERIFY(!a->busy());
+    QVERIFY(app.requestCloseProject(idA)); QVERIFY(app.confirmProjectClose("keep"));
+    QCOMPARE(app.project(), b); QCOMPARE(app.projectTabs().size(), 1);
+    QVERIFY(a->dirty() && a->canUndo());
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(a->projectRoot())));
+    QCOMPARE(app.project(), a); QCOMPARE(app.projectTabs().size(), 2);
+    QVERIFY(app.requestCloseProject(idA));
+    QVERIFY(!app.confirmProjectClose("save"));
+    QTRY_VERIFY(app.projectCloseRequest().isEmpty()); QTRY_VERIFY(!a->busy());
+    QVERIFY(!a->dirty()); QCOMPARE(app.project(), b);
+    QVERIFY(app.requestCloseProject(idB)); QVERIFY(app.confirmProjectClose("keep"));
+    QVERIFY(app.projectTabs().isEmpty());
+    QVERIFY(!app.requestExit());
+    QCOMPARE(app.projectCloseRequest().value("id").toString(), idB);
+    QVERIFY(app.projectCloseRequest().value("exiting").toBool());
+    QVERIFY(app.confirmProjectClose("cancel"));
+    QVERIFY(!app.requestExit());
+    QSignalSpy exit(&app, &AppController::exitApproved);
+    QVERIFY(app.confirmProjectClose("discard")); QTRY_COMPARE(exit.size(), 1);
+    QVERIFY(b->dirty()); // Exit choice does not mutate the retained SDK project.
+}
+
+void ProjectTabsTests::failedCloseSaveRetainsContext()
+{
+    QTemporaryDir dir; AppController app;
+    QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
+    auto *a = app.project(); const auto idA = app.activeContextId();
+    app.addRectangle(); QTRY_VERIFY(!a->busy());
+    const auto root = a->projectRoot(), backup = root + ".backup";
+    QVERIFY(QDir().rename(root, backup));
+    QFile blocker(root); QVERIFY(blocker.open(QIODevice::WriteOnly)); blocker.close();
+    QVERIFY(app.requestCloseProject(idA)); QVERIFY(!app.confirmProjectClose("save"));
+    QTRY_VERIFY(!a->busy() && !app.projectCloseRequest().value("saving").toBool());
+    QCOMPARE(app.projectTabs().size(), 1); QVERIFY(a->dirty());
+    QCOMPARE(app.projectCloseRequest().value("id").toString(), idA);
+    QVERIFY(blocker.remove()); QVERIFY(QDir().rename(backup, root));
+    QVERIFY(app.confirmProjectClose("cancel"));
+}
+
+void ProjectTabsTests::agentIsolationAndSourceTools()
+{
+    QLibrary fixture(QStringLiteral(CAVO_IMAGE_FIXTURE)); QVERIFY(fixture.load());
+    const auto reset = reinterpret_cast<void (*)()>(fixture.resolve("cavo_fixture_reset")); QVERIFY(reset); reset();
+    QTemporaryDir dir; QImage pixels(12, 9, QImage::Format_RGB32); pixels.fill(Qt::yellow);
+    const auto image = dir.filePath("input.png"); QVERIFY(pixels.save(image));
+    AppController app;
+    QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
+    auto *a = app.agent(); auto *projectA = app.project(); const auto idA = app.activeContextId();
+    a->setDraft("A draft"); QVERIFY(a->attachImage(QUrl::fromLocalFile(image), a->inputRevision()));
+    const auto attachmentA = a->imageAttachment(); const auto pickerA = a->inputRevision();
+    QVERIFY(a->submit(a->draft()));
+    QVERIFY(!app.createProject("busy", dir.path()));
+    QTRY_COMPARE(a->messages().size(), 1); a->cancel(); QTRY_COMPARE(a->state(), QString("ready"));
+    a->setDraft("A retained"); QVERIFY(a->attachImage(QUrl::fromLocalFile(image), a->inputRevision()));
+    const auto retainedA = a->imageAttachment();
+    QVERIFY(app.createProject("B", dir.path())); QTRY_VERIFY(settled(app));
+    auto *b = app.agent(); auto *projectB = app.project(); const auto idB = app.activeContextId();
+    QVERIFY(a != b); QVERIFY(b->draft().isEmpty()); QVERIFY(b->imageAttachment().isEmpty());
+    b->setDraft("B draft"); QVERIFY(b->submit(b->draft()));
+    QTRY_COMPARE(b->messages().size(), 1); b->cancel(); QTRY_COMPARE(b->state(), QString("ready"));
+    QVERIFY(app.activateProject(idA)); QCOMPARE(a->draft(), QString("A retained"));
+    QCOMPARE(a->imageAttachment(), retainedA); QVERIFY(a->messages().size() >= 1);
+    QVERIFY(!a->attachImage(QUrl::fromLocalFile(image), pickerA));
+    QCOMPARE(a->imageAttachment(), retainedA);
+    // Identical request IDs use each session's fixed source and completion route.
+    QSignalSpy completionA(a, &cavo::agent::AgentSession::toolCompletionRequested);
+    QSignalSpy completionB(b, &cavo::agent::AgentSession::toolCompletionRequested);
+    emit a->hostToolRequested("same-id", "mako__project__scene", {});
+    emit b->hostToolRequested("same-id", "mako__project__scene", {});
+    QTRY_VERIFY(!projectA->busy() && !projectB->busy());
+    QTRY_COMPARE(completionA.size(), 1); QTRY_COMPARE(completionB.size(), 1);
+    QCOMPARE(completionA[0][0].toString(), QString("same-id"));
+    QCOMPARE(completionB[0][0].toString(), QString("same-id"));
+    QCOMPARE(qvariant_cast<QJsonObject>(completionA[0][1]).value("content").toObject().value("projectTitle").toString(), QString("A"));
+    QCOMPARE(qvariant_cast<QJsonObject>(completionB[0][1]).value("content").toObject().value("projectTitle").toString(), QString("B"));
+    QTRY_COMPARE(fixtureRecord(fixture).value("completions").toArray().size(), 2);
+    const auto configs = fixtureRecord(fixture).value("configs").toArray(); QCOMPARE(configs.size(), 2);
+    QVERIFY(configs[0].toObject().value("taskdir") != configs[1].toObject().value("taskdir"));
+    const auto completions = fixtureRecord(fixture).value("completions").toArray();
+    QVERIFY(completions[0].toObject().value("taskdir") != completions[1].toObject().value("taskdir"));
+    QVERIFY(app.requestCloseProject(idA)); QVERIFY(app.confirmProjectClose("keep"));
+    QCOMPARE(app.activeContextId(), idB); QVERIFY(app.activateProject(idA));
+    QCOMPARE(app.agent(), a); QCOMPARE(a->imageAttachment(), retainedA);
+    QVERIFY(!attachmentA.isEmpty());
+}
+
+void ProjectTabsTests::mixedScenesAndPausedPoints()
+{
+    QTemporaryDir dir; QString error;
+    const auto examples = QStringLiteral(CAVO_DEFAULT_EXAMPLES_ROOT);
+    QVERIFY2(cavo::community::copyExampleProject(examples + "/glass-engraving", dir.filePath("glass-A"), error), qPrintable(error));
+    QVERIFY2(cavo::community::copyExampleProject(examples + "/glass-engraving", dir.filePath("glass-B"), error), qPrintable(error));
+    QVERIFY2(cavo::community::copyExampleProject(examples + "/desk-chair", dir.filePath("table"), error), qPrintable(error));
+    AppController app;
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(dir.filePath("glass-A"))));
+    QTRY_VERIFY(settled(app) && !app.scene3d()->loading());
+    auto *glassA = app.scene3d(); const auto idA = app.activeContextId();
+    QVERIFY(glassA->hasPoints()); glassA->selectNode("mountain-instance");
+    QVERIFY(glassA->generatePointPreview());
+    QVERIFY(!app.createProject("preview-busy", dir.path()));
+    QTRY_COMPARE_WITH_TIMEOUT(glassA->previewState(), QString("ready"), 15000);
+    QTRY_VERIFY(!app.project()->busy());
+    glassA->setPointProgress(.31); glassA->setSliceHeight(23); glassA->setSliceEnabled(true);
+    glassA->setPlaying(true); QVERIFY(glassA->playing());
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(dir.filePath("glass-B"))));
+    QTRY_VERIFY(settled(app) && !app.scene3d()->loading());
+    auto *glassB = app.scene3d(); const auto idB = app.activeContextId();
+    QVERIFY(!glassA->playing()); const auto pausedA = glassA->pointProgress();
+    glassB->selectNode("mountain-instance"); QVERIFY(glassB->generatePointPreview());
+    QTRY_COMPARE_WITH_TIMEOUT(glassB->previewState(), QString("ready"), 15000);
+    QTRY_VERIFY(!app.project()->busy()); glassB->setPointProgress(.74);
+    QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(dir.filePath("table"))));
+    QTRY_VERIFY(settled(app) && !app.scene3d()->loading());
+    auto *table = app.scene3d(); const auto idTable = app.activeContextId();
+    QVERIFY(table->hasFurniture()); table->setViewMode("explode"); table->setExplosion(.65);
+    QVERIFY(app.activateProject(idA)); QCOMPARE(app.scene3d(), glassA);
+    QCOMPARE(glassA->selectedNodeId(), QString("mountain-instance"));
+    QCOMPARE(glassA->pointProgress(), pausedA); QVERIFY(!glassA->playing());
+    QVERIFY(glassA->sliceEnabled()); QCOMPARE(glassA->sliceHeight(), 23.);
+    QVERIFY(app.activateProject(idB)); QCOMPARE(glassB->pointProgress(), .74);
+    QVERIFY(app.activateProject(idTable)); QCOMPARE(table->viewMode(), QString("explode")); QCOMPARE(table->explosion(), .65);
+    table->setAssemblyStep(1);
+    for (const auto &mode : {"whole", "explode", "assembly", "layout"}) {
+        table->setViewMode(mode);
+        QVERIFY(app.activateProject(idA)); QVERIFY(app.activateProject(idTable));
+        QCOMPARE(table->viewMode(), QString(mode)); QCOMPARE(table->assemblyStep(), 1);
+    }
+    for (const auto &entry : table->nodes()) {
+        table->selectNode(entry.toMap().value("id").toString());
+        if (table->canEditSurface()) break;
+    }
+    QVERIFY(table->beginSurfaceEdit()); const auto surface = table->surfaceTargetId();
+    QVERIFY(app.activateProject(idA)); QVERIFY(!glassA->surfaceEditing());
+    QVERIFY(app.activateProject(idTable)); QVERIFY(table->surfaceEditing()); QCOMPARE(table->surfaceTargetId(), surface);
+    QVERIFY(app.createProject("2D", dir.path())); QTRY_VERIFY(settled(app));
+    QVERIFY(app.scene3d()->nodes().isEmpty()); QVERIFY(!app.scene3d()->surfaceEditing());
+    QCOMPARE(table->surfaceTargetId(), surface);
+}
+
+void ProjectTabsTests::delayedCoverKeepsSource()
+{
+    QTemporaryDir dir; AppController app;
+    QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
+    auto *a = app.project(); const auto idA = app.activeContextId();
+    app.addRectangle(); QTRY_VERIFY(!a->busy());
+    QVERIFY(app.createProject("B", dir.path())); QTRY_VERIFY(settled(app));
+    auto *b = app.project(); const auto tokenB = b->savedHeadToken();
+    QVERIFY(app.activateProject(idA));
+    QSignalSpy capture(&app, &AppController::coverCaptureRequested), ready(a, &cavo::project::ProjectSession::coverReady);
+    QVERIFY(a->saveProject()); QTRY_VERIFY(!a->busy());
+    QTRY_COMPARE(capture.size(), 1);
+    const auto request = capture[0]; QCOMPARE(qvariant_cast<cavo::project::ProjectSession *>(request[0]), a);
+    QVERIFY(app.activateProject(app.projectTabs()[1].toMap().value("id").toString())); QCOMPARE(app.project(), b);
+    QImage image(96, 64, QImage::Format_RGB32); image.fill(Qt::blue);
+    QVERIFY(image.save(request[3].toString()));
+    a->completeCoverCapture(request[1].toULongLong(), true); QTRY_COMPARE(ready.size(), 1);
+    QCOMPARE(app.project(), b); QCOMPARE(b->savedHeadToken(), tokenB); QVERIFY(!b->coverPending());
+}
+
+void ProjectTabsTests::camAndDeviceOwnership()
+{
+    QTemporaryDir dir; AppController app;
+    QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
+    auto *a = app.project(); auto *processA = app.process(); const auto idA = app.activeContextId();
+    app.addRectangle(); QTRY_VERIFY(!a->busy());
+    QVERIFY(app.createProject("B", dir.path())); QTRY_VERIFY(settled(app));
+    auto *b = app.project(); auto *processB = app.process(); const auto idB = app.activeContextId();
+    app.addRectangle(); QTRY_VERIFY(!b->busy());
+    auto *device = app.device();
+    const auto deliver = [device](const QJsonObject &message) {
+        return QMetaObject::invokeMethod(device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, message));
+    };
+    const auto state = [&](int seq, const QString &phase, const QString &jobId) {
+        return deliver({{"type", "event"}, {"method", "device.job.state"},
+            {"params", QJsonObject{{"device_id", "A"}, {"runtime_id", "tabs-fixture"},
+                {"device_seq", seq}, {"phase", phase}, {"job_id", jobId}, {"simulated", true}}}});
+    };
+    QVERIFY(state(1, "empty", ""));
+    QVERIFY(app.activateProject(idA));
+    const auto context = [&](const QString &name) {
+        return QJsonObject{{"profileId", "cavo-virtual-c-v1"}, {"profileVersion", "1"},
+            {"toleranceMm", .05}, {"jobOutputPath", dir.filePath(name + ".gcode")}};
+    };
+    // Use the real CAM entry and its actual pending state; no fabricated ready signal.
+    QVERIFY(a->generateCam(context("A")));
+    QVERIFY(!app.activateProject(idB)); QVERIFY(!app.requestCloseProject(idA));
+    QVERIFY(!app.createProject("CAM busy", dir.path()));
+    QTRY_VERIFY_WITH_TIMEOUT(!a->busy(), 10000);
+    QCOMPARE(processA->state(), QString("ready")); const auto planA = processA->planId();
+    QVERIFY(app.activateProject(idB)); QVERIFY(b->generateCam(context("B")));
+    QTRY_VERIFY_WITH_TIMEOUT(!b->busy(), 10000);
+    QCOMPARE(processB->state(), QString("ready")); const auto planB = processB->planId();
+    QVERIFY(app.activateProject(idA)); QCOMPARE(processA->planId(), planA); QVERIFY(processA->canStart());
+
+    QTcpServer server; QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto base = QString("http://127.0.0.1:%1").arg(server.serverPort());
+    QByteArray uploaded;
+    bool changeDuringUpload = false;
+    connect(&server, &QTcpServer::newConnection, this, [&] {
+        while (auto *socket = server.nextPendingConnection()) {
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket] {
+                auto bytes = socket->property("request").toByteArray() + socket->readAll();
+                socket->setProperty("request", bytes);
+                const auto end = bytes.indexOf("\r\n\r\n"); if (end < 0) return;
+                int length = 0;
+                for (auto header : bytes.left(end).split('\n'))
+                    if (header.toLower().startsWith("content-length:")) length = header.mid(15).trimmed().toInt();
+                if (bytes.size() < end + 4 + length) return;
+                QJsonObject response;
+                if (bytes.startsWith("POST /v1/files/uploads "))
+                    response = {{"method", "PUT"}, {"object_key", "tabs-job"}, {"url", base + "/put"}};
+                else if (bytes.startsWith("PUT /put ")) {
+                    uploaded = bytes.mid(end + 4, length);
+                    if (changeDuringUpload)
+                        deliver({{"type", "event"}, {"method", "device.job.state"},
+                            {"params", QJsonObject{{"runtime_id", "tabs-fixture"}, {"device_seq", 6},
+                                {"device_id", "A"}, {"phase", "empty"}, {"simulated", true}, {"capability_revision", 2}}}});
+                }
+                else if (bytes.startsWith("POST /v1/files/downloads "))
+                    response = {{"method", "GET"}, {"url", base + "/job"}};
+                const auto body = QJsonDocument(response).toJson(QJsonDocument::Compact);
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+                    + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+            connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        }
+    });
+    app.assets()->setConfiguration(base, "tabs-fixture");
+    QSignalSpy requests(device, &cavo::device::DeviceSession::mainRequest);
+    app.startJob(); QVERIFY(app.workflowBusy());
+    QVERIFY(!app.activateProject(idB)); QVERIFY(!app.requestExit());
+    QTRY_COMPARE(requests.size(), 1);
+    QCOMPARE(requests[0][0].toString(), QString("device.job.download"));
+    QVERIFY(!uploaded.isEmpty()); QCOMPARE(uploaded.size(), processA->jobSizeBytes());
+    QVERIFY(deliver({{"type", "response"}, {"_request_method", "device.job.download"},
+        {"response", QJsonObject{{"accepted", "download"}, {"job_id", "owned-A"}}}}));
+    QVERIFY(state(2, "running", "owned-A"));
+    QCOMPARE(processA->state(), QString("ready")); QCOMPARE(processB->state(), QString("ready"));
+    QVERIFY(!app.activateProject(idB));
+    QVERIFY(deliver({{"type", "failed"}, {"reason", "fixture connection lost"}}));
+    QVERIFY(device->jobDispatchPending()); QVERIFY(app.workflowBusy());
+    QCOMPARE(app.project(), a); QVERIFY(!app.activateProject(idB));
+    QVERIFY(state(3, "finished", "other-job")); QVERIFY(app.workflowBusy());
+    QVERIFY(state(4, "finished", "owned-A")); QVERIFY(!app.workflowBusy());
+    QVERIFY(!device->jobDispatchPending());
+    QVERIFY(app.activateProject(idB)); QCOMPARE(app.project(), b);
+    QVERIFY(processB->stale()); QCOMPARE(processB->planId(), planB);
+    QVERIFY(state(5, "finished", "owned-A")); QCOMPARE(app.project(), b);
+    QVERIFY(b->generateCam(context("B-again"))); QTRY_VERIFY(!b->busy());
+    QVERIFY(processB->canStart());
+    changeDuringUpload = true; const auto before = requests.size();
+    app.startJob(); QVERIFY(app.workflowBusy());
+    QSignalSpy blockedTool(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+    emit app.agent()->hostToolRequested("late-write", "mako__project__apply", {});
+    QCOMPARE(blockedTool.size(), 1);
+    QCOMPARE(qvariant_cast<QJsonObject>(blockedTool[0][1]).value("error").toObject().value("code").toString(), QString("host_busy"));
+    QTRY_VERIFY(!app.workflowBusy());
+    QCOMPARE(requests.size(), before); QVERIFY(processB->stale());
+}
+
+void ProjectTabsTests::publishPreparationKeepsSource()
+{
+    QTemporaryDir dir; AppController app;
+    QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
+    const auto idA = app.activeContextId();
+    QVERIFY(app.createProject("B", dir.path())); QTRY_VERIFY(settled(app));
+    const auto idB = app.activeContextId(); QVERIFY(app.activateProject(idA));
+    app.community()->setEndpoint("http://127.0.0.1:1"); app.community()->setAccessToken("fixture");
+    app.assets()->setConfiguration("http://127.0.0.1:1", "fixture");
+    const auto path = app.preparePublishThumbnail(); QVERIFY(!path.isEmpty());
+    QVERIFY(app.workflowBusy()); QVERIFY(!app.activateProject(idB));
+    QVERIFY(!app.requestCloseProject(idA)); QVERIFY(!app.requestExit());
+    app.publishThumbnailFailed(); QVERIFY(!app.workflowBusy());
+    QCOMPARE(app.activeContextId(), idA); QVERIFY(app.activateProject(idB));
+}
+
+int main(int argc, char **argv)
+{
+    QGuiApplication application(argc, argv);
+    QStandardPaths::setTestModeEnabled(true);
+    qputenv("CAVO_MAKER_SDK_LIBRARY", CAVO_TEST_MAKER_LIBRARY);
+    qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_IMAGE_FIXTURE);
+    qunsetenv("CAVO_IOT_APP_LIBRARY");
+    ProjectTabsTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
+#include "project_tabs_tests.moc"

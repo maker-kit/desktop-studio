@@ -83,6 +83,11 @@ AppController::AppController(QObject *parent)
 
     connect(&m_device, &device::DeviceSession::operationRejected, this,
             [this](const QString &, const QString &message) {
+        if (m_workflow == Workflow::JobRunning && m_device.jobDispatchPending()) {
+            setWorkflow(Workflow::JobRunning, QStringLiteral("设备作业终态未知，请恢复连接等待权威状态"));
+            showToast(message);
+            return;
+        }
         if (m_workflow == Workflow::CameraTicket
             || m_workflow == Workflow::CameraWaiting
             || m_workflow == Workflow::CameraCompleting
@@ -98,6 +103,16 @@ AppController::AppController(QObject *parent)
             this, &AppController::handleCameraState);
     connect(&m_device, &device::DeviceSession::jobStateReceived,
             this, &AppController::handleJobState);
+    connect(&m_device, &device::DeviceSession::stateChanged, this, [this] {
+        if (m_workflow == Workflow::JobRunning && m_device.jobDispatchPending()
+            && m_device.connectionState() != QStringLiteral("connected"))
+            setWorkflow(Workflow::JobRunning, QStringLiteral("设备作业终态未知，请恢复连接等待权威状态"));
+    });
+    connect(&m_device, &device::DeviceSession::jobDispatchAccepted, this, [this](const QString &id) {
+        if (m_workflow == Workflow::JobRunning && m_workflowOwner
+            && m_jobOwnership.value("ownerContextId") == m_workflowOwner->id)
+            m_jobOwnership.insert("jobId", id);
+    });
     connect(&m_assets, &community::AssetService::uploadTicketReady,
             this, &AppController::handleUploadTicket);
     connect(&m_assets, &community::AssetService::downloadTicketReady,
@@ -606,6 +621,12 @@ void AppController::startJob()
         return;
     }
     m_jobArtifact.clear();
+    m_jobOwnership = {{"ownerContextId", projectContext().id},
+        {"projectRevision", projectContext().project.revision()},
+        {"planId", projectContext().process.planId()},
+        {"artifactHash", projectContext().process.artifactHash()},
+        {"deviceId", qEnvironmentVariable("CAVO_IOT_DEVICE_ID", QStringLiteral("A"))},
+        {"jobId", QString{}}};
     setWorkflow(Workflow::JobUpload, QStringLiteral("正在上传 maker-sdk JobArtifact"));
     m_assets.uploadFile(QStringLiteral("job"), projectContext().process.jobPath(), projectContext().process.jobMime());
 }
@@ -677,12 +698,13 @@ QString AppController::preparePublishThumbnail()
     }
     m_preparedThumbnailPath = cacheRoot + QStringLiteral("/thumbnail-")
         + QUuid::createUuid().toString(QUuid::WithoutBraces) + QStringLiteral(".png");
+    setWorkflow(Workflow::PublishThumbnail, QStringLiteral("正在生成工程发布缩略图"));
     return m_preparedThumbnailPath;
 }
 
 void AppController::publishCurrentProject(const QString &thumbnailPath)
 {
-    if (workflowBusy()) {
+    if (m_workflow != Workflow::PublishThumbnail || !m_workflowOwner) {
         showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));
         return;
     }
@@ -708,6 +730,10 @@ void AppController::publishCurrentProject(const QString &thumbnailPath)
 
 void AppController::publishThumbnailFailed()
 {
+    if (m_workflow == Workflow::PublishThumbnail) {
+        failWorkflow(QStringLiteral("无法从真实画布生成 PNG 缩略图，发布已取消"));
+        return;
+    }
     if (!m_preparedThumbnailPath.isEmpty())
         QFile::remove(m_preparedThumbnailPath);
     m_preparedThumbnailPath.clear();
@@ -791,6 +817,15 @@ void AppController::handleDownloadTicket(const QString &purpose, const QJsonObje
         failWorkflow(QStringLiteral("作业下载票据无效"));
         return;
     }
+    if (!m_workflowOwner || m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
+        || m_jobOwnership.value("projectRevision").toULongLong() != m_workflowOwner->project.revision()
+        || m_jobOwnership.value("planId").toString() != m_workflowOwner->process.planId()
+        || m_jobOwnership.value("artifactHash").toString() != m_workflowOwner->process.artifactHash()
+        || !m_workflowOwner->process.canStart() || m_device.connectionState() != QStringLiteral("connected")
+        || (!m_workflowOwner->process.physicalMachine() && !m_device.simulated())) {
+        failWorkflow(QStringLiteral("上传期间工程、加工计划或设备状态已变化，请重新生成后下发"));
+        return;
+    }
     setWorkflow(Workflow::JobRunning, QStringLiteral("设备正在下载、装载并运行真实 G-code"));
     m_device.startJob({{QStringLiteral("file_url"), ticket.value(QStringLiteral("url"))}});
 }
@@ -816,7 +851,7 @@ void AppController::handleArtifactUploaded(const QString &purpose, const QVarian
         m_publishThumbnailArtifact = artifact;
         setWorkflow(Workflow::PublishMcp, QStringLiteral("正在发布社区作品"));
         m_community.publishWork(
-            projectContext().project.title(), QStringLiteral("由 Cavo Studio Qt 铭牌工作台发布"),
+            m_workflowOwner->project.title(), QStringLiteral("由 Cavo Studio Qt 铭牌工作台发布"),
             QVariantList{m_publishProjectArtifact, m_publishThumbnailArtifact},
             QUuid::createUuid().toString(QUuid::WithoutBraces));
     }
@@ -824,7 +859,12 @@ void AppController::handleArtifactUploaded(const QString &purpose, const QVarian
 
 void AppController::handleJobState(const QJsonObject &state, bool activeDispatch)
 {
-    if (m_workflow != Workflow::JobRunning || !activeDispatch)
+    if (m_workflow != Workflow::JobRunning || !activeDispatch || !m_workflowOwner
+        || m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
+        || m_jobOwnership.value("jobId").toString().isEmpty()
+        || m_jobOwnership.value("jobId").toString() != state.value("job_id").toString()
+        || (!state.value("device_id").toString().isEmpty()
+            && m_jobOwnership.value("deviceId").toString() != state.value("device_id").toString()))
         return;
     const auto phase = state.value(QStringLiteral("phase")).toString();
     if (phase == QStringLiteral("failed") || phase == QStringLiteral("cancelled")) {
@@ -853,10 +893,16 @@ void AppController::handleArtifactDownloaded(const QString &path, const QVariant
         && artifact.value(QStringLiteral("kind")).toString()
             == QStringLiteral("camera.background")) {
         const auto calibration = m_pendingPhoto.value(QStringLiteral("calibration")).toObject();
-        if (!projectContext().photoBackgroundPath.isEmpty() && projectContext().photoBackgroundPath != path)
-            QFile::remove(projectContext().photoBackgroundPath);
-        projectContext().photoBackgroundPath = path;
-        projectContext().layout.setPhoto(m_pendingPhotoLabel,
+        if (!m_workflowOwner) return;
+        if (!m_workflowOwner->photoBackgroundPath.isEmpty() && m_workflowOwner->photoBackgroundPath != path)
+            QFile::remove(m_workflowOwner->photoBackgroundPath);
+        m_workflowOwner->photoBackgroundPath = path;
+        for (auto *ctx : m_contexts) {
+            ctx->process.invalidate(QStringLiteral("设备照片或标定已变化"));
+            if (ctx != m_workflowOwner && ctx->layout.photoAvailable())
+                ctx->layout.clearPhoto(QStringLiteral("设备照片已更新，请重新拍照定位"));
+        }
+        m_workflowOwner->layout.setPhoto(m_pendingPhotoLabel,
                           calibration.value(QStringLiteral("status")).toString()
                               == QStringLiteral("valid"),
                           QUrl::fromLocalFile(path).toString());
@@ -919,6 +965,7 @@ void AppController::setWorkflow(Workflow workflow, const QString &status)
 
 void AppController::failWorkflow(const QString &message)
 {
+    auto *opening = m_opening.data();
     m_pendingCaptureId.clear();
     m_pendingImageId.clear();
     if (!m_pendingPhotoPath.isEmpty())
@@ -931,8 +978,10 @@ void AppController::failWorkflow(const QString &message)
     m_publishProjectArtifact.clear();
     m_publishThumbnailArtifact.clear();
     m_jobArtifact.clear();
+    m_jobOwnership.clear();
     m_publishedWorkId.clear();
     setWorkflow(Workflow::Idle, QStringLiteral("操作失败"));
+    discardOpening(opening);
     showToast(message);
 }
 
@@ -942,6 +991,7 @@ void AppController::finishWorkflow(const QString &message)
     m_publishProjectArtifact.clear();
     m_publishThumbnailArtifact.clear();
     m_jobArtifact.clear();
+    m_jobOwnership.clear();
     m_publishedWorkId.clear();
     setWorkflow(Workflow::Idle, message);
     showToast(message);
@@ -974,6 +1024,13 @@ void AppController::showToast(const QString &message)
 void AppController::executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool,
                                     const QJsonObject &arguments)
 {
+    if ((tool == QStringLiteral("mako__project__apply") || tool == QStringLiteral("mako__project__checkout")
+         || tool == QStringLiteral("mako__project__refresh")) && (workflowBusy() || m_opening || m_closeTarget)) {
+        source->agent.completeHostTool(requestId, {{"ok", false},
+            {"error", QJsonObject{{"code", "host_busy"}, {"message", "请等待当前工程或设备操作完成"},
+                                   {"retryable", true}, {"details", QJsonObject{}}}}});
+        return;
+    }
     QJsonObject content;
     if (tool == QStringLiteral("mako__studio__status")) {
         content = {{QStringLiteral("project"), source->project.title()},

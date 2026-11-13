@@ -2,11 +2,12 @@
 
 #include <QByteArray>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QMutex>
 #include <cstring>
 
-struct MakoEngine {};
+struct MakoEngine { QString taskdir; };
 struct MakoRun { bool cancelled = false; };
 
 namespace {
@@ -68,7 +69,10 @@ Q_DECL_EXPORT int32_t mako_engine_create(const uint8_t *config, size_t size, Mak
     QMutexLocker lock(&mutex);
     record["engineCount"] = record.value("engineCount").toInt() + 1;
     record["config"] = QJsonDocument::fromJson(QByteArray(reinterpret_cast<const char *>(config), size)).object();
-    *out = new MakoEngine;
+    auto configs = record.value("configs").toArray();
+    configs.append(record.value("config"));
+    record["configs"] = configs;
+    *out = new MakoEngine{record.value("config").toObject().value("taskdir").toString()};
     return MAKO_OK;
 }
 Q_DECL_EXPORT void mako_engine_destroy(MakoEngine *engine) { delete engine; }
@@ -87,8 +91,17 @@ Q_DECL_EXPORT int32_t mako_continue_task_input(MakoEngine *, const uint8_t *goal
 #endif
 Q_DECL_EXPORT int32_t mako_register_host_tools(MakoEngine *, const uint8_t *, size_t) { return MAKO_OK; }
 Q_DECL_EXPORT int32_t mako_poll_host_tool(MakoEngine *, uint8_t *, size_t, size_t *) { return MAKO_POLL_EMPTY; }
-Q_DECL_EXPORT int32_t mako_complete_host_tool(MakoEngine *, const uint8_t *, size_t, const uint8_t *, size_t)
-{ return MAKO_OK; }
+Q_DECL_EXPORT int32_t mako_complete_host_tool(MakoEngine *engine, const uint8_t *id, size_t idSize,
+                                               const uint8_t *result, size_t resultSize)
+{
+    QMutexLocker lock(&mutex);
+    auto completions = record.value("completions").toArray();
+    completions.append(QJsonObject{{"taskdir", engine->taskdir},
+        {"id", QString::fromUtf8(reinterpret_cast<const char *>(id), idSize)},
+        {"result", QJsonDocument::fromJson(QByteArray(reinterpret_cast<const char *>(result), resultSize)).object()}});
+    record["completions"] = completions;
+    return MAKO_OK;
+}
 Q_DECL_EXPORT int32_t mako_cancel(MakoRun *run)
 {
     QMutexLocker lock(&mutex);

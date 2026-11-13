@@ -26,6 +26,7 @@ void AppController::bindContext(ProjectContext *ctx)
     connect(&ctx->project, &project::ProjectSession::titleChanged, this, &AppController::projectTabsChanged);
     connect(&ctx->project, &project::ProjectSession::dirtyChanged, this, &AppController::projectTabsChanged);
     connect(&ctx->project, &project::ProjectSession::projectCreationFailed, this, [this, ctx](const QString &message) {
+        if (ctx == m_opening) emit projectCreationFailed(message);
         showToast(message);
         discardOpening(ctx);
     });
@@ -55,7 +56,7 @@ void AppController::bindContext(ProjectContext *ctx)
     connect(&ctx->project, &project::ProjectSession::commandFailed, this,
         [this, ctx](const QString &, const QString &message) {
             ctx->pendingSelectionId.clear(); ctx->editCreatedText = false; ctx->saveAfterRename = false;
-            if (!m_deferredActivation.isEmpty() || !m_pendingProjectSwitch.isEmpty()) {
+            if (ctx == m_current && (!m_deferredActivation.isEmpty() || !m_pendingProjectSwitch.isEmpty())) {
                 m_deferredActivation.clear(); m_pendingProjectSwitch.clear();
                 emit projectSwitchCancelled();
             }

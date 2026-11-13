@@ -178,12 +178,13 @@ ApplicationWindow {
         const path = app.preparePublishThumbnail()
         if (!path)
             return
-        canvas.grabToImage(function(result) {
+        const accepted = canvas.grabToImage(function(result) {
             if (result.saveToFile(path))
                 app.publishCurrentProject(path)
             else
                 app.publishThumbnailFailed()
         }, Qt.size(960, 540))
+        if (!accepted) app.publishThumbnailFailed()
     }
 
     Timer {
@@ -371,11 +372,16 @@ ApplicationWindow {
 
     FolderDialog {
         id: projectDialog
+        objectName: "openProjectDirectoryDialog"
+        property double editGeneration: -1
+        property string editRelocatedId: ""
+        onVisibleChanged: if (visible) { editGeneration = app.activationGeneration; editRelocatedId = window.relocatingProjectId }
         title: window.relocatingProjectId ? "重新定位工程目录" : "打开工程目录"
         onAccepted: {
+            if (editGeneration !== app.activationGeneration) { window.relocatingProjectId = ""; return }
             pendingHomePrompt = ""
             awaitingProjectOpen = true
-            if (!app.openProjectDirectory(selectedFolder, window.relocatingProjectId))
+            if (!app.openProjectDirectory(selectedFolder, editRelocatedId))
                 awaitingProjectOpen = false
             window.relocatingProjectId = ""
         }
@@ -384,10 +390,14 @@ ApplicationWindow {
 
     FileDialog {
         id: archiveDialog
+        objectName: "openProjectArchiveDialog"
+        property double editGeneration: -1
+        onVisibleChanged: if (visible) editGeneration = app.activationGeneration
         title: "导入工程归档为本地副本"
         fileMode: FileDialog.OpenFile
         nameFilters: ["Cavo 工程归档 (*.zip *.cavo)"]
         onAccepted: {
+            if (editGeneration !== app.activationGeneration) return
             pendingHomePrompt = ""
             awaitingProjectOpen = true
             app.openProjectArchive(selectedFile)

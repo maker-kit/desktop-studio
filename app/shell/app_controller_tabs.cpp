@@ -80,7 +80,9 @@ bool AppController::requestCloseProject(const QString &id)
         if (ctx->id != id || !ctx->visibleTab || !switchAllowed(ctx)) continue;
         m_activationCancelled = false;
         emit activeContextChanging();
-        if (m_activationCancelled || projectContext().project.busy()) return false;
+        if (m_activationCancelled || projectContext().project.busy()) {
+            emit projectSwitchCancelled(); return false;
+        }
         m_closeTarget = ctx;
         m_closeGeneration = m_activationGeneration;
         m_closeRevision = ctx->project.revision();
@@ -134,7 +136,9 @@ bool AppController::requestExit()
 {
     if (m_closeTarget || !switchAllowed()) return false;
     m_activationCancelled = false; emit activeContextChanging();
-    if (m_activationCancelled || projectContext().project.busy()) return false;
+    if (m_activationCancelled || projectContext().project.busy()) {
+        emit projectSwitchCancelled(); return false;
+    }
     for (auto *ctx : m_contexts) if (ctx->project.dirty()) m_exitQueue.append(ctx);
     if (m_exitQueue.isEmpty()) return true;
     m_exiting = true; nextExitConfirmation(); return false;

@@ -72,6 +72,8 @@ void SceneViewport::setSession(Scene3dSession *session)
         connect(session, &QObject::destroyed, this, &SceneViewport::synchronize);
     }
     m_fitPending = !session || !session->viewCameraSaved;
+    m_camera = session ? session->viewCamera : SceneCamera{};
+    setShowMaterial(session ? session->viewShowMaterial : true);
     synchronize();
     if (session && session->viewCameraSaved) {
         m_camera = session->viewCamera;

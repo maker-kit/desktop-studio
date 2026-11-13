@@ -203,7 +203,7 @@ process_parameters_hash
 
 ### 4.4 多工程 Tab 保留上下文
 
-2026-11-12 最小落地方案，待总架构 review 后放行代码。本节补齐既有顶部工程 Tab 的宿主实现，不重新设计界面；三维工程沿用 [三维场景实施规格](../3d-scenes/README.md)。范围限于同一窗口、本次应用运行中的多工程上下文，不增加工作区恢复文件、多窗口、后台并行 AI 或任务队列。
+2026-11-12 方案已由总架构审阅放行，2026-11-13 按本节实现并完成离屏验证。本节补齐既有顶部工程 Tab 的宿主实现，不重新设计界面；三维工程沿用 [三维场景实施规格](../3d-scenes/README.md)。范围限于同一窗口、本次应用运行中的多工程上下文，不增加工作区恢复文件、多窗口、后台并行 AI 或任务队列。
 
 **现状与复用。** 当前 AppController 只有一套 ProjectSession / Scene3dSession / LayoutSession / ProcessSession / AgentSession，Main 也只有一个工程 Tab。ProjectSession 已各自拥有 MakerSdkWorker 和专属线程；MakerSdkAdapter 持有自己的 SDK 实例、真实 project handle 及 undo/redo 栈，但打开另一目录会释放原 handle、清空历史。因此可以复用这些类，新增一个薄的 `app/shell/ProjectContext` 组装对象按工程持有它们，由 AppController 管理上下文集合及当前项。切换只更换当前绑定，不再次调用 SDK open，不通过保存/重开或复制 scene JSON 伪造上下文保留。独立实例使用既有 ABI；代码阶段检查两个真实 handle 同时存活及交替编辑，若运行库拒绝该生命周期则如实上报，不改 SDK 业务实现绕过。
 
@@ -241,6 +241,12 @@ Tab 关闭 X 按原型在 hover/键盘聚焦时显示，触摸常显。关闭活
 4. dirty 切换不丢输入、不强制保存；关闭 X 的 hover/焦点、取消/Escape、保存失败、非活动 Tab 关闭、隐藏后重开及退出时的未保存检查正确；同目录/symlink/连续打开不重复创建 handle。
 5. 延迟 mesh/点资产/封面以及旧选择器、编辑失焦、保存确认返回均不污染新活动项；封面仍绑定原已保存快照，释放后的回调无效。
 6. CAM 生成、AI 运行和共享 IoT/workflow 锁均经实际入口拒绝切换/关闭；终态后恢复，既有 ready 计划分别保留且继续按来源失效；设备延迟终态不串归属。以状态/契约及离屏 Qt 事件检查，不做截图、录屏或真实加工。
+
+2026-11-13 实施验证：`cavo-project-tabs-tests` 覆盖两个同时存活的真实 SDK 会话、同对象 ID 的独立撤销、规范路径/symlink/pending 去重、失败打开/新建、确认时修订变化、隐藏后重开、保存失败及退出检查；Agent fixture 检查独立 taskdir、草稿/图片/消息、过期选择器及同名工具请求返回原 engine。玻璃双工程与桌子、二维切换检查点预览暂停位置、剖切、整体/爆炸/装配/排版和表面目标保留；延迟真实封面归还来源工程。真实软件 CAM 与本机 HTTP/设备消息 fixture 检查 generating 拒绝切换、ready 可切换、共享连接/能力变化失效、未知终态保持来源锁、错误 jobId 不解锁，以及上传后计划变化阻止下发。发布缩略图准备也纳入同一 workflow 锁，不在等待回调时切换来源。
+
+实际 Main 的离屏 Qt 事件检查覆盖 Tab 关闭点击/Escape/邻项选择、属性失焦先提交原工程、A→B→A 草稿/图片与选择恢复、相机/材料可见性恢复、过期目录选择器及候选新建失败提示；仅一个中央 SceneViewport，QML warnings 为 0。标题居中已有独立修复，此批不重复其验收。图片输入回归保持通过。验证限定于离屏软件模式、真实 SDK 与本地 fixture，没有真实模型请求、截图/录屏或真机加工结论。首页的壳层上下文始终未打开，不隐式创建 SDK 工程；关闭最后一个可见 Tab 返回首页，已隐藏上下文仍供本次运行重开与退出检查。
+
+本批继承的 LayoutSession 与旧 session_tests 修改由其原 owner 继续保留，AppController 的 CAM 参数及迁入 ProjectContext 的布局绑定按 hunk 隔离，未混入多 Tab 提交。除工作树集成验证外，另从 Git index 导出不含这些继承修改的副本构建应用与多工程测试，验证提交可以独立使用。
 
 SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条件。收到 SDK owner 明确交付的契约、dylib 和验证信息后，消费顺序为：先在现有 adapter 统一接 checkpoint/historyReplay 并回归既有二维/AI 刷新历史，再接 GLB/点资产导入及 subtree 删除的完整撤销，最后接家具整体再生成撤销，并用两个工程上下文检查历史归属。不用宿主 scene 拷贝填补尚未交付的 SDK 能力，不重复轮询旧 HEAD；本方案阶段尚未声称已消费该批。
 

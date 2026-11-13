@@ -56,9 +56,11 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
         m_cameraDeviceSeq = -1;
         m_jobRuntimeId.clear();
         m_jobDeviceSeq = -1;
-        m_jobDispatchActive = false;
-        m_activeJobId.clear();
-        m_currentJobId.clear();
+        // A closed transport is not an authoritative terminal for a dispatched job.
+        if (!m_jobDispatchActive) {
+            m_activeJobId.clear();
+            m_currentJobId.clear();
+        }
         m_simulated = false;
         m_jobPhase = QStringLiteral("none");
         m_jobProgress = -1;
@@ -182,11 +184,14 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
             if (response.value(QStringLiteral("accepted")).toString()
                     != QStringLiteral("download")
                 || response.value(QStringLiteral("job_id")).toString().isEmpty()) {
+                m_jobDispatchActive = false;
+                m_activeJobId.clear();
                 handleFailure(QStringLiteral("job_download_rejected"),
                               QStringLiteral("设备未返回已受理的作业标识"));
                 return;
             }
             m_activeJobId = response.value(QStringLiteral("job_id")).toString();
+            emit jobDispatchAccepted(m_activeJobId);
             if (m_jobPhase == QStringLiteral("downloaded")
                 && m_currentJobId == m_activeJobId)
                 emit mainRequest(QStringLiteral("device.job.load"), {});
@@ -267,9 +272,10 @@ void DeviceSession::handleFailure(const QString &code, const QString &message)
     m_connectionState = QStringLiteral("error");
     m_statusLabel = message;
     m_cameraAvailable = false;
-    m_jobDispatchActive = false;
-    m_activeJobId.clear();
-    m_currentJobId.clear();
+    if (!m_jobDispatchActive) {
+        m_activeJobId.clear();
+        m_currentJobId.clear();
+    }
     emit stateChanged();
     emit operationRejected(code, message);
 }

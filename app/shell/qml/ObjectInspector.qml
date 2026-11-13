@@ -82,7 +82,7 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "位置 X · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
-                contextController: root.controller
+                    contextController: root.controller
                     id: objectXField
                     objectName: "objectXField"
                     Layout.fillWidth: true
@@ -97,7 +97,7 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "位置 Y · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
-                contextController: root.controller
+                    contextController: root.controller
                     id: objectYField
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable
@@ -111,7 +111,7 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "等比缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
-                contextController: root.controller
+                    contextController: root.controller
                     id: objectScaleField
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable
@@ -125,7 +125,7 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "旋转 · °"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
-                contextController: root.controller
+                    contextController: root.controller
                     id: objectRotationField
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable

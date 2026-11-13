@@ -186,7 +186,7 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "功率 · %"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
-                contextController: root.controller
+                                contextController: root.controller
                                 id: camPowerField
                                 objectName: "camPowerField"
                                 Layout.fillWidth: true
@@ -202,7 +202,7 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "速度 · mm/min"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
-                contextController: root.controller
+                                contextController: root.controller
                                 id: camFeedField
                                 Layout.fillWidth: true
                                 enabled: root.parametersEditable
@@ -217,7 +217,7 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "次数"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
-                contextController: root.controller
+                                contextController: root.controller
                                 id: camRepeatField
                                 Layout.fillWidth: true
                                 enabled: root.parametersEditable
@@ -232,7 +232,7 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "线间距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
-                contextController: root.controller
+                                contextController: root.controller
                                 id: camIntervalField
                                 Layout.fillWidth: true
                                 enabled: root.parametersEditable && root.selectedLaser.lineIntervalMm != null
