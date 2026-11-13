@@ -1003,55 +1003,18 @@ ApplicationWindow {
 
                 Rectangle {
                     id: canvasRegion
+                    objectName: "workspaceViewportRegion"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: Theme.background
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 13
-                        anchors.rightMargin: 13
-                        anchors.topMargin: 14
-                        anchors.bottomMargin: 12
-                        spacing: 9
-
-                        CanvasToolbar {
-                            visible: window.editing2d
-                            objectName: "canvasToolbar"
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.maximumWidth: canvasRegion.width - 26
-                            Layout.bottomMargin: 4
-                            controller: app
-                            surfaceMode: window.surfaceEditing
-                            geometry: canvas.selectionGeometry
-                            editable: window.editingEnabled
-                            photoVisible: window.referencePhotoVisible
-                            availableWidth: canvasRegion.width - 26
-                            proportionalScaling: canvas.proportionalScaling
-                            z: 5
-                            onPhotoVisibilityRequested: window.referencePhotoVisible = !window.referencePhotoVisible
-                            onPropertiesRequested: window.inspectorTab = "edit"
-                            onPatternRequested: window.openPatternPicker()
-                            onProportionalScalingRequested: canvas.proportionalScaling = !canvas.proportionalScaling
-                            onCenterRequested: app.moveSceneObject(app.selectedObjectId,
-                                canvas.workspaceMinMm.x + canvas.workspaceWidthMm / 2 - canvas.selectionGeometry.centerXMm,
-                                canvas.workspaceMinMm.y + canvas.workspaceHeightMm / 2 - canvas.selectionGeometry.centerYMm)
-                            onDeleteRequested: {
-                                window.pendingConfirmation = "deleteObject"
-                                confirmationDialog.open()
-                            }
-                        }
-
-                        RowLayout {
-                            visible: window.surfaceEditing
-                            Layout.fillWidth: true
-                            ActionButton { objectName: "returnFromSurface"; text: "返回三维"; iconName: "arrow-left"; compact: true; enabled: !app.project.busy; onClicked: { app.beginProcessEdit(); app.scene3d.endSurfaceEdit() } }
-                            Text { text: app.scene3d.surfaceName + " · 上表面"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
-                            Text { text: app.scene3d.surfaceScopeLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                        }
+                        spacing: 0
 
                         Rectangle {
                             id: canvasFrame
+                            objectName: "workspaceViewportFrame"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             radius: 12
@@ -1069,10 +1032,11 @@ ApplicationWindow {
                                 backgroundColor: Theme.background
                             }
                             RowLayout {
+                                objectName: "sceneViewToolbar"
                                 visible: window.has3dScene && !window.surfaceEditing
                                 anchors.top: parent.top
-                                anchors.topMargin: 12
-                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.topMargin: window.tableLayout ? canvas.y + 12 : 12
+                                anchors.horizontalCenter: window.tableLayout ? canvas.horizontalCenter : parent.horizontalCenter
                                 z: 5
                                 ActionButton { objectName: "sceneOrbitTool"; visible: !app.scene3d.hasFurniture; text: "旋转视角"; iconName: "orbit"; iconOnly: true; hoverTip: text; selected: !sceneViewport.moveMode; onClicked: sceneViewport.moveMode = false }
                                 ActionButton { objectName: "sceneMoveTool"; visible: !app.scene3d.hasFurniture; text: "移动模型"; iconName: "move-3d"; iconOnly: true; hoverTip: text; selected: sceneViewport.moveMode; enabled: window.editingEnabled; onClicked: sceneViewport.moveMode = true }
@@ -1205,7 +1169,55 @@ ApplicationWindow {
                                 asynchronous: true
                             }
 
+                            Item {
+                                objectName: "canvasToolsOverlay"
+                                anchors.fill: canvas
+                                visible: window.editing2d
+                                z: 20
+                                CanvasToolbar {
+                                    visible: window.editing2d
+                                    objectName: "canvasToolbar"
+                                    id: floatingCanvasToolbar
+                                    anchors.top: parent.top
+                                    anchors.topMargin: 12
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    width: Math.min(implicitWidth, availableWidth)
+                                    controller: app
+                                    surfaceMode: window.surfaceEditing
+                                    geometry: canvas.selectionGeometry
+                                    editable: window.editingEnabled
+                                    photoVisible: window.referencePhotoVisible
+                                    availableWidth: Math.max(0, parent.width - 24)
+                                    proportionalScaling: canvas.proportionalScaling
+                                    onPhotoVisibilityRequested: window.referencePhotoVisible = !window.referencePhotoVisible
+                                    onPropertiesRequested: window.inspectorTab = "edit"
+                                    onPatternRequested: window.openPatternPicker()
+                                    onProportionalScalingRequested: canvas.proportionalScaling = !canvas.proportionalScaling
+                                    onCenterRequested: app.moveSceneObject(app.selectedObjectId,
+                                        canvas.workspaceMinMm.x + canvas.workspaceWidthMm / 2 - canvas.selectionGeometry.centerXMm,
+                                        canvas.workspaceMinMm.y + canvas.workspaceHeightMm / 2 - canvas.selectionGeometry.centerYMm)
+                                    onDeleteRequested: {
+                                        window.pendingConfirmation = "deleteObject"
+                                        confirmationDialog.open()
+                                    }
+                                }
+
+                                RowLayout {
+                                    visible: window.surfaceEditing
+                                    anchors.top: floatingCanvasToolbar.bottom
+                                    anchors.topMargin: 8
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    ActionButton { objectName: "returnFromSurface"; text: "返回三维"; iconName: "arrow-left"; compact: true; enabled: !app.project.busy; onClicked: { app.beginProcessEdit(); app.scene3d.endSurfaceEdit() } }
+                                    Text { text: app.scene3d.surfaceName + " · 上表面"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Text { text: app.scene3d.surfaceScopeLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                }
+                            }
+
                             CanvasRuler {
+                                objectName: "workspaceHorizontalRuler"
                                 visible: !window.show3dViewport
                                 x: canvas.x
                                 y: 0
@@ -1218,6 +1230,7 @@ ApplicationWindow {
                                 z: 4
                             }
                             CanvasRuler {
+                                objectName: "workspaceVerticalRuler"
                                 visible: !window.show3dViewport
                                 x: 0
                                 y: canvas.y
@@ -1255,6 +1268,8 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
+                            Layout.leftMargin: 13
+                            Layout.rightMargin: 13
                             Layout.preferredHeight: 24
                             Text { text: app.project.statusMessage; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; elide: Text.ElideRight; Layout.fillWidth: true }
                             Text { text: app.workflowStatus; color: app.workflowBusy ? Theme.warning : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }

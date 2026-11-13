@@ -32,6 +32,12 @@ Rectangle {
             + "   W " + metric(geometry.widthMm) + "   H " + metric(geometry.heightMm)
             + " mm   " + metric(geometry.rotation) + "°"
     }
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
+        onWheel: function(event) { event.accepted = true }
+    }
     TextMetrics {
         id: dimensionsMetrics
         text: root.dimensionsText()
