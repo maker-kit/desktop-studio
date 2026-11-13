@@ -66,11 +66,11 @@ PortResult MakerSdkAdapter::addText(std::uint64_t expectedRevision, const QStrin
         {QStringLiteral("fillRule"), QStringLiteral("nonzero")}};
     auto shaped = shapeTextObject(request);
     if (!shaped.ok)
-        return shaped;
+        return rollbackAsset(font, shaped);
     auto object = shaped.payload.value(QStringLiteral("text")).toObject();
     if (object.value(QStringLiteral("kind")).toString() != QStringLiteral("text"))
-        return PortResult::failure(QStringLiteral("invalid_result"),
-                                   QStringLiteral("maker-sdk 未返回有效文字对象"));
+        return rollbackAsset(font, PortResult::failure(QStringLiteral("invalid_result"),
+                                   QStringLiteral("maker-sdk 未返回有效文字对象")));
     const auto objectId = QStringLiteral("text-")
         + QUuid::createUuid().toString(QUuid::WithoutBraces);
     object.insert(QStringLiteral("id"), objectId);
@@ -86,7 +86,7 @@ PortResult MakerSdkAdapter::addText(std::uint64_t expectedRevision, const QStrin
                               {QStringLiteral("airAssist"), false},
                               {QStringLiteral("lineIntervalMm"), 0.2}});
     object.insert(QStringLiteral("extensions"), QJsonObject{});
-    auto applied = applyCommands(revision, {{"edits", objectCreationEdits(object, surface)}});
+    auto applied = applyAssetObject(font, {{"edits", objectCreationEdits(object, surface)}});
     if (applied.ok)
         applied.payload.insert(QStringLiteral("sceneObjectId"), objectId);
     return applied;

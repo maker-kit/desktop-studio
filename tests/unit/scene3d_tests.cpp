@@ -119,6 +119,9 @@ private slots:
     void refreshCheckpointMixesWithManualHistory();
     void deletionSessionRejectsStaleAndKeepsHistory();
     void pointSetupAndTransformMixWithCheckpoints();
+    void assetObjectHistoryAcrossCheckpoints_data();
+    void assetObjectHistoryAcrossCheckpoints();
+    void failedAssetObjectCreationSynchronizesSession();
     void surfaceBindingHistoryAndPersistence();
     void furnitureRegenerationPreservesBindings();
     void furnitureViewsRemainSeparateFromProject();
@@ -319,6 +322,15 @@ void Scene3dTests::deletionSessionRejectsStaleAndKeepsHistory()
     QVERIFY(project.createProject(dir.filePath("project"))); QTRY_VERIFY(!project.busy());
     QVERIFY(project.importGltf(model)); QTRY_VERIFY(!project.busy() && scene.nodes().size() == 3 && !scene.loading());
     const auto imported = project.space3d(); const auto id = scene.nodes()[0].toMap().value("id").toString();
+    QVERIFY(project.renameProject("Temporary")); QTRY_VERIFY(!project.busy());
+    project.undo(); QTRY_VERIFY(!project.busy()); QVERIFY(project.canRedo());
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy()); QVERIFY(!project.dirty());
+    const auto savedRevision = project.revision();
+    QVERIFY(project.importGltf(model)); QTRY_VERIFY(!project.busy());
+    QCOMPARE(project.revision(), savedRevision); QVERIFY(!project.dirty());
+    QVERIFY(project.canUndo() && project.canRedo());
+    project.redo(); QTRY_VERIFY(!project.busy()); QCOMPARE(project.title(), QStringLiteral("Temporary"));
+    project.undo(); QTRY_VERIFY(!project.busy());
     scene.selectNode(id); const auto revision = scene.revision();
     QVERIFY(!scene.deleteNodeSubtree(id, revision - 1)); QVERIFY(!scene.deleteNodeSubtree("missing", revision));
     QVERIFY(scene.deleteNodeSubtree(id, revision)); QVERIFY(!scene.deleteNodeSubtree(id, revision));
@@ -365,6 +377,128 @@ void Scene3dTests::pointSetupAndTransformMixWithCheckpoints()
         result = sdk.applyCommands(revision, {{"action", "redoRefresh"}}); QVERIFY2(result.ok, qPrintable(result.message));
         revision = result.payload.value("revision").toInteger(); QCOMPARE(snapshotScene(sdk), states[i]);
     }
+}
+
+void Scene3dTests::assetObjectHistoryAcrossCheckpoints_data()
+{
+    QTest::addColumn<bool>("text"); QTest::addColumn<bool>("surface");
+    QTest::newRow("image") << false << false;
+    QTest::newRow("font") << true << false;
+    QTest::newRow("image-and-schema-upgrade") << false << true;
+    QTest::newRow("font-and-schema-upgrade") << true << true;
+}
+
+void Scene3dTests::assetObjectHistoryAcrossCheckpoints()
+{
+    QFETCH(bool, text); QFETCH(bool, surface);
+    const QString font = QStringLiteral("/System/Library/Fonts/Supplemental/Arial Unicode.ttf");
+    if (text && !QFileInfo::exists(font)) QSKIP("Test font is unavailable");
+    QTemporaryDir dir; const auto root = dir.filePath("table"), model = dir.filePath("triangle.glb");
+    QVERIFY(copyExample("desk-chair", root)); QVERIFY(writeFile(model, triangleGlb()));
+    QImage image(4,4,QImage::Format_RGB32); image.fill(Qt::green);
+    const auto imagePath = dir.filePath("green.png"); QVERIFY(image.save(imagePath));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+    auto result = sdk.openProject(root); QVERIFY(result.ok);
+    auto revision = result.payload.value("revision").toInteger();
+    QList<QJsonObject> states{sdk.snapshot().payload};
+    auto remember = [&] {
+        if (!result.ok) return false;
+        revision = result.payload.value("revision").toInteger(); states.append(sdk.snapshot().payload); return true;
+    };
+    auto rename = [&](const QString &title) {
+        result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "setProjectTitle"}, {"title", title}}}}});
+        return remember();
+    };
+    result = sdk.importGltf(revision, model); QVERIFY2(remember(), qPrintable(result.message));
+    QVERIFY(rename("Before asset"));
+    QJsonObject context;
+    if (surface) {
+        QJsonObject top;
+        for (const auto &value : snapshotScene(sdk).value("space3d").toObject().value("definitions").toArray())
+            if (value.toObject().value("extensions").toObject().value("generator").toObject().value("role") == "top") top = value.toObject();
+        context = {{"id", "artwork"}, {"binding", QJsonObject{{"scope", "definition"}, {"definitionId", top.value("id")},
+            {"surface", "top"}, {"planeToDefinition", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,0,0,18,1}},
+            {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{1200,700}}}},
+            {"objectIds", QJsonArray{}}, {"applyToAllInstances", true}}}};
+    }
+    const auto beforeAssetRevision = revision;
+    result = text ? sdk.addText(revision, "History", font, "ArialUnicodeMS", context)
+                  : sdk.importImage(revision, imagePath, "image/png", 10, 10, context);
+    QVERIFY2(remember(), qPrintable(result.message));
+    QCOMPARE(revision, beforeAssetRevision + 2);
+    if (surface) QCOMPARE(result.payload.value("transactionKind"), QJsonValue("space3dSchemaUpgrade"));
+    const auto firstObjectId = result.payload.value("sceneObjectId").toString();
+    if (surface) {
+        auto binding = snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings").toArray()[0].toObject();
+        binding.remove("id"); context.insert("binding", binding);
+    }
+    const auto beforeDuplicateRevision = revision;
+    result = text ? sdk.addText(revision, "History", font, "ArialUnicodeMS", context)
+                  : sdk.importImage(revision, imagePath, "image/png", 10, 10, context);
+    QVERIFY2(remember(), qPrintable(result.message));
+    QCOMPARE(revision, beforeDuplicateRevision + 1);
+    result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "translateObjects"},
+        {"ids", QJsonArray{firstObjectId}}, {"dxMm", 2}, {"dyMm", 3}}}}});
+    QVERIFY2(remember(), qPrintable(result.message));
+    QVERIFY(writeFile(model, triangleGlb().replace("Second instance", "Second Instance")));
+    result = sdk.importGltf(revision, model); QVERIFY2(remember(), qPrintable(result.message));
+    QVERIFY(rename("After asset")); QVERIFY(sdk.saveProject(revision).ok);
+    for (qsizetype i = states.size() - 2; i >= 0; --i) {
+        result = sdk.applyCommands(revision, {{"action", "undoRefresh"}});
+        QVERIFY2(result.ok, qPrintable(QString("undo %1: %2").arg(i).arg(result.message)));
+        revision = result.payload.value("revision").toInteger();
+        const auto current = sdk.snapshot().payload;
+        QCOMPARE(current.value("scene"), states[i].value("scene"));
+        QCOMPARE(current.value("projectTitle"), states[i].value("projectTitle"));
+        QCOMPARE(current.value("formatVersion"), states[i].value("formatVersion"));
+    }
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "undoRefresh"}}).ok);
+    QVERIFY(QFile::remove(model)); QVERIFY(QFile::remove(imagePath));
+    for (qsizetype i = 1; i < states.size(); ++i) {
+        result = sdk.applyCommands(revision, {{"action", "redoRefresh"}});
+        QVERIFY2(result.ok, qPrintable(QString("redo %1: %2").arg(i).arg(result.message)));
+        revision = result.payload.value("revision").toInteger();
+        const auto current = sdk.snapshot().payload;
+        QCOMPARE(current.value("scene"), states[i].value("scene"));
+        QCOMPARE(current.value("projectTitle"), states[i].value("projectTitle"));
+        QCOMPARE(current.value("formatVersion"), states[i].value("formatVersion"));
+    }
+    QVERIFY(!sdk.applyCommands(revision, {{"action", "redoRefresh"}}).ok);
+}
+
+void Scene3dTests::failedAssetObjectCreationSynchronizesSession()
+{
+    QTemporaryDir dir; const auto model = dir.filePath("triangle.glb"), imagePath = dir.filePath("image.png");
+    QVERIFY(writeFile(model, triangleGlb()));
+    QImage image(4,4,QImage::Format_RGB32); image.fill(Qt::cyan); QVERIFY(image.save(imagePath));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.createProject(dir.filePath("project"))); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.importGltf(model)); QTRY_VERIFY(!project.busy() && scene.nodes().size() == 3 && !scene.loading());
+    const auto original = project.space3d();
+    QVERIFY(project.renameProject("Temporary")); QTRY_VERIFY(!project.busy());
+    project.undo(); QTRY_VERIFY(!project.busy()); QVERIFY(project.canRedo());
+    const auto revision = project.revision();
+    QSignalSpy failed(&project, &ProjectSession::commandFailed);
+    const QJsonObject invalidSurface{{"id", "invalid"}, {"binding", QJsonObject{{"scope", "instance"},
+        {"nodeId", "missing"}, {"surface", "top"}, {"planeToDefinition", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1}},
+        {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{100,100}}}},
+        {"objectIds", QJsonArray{}}, {"applyToAllInstances", false}}}};
+    QVERIFY(project.importImage(imagePath, "image/png", 10, 10, invalidSurface));
+    QTRY_COMPARE(failed.count(), 1); QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(project.space3d(), original); QVERIFY(project.sceneObjects().isEmpty());
+    QCOMPARE(project.revision(), revision + 2); QVERIFY(project.canUndo()); QVERIFY(!project.canRedo());
+    const auto beforeFontRevision = project.revision();
+    const auto invalidFont = dir.filePath("invalid.ttf"); QVERIFY(writeFile(invalidFont, "invalid font bytes"));
+    QVERIFY(project.addText("Failure", invalidFont, "InvalidFont"));
+    QTRY_COMPARE(failed.count(), 2); QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(project.revision(), beforeFontRevision + 2); QCOMPARE(project.space3d(), original);
+    QVERIFY(project.sceneObjects().isEmpty() && project.canUndo() && !project.canRedo());
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.nodes().isEmpty()); QVERIFY(!project.canUndo());
+    project.redo(); QTRY_VERIFY(!project.busy() && scene.nodes().size() == 3); QCOMPARE(project.space3d(), original);
+    QVERIFY(project.importImage(imagePath, "image/png", 10, 10)); QTRY_VERIFY(!project.busy() && project.sceneObjects().size() == 1);
+    project.undo(); QTRY_VERIFY(!project.busy() && project.sceneObjects().isEmpty());
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.nodes().isEmpty()); QVERIFY(!project.canUndo());
 }
 
 void Scene3dTests::pointDecoderRejectsInvalidData()
@@ -730,7 +864,7 @@ void Scene3dTests::pointSetupHistoryAndPersistence()
     QCOMPARE(configured.value("space3d").toObject().value("schemaVersion").toInt(), 3);
     QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
     QVERIFY(snapshotScene(sdk).value("space3d").toObject().value("pointEngravingSetups").toArray().isEmpty());
-    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("schemaVersion").toInt(), 3);
+    QCOMPARE(snapshotScene(sdk), beforeSetup);
     QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("nodes"), beforeSetup.value("space3d").toObject().value("nodes"));
     QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
     QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));
@@ -1051,7 +1185,7 @@ void Scene3dTests::surfaceBindingHistoryAndPersistence()
     QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
     QCOMPARE(snapshotScene(sdk).value("objects"), originalObjects);
     QVERIFY(snapshotScene(sdk).value("space3d").toObject().value("surfaceBindings").toArray().isEmpty());
-    QCOMPARE(snapshotScene(sdk).value("space3d").toObject().value("schemaVersion").toInt(), 2);
+    QCOMPARE(snapshotScene(sdk).value("space3d"), QJsonValue(space));
     QVERIFY2(apply({{"action", "undoRefresh"}}), qPrintable(result.message));
     QVERIFY(snapshotScene(sdk).value("objects").toArray().isEmpty());
     QVERIFY2(apply({{"action", "redoRefresh"}}), qPrintable(result.message));

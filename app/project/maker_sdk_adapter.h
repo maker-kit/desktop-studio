@@ -54,6 +54,7 @@ public:
     PortResult cancelArchive() override;
 
 private:
+    struct HistoryEntry;
     using AbiVersionFn = uint32_t (*)();
     using SdkCreateFn = maker_status (*)(maker_bytes, maker_sdk **);
     using SdkReleaseFn = maker_status (*)(maker_sdk *);
@@ -87,6 +88,11 @@ private:
     PortResult shapeTextObject(const QJsonObject &request);
     PortResult applyRaw(std::uint64_t expectedRevision, const QJsonObject &batch);
     PortResult applyHistory(std::uint64_t expectedRevision, bool undo);
+    PortResult replayHistoryEntry(std::uint64_t revision, const HistoryEntry &entry, bool undo);
+    PortResult replayCheckpoint(std::uint64_t revision, const QString &id, bool undo);
+    PortResult applyAssetObject(const PortResult &asset, const QJsonObject &batch);
+    PortResult rollbackAsset(const PortResult &asset, PortResult failure);
+    PortResult historyRecovery(PortResult failure, bool reset, bool redoCleared = false);
     bool supportsCheckpoint(const QString &kind) const;
     bool recordCheckpoint(PortResult &result, const QString &kind);
     PortResult jsonResult(maker_status status, maker_buffer &buffer);
@@ -130,9 +136,11 @@ private:
         QJsonValue after3d = QJsonValue::Undefined;
         QString checkpointId;
         QString transactionKind;
+        QString assetCheckpointId;
     };
     QList<HistoryEntry> m_undo;
     QList<HistoryEntry> m_redo;
+    QList<QString> m_checkpointRedo;
     AbiVersionFn m_getAbiVersion = nullptr;
     SdkCreateFn m_sdkCreate = nullptr;
     SdkReleaseFn m_sdkRelease = nullptr;

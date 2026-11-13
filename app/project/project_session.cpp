@@ -628,6 +628,17 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     const auto hostRequestId = m_hostRequests.take(requestId);
     const auto notifyBusy = qScopeGuard([this] { emit busyChanged(); });
     if (!ok) {
+        if (payload.value("historyRecovery").toBool()) {
+            m_revision = payload.value("revision").toInteger(m_revision);
+            m_dirty = payload.value("dirty").toBool(m_dirty);
+            if (payload.value("historyReset").toBool()) m_undoDepth = m_redoDepth = 0;
+            else if (payload.value("historyRedoCleared").toBool()) m_redoDepth = 0;
+            cancelCover();
+            m_workspaceState = QStringLiteral("stale");
+            emit revisionChanged(); emit dirtyChanged(); emit historyChanged();
+            emit projectChanged(m_revision); emit processingChanged(); emit workspaceStateChanged();
+            requestSceneRefresh();
+        }
         setStatusMessage(message);
         if (operation == QStringLiteral("createNew")) {
             emit projectCreationFailed(message);
@@ -678,6 +689,11 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
     } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture")) {
+        if (payload.contains("historyRecorded") && !payload.value("historyRecorded").toBool()
+            && payload.value("revision").toInteger() == static_cast<qint64>(m_revision)) {
+            setStatusMessage(QStringLiteral("当前工程没有新修改"));
+            return;
+        }
         if (operation == "furniture") {
             m_furnitureDiagnostics.clear();
             for (const auto &value : payload.value("diagnostics").toArray()) m_furnitureDiagnostics.append(value.toString());

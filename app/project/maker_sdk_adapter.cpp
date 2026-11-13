@@ -130,6 +130,7 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, c
     m_projectRoot = QFileInfo(directory).canonicalFilePath();
     m_undo.clear();
     m_redo.clear();
+    m_checkpointRedo.clear();
     result.payload.insert("supportedBorderStyles", m_capabilities.value("geometry").toObject().value("objectBorders"));
     auto scene3d = m_capabilities.value("scene3d").toObject();
     scene3d.insert("gltfImport", scene3d.value("gltfImport").toBool() && m_startImportGltf && m_openAssetReader);
@@ -229,8 +230,6 @@ PortResult MakerSdkAdapter::importImage(std::uint64_t expectedRevision, const QS
     auto imported = importAsset(expectedRevision, path, mimeType, QStringLiteral("source-image"));
     if (!imported.ok)
         return imported;
-    const auto revision = static_cast<std::uint64_t>(
-        imported.payload.value(QStringLiteral("revision")).toInteger(expectedRevision));
     const auto assetHash = imported.payload.value(QStringLiteral("assetHash")).toString();
     if (assetHash.isEmpty())
         return PortResult::failure(QStringLiteral("invalid_result"),
@@ -262,7 +261,7 @@ PortResult MakerSdkAdapter::importImage(std::uint64_t expectedRevision, const QS
                      {QStringLiteral("airAssist"), false},
                      {QStringLiteral("lineIntervalMm"), 0.2}}},
         {QStringLiteral("extensions"), QJsonObject{}}};
-    auto applied = applyCommands(revision, {{"edits", objectCreationEdits(object, surface)}});
+    auto applied = applyAssetObject(imported, {{"edits", objectCreationEdits(object, surface)}});
     if (applied.ok) {
         applied.payload.insert(QStringLiteral("sceneObjectId"), objectId);
         applied.payload.insert(QStringLiteral("assetHash"), assetHash);
@@ -297,7 +296,12 @@ PortResult MakerSdkAdapter::importAsset(std::uint64_t expectedRevision, const QS
     if (status != MAKER_STATUS_OK)
         return failure(status);
     m_taskKind = TaskKind::Json;
-    return runJsonTask();
+    auto result = runJsonTask();
+    if (result.ok && result.payload.value("undoCheckpoint").toBool() && supportsCheckpoint("importAsset")) {
+        m_redo.clear();
+        m_checkpointRedo.clear();
+    }
+    return result;
 }
 
 PortResult MakerSdkAdapter::runJsonTask()

@@ -250,20 +250,21 @@ Tab 关闭 X 按原型在 hover/键盘聚焦时显示，触摸常显。关闭活
 
 SDK checkpoint/historyReplay/subtree 交付不是保留多 handle 的前置条件。消费顺序为：先在现有 adapter 统一接 checkpoint/historyReplay 并回归既有二维/AI 刷新历史，再接 GLB 导入及 subtree 删除撤销，最后接家具整体再生成撤销，并用两个工程上下文检查历史归属。不用宿主 scene 拷贝填补 SDK 能力。
 
-2026-11-13 已消费 SDK `35d9fae` 的 `transactionHistory` 能力：adapter 在同一可见历史中保存普通编辑和不透明 `checkpointId`；原生记录通过 `undoTransaction/redoTransaction` 回放，普通逆编辑仅在存在原生 redo 时带匹配的 `historyReplay.preserveRedoCheckpointId`。新分支清 redo，失败不移动宿主栈；未改变的 refresh 不增历史。GLB 导入、家具重生成不再清空历史，保存保留历史，新 handle 重开不保留。原始 `add3dNode/add3dDefinition` 仍沿旧 SDK 能力边界重置历史，不承诺通用新增节点逆编辑。
+2026-11-13 已消费 SDK `fdbe293`（含 `35d9fae`）的 `transactionHistory` 能力：adapter 在同一可见历史中保存普通编辑和不透明 `checkpointId`；原生记录通过 `undoTransaction/redoTransaction` 回放，普通逆编辑仅在存在原生 redo 时带匹配的 `historyReplay.preserveRedoCheckpointId`。新分支清 redo，失败不移动宿主栈；未改变的 refresh 不增历史。GLB 导入、家具重生成不再清空历史，保存保留历史，新 handle 重开不保留。原始 `add3dNode/add3dDefinition` 仍沿旧 SDK 能力边界重置历史，不承诺通用新增节点逆编辑。
 
-模型子树删除复用现有属性面板按钮、确认框、取消默认焦点与撤销入口。确认冻结 nodeId、revision、root 和 activation generation，过期交互拒绝；绑定表面仍有对象时由 SDK 原子拒绝。所有宿主入口均拒绝 `keepUnbound`，不增加解绑选项、gizmo 或依赖。SDK 动态库验证值：3,570,928 bytes，SHA256 `68d66ea4a6bebf0fa56a7e60b8aa0c26d0f6a49d130049f262067e66015d89f0`。
+模型子树删除复用现有属性面板按钮、确认框、取消默认焦点与撤销入口。确认冻结 nodeId、revision、root 和 activation generation，过期交互拒绝；绑定表面仍有对象时由 SDK 原子拒绝。所有宿主入口均拒绝 `keepUnbound`，不增加解绑选项、gizmo 或依赖。SDK 动态库验证值：3,570,928 bytes，SHA256 `02b51c0ae85ef3555e1b663129a8805d8e804717478f929758350d5ca5631eee`。
 
 真实 SDK 检查覆盖多个原生检查点与对象/标题/边框/三维矩阵的完整双向混合链、AI refresh 和无变化 refresh、点材料设置回放、GLB 源文件删除后的恢复、共享 definition/节点顺序、绑定内容删除失败、家具参数/部件矩阵/表面内容恢复，以及两个同时存活上下文内相同原生检查点编号的隔离。实际 Main 离屏 Qt 事件检查覆盖删除确认、Escape、撤销恢复、过期 revision 和 A→B→A generation 拒绝，QML warnings 为 0。检查使用离屏软件模式，不做可见窗口、截图、录屏、模型请求或真机加工。
 
-**SDK 未完成边界（已报总架构）：** `35d9fae` 的原生回放严格比较完整 typed snapshot，而普通编辑逆操作不能恢复下列变化，因此当前不能宣称任意编辑都可跨原生检查点撤销。
+首次图片/字体资产的 `importAsset` 检查点与引用对象的编辑合为一个用户历史项：undo 先逆对象、后撤销资产；redo 先恢复资产、再恢复对象。对象创建若同时触发 `space3dSchemaUpgrade`，组合项包含资产与整批升级两个原生步骤，不能重复记录普通逆编辑。SDK redo 栈顶按实际原生回放更新，组合项中间的普通回放也使用正确的 `historyReplay`，不再从尚未整体移动的可见历史项猜测 SDK 栈顶。
 
-- `GLB 导入 → 首次导入新图片/字体资产 → 撤销对象 → 撤销 GLB`：资产清单仍保留新条目，原生检查点报 revision_conflict。新资产导入也会清 SDK redo，宿主不能伪造保留。
-- `GLB 导入 → 添加表面对象/首次绑定 → 撤销绑定/对象 → 撤销 GLB`：可选字段/格式升级仍保留，同样报 revision_conflict。点设置的旧 schema 升级具有同类风险；已有 schema 3 的点设置混合回放单独验证。
+首次表面/点设置升级按 `space3dSchemaUpgrade` 整批作为原生记录；显式 undo 精确恢复迁移前的 typed schema、format 和对象。后续普通删除仍不自动降级。重复 hash 的 `importAsset` 无 revision/检查点，对象创建仍只有一个正常历史项；重复 GLB 导入不改变界面 dirty、revision 或 redo。保存保留组合历史，redo 使用 CAS 引用，不重新读原始导入文件。
 
-两条已运行的最小复现均确认拒绝前后 scene/revision 不被部分应用，adapter 仅在回放成功时移动历史栈。修复归 SDK owner，桌面不通过恢复宿主完整 scene、删除 manifest 或降级 schema 绕过；接缝修复交付后须补跨这些边界的完整回归。
+若新资产已成功导入、但文字生成或对象批次随后失败，桌面经 SDK 撤销资产，并同步恢复后的单调递增 revision、dirty、CAM 与场景；不产生可见撤销项。该前向资产事务已按 SDK 契约清除旧 redo，界面同步清除，不声称失败动作保留旧分支。组合回放的后半步失败时逆回已完成的前半步，再同步会话；恢复本身失败则显式报错并清除不可再承诺的宿主历史，不复制完整工程或直接修改 manifest。
 
-本轮结果：`cavo-scene3d-tests` 为 33 passed、0 failed；`cavo-project-tabs-tests` 沙箱内为 9 passed、2 failed，两项分别受临时封面目录写入和本机 HTTP fixture 监听限制，沙箱外仅复核这两项为 4 passed、0 failed（含 init/cleanup），其余不重复跑。应用构建成功，实际 Main 离屏检查 0 QML warnings。新增改动未涉及原 owner 的 LayoutSession/AppController/ProjectContext/旧 session_tests 未提交内容。
+先前两条真实阻塞（新资产后撤销 GLB、首次表面绑定后撤销 GLB）已通过新 SDK 和上述桌面消费共同修复，原最小 C++ 复现重新链接后均 exit 0。`assetObjectHistoryAcrossCheckpoints` 的图片、字体、图片+首次升级、字体+首次升级四个数据行覆盖两个原生检查点之间的普通编辑、资产合并/重复 hash、保存、完整双向回放及移除 GLB/图片源文件后的 redo；显式 schema 恢复也覆盖 v1→v2、v1/v2→v3。会话测试检查对象创建失败与字体解析失败后的资产恢复/revision 同步/无额外历史，以及后续再次导入和撤销正常。
+
+本轮结果：`cavo-scene3d-tests` 为 38 passed、0 failed、0 skipped；新增字体失败分支后仅重跑对应方法为 3 passed、0 failed（含 init/cleanup）。多工程的两个历史用例为 4 passed、0 failed；实际 AppController 原生检查点隔离的加载来源复核为 3 passed、0 failed。dyld 日志确认 adapter 与 AppController 均实际加载 `/Users/qy/code/my-github/xt-line/maker-kit/maker-sdk/target/release/libmaker_sdk.dylib`，其 SHA 与重新配置后的 `build/runtime-manifest.txt` 一致，源码 revision 为 `fdbe293e4b5531bb802759915e604bac362441f4`。应用构建成功。仍使用三项离屏软件环境，不重复无关 UI/封面/IoT 检查，未改 SDK 业务代码或新增依赖，继承的其他 owner 修改未混入本轮。
 
 ## 5. 照片定位与多铭牌布局
 
