@@ -25,15 +25,16 @@ QString makoCoreLibraryPath()
 
 } // namespace
 
-AgentSession::AgentSession(QObject *parent) : QObject(parent)
+AgentSession::AgentSession(QObject *parent, QString taskDirectory) : QObject(parent)
 {
     const auto libraryPath = makoCoreLibraryPath();
     m_configured = !libraryPath.isEmpty() && QFileInfo::exists(libraryPath);
     if (!m_configured)
         return;
 
-    const auto taskDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-        + QStringLiteral("/agent-task");
+    if (taskDirectory.isEmpty())
+        taskDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+            + QStringLiteral("/agent-task");
     QJsonArray tools{
         QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__studio__status")},
                     {QStringLiteral("description"), QStringLiteral("Read the current Cavo Studio project and workflow status")},
@@ -128,6 +129,7 @@ AgentSession::AgentSession(QObject *parent) : QObject(parent)
         }
         m_submittedImage.clear();
         emit messagesChanged();
+        if (m_draft.trimmed() == m_submittedText.trimmed()) setDraft({});
         emit submissionStarted(m_submittedText);
         m_submittedText.clear();
     });
@@ -202,6 +204,19 @@ QString AgentSession::state() const { return m_state; }
 QString AgentSession::statusLabel() const { return m_statusLabel; }
 QVariantList AgentSession::messages() const { return m_messages; }
 bool AgentSession::configured() const { return m_configured; }
+
+void AgentSession::setDraft(const QString &text)
+{
+    if (m_draft == text) return;
+    m_draft = text;
+    emit draftChanged();
+}
+
+void AgentSession::invalidateImagePicker()
+{
+    ++m_inputRevision;
+    emit attachmentChanged();
+}
 
 bool AgentSession::submit(const QString &text)
 {

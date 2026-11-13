@@ -3,6 +3,10 @@ import QtQuick.Controls
 
 TextField {
     id: control
+    property var contextController: null
+    property double editGeneration: -1
+    readonly property bool editContextCurrent: !contextController || editGeneration === contextController.activationGeneration
+    onActiveFocusChanged: if (activeFocus && contextController) editGeneration = contextController.activationGeneration
     implicitHeight: 34
     leftPadding: 10
     rightPadding: 10

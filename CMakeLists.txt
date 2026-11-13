@@ -76,6 +76,11 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller.cpp
     app/shell/app_controller_examples.cpp
     app/shell/app_controller_projects.cpp
+    app/shell/project_context.cpp
+    app/shell/project_context.h
+    app/shell/app_controller_context.cpp
+    app/shell/app_controller_tabs.cpp
+    app/shell/app_controller_workflows.cpp
     app/shell/app_controller_artwork.cpp
     app/shell/app_controller.h
     app/shell/runtime_configuration.h
@@ -142,6 +147,7 @@ qt_add_qml_module(cavo-studio
     VERSION 1.0
     QML_FILES
         app/shell/qml/Main.qml
+        app/shell/qml/ProjectTabs.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml
         app/shell/qml/ProjectCoverRenderer.qml

@@ -33,6 +33,7 @@ public:
     Q_INVOKABLE void fit();
     Q_INVOKABLE void setView(const QString &name);
     Q_INVOKABLE void zoom(qreal steps);
+    Q_INVOKABLE void cancelInteraction() { cancelGesture(); }
     QString pick(const QPointF &position) const;
     const SceneCamera &camera() const { return m_camera; }
 

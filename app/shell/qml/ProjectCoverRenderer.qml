@@ -3,7 +3,7 @@ import Cavo.Studio
 
 Item {
     id: root
-    required property var project
+    required property AppController controller
     x: -10000
     y: -10000
 
@@ -12,6 +12,7 @@ Item {
         Rectangle {
             id: capture
             required property var objects
+            required property var owner
             required property var captureId
             required property string outputPath
             color: "#F1F3F6"
@@ -27,11 +28,11 @@ Item {
             }
             function render() {
                 const accepted = grabToImage(function(result) {
-                    root.project.completeCoverCapture(capture.captureId, result.saveToFile(capture.outputPath))
+                    if (capture.owner) capture.owner.completeCoverCapture(capture.captureId, result.saveToFile(capture.outputPath))
                     capture.destroy()
                 }, Qt.size(width, height))
                 if (!accepted) {
-                    root.project.completeCoverCapture(capture.captureId, false)
+                    if (capture.owner) capture.owner.completeCoverCapture(capture.captureId, false)
                     destroy()
                 }
             }
@@ -39,11 +40,11 @@ Item {
     }
 
     Connections {
-        target: root.project
-        function onCoverCaptureRequested(captureId, objects, outputPath) {
-            const item = artworkView.createObject(root, { captureId: captureId, objects: objects, outputPath: outputPath })
+        target: root.controller
+        function onCoverCaptureRequested(owner, captureId, objects, outputPath) {
+            const item = artworkView.createObject(root, { owner: owner, captureId: captureId, objects: objects, outputPath: outputPath })
             if (!item) {
-                root.project.completeCoverCapture(captureId, false)
+                if (owner) owner.completeCoverCapture(captureId, false)
                 return
             }
             Qt.callLater(function() { item.render() })

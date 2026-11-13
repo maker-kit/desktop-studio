@@ -1,6 +1,7 @@
 #pragma once
 
-#include "app/agent/agent_session.h"
+#include "app/shell/project_context.h"
+#include <QPointer>
 #include "app/community/asset_service.h"
 #include "app/community/community_service.h"
 #include "app/device/device_session.h"
@@ -19,15 +20,21 @@ namespace cavo::shell {
 class AppController : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(cavo::project::ProjectSession *project READ project CONSTANT)
-    Q_PROPERTY(cavo::scene3d::Scene3dSession *scene3d READ scene3d CONSTANT)
+    Q_PROPERTY(cavo::project::ProjectSession *project READ project NOTIFY activeContextChanged)
+    Q_PROPERTY(cavo::scene3d::Scene3dSession *scene3d READ scene3d NOTIFY activeContextChanged)
     Q_PROPERTY(cavo::project::ProjectLibrary *projectLibrary READ projectLibrary CONSTANT)
-    Q_PROPERTY(cavo::layout::LayoutSession *layout READ layout CONSTANT)
-    Q_PROPERTY(cavo::process::ProcessSession *process READ process CONSTANT)
+    Q_PROPERTY(cavo::layout::LayoutSession *layout READ layout NOTIFY activeContextChanged)
+    Q_PROPERTY(cavo::process::ProcessSession *process READ process NOTIFY activeContextChanged)
     Q_PROPERTY(cavo::community::CommunityService *community READ community CONSTANT)
     Q_PROPERTY(cavo::community::AssetService *assets READ assets CONSTANT)
     Q_PROPERTY(cavo::device::DeviceSession *device READ device CONSTANT)
-    Q_PROPERTY(cavo::agent::AgentSession *agent READ agent CONSTANT)
+    Q_PROPERTY(cavo::agent::AgentSession *agent READ agent NOTIFY activeContextChanged)
+    Q_PROPERTY(QVariantList projectTabs READ projectTabs NOTIFY projectTabsChanged)
+    Q_PROPERTY(bool projectOpening READ projectOpening NOTIFY projectTabsChanged)
+    Q_PROPERTY(QString activeContextId READ activeContextId NOTIFY activeContextChanged)
+    Q_PROPERTY(quint64 activationGeneration READ activationGeneration NOTIFY activeContextChanged)
+    Q_PROPERTY(QVariantMap viewState READ viewState WRITE setViewState NOTIFY activeContextChanged)
+    Q_PROPERTY(QVariantMap projectCloseRequest READ projectCloseRequest NOTIFY closeRequestChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
     Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
     Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
@@ -41,7 +48,7 @@ public:
     explicit AppController(QObject *parent = nullptr);
 
     [[nodiscard]] project::ProjectSession *project();
-    scene3d::Scene3dSession *scene3d() { return &m_scene3d; }
+    scene3d::Scene3dSession *scene3d() { return &projectContext().scene3d; }
     project::ProjectLibrary *projectLibrary() { return &m_projectLibrary; }
     [[nodiscard]] layout::LayoutSession *layout();
     [[nodiscard]] process::ProcessSession *process();
@@ -60,6 +67,18 @@ public:
     [[nodiscard]] QVariantList borderPreviews() const;
     Q_INVOKABLE QString localPath(const QUrl &url) const;
 
+    QVariantList projectTabs() const;
+    bool projectOpening() const { return !m_opening.isNull(); }
+    QString activeContextId() const { return projectContext().id; }
+    quint64 activationGeneration() const { return m_activationGeneration; }
+    QVariantMap viewState() const { return projectContext().viewState; }
+    void setViewState(const QVariantMap &value) { projectContext().viewState = value; }
+    QVariantMap projectCloseRequest() const;
+    Q_INVOKABLE bool activateProject(const QString &id);
+    Q_INVOKABLE bool requestCloseProject(const QString &id);
+    Q_INVOKABLE bool confirmProjectClose(const QString &choice);
+    Q_INVOKABLE bool requestExit();
+    Q_INVOKABLE void cancelActivation();
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
     Q_INVOKABLE void beginProcessEdit();
@@ -99,6 +118,15 @@ public:
     Q_INVOKABLE void publishThumbnailFailed();
 
 signals:
+    void activeContextChanging();
+    void activeContextChanged();
+    void projectTabsChanged();
+    void closeRequestChanged();
+    void projectCloseRequested();
+    void projectCloseCompleted();
+    void exitApproved();
+    void coverCaptureRequested(cavo::project::ProjectSession *owner, quint64 captureId,
+                               const QVariantList &objects, const QString &outputPath);
     void projectSwitchConfirmationRequested();
     void projectSwitchCancelled();
     void projectViewRequested();
@@ -146,7 +174,7 @@ private:
     void handleJobState(const QJsonObject &state, bool activeDispatch);
     void verifyPublishedWork();
     void clearWorkflowFiles();
-    void executeHostTool(const QString &requestId, const QString &tool, const QJsonObject &arguments);
+    void executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     [[nodiscard]] QJsonObject selectedSceneObject() const;
     [[nodiscard]] QJsonObject sceneObject(const QString &id) const;
     bool replaceSelectedTransform(qreal scale, qreal degrees);
@@ -158,27 +186,40 @@ private:
     void openSelectedCommunityWorkNow();
     void continuePublishAfterSave();
 
-    project::ProjectSession m_project;
-    scene3d::Scene3dSession m_scene3d{&m_project, this};
+    ProjectContext &projectContext() const { return *m_current; }
+    ProjectContext *makeContext();
+    void bindContext(ProjectContext *context);
+    void bindProjectWorkflows(ProjectContext *context);
+    bool switchAllowed(ProjectContext *target = nullptr);
+    bool activateContext(ProjectContext *context);
+    void contextOpened(ProjectContext *context);
+    void discardOpening(ProjectContext *context);
+    void finishClose(ProjectContext *context);
+    void nextExitConfirmation();
+    ProjectContext *m_current = nullptr;
+    QPointer<ProjectContext> m_opening;
+    QPointer<ProjectContext> m_workflowOwner;
+    QList<ProjectContext *> m_contexts;
+    QString m_sdkLibraryPath;
+    quint64 m_activationGeneration = 0;
+    bool m_activationCancelled = false;
+    QString m_deferredActivation;
+    QPointer<ProjectContext> m_closeTarget;
+    quint64 m_closeGeneration = 0, m_closeRevision = 0;
+    bool m_closeAfterSave = false, m_exiting = false;
+    QList<ProjectContext *> m_exitQueue;
     project::ProjectLibrary m_projectLibrary;
     QString m_pendingProjectSwitch;
     QVariantMap m_pendingProjectArguments;
-    QString m_relocatedProjectId;
-    bool m_switchAfterSave = false;
-    bool m_saveAfterRename = false;
-    layout::LayoutSession m_layout;
-    process::ProcessSession m_process;
     community::CommunityService m_community;
     community::AssetService m_assets;
     device::DeviceSession m_device;
-    agent::AgentSession m_agent;
     QString m_toast;
     QString m_workflowStatus = QStringLiteral("就绪");
     QString m_pendingCaptureId;
     QString m_pendingImageId;
     QString m_pendingPhotoPath;
     QString m_pendingPhotoLabel;
-    QString m_photoBackgroundPath;
     QJsonObject m_pendingPhoto;
     QString m_communityArchivePath;
     QString m_communityImportRoot;
@@ -192,9 +233,6 @@ private:
     QVariantMap m_jobArtifact;
     Workflow m_workflow = Workflow::Idle;
     bool m_darkMode = false;
-    QString m_selectedObjectId;
-    QString m_pendingSelectionId;
-    bool m_editCreatedText = false;
 };
 
 } // namespace cavo::shell

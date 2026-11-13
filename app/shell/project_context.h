@@ -1,0 +1,32 @@
+#pragma once
+
+#include "app/agent/agent_session.h"
+#include "app/layout/layout_session.h"
+#include "app/process/process_session.h"
+#include "app/project/project_session.h"
+#include "app/scene3d/scene3d_session.h"
+#include <QUuid>
+
+namespace cavo::shell {
+
+class ProjectContext final : public QObject {
+    Q_OBJECT
+public:
+    explicit ProjectContext(const QString &libraryPath, QObject *parent = nullptr);
+    QJsonObject object(const QString &id) const;
+
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    project::ProjectSession project;
+    scene3d::Scene3dSession scene3d{&project, this};
+    layout::LayoutSession layout{this};
+    process::ProcessSession process{this};
+    agent::AgentSession agent;
+    QString selectedObjectId, pendingSelectionId, photoBackgroundPath, relocatedId;
+    bool editCreatedText = false, saveAfterRename = false, visibleTab = false;
+    QVariantMap viewState;
+
+signals:
+    void selectionChanged();
+    void inlineEditRequested(const QString &id);
+};
+}

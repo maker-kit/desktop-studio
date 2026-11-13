@@ -19,6 +19,7 @@ ColumnLayout {
             Layout.fillWidth: true
             Text { text: row.modelData.label; Layout.preferredWidth: 45; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             StudioField {
+                contextController: root.controller
                 id: field
                 objectName: "furniture-" + row.modelData.key
                 property string editRoot: ""
@@ -35,6 +36,7 @@ ColumnLayout {
                 }
                 onTextEdited: pendingEdit = true
                 onEditingFinished: {
+                    if (!editContextCurrent) return
                     if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot)
                         root.session.setFurnitureParameter(row.modelData.key, Number(text), editRevision)
                     pendingEdit = false

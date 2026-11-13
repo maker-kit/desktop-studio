@@ -10,7 +10,7 @@ ApplicationWindow {
     id: window
 
     AppController { id: app; objectName: "studioController" }
-    ProjectCoverRenderer { project: app.project }
+    ProjectCoverRenderer { controller: app }
 
     width: 1440
     height: 900
@@ -21,7 +21,33 @@ ApplicationWindow {
     color: Theme.background
 
     property string page: "home"
-    onPageChanged: if (page !== "workspace") app.agent.clearImage()
+    onPageChanged: if (page !== "workspace") {
+        app.agent.invalidateImagePicker()
+        app.scene3d.playing = false
+    }
+    property bool restoringContext: false
+    property bool exitConfirmed: false
+    onClosing: function(event) { event.accepted = exitConfirmed || app.requestExit() }
+
+    function rememberContext() {
+        app.viewState = { secondaryPanel: secondaryPanel, inspectorTab: inspectorTab,
+            photoVisible: referencePhotoVisible, proportional: canvas.proportionalScaling,
+            artworkY: artworkScroll.contentItem.contentY, agentY: agentScroll.contentItem.contentY }
+    }
+    function restoreContext() {
+        const state = app.viewState
+        secondaryPanel = state.secondaryPanel || ""
+        inspectorTab = state.inspectorTab || "edit"
+        referencePhotoVisible = state.photoVisible === undefined ? true : state.photoVisible
+        canvas.proportionalScaling = state.proportional === undefined ? true : state.proportional
+        const generation = app.activationGeneration
+        Qt.callLater(function() {
+            if (generation !== app.activationGeneration) return
+            artworkScroll.contentItem.contentY = state.artworkY || 0
+            agentScroll.contentItem.contentY = state.agentY || 0
+            restoringContext = false
+        })
+    }
     property string secondaryPanel: ""
     property string inspectorTab: "edit"
     property string floatingMenu: ""
@@ -43,13 +69,14 @@ ApplicationWindow {
     readonly property var surfaceBounds: surfaceEditing ? app.scene3d.surfaceBounds : ({min:[0,0],max:[400,280]})
     readonly property bool tableLayout: has3dScene && !surfaceEditing && app.scene3d.hasFurniture && app.scene3d.viewMode === "layout"
     readonly property bool show3dViewport: has3dScene && !tableLayout && !surfaceEditing
-    onHas3dSceneChanged: if (has3dScene) {
+    onHas3dSceneChanged: if (has3dScene && !restoringContext) {
         closeFloatingMenu()
         if (secondaryPanel === "shape") secondaryPanel = ""
         canvas.cancelInteraction()
         inlineEditor.cancel()
     }
     onSurfaceEditingChanged: {
+        if (restoringContext) return
         closeFloatingMenu()
         secondaryPanel = ""
         canvas.cancelInteraction()
@@ -76,7 +103,7 @@ ApplicationWindow {
                                          && app.device.jobPhase !== "downloaded"
                                          && app.device.jobPhase !== "loaded"
                                          && app.device.jobPhase !== "running"
-    readonly property bool editingEnabled: camEditable && !app.workflowBusy && !app.project.busy
+    readonly property bool editingEnabled: camEditable && !app.workflowBusy && !app.project.busy && !app.projectOpening
                                           && (!has3dScene || !app.scene3d.previewLocked)
     readonly property string selectedDimensions: {
         if (!selectedObject)
@@ -208,6 +235,8 @@ ApplicationWindow {
 
     Dialog {
         id: confirmationDialog
+        property double editGeneration: -1
+        onAboutToShow: editGeneration = app.activationGeneration
         objectName: "confirmationDialog"
         anchors.centerIn: parent
         width: 390
@@ -222,6 +251,7 @@ ApplicationWindow {
         }
         onOpened: confirmationCancel.forceActiveFocus()
         function confirmAction() {
+            if (editGeneration !== app.activationGeneration) { reject(); return }
             if (pendingConfirmation === "deleteObject") {
                 if (window.editingEnabled)
                     app.deleteSelectedObject()
@@ -279,39 +309,43 @@ ApplicationWindow {
         id: modelDialog
         objectName: "modelImportDialog"
         property string editRoot: ""
+        property double editGeneration: -1
         property string editSurface: ""
         title: "导入三维模型"
         fileMode: FileDialog.OpenFile
         nameFilters: ["glTF 模型 (*.glb *.gltf)"]
-        onVisibleChanged: if (visible) { editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
-        onAccepted: if (window.editingEnabled && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.project.importGltf(app.localPath(selectedFile))
+        onVisibleChanged: if (visible) { editGeneration = app.activationGeneration; editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
+        onAccepted: if (window.editingEnabled && editGeneration === app.activationGeneration && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.project.importGltf(app.localPath(selectedFile))
     }
     FileDialog {
         id: imageDialog
         property string editRoot: ""
+        property double editGeneration: -1
         property string editSurface: ""
         title: "导入图片"
         fileMode: FileDialog.OpenFile
         nameFilters: ["图片文件 (*.png *.jpg *.jpeg *.webp)"]
-        onVisibleChanged: if (visible) { editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
-        onAccepted: if (window.editingEnabled && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.importImage(selectedFile)
+        onVisibleChanged: if (visible) { editGeneration = app.activationGeneration; editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
+        onAccepted: if (window.editingEnabled && editGeneration === app.activationGeneration && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.importImage(selectedFile)
     }
 
     FileDialog {
         id: agentImageDialog
         objectName: "agentImageDialog"
         property string editRoot: ""
+        property double editGeneration: -1
         property double inputRevision: -1
         title: "添加对话图片"
         fileMode: FileDialog.OpenFile
         nameFilters: ["图片文件 (*.png *.jpg *.jpeg)"]
         function begin() {
+            editGeneration = app.activationGeneration
             editRoot = app.project.projectRoot
             inputRevision = app.agent.inputRevision
             open()
         }
         onAccepted: if (window.page === "workspace" && window.editingEnabled
-                        && editRoot === app.project.projectRoot)
+                        && editGeneration === app.activationGeneration && editRoot === app.project.projectRoot)
                         app.agent.attachImage(selectedFile, inputRevision)
     }
 
@@ -319,6 +353,7 @@ ApplicationWindow {
         id: engravePlanDialog
         objectName: "engravePlanExportDialog"
         property string editRoot: ""
+        property double editGeneration: -1
         property double editRevision: 0
         property string editPlanHash: ""
         title: "导出预览计划"
@@ -326,11 +361,12 @@ ApplicationWindow {
         defaultSuffix: "json"
         nameFilters: ["预览计划 JSON (*.json)"]
         onVisibleChanged: if (visible) {
+            editGeneration = app.activationGeneration
             editRoot = app.project.projectRoot
             editRevision = app.scene3d.revision
             editPlanHash = app.scene3d.pointPlan.planHash || ""
         }
-        onAccepted: app.scene3d.exportPointPlan(app.localPath(selectedFile),editRoot,editRevision,editPlanHash)
+        onAccepted: if (editGeneration === app.activationGeneration) app.scene3d.exportPointPlan(app.localPath(selectedFile),editRoot,editRevision,editPlanHash)
     }
 
     FolderDialog {
@@ -360,25 +396,39 @@ ApplicationWindow {
 
     Dialog {
         id: switchProjectDialog
-        objectName: "switchProjectDialog"
+        objectName: "projectCloseDialog"
         anchors.centerIn: parent
-        width: 440
-        modal: true
-        padding: 18
+        width: 470; modal: true; padding: 18
         closePolicy: Popup.CloseOnEscape
         onOpened: switchCancel.forceActiveFocus()
-        onRejected: app.confirmProjectSwitch("cancel")
+        onRejected: app.confirmProjectClose("cancel")
         background: Rectangle { radius: 14; color: Theme.surface; border.color: Theme.border }
         contentItem: ColumnLayout {
             spacing: 16
-            Text { text: "保存当前工程后继续？"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
-            Text { Layout.fillWidth: true; text: "「" + app.project.title + "」有未保存修改。"; wrapMode: Text.WordWrap; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12 }
+            Text { text: app.projectCloseRequest.exiting ? "退出前处理未保存工程" : "关闭「" + (app.projectCloseRequest.title || "") + "」？"; textFormat: Text.PlainText; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 15; font.weight: Font.DemiBold }
+            Text {
+                Layout.fillWidth: true
+                text: app.projectCloseRequest.exiting ? "「" + app.projectCloseRequest.title + "」有未保存修改。"
+                    : app.projectCloseRequest.dirty ? "未保存修改仅保留在本次运行中；退出后无法恢复。也可以先保存再关闭标签。"
+                    : "只关闭标签，工程和编辑状态保留在本次运行中；不会删除文件。"
+                textFormat: Text.PlainText; wrapMode: Text.WordWrap; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12
+            }
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                ActionButton { id: switchCancel; text: "取消"; compact: true; onClicked: switchProjectDialog.reject() }
-                ActionButton { objectName: "discardAndSwitch"; text: "不保存，继续"; compact: true; enabled: !app.project.busy && !app.workflowBusy; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("discard") } }
-                ActionButton { objectName: "saveAndSwitch"; text: "保存并继续"; compact: true; accent: true; enabled: !app.project.busy && !app.workflowBusy; onClicked: { switchProjectDialog.accept(); app.confirmProjectSwitch("save") } }
+                ActionButton { id: switchCancel; text: "取消"; compact: true; enabled: !app.projectCloseRequest.saving; onClicked: switchProjectDialog.reject() }
+                ActionButton {
+                    objectName: "keepAndClose"
+                    text: app.projectCloseRequest.exiting ? "不保存，退出" : "关闭标签"
+                    compact: true; enabled: !app.projectCloseRequest.saving
+                    onClicked: app.confirmProjectClose(app.projectCloseRequest.exiting ? "discard" : "keep")
+                }
+                ActionButton {
+                    objectName: "saveAndClose"; text: "保存并继续"
+                    visible: !!app.projectCloseRequest.dirty
+                    compact: true; accent: true; enabled: !app.projectCloseRequest.saving
+                    onClicked: app.confirmProjectClose("save")
+                }
             }
         }
     }
@@ -392,8 +442,10 @@ ApplicationWindow {
         width: 390
         modal: true
         padding: 18
+        property double editGeneration: -1
         function begin() {
             window.renameOnOpen = false
+            editGeneration = app.activationGeneration
             renameProjectField.text = app.project.title
             open()
             renameProjectField.forceActiveFocus()
@@ -409,7 +461,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { text: "取消"; compact: true; onClicked: renameProjectDialog.reject() }
-                ActionButton { objectName: "confirmProjectRename"; text: "重命名并保存"; compact: true; accent: true; enabled: app.project.canRename && !app.project.busy && app.project.validProjectTitle(renameProjectField.text); onClicked: { if (app.renameCurrentProject(renameProjectField.text)) renameProjectDialog.accept() } }
+                ActionButton { objectName: "confirmProjectRename"; text: "重命名并保存"; compact: true; accent: true; enabled: renameProjectDialog.editGeneration === app.activationGeneration && app.project.canRename && !app.project.busy && app.project.validProjectTitle(renameProjectField.text); onClicked: { if (renameProjectDialog.editGeneration === app.activationGeneration && app.renameCurrentProject(renameProjectField.text)) renameProjectDialog.accept() } }
             }
         }
     }
@@ -432,11 +484,37 @@ ApplicationWindow {
     Connections {
         target: app
         function onProjectSwitchConfirmationRequested() { switchProjectDialog.open() }
-        function onProjectSwitchCancelled() { window.awaitingProjectOpen = false; window.renameOnOpen = false }
+        function onProjectSwitchCancelled() { window.restoringContext = false; window.awaitingProjectOpen = false; window.renameOnOpen = false }
+        function onActiveContextChanging() {
+            if (inlineEditor.preeditText.length || (window.activeFocusItem && window.activeFocusItem.inputMethodComposing === true)) {
+                app.cancelActivation(); return
+            }
+            if (inlineEditor.editing) inlineEditor.finish()
+            if (inlineEditor.editing && !app.project.busy) { app.cancelActivation(); return }
+            canvas.cancelInteraction()
+            sceneViewport.cancelInteraction()
+            window.contentItem.forceActiveFocus()
+            window.rememberContext()
+            window.restoringContext = true
+        }
+        function onActiveContextChanged() { window.restoreContext() }
+        function onProjectTabsChanged() {
+            if (!app.projectTabs.length && !app.projectOpening) window.page = "home"
+        }
+        function onProjectCloseRequested() { switchProjectDialog.open() }
+        function onProjectCloseCompleted() { switchProjectDialog.accept() }
+        function onExitApproved() { window.exitConfirmed = true; window.close() }
         function onProjectViewRequested() {
             window.awaitingProjectOpen = false
+            newProjectDialog.close()
             window.enterWorkspace()
             if (window.renameOnOpen) renameProjectDialog.begin()
+            if (window.pendingHomePrompt) {
+                app.agent.draft = window.pendingHomePrompt
+                window.pendingHomePrompt = ""
+                window.secondaryPanel = "ai"
+                if (app.agent.configured) app.agent.submit(app.agent.draft)
+            }
         }
         function onLocalExampleOpening() {
             window.pendingHomePrompt = ""
@@ -446,42 +524,11 @@ ApplicationWindow {
         function onInlineTextEditRequested(id) { Qt.callLater(function() { inlineEditor.begin(id) }) }
         function onDarkModeChanged() { Theme.dark = app.darkMode }
         function onSelectedObjectChanged() {
-            if (app.selectedObjectId)
+            if (app.selectedObjectId && !window.restoringContext)
                 window.inspectorTab = "edit"
         }
     }
 
-    Connections {
-        target: app.agent
-        function onSubmissionStarted(text) {
-            if (agentPrompt.text.trim() === text.trim()) agentPrompt.clear()
-        }
-    }
-
-    Connections {
-        target: app.project
-        function onProjectCreationFailed(message) { window.awaitingProjectOpen = false }
-        function onCommandFailed(code, message) { window.awaitingProjectOpen = false; window.renameOnOpen = false }
-        function onProjectOpened() {
-            if (!window.awaitingProjectOpen)
-                return
-            window.awaitingProjectOpen = false
-            newProjectDialog.close()
-            window.projectTabOpen = true
-            window.page = "workspace"
-            window.inspectorTab = "edit"
-            if (window.renameOnOpen) renameProjectDialog.begin()
-            if (window.pendingHomePrompt) {
-                const prompt = window.pendingHomePrompt
-                window.pendingHomePrompt = ""
-                window.secondaryPanel = "ai"
-                agentPrompt.text = prompt
-                if (app.agent.configured) {
-                    app.agent.submit(prompt)
-                }
-            }
-        }
-    }
 
     Rectangle {
         id: topBar
@@ -531,75 +578,11 @@ ApplicationWindow {
                 }
             }
 
-            Rectangle {
-                id: projectTab
-                visible: app.project.revision > 0 && projectTabOpen
-                activeFocusOnTab: visible
-                Layout.preferredWidth: Math.min(210, projectTabLabel.implicitWidth + 58)
+            ProjectTabs {
+                controller: app
+                Layout.fillWidth: true
                 Layout.preferredHeight: 44
-                color: window.page === "workspace" ? Theme.surfaceRaised
-                                                    : projectTabHover.hovered ? Theme.surfaceHover : "transparent"
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 6
-                    spacing: 7
-                    StudioIcon { name: "file-pen-line"; color: Theme.textMuted; width: 14; height: 14 }
-                    Text {
-                        id: projectTabLabel
-                        objectName: "projectTabTitle"
-                        text: app.project.title
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
-                        width: Math.min(190, implicitWidth)
-                        Layout.fillWidth: true
-                    }
-                    Rectangle {
-                        visible: app.project.dirty
-                        Layout.alignment: Qt.AlignVCenter
-                        width: 5
-                        height: 5
-                        radius: 2.5
-                        color: Theme.textMuted
-                    }
-                    Button {
-                        id: closeProjectButton
-                        implicitWidth: 22
-                        implicitHeight: 22
-                        visible: projectTabHover.hovered || projectTab.activeFocus || closeProjectButton.activeFocus
-                                 || closeProjectButton.hovered
-                        hoverEnabled: true
-                        onClicked: {
-                            pendingConfirmation = "closeProject"
-                            confirmationDialog.open()
-                        }
-                        contentItem: Item {
-                            StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 14; height: 14 }
-                        }
-                        background: Rectangle {
-                            radius: 6
-                            color: closeProjectButton.hovered ? Theme.surfaceHover : "transparent"
-                        }
-                        Accessible.name: "关闭工程视图"
-                        HoverHandler { cursorShape: Qt.PointingHandCursor }
-                    }
-                }
-                Rectangle {
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 2
-                    color: window.page === "workspace" ? Theme.accent : "transparent"
-                }
-                TapHandler { acceptedButtons: Qt.LeftButton; onTapped: window.enterWorkspace(); onDoubleTapped: if (app.project.canRename) renameProjectDialog.begin() }
-                HoverHandler { id: projectTabHover; cursorShape: Qt.PointingHandCursor }
-                Keys.onReturnPressed: window.enterWorkspace()
-                Keys.onSpacePressed: window.enterWorkspace()
-                Accessible.role: Accessible.PageTab
-                Accessible.name: app.project.title
+                onRenameRequested: if (app.project.canRename) renameProjectDialog.begin()
             }
 
             Item { Layout.fillWidth: true }
@@ -824,6 +807,7 @@ ApplicationWindow {
                         }
 
                         StudioScrollView {
+                            id: agentScroll
                             objectName: "aiPanel"
                             visible: secondaryPanel === "ai"
                             Layout.fillWidth: true
@@ -959,6 +943,8 @@ ApplicationWindow {
                             TextArea {
                                 id: agentPrompt
                                 objectName: "agentPrompt"
+                                text: app.agent.draft
+                                onTextChanged: if (!window.restoringContext) app.agent.draft = text
                                 enabled: app.agent.state !== "running"
                                 Layout.fillWidth: true
                                 implicitHeight: 72

@@ -82,13 +82,14 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "位置 X · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
+                contextController: root.controller
                     id: objectXField
                     objectName: "objectXField"
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable
                     text: root.selectedTransform.length === 6 ? Number(root.selectedTransform[4]).toFixed(1) : ""
                     validator: DoubleValidator { bottom: -10000; top: 10000 }
-                    onEditingFinished: root.applyTransform()
+                    onEditingFinished: if (editContextCurrent) root.applyTransform()
                 }
             }
             ColumnLayout {
@@ -96,12 +97,13 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "位置 Y · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
+                contextController: root.controller
                     id: objectYField
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable
                     text: root.selectedTransform.length === 6 ? Number(root.selectedTransform[5]).toFixed(1) : ""
                     validator: DoubleValidator { bottom: -10000; top: 10000 }
-                    onEditingFinished: root.applyTransform()
+                    onEditingFinished: if (editContextCurrent) root.applyTransform()
                 }
             }
             ColumnLayout {
@@ -109,12 +111,13 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "等比缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
+                contextController: root.controller
                     id: objectScaleField
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable
                     text: root.controller.selectedObjectId ? root.selectedScale.toFixed(3) : ""
                     validator: DoubleValidator { bottom: 0.001; top: 100 }
-                    onEditingFinished: root.applyTransform()
+                    onEditingFinished: if (editContextCurrent) root.applyTransform()
                 }
             }
             ColumnLayout {
@@ -122,12 +125,13 @@ StudioScrollView {
                 spacing: 5
                 Text { text: "旋转 · °"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioField {
+                contextController: root.controller
                     id: objectRotationField
                     Layout.fillWidth: true
                     enabled: !!root.controller.selectedObjectId && root.editable
                     text: root.controller.selectedObjectId ? root.selectedRotation.toFixed(1) : ""
                     validator: DoubleValidator { bottom: -36000; top: 36000 }
-                    onEditingFinished: root.applyTransform()
+                    onEditingFinished: if (editContextCurrent) root.applyTransform()
                 }
             }
         }
@@ -139,12 +143,14 @@ StudioScrollView {
             spacing: 5
             Text { text: "边框外间距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             StudioField {
+                contextController: root.controller
                 objectName: "borderPadding"
                 Layout.fillWidth: true
                 enabled: root.editable
                 text: root.selectedBorder ? String(root.selectedBorder.paddingMm) : ""
                 validator: DoubleValidator { bottom: 0; notation: DoubleValidator.StandardNotation }
                 onEditingFinished: {
+                    if (!editContextCurrent) return
                     if (!root.editable || !acceptableInput || !root.selectedBorder) return
                     root.controller.setSelectedBorder({style: root.selectedBorder.style, paddingMm: Number(text),
                         output: root.selectedBorder.output, laser: root.selectedBorder.laser})

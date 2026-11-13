@@ -11,7 +11,7 @@ namespace cavo::shell {
 void AppController::openLocalExampleNow(const QString &workId)
 {
     const auto work = m_community.localExample(workId);
-    if (work.isEmpty() || workflowBusy() || m_project.busy())
+    if (work.isEmpty() || workflowBusy() || projectContext().project.busy())
         return;
     if (work.value(QStringLiteral("support")).toString() != QStringLiteral("editable")) {
         emit localExamplePreviewRequested(work);
@@ -28,8 +28,8 @@ void AppController::openLocalExampleNow(const QString &workId)
         return;
     }
     emit localExampleOpening();
-    if (!m_project.createProject(destination))
-        showToast(m_project.statusMessage());
+    if (!m_opening || !m_opening->project.createProject(destination))
+        showToast(projectContext().project.statusMessage());
 }
 
 } // namespace cavo::shell

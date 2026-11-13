@@ -1,4 +1,5 @@
 #pragma once
+#include "app/scene3d/scene_camera.h"
 
 #include "app/project/geometry_asset.h"
 #include "app/project/engrave_preview.h"
@@ -74,6 +75,8 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool playing READ playing WRITE setPlaying NOTIFY playbackChanged)
 
 public:
+    SceneCamera viewCamera;
+    bool viewCameraSaved = false, viewShowMaterial = true, viewMoveMode = false;
     explicit Scene3dSession(project::ProjectSession *project, QObject *parent = nullptr);
     QVariantList nodes() const;
     QVector<SceneNode> renderNodes() const;

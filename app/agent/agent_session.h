@@ -22,9 +22,10 @@ class AgentSession final : public QObject {
     Q_PROPERTY(bool configured READ configured CONSTANT)
     Q_PROPERTY(QVariantMap imageAttachment READ imageAttachment NOTIFY attachmentChanged)
     Q_PROPERTY(quint64 inputRevision READ inputRevision NOTIFY attachmentChanged)
+    Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
 
 public:
-    explicit AgentSession(QObject *parent = nullptr);
+    explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {});
     ~AgentSession() override;
 
     [[nodiscard]] QString state() const;
@@ -36,6 +37,9 @@ public:
     [[nodiscard]] quint64 inputRevision() const;
     Q_INVOKABLE bool attachImage(const QUrl &source, quint64 expectedRevision);
     Q_INVOKABLE void clearImage();
+    Q_INVOKABLE void invalidateImagePicker();
+    QString draft() const { return m_draft; }
+    void setDraft(const QString &text);
     Q_INVOKABLE bool submit(const QString &text);
     Q_INVOKABLE void cancel();
     void completeHostTool(const QString &requestId, const QJsonObject &result);
@@ -45,6 +49,7 @@ signals:
     void stateChanged();
     void messagesChanged();
     void attachmentChanged();
+    void draftChanged();
     void submissionStarted(const QString &text);
     void submissionRejected(const QString &code, const QString &message);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
@@ -67,6 +72,7 @@ private:
     quint64 m_inputRevision = 0;
     quint64 m_submittedRevision = 0;
     QString m_submittedText;
+    QString m_draft;
     QVariantMap m_submittedImage;
     std::unique_ptr<QTemporaryDir> m_imageDirectory;
 };

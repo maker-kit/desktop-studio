@@ -54,11 +54,11 @@ QVariantList AppController::borderPreviews() const
 bool AppController::artworkEditable() const
 {
     const auto phase = m_device.jobPhase();
-    const bool readOnly = m_process.state() == QStringLiteral("ready")
-        || m_process.state() == QStringLiteral("generating")
+    const bool readOnly = projectContext().process.state() == QStringLiteral("ready")
+        || projectContext().process.state() == QStringLiteral("generating")
         || phase == QStringLiteral("downloading") || phase == QStringLiteral("downloaded")
         || phase == QStringLiteral("loaded") || phase == QStringLiteral("running");
-    return m_project.revision() > 0 && !m_project.busy() && !workflowBusy() && !readOnly;
+    return projectContext().project.revision() > 0 && !projectContext().project.busy() && !workflowBusy() && !readOnly;
 }
 
 bool AppController::setSelectedBorder(const QVariantMap &design)
@@ -75,7 +75,7 @@ bool AppController::setSelectedBorder(const QVariantMap &design)
     }
     const auto requested = QJsonObject::fromVariantMap(design);
     const auto style = requested.value("style").toObject();
-    if (!m_project.supportedBorderStyles().contains(style.value("kind").toString())) {
+    if (!projectContext().project.supportedBorderStyles().contains(style.value("kind").toString())) {
         showToast(QStringLiteral("此版本暂不支持该边框样式"));
         return false;
     }
@@ -99,7 +99,7 @@ bool AppController::setSelectedBorder(const QVariantMap &design)
     if (current.value("style") == border.value("style") && current.value("paddingMm") == border.value("paddingMm")
         && current.value("output") == border.value("output") && current.value("laser") == border.value("laser"))
         return true;
-    return m_project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", m_selectedObjectId}, {"border", border}});
+    return projectContext().project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", projectContext().selectedObjectId}, {"border", border}});
 }
 
 void AppController::setSelectedProcessMode(const QString &mode)
@@ -118,20 +118,20 @@ void AppController::setSelectedProcessMode(const QString &mode)
         laser.remove("lineIntervalMm");
     }
     object.insert("laser", laser);
-    if (!m_project.replaceObject(object))
+    if (!projectContext().project.replaceObject(object))
         showToast(QStringLiteral("无法更新当前对象加工方式"));
 }
 
 bool AppController::removeSelectedBorder(const QString &id, qulonglong revision, const QString &root)
 {
-    if (!artworkEditable() || id != m_selectedObjectId || root != m_project.projectRoot()
-        || revision != m_project.revision() || !selectedSceneObject().value("border").isObject()
-        || !m_project.supportedBorderStyles().contains(selectedSceneObject().value("border").toObject()
+    if (!artworkEditable() || id != projectContext().selectedObjectId || root != projectContext().project.projectRoot()
+        || revision != projectContext().project.revision() || !selectedSceneObject().value("border").isObject()
+        || !projectContext().project.supportedBorderStyles().contains(selectedSceneObject().value("border").toObject()
                 .value("style").toObject().value("kind").toString())) {
         showToast(QStringLiteral("对象或编辑状态已变化，请重新选择要移除的边框"));
         return false;
     }
-    return m_project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", id}, {"border", QJsonValue::Null}});
+    return projectContext().project.applyCommand(QStringLiteral("setObjectBorder"), {{"id", id}, {"border", QJsonValue::Null}});
 }
 
 void AppController::applyPattern(const QString &key, const QVariantMap &geometry)
@@ -158,7 +158,7 @@ void AppController::applyPattern(const QString &key, const QVariantMap &geometry
         const auto height = geometry.value(QStringLiteral("localHeight")).toDouble();
         const auto x = geometry.value(QStringLiteral("localX")).toDouble();
         const auto y = geometry.value(QStringLiteral("localY")).toDouble();
-        if (geometry.value(QStringLiteral("objectId")).toString() != m_selectedObjectId
+        if (geometry.value(QStringLiteral("objectId")).toString() != projectContext().selectedObjectId
             || !qIsFinite(width) || !qIsFinite(height) || !qIsFinite(x) || !qIsFinite(y)
             || width <= 0.0 || height <= 0.0) {
             showToast(QStringLiteral("请重新选择要修改的图形"));
@@ -195,10 +195,10 @@ void AppController::applyPattern(const QString &key, const QVariantMap &geometry
     auto extensions = object.value(QStringLiteral("extensions")).toObject();
     extensions.insert(QStringLiteral("cavoPattern"), key);
     object.insert(QStringLiteral("extensions"), extensions);
-    const auto accepted = replace ? m_project.replaceObject(object)
-        : m_project.addObject(object, m_scene3d.surfaceContext());
+    const auto accepted = replace ? projectContext().project.replaceObject(object)
+        : projectContext().project.addObject(object, projectContext().scene3d.surfaceContext());
     if (accepted && !replace)
-        m_pendingSelectionId = object.value(QStringLiteral("id")).toString();
+        projectContext().pendingSelectionId = object.value(QStringLiteral("id")).toString();
     if (!accepted)
         showToast(QStringLiteral("无法更新图案，请稍后重试"));
 }

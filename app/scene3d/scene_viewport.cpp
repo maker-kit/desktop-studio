@@ -51,6 +51,15 @@ void SceneViewport::setSession(Scene3dSession *session)
 {
     if (m_session == session) return;
     cancelGesture();
+    if (m_session && !m_session->projectRoot().isEmpty()) {
+        m_session->viewCamera = m_camera;
+        m_session->viewCameraSaved = true;
+        m_session->viewShowMaterial = m_showMaterial;
+        m_session->viewMoveMode = m_moveMode;
+    }
+    m_poll.stop();
+    m_frame.reset(); m_renderer.reset(); m_rendererAttempted = false;
+    m_rendererError.clear();
     setMoveMode(false);
     if (m_session) disconnect(m_session, nullptr, this, nullptr);
     m_session = session;
@@ -62,8 +71,16 @@ void SceneViewport::setSession(Scene3dSession *session)
         connect(session, &Scene3dSession::viewChanged, this, &SceneViewport::synchronize);
         connect(session, &QObject::destroyed, this, &SceneViewport::synchronize);
     }
-    m_fitPending = true;
-    synchronize(); emit sessionChanged();
+    m_fitPending = !session || !session->viewCameraSaved;
+    synchronize();
+    if (session && session->viewCameraSaved) {
+        m_camera = session->viewCamera;
+        m_fitPending = false;
+        setShowMaterial(session->viewShowMaterial);
+        setMoveMode(session->viewMoveMode);
+        requestFrame();
+    }
+    emit sessionChanged();
 }
 
 void SceneViewport::synchronize()
@@ -72,7 +89,7 @@ void SceneViewport::synchronize()
     const auto revision = m_session ? m_session->revision() : 0;
     const bool changedProject = m_sourceRoot != root;
     if (m_sourceRoot != root || m_sourceRevision != revision) { m_frame.reset(); update(); }
-    if (m_sourceRoot != root) m_fitPending = true;
+    if (m_sourceRoot != root) m_fitPending = !m_session || !m_session->viewCameraSaved;
     m_sourceRoot = root; m_sourceRevision = revision;
     if (changedProject || (m_session && m_session->previewLocked())) setMoveMode(false);
     const bool emptyBefore = m_scene.meshes.isEmpty() && m_scene.points.isEmpty();
@@ -136,7 +153,8 @@ void SceneViewport::synchronize()
             m_scene.nodes.append(material); m_scene.meshes.insert(material.assetHash, edges);
         }
     }
-    if ((m_fitPending || emptyBefore) && (!m_scene.meshes.isEmpty() || !m_scene.points.isEmpty())) { fit(); m_fitPending = false; }
+    if ((m_fitPending || (emptyBefore && (!m_session || !m_session->viewCameraSaved)))
+        && (!m_scene.meshes.isEmpty() || !m_scene.points.isEmpty())) { fit(); m_fitPending = false; }
     if (m_renderer) m_renderer->synchronize(m_scene);
     refreshStatus();
     requestFrame();

@@ -3,6 +3,11 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller.cpp
     ../app/shell/app_controller_examples.cpp
     ../app/shell/app_controller_projects.cpp
+    ../app/shell/project_context.cpp
+    ../app/shell/project_context.h
+    ../app/shell/app_controller_context.cpp
+    ../app/shell/app_controller_tabs.cpp
+    ../app/shell/app_controller_workflows.cpp
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp

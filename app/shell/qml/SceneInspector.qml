@@ -30,6 +30,7 @@ StudioScrollView {
         field.text = Qt.binding(function() { return root.position.length === 3 ? String(root.position[field.axis]) : "" })
     }
     component PositionField: StudioField {
+                contextController: root.controller
         id: field
         required property int axis
         property string editId: ""
@@ -47,9 +48,10 @@ StudioScrollView {
             pendingEdit = false
         }
         onTextEdited: pendingEdit = true
-        onEditingFinished: root.applyPosition(field)
+        onEditingFinished: if (editContextCurrent) root.applyPosition(field)
     }
     component RotationField: StudioField {
+                contextController: root.controller
         id: field
         required property int axis
         property string editId: ""
@@ -68,6 +70,7 @@ StudioScrollView {
         }
         onTextEdited: pendingEdit = true
         onEditingFinished: {
+                    if (!editContextCurrent) return
             if (pendingEdit && acceptableInput && enabled && root.modelAngles.length === 3
                     && editId === root.session.selectedNodeId && editRoot === root.controller.project.projectRoot) {
                 const angles = root.modelAngles.slice()
@@ -134,6 +137,7 @@ StudioScrollView {
             Layout.fillWidth: true
             Text { text: "宽 X"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             StudioField {
+                contextController: root.controller
                 id: modelWidth
                 objectName: "nodeModelWidth"
                 property string editId: ""
@@ -152,6 +156,7 @@ StudioScrollView {
                 }
                 onTextEdited: pendingEdit = true
                 onEditingFinished: {
+                    if (!editContextCurrent) return
                     if (pendingEdit && acceptableInput && enabled && editId === root.session.selectedNodeId
                             && editRoot === root.controller.project.projectRoot)
                         root.session.setModelWidth(editId,editRevision,Number(text))
@@ -161,9 +166,11 @@ StudioScrollView {
                 Accessible.name: "模型宽度，按比例缩放"
             }
             Text { text: "深 Y"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-            StudioField { objectName: "nodeModelDepth"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[1]) : ""; Accessible.name: "模型深度" }
+            StudioField {
+                contextController: root.controller; objectName: "nodeModelDepth"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[1]) : ""; Accessible.name: "模型深度" }
             Text { text: "高 Z"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
-            StudioField { objectName: "nodeModelHeight"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[2]) : ""; Accessible.name: "模型高度" }
+            StudioField {
+                contextController: root.controller; objectName: "nodeModelHeight"; Layout.fillWidth: true; readOnly: true; text: root.session.selectedModelSize.length === 3 ? String(root.session.selectedModelSize[2]) : ""; Accessible.name: "模型高度" }
         }
         Text { visible: root.session.selectedModelSize.length === 3; text: "按比例缩放"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
         Text { visible: root.modelAngles.length === 3; text: "局部旋转 · °"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
@@ -195,6 +202,7 @@ StudioScrollView {
                     Layout.fillWidth: true
                     Text { text: materialRow.modelData; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.preferredWidth: 35 }
                     StudioField {
+                contextController: root.controller
                         id: materialField
                         property string editRoot: ""
                         property double editRevision: 0
@@ -211,6 +219,7 @@ StudioScrollView {
                         }
                         onTextEdited: pendingEdit = true
                         onEditingFinished: {
+                    if (!editContextCurrent) return
                             if (pendingEdit && acceptableInput && enabled && editRoot === root.controller.project.projectRoot && editRevision === root.session.revision) {
                                 const sizes = root.session.materialSize.slice()
                                 sizes[materialRow.index] = Number(text)

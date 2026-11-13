@@ -57,7 +57,7 @@ ColumnLayout {
         // A field can commit on focus loss before this click. Apply the method to its refreshed snapshot.
         if (controller.project.busy) {
             pendingMethod = {id: selectedObject.id, root: controller.project.projectRoot,
-                border: borderSelected, mode: mode}
+                generation: controller.activationGeneration, border: borderSelected, mode: mode}
             return
         }
         if (borderSelected) setBorderProcess(mode === "engraveFill" ? "engraveLine" : mode)
@@ -68,6 +68,7 @@ ColumnLayout {
         if (!request || controller.project.busy) return
         pendingMethod = null
         if (selectedObject && selectedObject.id === request.id
+            && controller.activationGeneration === request.generation
             && controller.project.projectRoot === request.root && borderSelected === request.border)
             chooseMethod(request.mode)
     }
@@ -185,6 +186,7 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "功率 · %"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
+                contextController: root.controller
                                 id: camPowerField
                                 objectName: "camPowerField"
                                 Layout.fillWidth: true
@@ -192,7 +194,7 @@ ColumnLayout {
                                 placeholderText: "功率 %"
                                 text: root.parameterLaser ? String(root.parameterLaser.powerPercent) : ""
                                 validator: DoubleValidator { bottom: 0; top: 100 }
-                                onEditingFinished: root.applyProcess()
+                                onEditingFinished: if (editContextCurrent) root.applyProcess()
                             }
                         }
                         ColumnLayout {
@@ -200,13 +202,14 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "速度 · mm/min"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
+                contextController: root.controller
                                 id: camFeedField
                                 Layout.fillWidth: true
                                 enabled: root.parametersEditable
                                 placeholderText: "速度 mm/min"
                                 text: root.parameterLaser ? String(root.parameterLaser.feedMmMin) : ""
                                 validator: DoubleValidator { bottom: 1; top: 100000 }
-                                onEditingFinished: root.applyProcess()
+                                onEditingFinished: if (editContextCurrent) root.applyProcess()
                             }
                         }
                         ColumnLayout {
@@ -214,13 +217,14 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "次数"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
+                contextController: root.controller
                                 id: camRepeatField
                                 Layout.fillWidth: true
                                 enabled: root.parametersEditable
                                 placeholderText: "次数"
                                 text: root.parameterLaser ? String(root.parameterLaser.repeat) : ""
                                 validator: IntValidator { bottom: 1; top: 100 }
-                                onEditingFinished: root.applyProcess()
+                                onEditingFinished: if (editContextCurrent) root.applyProcess()
                             }
                         }
                         ColumnLayout {
@@ -228,13 +232,14 @@ ColumnLayout {
                             spacing: 4
                             Text { text: "线间距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
+                contextController: root.controller
                                 id: camIntervalField
                                 Layout.fillWidth: true
                                 enabled: root.parametersEditable && root.selectedLaser.lineIntervalMm != null
                                 placeholderText: "线距 mm"
                                 text: root.parameterLaser && root.parameterLaser.lineIntervalMm != null ? String(root.parameterLaser.lineIntervalMm) : "—"
                                 validator: DoubleValidator { bottom: 0.01; top: 10 }
-                                onEditingFinished: root.applyProcess()
+                                onEditingFinished: if (editContextCurrent) root.applyProcess()
                             }
                         }
                     }
