@@ -181,6 +181,8 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/arrow-up.svg
         app/shell/assets/icons/arrow-up-right.svg
         app/shell/assets/icons/camera.svg
+        app/shell/assets/icons/check.svg
+        app/shell/assets/icons/info.svg
         app/shell/assets/icons/box.svg
         app/shell/assets/icons/ellipsis-vertical.svg
         app/shell/assets/icons/ellipsis.svg

@@ -125,6 +125,7 @@ private slots:
     void surfaceBindingHistoryAndPersistence();
     void furnitureRegenerationPreservesBindings();
     void furnitureViewsRemainSeparateFromProject();
+    void furnitureAuditTracksEditsHistoryAndReopen();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
     void nodeMoveUsesAuthorHierarchyAndOneTransaction();
     void centerPointModelUsesMaterialAndPreservesTransform();
@@ -1142,6 +1143,66 @@ void Scene3dTests::furnitureViewsRemainSeparateFromProject()
     QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.revision() > 0);
     QCOMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 1250.0);
     QCOMPARE(scene.viewMode(), "whole");
+}
+
+void Scene3dTests::furnitureAuditTracksEditsHistoryAndReopen()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("table");
+    QVERIFY(copyExample("desk-chair", root));
+    QFile fixture(root + "/scene.json");
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    auto legacy = QJsonDocument::fromJson(fixture.readAll()).object(); fixture.close();
+    auto layers = legacy.value("layers").toArray();
+    for (int i = 0; i < layers.size(); ++i) {
+        auto layer = layers[i].toObject(); layer.remove("cavoFurnitureLayout"); layers[i] = layer;
+    }
+    legacy.insert("layers", layers);
+    QVERIFY(writeFile(fixture.fileName(), QJsonDocument(legacy).toJson()));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root));
+    QTRY_VERIFY(!project.busy() && scene.hasFurniture() && scene.revision() == project.revision());
+    QVERIFY(scene.furnitureLayoutAudit().isEmpty());
+    QVERIFY(project.generateFurniture(project.revision(), QJsonObject::fromVariantMap(scene.furnitureParams())));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && !scene.furnitureLayoutAudit().isEmpty());
+    const auto audit = scene.furnitureLayoutAudit();
+    const auto assembly = project.space3d();
+    QCOMPARE(audit.value("schemaVersion").toInt(), 1);
+    QCOMPARE(audit.value("parts").toList().size(), 5);
+    QCOMPARE(audit.value("minimumObservedGapMm").toDouble(), 20.0);
+    const auto part = audit.value("parts").toList().first().toMap();
+    const auto id = part.value("layoutObjectId").toString();
+    const auto hasCode = [&scene](const QString &code) {
+        for (const auto &value : scene.furnitureLayoutAudit().value("diagnostics").toList())
+            if (value.toMap().value("code") == code && value.toMap().value("severity") == "error") return true;
+        return false;
+    };
+    QVERIFY(project.applyCommand("translateObjects", {{"ids", QJsonArray{id}}, {"dxMm", -50}, {"dyMm", 0}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && hasCode("layout-sheet-overflow"));
+    const auto moved = scene.furnitureLayoutAudit();
+    const auto movedPart = moved.value("parts").toList().first().toMap();
+    QCOMPARE(movedPart.value("boundsMm").toMap().value("min").toList().first().toDouble(), -30.0);
+    QCOMPARE(movedPart.value("objectTransform").toList()[4].toDouble(), -50.0);
+    QVERIFY(movedPart.value("contourHash") != part.value("contourHash"));
+    QCOMPARE(project.space3d(), assembly);
+    project.undo();
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && scene.furnitureLayoutAudit() == audit);
+    project.redo();
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && scene.furnitureLayoutAudit() == moved);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && scene.furnitureLayoutAudit() == moved);
+    QCOMPARE(project.space3d(), assembly);
+    QVERIFY(project.applyCommand("translateObjects", {{"ids", QJsonArray{id}}, {"dxMm", 50}, {"dyMm", 0}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && scene.furnitureLayoutAudit() == audit);
+    const auto other = audit.value("parts").toList()[1].toMap();
+    const auto source = part.value("boundsMm").toMap().value("min").toList();
+    const auto target = other.value("boundsMm").toMap().value("min").toList();
+    QVERIFY(project.applyCommand("translateObjects", {{"ids", QJsonArray{id}},
+        {"dxMm", target[0].toDouble() - source[0].toDouble()}, {"dyMm", target[1].toDouble() - source[1].toDouble()}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision() && hasCode("layout-part-overlap"));
+    QCOMPARE(project.space3d(), assembly);
 }
 
 void Scene3dTests::surfaceBindingHistoryAndPersistence()

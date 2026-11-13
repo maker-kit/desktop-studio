@@ -49,6 +49,7 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool hasPoints READ hasPoints NOTIFY sceneChanged)
     Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
+    Q_PROPERTY(QVariantMap furnitureLayoutAudit READ furnitureLayoutAudit NOTIFY sceneChanged)
     Q_PROPERTY(QString viewMode READ viewMode WRITE setViewMode NOTIFY viewChanged)
     Q_PROPERTY(qreal explosion READ explosion WRITE setExplosion NOTIFY viewChanged)
     Q_PROPERTY(int assemblyStep READ assemblyStep WRITE setAssemblyStep NOTIFY viewChanged)
@@ -94,6 +95,7 @@ public:
     bool hasPoints() const;
     bool hasFurniture() const { return !furnitureParams().isEmpty(); }
     QVariantMap furnitureParams() const;
+    QVariantMap furnitureLayoutAudit() const;
     QString viewMode() const { return m_viewMode; }
     void setViewMode(const QString &mode);
     qreal explosion() const { return m_explosion; }

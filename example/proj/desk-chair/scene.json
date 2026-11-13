@@ -1,181 +1,328 @@
 {
   "canvas": {
-    "width": 2440.0,
-    "height": 1220.0,
+    "background": "#F7F4EE",
+    "height": 1220,
     "unit": "mm",
-    "background": "#F7F4EE"
+    "width": 2440
   },
   "layers": [
     {
       "id": "layer-default",
+      "locked": false,
       "name": "Design",
-      "visible": true,
-      "locked": false
+      "visible": true
     },
     {
+      "cavoFurnitureLayout": {
+        "diagnostics": [
+          {
+            "code": "layout-gap-minimum",
+            "partIds": [],
+            "severity": "info",
+            "valueMm": 20
+          },
+          {
+            "code": "layout-sheet-edge-gap-minimum",
+            "partIds": [],
+            "severity": "info",
+            "valueMm": 20
+          }
+        ],
+        "generator": {
+          "id": "single-sheet-table",
+          "version": "1"
+        },
+        "layoutId": "furniture-single-sheet-table",
+        "minimumObservedGapMm": 20,
+        "minimumSheetEdgeGapMm": 20,
+        "parts": [
+          {
+            "boundsMm": {
+              "max": [
+                1220,
+                720
+              ],
+              "min": [
+                20,
+                20
+              ]
+            },
+            "contourHash": "sha256:d8a0f4fe007dc4b0b5b2b6e46ee9ac6608f5577e627e627b103544a2d54d1800",
+            "layoutObjectId": "furniture-single-sheet-table-layout-top",
+            "objectTransform": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "partId": "furniture-single-sheet-table-part-top",
+            "role": "top"
+          },
+          {
+            "boundsMm": {
+              "max": [
+                1980,
+                580
+              ],
+              "min": [
+                1240,
+                20
+              ]
+            },
+            "contourHash": "sha256:e81fbcf1d534d28013edd9394638ce4f3ade69d2cecc27b4f293886f79275cf3",
+            "layoutObjectId": "furniture-single-sheet-table-layout-leg-left",
+            "objectTransform": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "partId": "furniture-single-sheet-table-part-leg-left",
+            "role": "leg-left"
+          },
+          {
+            "boundsMm": {
+              "max": [
+                1980,
+                1160
+              ],
+              "min": [
+                1240,
+                600
+              ]
+            },
+            "contourHash": "sha256:93cdc5cb011c144d836e3a82a6a2f5b4594e957085995cd47471ab38252b76af",
+            "layoutObjectId": "furniture-single-sheet-table-layout-leg-right",
+            "objectTransform": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "partId": "furniture-single-sheet-table-part-leg-right",
+            "role": "leg-right"
+          },
+          {
+            "boundsMm": {
+              "max": [
+                1220,
+                900
+              ],
+              "min": [
+                20,
+                740
+              ]
+            },
+            "contourHash": "sha256:747533b543844157e308e1582757c35c25eb84c71b39e4a354e370fcbd4c4842",
+            "layoutObjectId": "furniture-single-sheet-table-layout-rail-front",
+            "objectTransform": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "partId": "furniture-single-sheet-table-part-rail-front",
+            "role": "rail-front"
+          },
+          {
+            "boundsMm": {
+              "max": [
+                1220,
+                1080
+              ],
+              "min": [
+                20,
+                920
+              ]
+            },
+            "contourHash": "sha256:886ef2acbf1f045619d5b1538ce26ed818adb009fae5f4cbf6732fc40a30035f",
+            "layoutObjectId": "furniture-single-sheet-table-layout-rail-back",
+            "objectTransform": [
+              1,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "partId": "furniture-single-sheet-table-part-rail-back",
+            "role": "rail-back"
+          }
+        ],
+        "requestedGapMm": 20,
+        "schemaVersion": 1,
+        "sheetBoundsMm": {
+          "max": [
+            2440,
+            1220
+          ],
+          "min": [
+            0,
+            0
+          ]
+        }
+      },
       "id": "furniture-layout",
+      "locked": false,
       "name": "板件排版",
-      "visible": true,
-      "locked": false
+      "visible": true
     }
   ],
   "objects": [
     {
-      "id": "furniture-single-sheet-table-layout-top",
-      "layerId": "furniture-layout",
-      "name": "桌板 排版轮廓",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0
-      ],
-      "output": false,
-      "laser": null,
-      "kind": "path",
       "d": "M1220 228 L1202 228 L1202 288 L1220 288 L1220 452 L1202 452 L1202 512 L1220 512 L1220 720 L20 720 L20 512 L38 512 L38 452 L20 452 L20 288 L38 288 L38 228 L20 228 L20 20 L1220 20 Z",
-      "fillRule": "evenodd",
       "extensions": {
         "derivedFrom": "furniture-part",
         "furnitureRole": "top",
         "partId": "furniture-single-sheet-table-part-top"
-      }
+      },
+      "fillRule": "evenodd",
+      "id": "furniture-single-sheet-table-layout-top",
+      "kind": "path",
+      "laser": null,
+      "layerId": "furniture-layout",
+      "name": "桌板 排版轮廓",
+      "output": false,
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
     },
     {
-      "id": "furniture-single-sheet-table-layout-leg-left",
-      "layerId": "furniture-layout",
-      "name": "左侧腿板 排版轮廓",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0
-      ],
-      "output": false,
-      "laser": null,
-      "kind": "path",
       "d": "M1962 158 L1980 158 L1980 218 L1962 218 L1962 382 L1980 382 L1980 442 L1962 442 L1962 580 L1566.6 580 L1566.6 562 L1506.6 562 L1506.6 580 L1240 580 L1240 20 L1506.6 20 L1506.6 38 L1566.6 38 L1566.6 20 L1962 20 Z",
-      "fillRule": "evenodd",
       "extensions": {
         "derivedFrom": "furniture-part",
         "furnitureRole": "leg-left",
         "partId": "furniture-single-sheet-table-part-leg-left"
-      }
+      },
+      "fillRule": "evenodd",
+      "id": "furniture-single-sheet-table-layout-leg-left",
+      "kind": "path",
+      "laser": null,
+      "layerId": "furniture-layout",
+      "name": "左侧腿板 排版轮廓",
+      "output": false,
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
     },
     {
-      "id": "furniture-single-sheet-table-layout-leg-right",
-      "layerId": "furniture-layout",
-      "name": "右侧腿板 排版轮廓",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0
-      ],
-      "output": false,
-      "laser": null,
-      "kind": "path",
       "d": "M1962 738 L1980 738 L1980 798 L1962 798 L1962 962 L1980 962 L1980 1022 L1962 1022 L1962 1160 L1566.6 1160 L1566.6 1142 L1506.6 1142 L1506.6 1160 L1240 1160 L1240 600 L1506.6 600 L1506.6 618 L1566.6 618 L1566.6 600 L1962 600 Z",
-      "fillRule": "evenodd",
       "extensions": {
         "derivedFrom": "furniture-part",
         "furnitureRole": "leg-right",
         "partId": "furniture-single-sheet-table-part-leg-right"
-      }
+      },
+      "fillRule": "evenodd",
+      "id": "furniture-single-sheet-table-layout-leg-right",
+      "kind": "path",
+      "laser": null,
+      "layerId": "furniture-layout",
+      "name": "右侧腿板 排版轮廓",
+      "output": false,
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
     },
     {
-      "id": "furniture-single-sheet-table-layout-rail-front",
-      "layerId": "furniture-layout",
-      "name": "前横梁 排版轮廓",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0
-      ],
-      "output": false,
-      "laser": null,
-      "kind": "path",
       "d": "M1202 790 L1220 790 L1220 850 L1202 850 L1202 900 L38 900 L38 850 L20 850 L20 790 L38 790 L38 740 L1202 740 Z",
-      "fillRule": "evenodd",
       "extensions": {
         "derivedFrom": "furniture-part",
         "furnitureRole": "rail-front",
         "partId": "furniture-single-sheet-table-part-rail-front"
-      }
+      },
+      "fillRule": "evenodd",
+      "id": "furniture-single-sheet-table-layout-rail-front",
+      "kind": "path",
+      "laser": null,
+      "layerId": "furniture-layout",
+      "name": "前横梁 排版轮廓",
+      "output": false,
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
     },
     {
-      "id": "furniture-single-sheet-table-layout-rail-back",
-      "layerId": "furniture-layout",
-      "name": "后横梁 排版轮廓",
-      "transform": [
-        1.0,
-        0.0,
-        0.0,
-        1.0,
-        0.0,
-        0.0
-      ],
-      "output": false,
-      "laser": null,
-      "kind": "path",
       "d": "M1202 970 L1220 970 L1220 1030 L1202 1030 L1202 1080 L38 1080 L38 1030 L20 1030 L20 970 L38 970 L38 920 L1202 920 Z",
-      "fillRule": "evenodd",
       "extensions": {
         "derivedFrom": "furniture-part",
         "furnitureRole": "rail-back",
         "partId": "furniture-single-sheet-table-part-rail-back"
-      }
+      },
+      "fillRule": "evenodd",
+      "id": "furniture-single-sheet-table-layout-rail-back",
+      "kind": "path",
+      "laser": null,
+      "layerId": "furniture-layout",
+      "name": "后横梁 排版轮廓",
+      "output": false,
+      "transform": [
+        1,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
     }
   ],
   "space3d": {
-    "schemaVersion": 1,
-    "unit": "mm",
-    "handedness": "right",
-    "upAxis": "z",
     "definitions": [
       {
-        "id": "furniture-single-sheet-table-def-top",
-        "name": "桌板 板件",
-        "kind": "mesh",
         "assetHash": "8cf22810debc5740667d8b467ea9e33b765a6da7b75e9bebe64fae9803893619",
-        "sourceAssetHash": null,
-        "vertexCount": 128,
-        "triangleCount": 84,
         "boundsMm": {
-          "min": [
-            0.0,
-            0.0,
-            0.0
-          ],
           "max": [
-            1200.0,
-            700.0,
-            18.0
+            1200,
+            700,
+            18
+          ],
+          "min": [
+            0,
+            0,
+            0
           ]
         },
         "extensions": {
           "generator": {
             "id": "single-sheet-table",
             "params": {
-              "layoutGapMm": 20.0,
-              "legEdgeInsetMm": 70.0,
-              "materialThicknessMm": 18.0,
-              "railHeightMm": 160.0,
-              "sheetLengthMm": 2440.0,
-              "sheetWidthMm": 1220.0,
-              "tableHeightMm": 740.0,
-              "tableLengthMm": 1200.0,
-              "tableWidthMm": 700.0,
-              "tenonWidthMm": 60.0
+              "layoutGapMm": 20,
+              "legEdgeInsetMm": 70,
+              "materialThicknessMm": 18,
+              "railHeightMm": 160,
+              "sheetLengthMm": 2440,
+              "sheetWidthMm": 1220,
+              "tableHeightMm": 740,
+              "tableLengthMm": 1200,
+              "tableWidthMm": 700,
+              "tenonWidthMm": 60
             },
             "producible": false,
             "role": "top",
@@ -188,42 +335,42 @@
             "version": "1"
           },
           "partId": "furniture-single-sheet-table-part-top"
-        }
+        },
+        "id": "furniture-single-sheet-table-def-top",
+        "kind": "mesh",
+        "name": "桌板 板件",
+        "sourceAssetHash": null,
+        "triangleCount": 84,
+        "vertexCount": 128
       },
       {
-        "id": "furniture-single-sheet-table-def-leg-left",
-        "name": "左侧腿板 板件",
-        "kind": "mesh",
         "assetHash": "782c1b5df38f6fc7e752070f901c7e5e1d30af0480fcf78f8f48d927a8a8b969",
-        "sourceAssetHash": null,
-        "vertexCount": 208,
-        "triangleCount": 124,
         "boundsMm": {
-          "min": [
-            0.0,
-            0.0,
-            0.0
-          ],
           "max": [
-            560.0,
-            740.0,
-            18.0
+            560,
+            740,
+            18
+          ],
+          "min": [
+            0,
+            0,
+            0
           ]
         },
         "extensions": {
           "generator": {
             "id": "single-sheet-table",
             "params": {
-              "layoutGapMm": 20.0,
-              "legEdgeInsetMm": 70.0,
-              "materialThicknessMm": 18.0,
-              "railHeightMm": 160.0,
-              "sheetLengthMm": 2440.0,
-              "sheetWidthMm": 1220.0,
-              "tableHeightMm": 740.0,
-              "tableLengthMm": 1200.0,
-              "tableWidthMm": 700.0,
-              "tenonWidthMm": 60.0
+              "layoutGapMm": 20,
+              "legEdgeInsetMm": 70,
+              "materialThicknessMm": 18,
+              "railHeightMm": 160,
+              "sheetLengthMm": 2440,
+              "sheetWidthMm": 1220,
+              "tableHeightMm": 740,
+              "tableLengthMm": 1200,
+              "tableWidthMm": 700,
+              "tenonWidthMm": 60
             },
             "producible": false,
             "role": "leg-left",
@@ -236,42 +383,42 @@
             "version": "1"
           },
           "partId": "furniture-single-sheet-table-part-leg-left"
-        }
+        },
+        "id": "furniture-single-sheet-table-def-leg-left",
+        "kind": "mesh",
+        "name": "左侧腿板 板件",
+        "sourceAssetHash": null,
+        "triangleCount": 124,
+        "vertexCount": 208
       },
       {
-        "id": "furniture-single-sheet-table-def-leg-right",
-        "name": "右侧腿板 板件",
-        "kind": "mesh",
         "assetHash": "782c1b5df38f6fc7e752070f901c7e5e1d30af0480fcf78f8f48d927a8a8b969",
-        "sourceAssetHash": null,
-        "vertexCount": 208,
-        "triangleCount": 124,
         "boundsMm": {
-          "min": [
-            0.0,
-            0.0,
-            0.0
-          ],
           "max": [
-            560.0,
-            740.0,
-            18.0
+            560,
+            740,
+            18
+          ],
+          "min": [
+            0,
+            0,
+            0
           ]
         },
         "extensions": {
           "generator": {
             "id": "single-sheet-table",
             "params": {
-              "layoutGapMm": 20.0,
-              "legEdgeInsetMm": 70.0,
-              "materialThicknessMm": 18.0,
-              "railHeightMm": 160.0,
-              "sheetLengthMm": 2440.0,
-              "sheetWidthMm": 1220.0,
-              "tableHeightMm": 740.0,
-              "tableLengthMm": 1200.0,
-              "tableWidthMm": 700.0,
-              "tenonWidthMm": 60.0
+              "layoutGapMm": 20,
+              "legEdgeInsetMm": 70,
+              "materialThicknessMm": 18,
+              "railHeightMm": 160,
+              "sheetLengthMm": 2440,
+              "sheetWidthMm": 1220,
+              "tableHeightMm": 740,
+              "tableLengthMm": 1200,
+              "tableWidthMm": 700,
+              "tenonWidthMm": 60
             },
             "producible": false,
             "role": "leg-right",
@@ -284,42 +431,42 @@
             "version": "1"
           },
           "partId": "furniture-single-sheet-table-part-leg-right"
-        }
+        },
+        "id": "furniture-single-sheet-table-def-leg-right",
+        "kind": "mesh",
+        "name": "右侧腿板 板件",
+        "sourceAssetHash": null,
+        "triangleCount": 124,
+        "vertexCount": 208
       },
       {
-        "id": "furniture-single-sheet-table-def-rail-front",
-        "name": "前横梁 板件",
-        "kind": "mesh",
         "assetHash": "f165a986523fa392cc6b059c7af97953da4e4c9387763ad9b220d665040401ff",
-        "sourceAssetHash": null,
-        "vertexCount": 64,
-        "triangleCount": 44,
         "boundsMm": {
-          "min": [
-            0.0,
-            0.0,
-            0.0
-          ],
           "max": [
-            1200.0,
-            160.0,
-            18.0
+            1200,
+            160,
+            18
+          ],
+          "min": [
+            0,
+            0,
+            0
           ]
         },
         "extensions": {
           "generator": {
             "id": "single-sheet-table",
             "params": {
-              "layoutGapMm": 20.0,
-              "legEdgeInsetMm": 70.0,
-              "materialThicknessMm": 18.0,
-              "railHeightMm": 160.0,
-              "sheetLengthMm": 2440.0,
-              "sheetWidthMm": 1220.0,
-              "tableHeightMm": 740.0,
-              "tableLengthMm": 1200.0,
-              "tableWidthMm": 700.0,
-              "tenonWidthMm": 60.0
+              "layoutGapMm": 20,
+              "legEdgeInsetMm": 70,
+              "materialThicknessMm": 18,
+              "railHeightMm": 160,
+              "sheetLengthMm": 2440,
+              "sheetWidthMm": 1220,
+              "tableHeightMm": 740,
+              "tableLengthMm": 1200,
+              "tableWidthMm": 700,
+              "tenonWidthMm": 60
             },
             "producible": false,
             "role": "rail-front",
@@ -332,42 +479,42 @@
             "version": "1"
           },
           "partId": "furniture-single-sheet-table-part-rail-front"
-        }
+        },
+        "id": "furniture-single-sheet-table-def-rail-front",
+        "kind": "mesh",
+        "name": "前横梁 板件",
+        "sourceAssetHash": null,
+        "triangleCount": 44,
+        "vertexCount": 64
       },
       {
-        "id": "furniture-single-sheet-table-def-rail-back",
-        "name": "后横梁 板件",
-        "kind": "mesh",
         "assetHash": "f165a986523fa392cc6b059c7af97953da4e4c9387763ad9b220d665040401ff",
-        "sourceAssetHash": null,
-        "vertexCount": 64,
-        "triangleCount": 44,
         "boundsMm": {
-          "min": [
-            0.0,
-            0.0,
-            0.0
-          ],
           "max": [
-            1200.0,
-            160.0,
-            18.0
+            1200,
+            160,
+            18
+          ],
+          "min": [
+            0,
+            0,
+            0
           ]
         },
         "extensions": {
           "generator": {
             "id": "single-sheet-table",
             "params": {
-              "layoutGapMm": 20.0,
-              "legEdgeInsetMm": 70.0,
-              "materialThicknessMm": 18.0,
-              "railHeightMm": 160.0,
-              "sheetLengthMm": 2440.0,
-              "sheetWidthMm": 1220.0,
-              "tableHeightMm": 740.0,
-              "tableLengthMm": 1200.0,
-              "tableWidthMm": 700.0,
-              "tenonWidthMm": 60.0
+              "layoutGapMm": 20,
+              "legEdgeInsetMm": 70,
+              "materialThicknessMm": 18,
+              "railHeightMm": 160,
+              "sheetLengthMm": 2440,
+              "sheetWidthMm": 1220,
+              "tableHeightMm": 740,
+              "tableLengthMm": 1200,
+              "tableWidthMm": 700,
+              "tenonWidthMm": 60
             },
             "producible": false,
             "role": "rail-back",
@@ -380,176 +527,186 @@
             "version": "1"
           },
           "partId": "furniture-single-sheet-table-part-rail-back"
-        }
+        },
+        "id": "furniture-single-sheet-table-def-rail-back",
+        "kind": "mesh",
+        "name": "后横梁 板件",
+        "sourceAssetHash": null,
+        "triangleCount": 44,
+        "vertexCount": 64
       }
     ],
+    "extensions": {},
+    "handedness": "right",
     "nodes": [
       {
-        "id": "furniture-single-sheet-table-assembly",
-        "name": "单板榫卯桌",
-        "parentId": null,
         "definitionId": null,
+        "extensions": {},
+        "id": "furniture-single-sheet-table-assembly",
         "localTransform": [
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
         ],
-        "extensions": {}
+        "name": "单板榫卯桌",
+        "parentId": null
       },
       {
-        "id": "furniture-single-sheet-table-part-top",
-        "name": "桌板",
-        "parentId": "furniture-single-sheet-table-assembly",
         "definitionId": "furniture-single-sheet-table-def-top",
-        "localTransform": [
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          722.0,
-          1.0
-        ],
         "extensions": {
           "furnitureRole": "top",
           "partId": "furniture-single-sheet-table-part-top"
-        }
+        },
+        "id": "furniture-single-sheet-table-part-top",
+        "localTransform": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          722,
+          1
+        ],
+        "name": "桌板",
+        "parentId": "furniture-single-sheet-table-assembly"
       },
       {
-        "id": "furniture-single-sheet-table-part-leg-left",
-        "name": "左侧腿板",
-        "parentId": "furniture-single-sheet-table-assembly",
         "definitionId": "furniture-single-sheet-table-def-leg-left",
-        "localTransform": [
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          70.0,
-          0.0,
-          1.0
-        ],
         "extensions": {
           "furnitureRole": "leg-left",
           "partId": "furniture-single-sheet-table-part-leg-left"
-        }
+        },
+        "id": "furniture-single-sheet-table-part-leg-left",
+        "localTransform": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          70,
+          0,
+          1
+        ],
+        "name": "左侧腿板",
+        "parentId": "furniture-single-sheet-table-assembly"
       },
       {
-        "id": "furniture-single-sheet-table-part-leg-right",
-        "name": "右侧腿板",
-        "parentId": "furniture-single-sheet-table-assembly",
         "definitionId": "furniture-single-sheet-table-def-leg-right",
-        "localTransform": [
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          1182.0,
-          70.0,
-          0.0,
-          1.0
-        ],
         "extensions": {
           "furnitureRole": "leg-right",
           "partId": "furniture-single-sheet-table-part-leg-right"
-        }
+        },
+        "id": "furniture-single-sheet-table-part-leg-right",
+        "localTransform": [
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          1182,
+          70,
+          0,
+          1
+        ],
+        "name": "右侧腿板",
+        "parentId": "furniture-single-sheet-table-assembly"
       },
       {
-        "id": "furniture-single-sheet-table-part-rail-front",
-        "name": "前横梁",
-        "parentId": "furniture-single-sheet-table-assembly",
         "definitionId": "furniture-single-sheet-table-def-rail-front",
-        "localTransform": [
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          70.0,
-          216.6,
-          1.0
-        ],
         "extensions": {
           "furnitureRole": "rail-front",
           "partId": "furniture-single-sheet-table-part-rail-front"
-        }
+        },
+        "id": "furniture-single-sheet-table-part-rail-front",
+        "localTransform": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          70,
+          216.6,
+          1
+        ],
+        "name": "前横梁",
+        "parentId": "furniture-single-sheet-table-assembly"
       },
       {
-        "id": "furniture-single-sheet-table-part-rail-back",
-        "name": "后横梁",
-        "parentId": "furniture-single-sheet-table-assembly",
         "definitionId": "furniture-single-sheet-table-def-rail-back",
-        "localTransform": [
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          1.0,
-          0.0,
-          0.0,
-          0.0,
-          612.0,
-          216.6,
-          1.0
-        ],
         "extensions": {
           "furnitureRole": "rail-back",
           "partId": "furniture-single-sheet-table-part-rail-back"
-        }
+        },
+        "id": "furniture-single-sheet-table-part-rail-back",
+        "localTransform": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          612,
+          216.6,
+          1
+        ],
+        "name": "后横梁",
+        "parentId": "furniture-single-sheet-table-assembly"
       }
     ],
-    "extensions": {}
+    "schemaVersion": 1,
+    "unit": "mm",
+    "upAxis": "z"
   }
 }

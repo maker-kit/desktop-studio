@@ -10,6 +10,19 @@ ColumnLayout {
     required property bool editable
     property var layoutGeometry: ({})
     readonly property var session: controller.scene3d
+    readonly property var layoutAudit: !controller.project.busy && session.revision === controller.project.revision ? session.furnitureLayoutAudit : ({})
+    readonly property var layoutIssues: (layoutAudit.diagnostics || []).filter(function(issue) { return issue.severity !== "info" })
+    function layoutIssueText(issue) {
+        const names = (issue.partIds || []).map(function(id) {
+            const part = (layoutAudit.parts || []).find(function(value) { return value.partId === id })
+            const object = controller.project.sceneObjects.find(function(value) { return part && value.id === part.layoutObjectId })
+            return object ? object.name : "板件"
+        }).join("、")
+        if (issue.code === "layout-sheet-overflow") return names + "超出板材边界"
+        if (issue.code === "layout-part-overlap") return names + "发生重叠"
+        if (issue.code === "layout-gap-below-requested") return names + "的间距不足（" + Number(issue.valueMm).toFixed(1) + " mm）"
+        return "排版检查未通过，请检查板件位置"
+    }
     readonly property var layoutObject: controller.project.sceneObjects.find(function(object) { return object.id === session.selectedLayoutObjectId }) || ({})
     readonly property var layoutPosition: {
         const t = layoutObject.transform
@@ -89,7 +102,30 @@ ColumnLayout {
                         }
                     }
                 }
-                Text { Layout.fillWidth: true; text: "板材左上角原点 · mm。可点选并拖动板件；边界与间距诊断尚未接入。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                Text { Layout.fillWidth: true; text: "板材左上角原点 · mm。可点选并拖动板件。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    StudioIcon { name: root.layoutIssues.length ? "x" : root.layoutAudit.schemaVersion ? "check" : "info"; color: layoutCheck.color; implicitWidth: 14; implicitHeight: 14; Layout.alignment: Qt.AlignTop }
+                    Text {
+                        id: layoutCheck
+                        objectName: "furnitureLayoutCheck"
+                        Layout.fillWidth: true
+                        text: root.controller.project.busy ? "正在更新排版检查…"
+                            : !root.layoutAudit.schemaVersion ? "重新生成板件后可检查排版。"
+                            : root.layoutIssues.length ? root.layoutIssues.map(root.layoutIssueText).join("\n")
+                            : "5 件均在板材内，未重叠且留有加工间距"
+                        color: root.layoutIssues.length ? Theme.danger : root.layoutAudit.schemaVersion ? Theme.success : Theme.textMuted
+                        font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
+                        Accessible.role: Accessible.StaticText
+                    }
+                }
+                Text {
+                    visible: !!root.layoutAudit.schemaVersion
+                    Layout.fillWidth: true
+                    text: "最小板件间距 " + Number(root.layoutAudit.minimumObservedGapMm).toFixed(1) + " mm · 距板材边缘 " + Number(root.layoutAudit.minimumSheetEdgeGapMm).toFixed(1) + " mm"
+                    color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
+                }
             }
             Text { visible: root.session.hasPoints; text: "内雕预览设置"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
             Text { visible: root.session.hasPoints; text: "边缘留距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }

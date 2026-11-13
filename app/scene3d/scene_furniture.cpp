@@ -7,6 +7,22 @@
 
 namespace cavo::scene3d {
 
+QVariantMap Scene3dSession::furnitureLayoutAudit() const
+{
+    if (!m_project || m_project->sceneRevision() != m_project->revision()) return {};
+    const auto capability = m_project->scene3dCapabilities().value("parametricFurniture").toMap()
+        .value("layoutAudit").toMap();
+    if (capability.value("extension") != "cavoFurnitureLayout" || capability.value("schemaVersion").toInt() != 1
+        || !capability.value("transformAware").toBool() || !capability.value("recomputedByApply").toBool()) return {};
+    for (const auto &value : m_project->sceneLayers()) {
+        const auto layer = value.toObject();
+        if (layer.value("id") != "furniture-layout") continue;
+        const auto audit = layer.value("cavoFurnitureLayout").toObject();
+        if (audit.value("schemaVersion").toInt() == 1) return audit.toVariantMap();
+    }
+    return {};
+}
+
 QVariantMap Scene3dSession::furnitureParams() const
 {
     if (!m_project) return {};

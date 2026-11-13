@@ -59,6 +59,7 @@ public:
     QVariantMap scene3dCapabilities() const { return m_scene3dCapabilities.toVariantMap(); }
     QStringList furnitureDiagnostics() const { return m_furnitureDiagnostics; }
     QJsonObject space3d() const { return m_scene.value("space3d").toObject(); }
+    QJsonArray sceneLayers() const { return m_scene.value("layers").toArray(); }
     quint64 sceneRevision() const { return m_sceneRevision; }
     [[nodiscard]] bool busy() const;
 

@@ -248,6 +248,20 @@
       "bytes": 441,
       "localPath": "trees.svg",
       "localSha256": "035cf6c0507e200009ad901aaed98d4beab7fcab9de5f509d6d681957ab5e8e9"
+    },
+    {
+      "path": "icons/check.svg",
+      "sha256": "7f33acc9a77a61659531044525fc008edebe215bf4dcf1c789c8674ad3277db0",
+      "bytes": 239,
+      "localPath": "check.svg",
+      "localSha256": "c4991d056777256fa2592551c1a3d41cdfe35dadb6e517480440ff74a187b9cc"
+    },
+    {
+      "path": "icons/info.svg",
+      "sha256": "bc977a64eb96f3e9c1041ffd09a3fceb70e3e65c02b571f76064062ed31f3cb9",
+      "bytes": 294,
+      "localPath": "info.svg",
+      "localSha256": "7f7e3cf8a720dd6f0f712159c766ff0b66bd9380e05705604ae716d1e0549f32"
     }
   ]
 }
