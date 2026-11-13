@@ -1,7 +1,27 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cavo Maker Desktop · V2 / 待用户确认</title>
-<style>html{color-scheme:light dark}html,body{width:100%;height:100%;overflow:hidden}body{margin:0;background:light-dark(#f1f3f6,#17191e)}</style></head><body>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;color-scheme:light dark}
+body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#d0d8e1);--preview-line:light-dark(#d1d8df,#3b424c);font:12px/1.4 "Avenir Next","PingFang SC","Microsoft YaHei",sans-serif;background:var(--preview-bg);color:var(--preview-ink)}
+#cavo-preview{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.preview-toolbar{flex-shrink:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:9px 16px;border-bottom:1px solid var(--preview-line)}
+.preview-toolbar strong{font-weight:600}.preview-toolbar label{display:flex;align-items:center;gap:7px}
+.preview-toolbar select,.preview-toolbar button{font:inherit;color:inherit;background:light-dark(#fff,#242a31);border:1px solid var(--preview-line);border-radius:7px;padding:6px 9px;min-height:32px}
+.preview-toolbar :focus-visible{outline:2px solid #4085a8;outline-offset:2px}
+#preview-scale{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+.preview-stage{flex:1;min-height:0;display:grid;place-items:center;overflow:hidden;padding:20px;background-image:radial-gradient(light-dark(#71809124,#adbac51a) .7px,transparent .7px);background-size:12px 12px}
+.preview-fit{position:relative;flex-shrink:0;box-shadow:0 12px 36px #11182022;border-radius:10px}
+#cavo-product-frame{position:absolute;top:0;left:0;display:block;border:0;transform-origin:0 0;border-radius:10px;background:light-dark(#fff,#23262d)}
+@media(max-width:560px){.preview-toolbar{padding:7px 10px;gap:6px 9px}.preview-toolbar strong{display:none}#preview-scale{font-size:11px}.preview-stage{padding:12px}}
+</style></head><body>
+<div id="cavo-preview">
+<header class="preview-toolbar" aria-label="产品外部预览工具">
+<strong>Maker Desktop · V2</strong><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><output id="preview-scale" aria-live="polite"></output>
+</header>
+<main class="preview-stage" aria-label="按所选屏幕比例预览"><div class="preview-fit"><iframe id="cavo-product-frame" title="Maker Desktop 可点击原型"></iframe></div></main>
+</div>
+<template id="cavo-product-source">
 <div id="cavo-design" aria-label="Cavo Studio 铭牌、玻璃内雕与桌子切割装配交互原型">
   <style>
     #cavo-design .cv-app{-webkit-user-select:none;user-select:none}
@@ -812,7 +832,7 @@
         try{localStorage.setItem(appearanceKey,JSON.stringify({dark:state.dark,colors:state.colors}));}catch{}
       }
       // Preview links override only the opening mode; selections are saved on user input.
-      const previewTheme=new URLSearchParams(window.location.search).get('theme');
+      const previewTheme=new URLSearchParams(window.parent.location.search).get('theme');
       if(hasPalette(previewTheme))state.colors[state.dark?'dark':'light']=previewTheme;
       const groups={shape:{title:'图形',items:[['minus','直线','L'],['square','矩形','R'],['circle','圆形','C'],['hexagon','多边形',''],['star','星形','']]},image:{title:'图片',items:[['image-plus','导入图片',''],['sliders-horizontal','图片调整',''],['scan-line','提取轮廓','']]},text:{title:'文字',items:[['type','添加文字','T'],['case-sensitive','字体与排版','']]},layers:{title:'对象',items:[['type','MAKE ROOM',''],['mountain','山形图案',''],['image','设备参考底图','']]}};
       const artShapes=[['star','五角星'],['circle','圆形'],['triangle','三角形'],['rectangle','矩形'],['heart','爱心'],['mountain','山形']];
@@ -1784,5 +1804,33 @@ SOFTWARE.
 
 Image studies: Cleveland Museum of Art Open Access, CC0 1.0. Per-item provenance retained in embedded catalog. Resized JPEG display copies; original assets unchanged.
 -->
-
+</template>
+<script>
+(()=>{
+  const frame=document.getElementById('cavo-product-frame');
+  const stage=document.querySelector('.preview-stage'),fit=document.querySelector('.preview-fit');
+  const sizes=document.getElementById('preview-size'),rotate=document.getElementById('preview-rotate');
+  let portrait=false;
+  function layout(){
+    let [width,height]=sizes.value.split('x').map(Number);
+    if(portrait)[width,height]=[height,width];
+    const style=getComputedStyle(stage);
+    const roomWidth=stage.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+    const roomHeight=stage.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+    const scale=Math.max(.05,Math.min(1,roomWidth/width,roomHeight/height));
+    frame.width=width;frame.height=height;frame.style.transform='scale('+scale+')';
+    fit.style.width=width*scale+'px';fit.style.height=height*scale+'px';
+    document.getElementById('preview-scale').textContent=width+' × '+height+' · '+Math.round(scale*100)+'%';
+    if(rotate){rotate.textContent=portrait?'切为横屏':'切为竖屏';rotate.setAttribute('aria-pressed',String(portrait));}
+  }
+  sizes.addEventListener('change',layout);
+  if(rotate)rotate.addEventListener('click',()=>{
+    portrait=!portrait;layout();
+    frame.contentDocument.querySelector('[data-action="orientation"]').click();
+  });
+  new ResizeObserver(layout).observe(stage);
+  frame.srcdoc='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}</style></head><body>'+document.getElementById('cavo-product-source').innerHTML+'</body></html>';
+  layout();
+})();
+</script>
 </body></html>
