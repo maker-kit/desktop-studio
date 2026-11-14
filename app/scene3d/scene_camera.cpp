@@ -14,8 +14,7 @@ void SceneCamera::fit(const QVector3D &minimum, const QVector3D &maximum, const 
     m_center = minimum / 2 + maximum / 2;
     m_radius = qMax(radius, .01f);
     const auto aspect = float(qMax(1, viewport.width())) / qMax(1, viewport.height());
-    const auto halfAngle = qAtan(qTan(qDegreesToRadians(FieldOfView / 2)) * qMin(1.f, aspect));
-    m_distance = 1.15f * m_radius / qSin(halfAngle);
+    m_distance = 1.10f * m_radius / (qTan(qDegreesToRadians(FieldOfView / 2)) * qMin(1.f, aspect));
 }
 
 void SceneCamera::orbit(float horizontalDegrees, float verticalDegrees)
@@ -28,12 +27,16 @@ void SceneCamera::orbit(float horizontalDegrees, float verticalDegrees)
 void SceneCamera::zoom(float wheelSteps)
 {
     if (!qIsFinite(wheelSteps)) return;
-    m_distance = qBound(m_radius * .02f, m_distance * qExp(-qBound(-20.f, wheelSteps, 20.f) * .15f), m_radius * 1000.f);
+    m_distance = qBound(m_radius * .02f, m_distance * qExp(-qBound(-20.f, wheelSteps, 20.f) * std::log(1.05f)), m_radius * 1000.f);
 }
 
 void SceneCamera::front() { m_azimuth = -90; m_elevation = 0; }
 void SceneCamera::top() { m_azimuth = -90; m_elevation = 90; }
-void SceneCamera::isometric() { m_azimuth = -55; m_elevation = 30; }
+void SceneCamera::isometric(bool furniture)
+{
+    m_azimuth = -90 + qRadiansToDegrees(furniture ? .64f : .65f);
+    m_elevation = qRadiansToDegrees(furniture ? .46f : .32f);
+}
 
 QPointF SceneCamera::planarDrag(const QPointF &pixels, const QSize &viewport) const
 {
@@ -41,7 +44,10 @@ QPointF SceneCamera::planarDrag(const QPointF &pixels, const QSize &viewport) co
     const auto azimuth = qDegreesToRadians(double(m_azimuth));
     const auto scale = 2 * double(m_distance) * qTan(qDegreesToRadians(double(FieldOfView) / 2)) / viewport.height();
     const QPointF right(-qSin(azimuth), qCos(azimuth));
-    return (right * pixels.x() + QPointF(right.y(), -right.x()) * pixels.y()) * scale;
+    const auto elevation = qSin(qDegreesToRadians(double(m_elevation)));
+    // Invert the XY projection at the orbit plane; front view has no vertical XY component.
+    const auto vertical = qAbs(elevation) > .05 ? 1 / elevation : 1;
+    return (right * pixels.x() + QPointF(right.y(), -right.x()) * pixels.y() * vertical) * scale;
 }
 
 QVector3D SceneCamera::eye() const
@@ -62,7 +68,9 @@ QMatrix4x4 SceneCamera::projection(const QSize &viewport) const
 {
     QMatrix4x4 matrix;
     const auto [nearPlane, farPlane] = clippingPlanes();
-    matrix.perspective(FieldOfView, float(qMax(1, viewport.width())) / qMax(1, viewport.height()), nearPlane, farPlane);
+    const auto halfHeight = m_distance * qTan(qDegreesToRadians(FieldOfView / 2));
+    const auto halfWidth = halfHeight * float(qMax(1, viewport.width())) / qMax(1, viewport.height());
+    matrix.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, nearPlane, farPlane);
     return matrix;
 }
 

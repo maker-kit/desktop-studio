@@ -15,7 +15,7 @@ public:
     void zoom(float wheelSteps);
     void front();
     void top();
-    void isometric();
+    void isometric(bool furniture = false);
     QMatrix4x4 view() const;
     QMatrix4x4 projection(const QSize &viewport) const;
     QVector3D eye() const;
@@ -28,8 +28,8 @@ private:
     QVector3D m_center;
     float m_distance = 200;
     float m_radius = 50;
-    float m_azimuth = -55;
-    float m_elevation = 30;
+    float m_azimuth = -52.75774f;
+    float m_elevation = 18.33465f;
 };
 
 } // namespace cavo::scene3d

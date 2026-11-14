@@ -1058,6 +1058,8 @@ void Scene3dTests::cameraFitsBothViewportOrientations()
         cavo::scene3d::SceneCamera camera;
         camera.fit(QVector3D(-600, -350, 0), QVector3D(600, 350, 740), size);
         const auto project = camera.projection(size) * camera.view();
+        QCOMPARE(camera.projection(size)(3, 3), 1.f);
+        QCOMPARE(camera.projection(size)(3, 2), 0.f);
         for (const float x : {-600.f, 600.f})
             for (const float y : {-350.f, 350.f})
                 for (const float z : {0.f, 740.f}) {
@@ -1071,6 +1073,7 @@ void Scene3dTests::cameraFitsBothViewportOrientations()
         const auto beforeZoom = camera.distance();
         camera.zoom(2);
         QVERIFY(camera.distance() < beforeZoom);
+        QVERIFY(qAbs(beforeZoom / camera.distance() - 1.05f * 1.05f) < .0001f);
         camera.orbit(400, 200);
         QVERIFY(qAbs(camera.view().determinant() - 1.f) < .001f);
         camera.front();
@@ -1761,6 +1764,12 @@ void Scene3dTests::cameraPlanarDragFollowsViewAndZoom()
     camera.isometric();
     const auto iso = camera.planarDrag({40,0},viewport);
     QVERIFY(iso.x() > 0 && iso.y() > 0);
+    const auto isoDrag = camera.planarDrag({40,20},viewport);
+    const auto isoProjection = camera.projection(viewport) * camera.view();
+    const auto isoStart = (isoProjection * QVector4D(camera.center(),1)).toVector3DAffine();
+    const auto isoEnd = (isoProjection * QVector4D(camera.center()+QVector3D(isoDrag.x(),isoDrag.y(),0),1)).toVector3DAffine();
+    QVERIFY(qAbs((isoEnd.x()-isoStart.x())*400-40) < .001);
+    QVERIFY(qAbs((isoStart.y()-isoEnd.y())*300-20) < .001);
     QCOMPARE(camera.planarDrag({40,20},{}), QPointF{});
 }
 

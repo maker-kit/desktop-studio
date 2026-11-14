@@ -41,7 +41,8 @@ public:
     virtual ~SceneRenderer() = default;
     virtual void synchronize(const RenderScene &scene) = 0;
     virtual bool render(const SceneCamera &camera, const QSize &size, const QColor &background,
-                        quint64 generation, const std::shared_ptr<SceneFrame> &published) = 0;
+                        quint64 generation, const std::shared_ptr<SceneFrame> &published,
+                        qreal pixelScale = 1) = 0;
     // Return the newest completed request within the current context boundary.
     virtual std::shared_ptr<SceneFrame> completed(quint64 minimumGeneration) = 0;
     virtual bool inFlight() const = 0;

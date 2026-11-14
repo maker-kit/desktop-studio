@@ -211,8 +211,16 @@ void SceneViewport::invalidateFrames()
     m_frame.reset();
     update();
 }
-void SceneViewport::fit() { QVector3D low, high; if (sceneBounds(m_scene, low, high)) m_camera.fit(low, high, size().toSize()); requestFrame(); }
-void SceneViewport::setView(const QString &name) { if (name == "top") m_camera.top(); else if (name == "front") m_camera.front(); else m_camera.isometric(); requestFrame(); }
+void SceneViewport::fit()
+{
+    QVector3D low, high;
+    if (sceneBounds(m_scene, low, high)) {
+        m_camera.isometric(m_session && m_session->hasFurniture());
+        m_camera.fit(low, high, size().toSize());
+    }
+    requestFrame();
+}
+void SceneViewport::setView(const QString &name) { if (name == "top") m_camera.top(); else if (name == "front") m_camera.front(); else m_camera.isometric(m_session && m_session->hasFurniture()); requestFrame(); }
 void SceneViewport::zoom(qreal steps) { m_camera.zoom(steps); requestFrame(); }
 QString SceneViewport::pick(const QPointF &position) const { return pickMesh(m_scene, m_camera, size().toSize(), position); }
 void SceneViewport::geometryChange(const QRectF &next, const QRectF &previous)
@@ -254,7 +262,8 @@ void SceneViewport::advance()
         update();
     }
     if (active && m_requested) {
-        if (m_renderer->render(m_camera, pixels, m_background, m_generation, m_frame)) m_requested = false;
+        const auto pixelScale = qMin(pixels.width() / width(), pixels.height() / height());
+        if (m_renderer->render(m_camera, pixels, m_background, m_generation, m_frame, pixelScale)) m_requested = false;
     }
     if ((!active || !m_requested) && !m_renderer->inFlight()) m_poll.stop();
 }

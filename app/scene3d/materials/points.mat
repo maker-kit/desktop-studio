@@ -1,11 +1,12 @@
 material {
     name : CavoPoints,
     shadingModel : unlit,
-    parameters : [ { type : float4, name : color }, { type : float, name : sliceHeight } ]
+    parameters : [ { type : float4, name : color }, { type : float, name : sliceHeight },
+        { type : float, name : pointSize } ]
 }
 vertex {
     void materialVertex(inout MaterialVertexInputs material) {
-        gl_PointSize = 2.0;
+        gl_PointSize = materialParams.pointSize;
     }
 }
 fragment {

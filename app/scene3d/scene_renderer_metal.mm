@@ -67,6 +67,7 @@ class MetalSceneRenderer final : public SceneRenderer {
         utils::Entity entity;
         MaterialInstance *material = nullptr;
         QString hash;
+        bool points = false;
     };
     struct Frame final : SceneFrame {
         Texture *color = nullptr, *depth = nullptr;
@@ -183,7 +184,7 @@ public:
             if (old != instances.end() && old->hash != node.assetHash) { destroyInstance(*old); instances.erase(old); }
             if (!instances.contains(instanceId)) {
                 const auto mesh = meshes.value(node.assetHash);
-                Instance instance{utils::EntityManager::get().create(), (node.geometryKind == "surfaceArtwork" ? artworkMaterial : node.geometryKind == "materialVolume" ? glassMaterial : points || node.geometryKind == "materialEdges" ? pointMaterial : material)->createInstance(), node.assetHash};
+                Instance instance{utils::EntityManager::get().create(), (node.geometryKind == "surfaceArtwork" ? artworkMaterial : node.geometryKind == "materialVolume" ? glassMaterial : points || node.geometryKind == "materialEdges" ? pointMaterial : material)->createInstance(), node.assetHash, bool(points)};
                 if (mesh.texture) instance.material->setParameter("artwork", mesh.texture,
                     TextureSampler(TextureSampler::MinFilter::LINEAR, TextureSampler::MagFilter::LINEAR, TextureSampler::WrapMode::CLAMP_TO_EDGE));
                 RenderableManager::Builder(1).boundingBox(mesh.bounds).material(0, instance.material)
@@ -219,12 +220,14 @@ public:
         }
     }
     bool render(const SceneCamera &position, const QSize &size, const QColor &background,
-                quint64 generation, const std::shared_ptr<SceneFrame> &published) override {
+                quint64 generation, const std::shared_ptr<SceneFrame> &published, qreal pixelScale) override {
         if (size.isEmpty()) return false;
         std::shared_ptr<Frame> frame;
         for (const auto &candidate : frames)
             if (candidate->reusable(published.get())) { frame = candidate; break; }
         if (!frame) return false;
+        for (const auto &instance : instances)
+            if (instance.points) instance.material->setParameter("pointSize", float(2.1 * pixelScale));
         if (frame->size != size) {
             destroyTarget(*frame);
             auto *descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
