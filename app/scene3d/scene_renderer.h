@@ -30,6 +30,9 @@ struct RenderScene {
     QHash<QString, project::PointAssetPtr> points;
     QHash<QString, QImage> textures;
     QString selectedId;
+    QColor accentColor = QColor("#087E8B"), foregroundColor = QColor("#202733");
+    QColor backgroundColor = QColor("#F1F3F6");
+    bool darkMode = false;
     bool pointPreview = false;
     qreal progress = 1;
     qreal sliceHeight = 0;

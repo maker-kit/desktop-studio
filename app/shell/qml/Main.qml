@@ -1046,6 +1046,9 @@ ApplicationWindow {
                                 session: app.scene3d
                                 editable: window.editingEnabled
                                 backgroundColor: Theme.background
+                                accentColor: Theme.accent
+                                foregroundColor: Theme.text
+                                darkMode: Theme.dark
                             }
                             RowLayout {
                                 objectName: "sceneViewToolbar"

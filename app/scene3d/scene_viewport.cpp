@@ -1,5 +1,6 @@
 #include "app/scene3d/scene_viewport.h"
 #include "app/scene3d/scene_picking.h"
+#include "app/scene3d/scene_geometry.h"
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QQuickWindow>
@@ -99,6 +100,8 @@ void SceneViewport::synchronize()
     if (changedProject || (m_session && m_session->previewLocked())) setMoveMode(false);
     const bool emptyBefore = m_scene.meshes.isEmpty() && m_scene.points.isEmpty();
     m_scene = {};
+    m_scene.accentColor = m_accent; m_scene.foregroundColor = m_foreground;
+    m_scene.backgroundColor = m_background; m_scene.darkMode = m_darkMode;
     if (m_session) {
         m_scene.nodes = m_session->renderNodes();
         m_scene.selectedId = m_session->selectedNodeId();
@@ -141,21 +144,32 @@ void SceneViewport::synchronize()
         if ((m_session->hasPoints() || m_session->canSampleMesh()) && m_showMaterial) {
             const auto bounds = m_session->materialBounds();
             const auto low = bounds.value("min").toList(), high = bounds.value("max").toList();
-            auto box = std::make_shared<project::MeshAsset>();
-            box->minimum = {low[0].toFloat(), low[1].toFloat(), low[2].toFloat()};
-            box->maximum = {high[0].toFloat(), high[1].toFloat(), high[2].toFloat()};
-            for (int corner = 0; corner < 8; ++corner)
-                box->positions.append({corner & 1 ? box->maximum.x() : box->minimum.x(),
-                    corner & 2 ? box->maximum.y() : box->minimum.y(), corner & 4 ? box->maximum.z() : box->minimum.z()});
-            box->indices = {0,2,1,1,2,3,4,5,6,5,7,6,0,1,4,1,5,4,2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,3,7,5};
+            const auto box = boundsBox({low[0].toFloat(), low[1].toFloat(), low[2].toFloat()},
+                                      {high[0].toFloat(), high[1].toFloat(), high[2].toFloat()}, false);
             QString key = QStringLiteral("material");
             for (const auto &axis : low + high) key += ':' + QString::number(axis.toDouble(), 'g', 17);
             SceneNode material; material.id = "@material-volume"; material.assetHash = key; material.geometryKind = "materialVolume";
             m_scene.nodes.append(material); m_scene.meshes.insert(key, box);
-            auto edges = std::make_shared<project::MeshAsset>(*box);
-            edges->indices = {0,1,1,3,3,2,2,0,4,5,5,7,7,6,6,4,0,4,1,5,2,6,3,7};
+            const auto edges = boundsBox(box->minimum, box->maximum, true);
             material.id = "@material-edges"; material.assetHash = key + ":edges"; material.geometryKind = "materialEdges";
             m_scene.nodes.append(material); m_scene.meshes.insert(material.assetHash, edges);
+        }
+        const auto nodes = m_scene.nodes;
+        for (const auto &node : nodes) {
+            if (node.id != m_scene.selectedId || m_scene.pointPreview) continue;
+            const auto mesh = m_scene.meshes.value(node.assetHash);
+            const auto points = m_scene.points.value(node.assetHash);
+            if (!mesh && !points) continue;
+            const auto key = node.geometryKind + ':' + node.assetHash;
+            if (key != m_selectionKey) {
+                m_selectionMesh = mesh ? featureEdges(*mesh) : boundsBox(points->minimum, points->maximum, true);
+                m_selectionKey = key;
+            }
+            if (m_selectionMesh->indices.isEmpty()) continue;
+            SceneNode outline = node;
+            outline.id = "@selection:" + node.id; outline.assetHash = "selection:" + key;
+            outline.geometryKind = "selectionEdges";
+            m_scene.nodes.append(outline); m_scene.meshes.insert(outline.assetHash, m_selectionMesh);
         }
     }
     if ((m_fitPending || (emptyBefore && (!m_session || !m_session->viewCameraSaved)))
@@ -177,7 +191,10 @@ void SceneViewport::refreshStatus()
         setStatus(m_rendererError);
     }
 }
-void SceneViewport::setBackgroundColor(const QColor &color) { if (m_background != color) { m_background = color; emit backgroundColorChanged(); requestFrame(); } }
+void SceneViewport::setBackgroundColor(const QColor &color) { if (m_background != color) { m_background = color; emit backgroundColorChanged(); synchronize(); } }
+void SceneViewport::setAccentColor(const QColor &value) { if (m_accent != value) { m_accent = value; synchronize(); emit paletteChanged(); } }
+void SceneViewport::setForegroundColor(const QColor &value) { if (m_foreground != value) { m_foreground = value; synchronize(); emit paletteChanged(); } }
+void SceneViewport::setDarkMode(bool value) { if (m_darkMode != value) { m_darkMode = value; synchronize(); emit paletteChanged(); } }
 void SceneViewport::setShowMaterial(bool value) { if (m_showMaterial != value) { m_showMaterial = value; synchronize(); emit showMaterialChanged(); } }
 void SceneViewport::setMoveMode(bool value)
 {

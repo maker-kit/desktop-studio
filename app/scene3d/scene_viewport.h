@@ -16,6 +16,9 @@ class SceneViewport : public QQuickItem {
     Q_PROPERTY(bool showMaterial READ showMaterial WRITE setShowMaterial NOTIFY showMaterialChanged)
     Q_PROPERTY(bool moveMode READ moveMode WRITE setMoveMode NOTIFY moveModeChanged)
     Q_PROPERTY(bool editable READ editable WRITE setEditable NOTIFY editableChanged)
+    Q_PROPERTY(QColor accentColor READ accentColor WRITE setAccentColor NOTIFY paletteChanged)
+    Q_PROPERTY(QColor foregroundColor READ foregroundColor WRITE setForegroundColor NOTIFY paletteChanged)
+    Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY paletteChanged)
 public:
     explicit SceneViewport(QQuickItem *parent = nullptr);
     ~SceneViewport() override;
@@ -30,6 +33,12 @@ public:
     void setMoveMode(bool value);
     bool editable() const { return m_editable; }
     void setEditable(bool value);
+    QColor accentColor() const { return m_accent; }
+    void setAccentColor(const QColor &value);
+    QColor foregroundColor() const { return m_foreground; }
+    void setForegroundColor(const QColor &value);
+    bool darkMode() const { return m_darkMode; }
+    void setDarkMode(bool value);
     Q_INVOKABLE void fit();
     Q_INVOKABLE void setView(const QString &name);
     Q_INVOKABLE void zoom(qreal steps);
@@ -44,6 +53,7 @@ signals:
     void showMaterialChanged();
     void moveModeChanged();
     void editableChanged();
+    void paletteChanged();
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
@@ -68,6 +78,10 @@ private:
     RenderScene m_scene;
     SceneCamera m_camera;
     QColor m_background = QColor("#F1F3F6");
+    QColor m_accent = QColor("#087E8B"), m_foreground = QColor("#202733");
+    bool m_darkMode = false;
+    QString m_selectionKey;
+    project::MeshAssetPtr m_selectionMesh;
     QString m_status, m_rendererError;
     QString m_sourceRoot;
     quint64 m_sourceRevision = 0;

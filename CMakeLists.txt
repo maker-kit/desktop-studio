@@ -108,6 +108,7 @@ set(CAVO_APP_SOURCES
     app/scene3d/scene_viewport.cpp
     app/scene3d/scene_viewport.h
     app/scene3d/scene_picking.cpp
+    app/scene3d/scene_geometry.cpp
     app/project/maker_sdk_adapter.h
     app/project/maker_sdk_worker.cpp
     app/project/maker_sdk_worker.h

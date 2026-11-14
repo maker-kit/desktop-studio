@@ -2,14 +2,15 @@ material {
     name : CavoGlassVolume,
     shadingModel : unlit,
     blending : transparent,
-    doubleSided : true,
+    doubleSided : false,
     depthWrite : false,
     parameters : [ { type : float4, name : color } ]
 }
 fragment {
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
-        material.baseColor = float4(materialParams.color.rgb * materialParams.color.a,
-                materialParams.color.a);
+        float3 normal = abs(normalize(cross(dFdx(getWorldPosition()), dFdy(getWorldPosition()))));
+        float alpha = (normal.z > 0.5 ? 0.12 : normal.x > 0.5 ? 0.08 : 0.055) * materialParams.color.a;
+        material.baseColor = float4(materialParams.color.rgb * alpha, alpha);
     }
 }

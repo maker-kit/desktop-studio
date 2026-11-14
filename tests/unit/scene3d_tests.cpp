@@ -5,6 +5,7 @@
 #include "app/scene3d/scene3d_session.h"
 #include "app/scene3d/scene_camera.h"
 #include "app/scene3d/scene_picking.h"
+#include "app/scene3d/scene_geometry.h"
 
 #include <QDataStream>
 #include <QElapsedTimer>
@@ -111,6 +112,7 @@ class Scene3dTests final : public QObject {
 private slots:
     void meshDecoderRejectsInvalidData();
     void frameOwnershipBlocksReuse();
+    void selectionEdgesExcludeCoplanarTriangulation();
     void pickingResolvesNearestMirroredInstance();
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
@@ -147,6 +149,30 @@ private slots:
     void pointSessionCancellationAndInvalidation();
     void pointPickingFollowsPlaybackAndSlice();
 };
+
+void Scene3dTests::selectionEdgesExcludeCoplanarTriangulation()
+{
+    using namespace cavo::scene3d;
+    MeshAsset quad;
+    quad.positions = {{0,0,0},{10,0,0},{10,20,0},{0,0,0},{10,20,0},{0,20,0}};
+    quad.indices = {0,1,2,3,4,5}; quad.minimum = {0,0,0}; quad.maximum = {10,20,0};
+    const auto outline = cavo::scene3d::featureEdges(quad);
+    QCOMPARE(outline->positions.size(), 4);
+    QCOMPARE(outline->indices.size(), 8);
+    QCOMPARE(cavo::scene3d::mainFaceNormal(quad), QVector3D(0,0,1));
+    const auto box = cavo::scene3d::boundsBox({0,0,0},{10,20,1},false);
+    const auto edges = cavo::scene3d::featureEdges(*box);
+    QCOMPARE(edges->indices.size(), 24);
+    QCOMPARE(cavo::scene3d::mainFaceNormal(*box), QVector3D(0,0,1));
+    auto standing = *box;
+    for (auto &position : standing.positions) { const auto x = position.x(); position.setX(position.z()); position.setZ(x); }
+    QCOMPARE(cavo::scene3d::mainFaceNormal(standing), QVector3D(1,0,0));
+    RenderScene scene;
+    SceneNode overlay; overlay.id = "@selection:quad"; overlay.assetHash = "quad"; overlay.geometryKind = "selectionEdges";
+    scene.nodes = {overlay}; scene.meshes.insert("quad", std::make_shared<MeshAsset>(quad));
+    SceneCamera camera; camera.fit(quad.minimum,quad.maximum,{800,600}); camera.top();
+    QVERIFY(cavo::scene3d::pickMesh(scene,camera,{800,600},{400,300}).isEmpty());
+}
 
 void Scene3dTests::mixedTransactionHistoryAndBranching()
 {

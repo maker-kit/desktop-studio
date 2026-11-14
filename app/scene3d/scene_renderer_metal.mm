@@ -1,5 +1,6 @@
 #import <Metal/Metal.h>
 #include "app/scene3d/scene_renderer.h"
+#include "app/scene3d/scene_geometry.h"
 #include <backend/platforms/PlatformMetal.h>
 #include <backend/platforms/PlatformMetal-ObjC.h>
 #include <filament/Engine.h>
@@ -55,12 +56,24 @@ std::shared_ptr<void> retained(id<MTLTexture> texture)
     return {const_cast<void *>(CFBridgingRetain(texture)), [](void *object) { if (object) CFRelease(object); }};
 }
 
+math::float4 color(const QColor &value)
+{
+    return {float(value.redF()), float(value.greenF()), float(value.blueF()), float(value.alphaF())};
+}
+math::float4 overBackground(const QColor &value, const QColor &background, float opacity)
+{
+    const auto foreground = color(value), base = color(background);
+    return {foreground.r * opacity + base.r * (1 - opacity), foreground.g * opacity + base.g * (1 - opacity),
+        foreground.b * opacity + base.b * (1 - opacity), 1};
+}
+
 class MetalSceneRenderer final : public SceneRenderer {
     struct Mesh {
         VertexBuffer *vertices = nullptr;
         IndexBuffer *indices = nullptr;
         Texture *texture = nullptr;
         Box bounds;
+        QVector3D faceNormal = {0, 0, 1};
         RenderableManager::PrimitiveType topology = RenderableManager::PrimitiveType::TRIANGLES;
     };
     struct Instance {
@@ -98,6 +111,7 @@ class MetalSceneRenderer final : public SceneRenderer {
     Mesh upload(project::MeshAssetPtr asset, const QImage &image) {
         static_assert(sizeof(QVector3D) == sizeof(float) * 3);
         Mesh mesh;
+        mesh.faceNormal = mainFaceNormal(*asset);
         VertexBuffer::Builder builder;
         builder.vertexCount(asset->positions.size()).bufferCount(image.isNull() ? 1 : 2)
             .attribute(VertexAttribute::POSITION, 0, VertexBuffer::AttributeType::FLOAT3, 0, sizeof(QVector3D));
@@ -171,34 +185,41 @@ public:
         for (const auto &node : snapshot.nodes) {
             const auto asset = snapshot.meshes.value(node.assetHash);
             const auto points = snapshot.points.value(node.assetHash);
+            const bool lines = node.geometryKind == "materialEdges" || node.geometryKind == "selectionEdges";
             if (!asset && !points) continue;
             const auto instanceId = node.geometryKind == "materialVolume" ? QStringLiteral("material-volume")
                 : node.geometryKind == "materialEdges" ? QStringLiteral("material-edges") : QStringLiteral("node:") + node.id;
             ids.insert(instanceId); hashes.insert(node.assetHash);
             if (!meshes.contains(node.assetHash)) {
                 auto geometry = asset ? upload(asset, snapshot.textures.value(node.assetHash)) : upload(points);
-                if (node.geometryKind == "materialEdges") geometry.topology = RenderableManager::PrimitiveType::LINES;
+                if (lines) geometry.topology = RenderableManager::PrimitiveType::LINES;
                 meshes.insert(node.assetHash, geometry);
             }
             auto old = instances.find(instanceId);
             if (old != instances.end() && old->hash != node.assetHash) { destroyInstance(*old); instances.erase(old); }
             if (!instances.contains(instanceId)) {
                 const auto mesh = meshes.value(node.assetHash);
-                Instance instance{utils::EntityManager::get().create(), (node.geometryKind == "surfaceArtwork" ? artworkMaterial : node.geometryKind == "materialVolume" ? glassMaterial : points || node.geometryKind == "materialEdges" ? pointMaterial : material)->createInstance(), node.assetHash, bool(points)};
+                Instance instance{utils::EntityManager::get().create(), (node.geometryKind == "surfaceArtwork" ? artworkMaterial : node.geometryKind == "materialVolume" ? glassMaterial : points || lines ? pointMaterial : material)->createInstance(), node.assetHash, bool(points)};
                 if (mesh.texture) instance.material->setParameter("artwork", mesh.texture,
                     TextureSampler(TextureSampler::MinFilter::LINEAR, TextureSampler::MagFilter::LINEAR, TextureSampler::WrapMode::CLAMP_TO_EDGE));
                 RenderableManager::Builder(1).boundingBox(mesh.bounds).material(0, instance.material)
                     .geometry(0, mesh.topology, mesh.vertices, mesh.indices)
+                    .priority(node.geometryKind == "selectionEdges" ? 7 : 4)
                     .culling(false).build(engine, instance.entity);
                 scene->addEntity(instance.entity); instances.insert(instanceId, instance);
             }
             const auto instance = instances.value(instanceId);
-            const bool selected = node.id == snapshot.selectedId;
-            if (node.geometryKind != "surfaceArtwork") instance.material->setParameter("color", node.geometryKind == "materialVolume" ? math::float4{.28f,.65f,.75f,.07f}
-                : node.geometryKind == "materialEdges" ? math::float4{.42f,.65f,.71f,1}
-                : selected ? math::float4{.03f,.49f,.55f,1}
-                : points ? math::float4{.18f,.42f,.48f,1} : math::float4{.73f,.60f,.43f,1});
-            if (points || node.geometryKind == "materialEdges")
+            if (node.geometryKind != "surfaceArtwork") instance.material->setParameter("color", node.geometryKind == "materialVolume" ? color(snapshot.accentColor)
+                : lines ? overBackground(snapshot.accentColor, snapshot.backgroundColor, node.geometryKind == "selectionEdges" ? 1.f : .4f)
+                : points ? overBackground(snapshot.pointPreview ? snapshot.accentColor : snapshot.foregroundColor,
+                    snapshot.backgroundColor, snapshot.pointPreview ? .85f : .525f)
+                : color(QColor(snapshot.darkMode ? "#BC9871" : "#DBBD93")));
+            if (asset && !lines && node.geometryKind != "surfaceArtwork" && node.geometryKind != "materialVolume") {
+                const auto normal = node.world.inverted().transposed().mapVector(meshes.value(node.assetHash).faceNormal).normalized();
+                instance.material->setParameter("faceNormal", math::float3{normal.x(), normal.y(), normal.z()});
+                instance.material->setParameter("sideColor", color(QColor(snapshot.darkMode ? "#997651" : "#BC956B")));
+            }
+            if (points || lines)
                 instance.material->setParameter("sliceHeight", float(points && snapshot.pointPreview && snapshot.sliceEnabled
                     ? snapshot.sliceHeight : std::numeric_limits<float>::max()));
             if (points) {
