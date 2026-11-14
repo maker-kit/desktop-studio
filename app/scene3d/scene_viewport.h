@@ -48,6 +48,7 @@ signals:
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -58,6 +59,7 @@ protected:
 private:
     void synchronize();
     void requestFrame();
+    void invalidateFrames();
     void advance();
     void setStatus(const QString &status);
     void refreshStatus();
@@ -76,6 +78,8 @@ private:
     QMetaObject::Connection m_recordConnection;
     QTimer m_poll;
     quint64 m_generation = 1;
+    quint64 m_minGeneration = 1;
+    QSize m_pixelSize;
     bool m_requested = true, m_fitPending = true, m_rendererAttempted = false;
     QPointF m_press, m_last;
     bool m_showMaterial = true;

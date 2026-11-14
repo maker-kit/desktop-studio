@@ -34,6 +34,10 @@
 
 正式生产接缝为 Filament 离屏原生 Metal 纹理经公开 `QSGMetalTexture` 合成到 Qt Quick。禁止 native 子窗口、Qt Quick 3D、自制软件渲染或 CPU 读回替代。两侧使用同一 Metal device、各自 command queue；三槽纹理分别跟踪 Filament 完成、Qt Scene Graph 持有和 Qt GPU 完成，在全部释放后才复用。工程 root/revision 与输入 generation 隔离旧帧。Objective-C++ 仅封装 Metal 接缝，不泄漏到工程领域。
 
+2026-11-14 macOS 帧调度修正：输入只合并最新相机请求，不再重启活动的 16ms precise timer；空闲后的首次请求排队立即推进。输入序号与有效上下文边界分开，同一上下文选择最新已完成帧并单调发布，允许持续输入期间显示稍早完成的相机帧。session、工程 root/revision、逻辑尺寸或 DPR 改变使旧帧失效，实际物理目标尺寸在发布前再次核对；停止输入后提交并发布最终请求，GPU 完成且无新请求时停止 timer。未改 SDK、世界坐标、拖动事务或三槽所有权。
+
+针对性证据：同一无窗口实际 viewport 定时探针，250ms 内 51 次输入，修正前 advance 为 0 次，修正后为 16 次。Apple M1 实际 Metal→Qt render-control 检查 13 项通过，650ms 内 125 次相机请求、37 次提交、35 次发布及 35 次 Qt GPU 合成完成；最终请求到达、发布单调、上下文失效、resize、DPR 通知、session 切换及空闲停止均通过，未创建平台窗口。测得 CPU 提交最大 0.20ms、提交至 viewport 发布最大 25.34ms、Qt CPU 合成最大 3.25ms，均是该次离屏探针阶段值。隐藏窗口的产品可见性门禁仍关闭，因此探针显式驱动 renderer 提交，采用实际 viewport timer/发布及 Scene Graph/Qt GPU 完成接缝；这些数值不是屏幕输入延迟或可见 FPS，也不代替用户对两个场景的最终跟手验收。没有新增依赖或分发方式，沿用既有 Qt/Filament 许可审核结论。
+
 三维视口共用相机、GPU 几何、稳定 ID 拾取、高亮和变换操作柄。三角网格和点集使用明确不同的渲染拓扑。空间/体积检查消费 SDK 世界 bounds/诊断；不得把屏幕投影当几何判断。
 
 先前独立真实窗口探针已证实 WindowContainer 抢占原位置 QML 浮层输入，因此放弃该路径。此前原生纹理合成探针曾覆盖同 device、独立 queue、多帧复用与浮层点击，但这些结果不能代替产品集成 GPU 验证。当前产品源码已接中央 SceneViewport、网格/点缓存、拾取、高亮、相机、透明材料体、玻璃预览及桌子视图/参数/表面编辑 UI，并通过构建与离屏 Main/SDK 检查；实际 GPU 产品渲染仍未验证，gizmo 尚待完成。

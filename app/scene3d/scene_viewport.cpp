@@ -21,6 +21,7 @@ SceneViewport::SceneViewport(QQuickItem *parent) : QQuickItem(parent)
     setFlag(ItemHasContents);
     setAcceptedMouseButtons(Qt::LeftButton);
     m_poll.setInterval(16);
+    m_poll.setTimerType(Qt::PreciseTimer);
     connect(&m_poll, &QTimer::timeout, this, &SceneViewport::advance);
     connect(this, &QQuickItem::visibleChanged, this, &SceneViewport::requestFrame);
     connect(this, &QQuickItem::visibleChanged, this, [this] { if (!isVisible()) cancelGesture(); });
@@ -29,6 +30,7 @@ SceneViewport::SceneViewport(QQuickItem *parent) : QQuickItem(parent)
         disconnect(m_recordConnection);
         m_frame.reset(); m_renderer.reset(); m_rendererAttempted = false;
         m_rendererError.clear();
+        invalidateFrames();
         if (window) {
             const auto state = m_readState;
             m_recordConnection = connect(window, &QQuickWindow::afterRenderPassRecording, window, [window, state] {
@@ -60,6 +62,7 @@ void SceneViewport::setSession(Scene3dSession *session)
     m_poll.stop();
     m_frame.reset(); m_renderer.reset(); m_rendererAttempted = false;
     m_rendererError.clear();
+    invalidateFrames();
     setMoveMode(false);
     if (m_session) disconnect(m_session, nullptr, this, nullptr);
     m_session = session;
@@ -90,7 +93,7 @@ void SceneViewport::synchronize()
     const auto root = m_session ? m_session->projectRoot() : QString{};
     const auto revision = m_session ? m_session->revision() : 0;
     const bool changedProject = m_sourceRoot != root;
-    if (m_sourceRoot != root || m_sourceRevision != revision) { m_frame.reset(); update(); }
+    if (m_sourceRoot != root || m_sourceRevision != revision) invalidateFrames();
     if (m_sourceRoot != root) m_fitPending = !m_session || !m_session->viewCameraSaved;
     m_sourceRoot = root; m_sourceRevision = revision;
     if (changedProject || (m_session && m_session->previewLocked())) setMoveMode(false);
@@ -191,12 +194,38 @@ void SceneViewport::setEditable(bool value)
     if (!value) cancelGesture();
     emit editableChanged();
 }
-void SceneViewport::requestFrame() { ++m_generation; m_requested = true; m_poll.start(); }
+void SceneViewport::requestFrame()
+{
+    ++m_generation;
+    m_requested = true;
+    // Restarting an active timer lets high-frequency input postpone rendering indefinitely.
+    if (!m_poll.isActive()) {
+        m_poll.start();
+        QMetaObject::invokeMethod(this, &SceneViewport::advance, Qt::QueuedConnection);
+    }
+}
+void SceneViewport::invalidateFrames()
+{
+    // Camera requests can share completed frames; another content/target context cannot.
+    m_minGeneration = ++m_generation;
+    m_frame.reset();
+    update();
+}
 void SceneViewport::fit() { QVector3D low, high; if (sceneBounds(m_scene, low, high)) m_camera.fit(low, high, size().toSize()); requestFrame(); }
 void SceneViewport::setView(const QString &name) { if (name == "top") m_camera.top(); else if (name == "front") m_camera.front(); else m_camera.isometric(); requestFrame(); }
 void SceneViewport::zoom(qreal steps) { m_camera.zoom(steps); requestFrame(); }
 QString SceneViewport::pick(const QPointF &position) const { return pickMesh(m_scene, m_camera, size().toSize(), position); }
-void SceneViewport::geometryChange(const QRectF &next, const QRectF &previous) { QQuickItem::geometryChange(next, previous); requestFrame(); }
+void SceneViewport::geometryChange(const QRectF &next, const QRectF &previous)
+{
+    QQuickItem::geometryChange(next, previous);
+    if (next.size() != previous.size()) invalidateFrames();
+    requestFrame();
+}
+void SceneViewport::itemChange(ItemChange change, const ItemChangeData &data)
+{
+    QQuickItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged) { invalidateFrames(); requestFrame(); }
+}
 
 void SceneViewport::advance()
 {
@@ -210,12 +239,21 @@ void SceneViewport::advance()
         if (m_renderer) m_renderer->synchronize(m_scene);
     }
     if (!m_renderer) { m_poll.stop(); return; }
+    auto pixels = (size() * (window() ? window()->effectiveDevicePixelRatio() : 1)).toSize().expandedTo({1, 1});
+    if (pixels.width() > 4096 || pixels.height() > 4096)
+        pixels = pixels.scaled(4096, 4096, Qt::KeepAspectRatio).expandedTo({1, 1});
+    if (pixels != m_pixelSize) {
+        m_pixelSize = pixels;
+        invalidateFrames();
+        m_requested = true;
+    }
     pumpSceneRendering();
-    if (auto frame = m_renderer->completed(m_generation); frame && frame != m_frame) { m_frame = std::move(frame); update(); }
+    if (auto frame = m_renderer->completed(m_minGeneration);
+        frame && frame->size == pixels && (!m_frame || frame->generation > m_frame->generation)) {
+        m_frame = std::move(frame);
+        update();
+    }
     if (active && m_requested) {
-        auto pixels = (size() * window()->effectiveDevicePixelRatio()).toSize().expandedTo({1, 1});
-        if (pixels.width() > 4096 || pixels.height() > 4096)
-            pixels = pixels.scaled(4096, 4096, Qt::KeepAspectRatio).expandedTo({1, 1});
         if (m_renderer->render(m_camera, pixels, m_background, m_generation, m_frame)) m_requested = false;
     }
     if ((!active || !m_requested) && !m_renderer->inFlight()) m_poll.stop();

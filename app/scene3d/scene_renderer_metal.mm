@@ -258,9 +258,12 @@ public:
         renderer->render(view); renderer->endFrame(); engine.flush();
         return true;
     }
-    std::shared_ptr<SceneFrame> completed(quint64 generation) override {
-        for (const auto &frame : frames) if (frame->submitted && frame->ready && frame->generation == generation) return frame;
-        return {};
+    std::shared_ptr<SceneFrame> completed(quint64 minimumGeneration) override {
+        std::shared_ptr<SceneFrame> newest;
+        for (const auto &frame : frames)
+            if (frame->submitted && frame->ready && frame->generation >= minimumGeneration
+                && (!newest || frame->generation > newest->generation)) newest = frame;
+        return newest;
     }
     bool inFlight() const override {
         for (const auto &frame : frames) if (frame->submitted && !frame->ready) return true;
