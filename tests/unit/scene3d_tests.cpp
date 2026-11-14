@@ -1760,7 +1760,21 @@ void Scene3dTests::cameraPlanarDragFollowsViewAndZoom()
     QVERIFY(camera.planarDrag({40,20},viewport).manhattanLength() < displacement.manhattanLength());
     camera.front();
     const auto front = camera.planarDrag({0,20},viewport);
-    QVERIFY(qAbs(front.x()) < .001 && front.y() < 0);
+    QCOMPARE(front, QPointF{});
+    const auto frontHorizontal = camera.planarDrag({40,0},viewport);
+    QVERIFY(frontHorizontal.x() > 0 && qAbs(frontHorizontal.y()) < .001);
+    for (const float direction : {-1.f, 1.f}) {
+        camera.front(); camera.orbit(0, direction * 2.8f);
+        QCOMPARE(camera.planarDrag({0,20},viewport), QPointF{});
+        camera.orbit(0, direction * .0655f);
+        const auto beforeCutoff = camera.planarDrag({0,20},viewport);
+        camera.orbit(0, direction * .001f);
+        QVERIFY((camera.planarDrag({0,20},viewport) - beforeCutoff).manhattanLength() < .001);
+        camera.front(); camera.orbit(0, direction * 5.739f);
+        const auto beforeFull = camera.planarDrag({0,20},viewport);
+        camera.orbit(0, direction * .001f);
+        QVERIFY((camera.planarDrag({0,20},viewport) - beforeFull).manhattanLength() < .02);
+    }
     camera.isometric();
     const auto iso = camera.planarDrag({40,0},viewport);
     QVERIFY(iso.x() > 0 && iso.y() > 0);

@@ -45,8 +45,10 @@ QPointF SceneCamera::planarDrag(const QPointF &pixels, const QSize &viewport) co
     const auto scale = 2 * double(m_distance) * qTan(qDegreesToRadians(double(FieldOfView) / 2)) / viewport.height();
     const QPointF right(-qSin(azimuth), qCos(azimuth));
     const auto elevation = qSin(qDegreesToRadians(double(m_elevation)));
-    // Invert the XY projection at the orbit plane; front view has no vertical XY component.
-    const auto vertical = qAbs(elevation) > .05 ? 1 / elevation : 1;
+    // A nearly edge-on XY plane cannot resolve a vertical drag. Fade that component
+    // in smoothly instead of moving along an invisible depth axis or jumping at the cutoff.
+    const auto blend = qBound(0., (qAbs(elevation) - .05) / .05, 1.);
+    const auto vertical = blend > 0 ? blend * blend * (3 - 2 * blend) / elevation : 0;
     return (right * pixels.x() + QPointF(right.y(), -right.x()) * pixels.y() * vertical) * scale;
 }
 

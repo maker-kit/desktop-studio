@@ -243,7 +243,7 @@ public:
                 .import(reinterpret_cast<intptr_t>(CFBridgingRetain(texture))).build(engine);
             frame->depth = Texture::Builder().width(size.width()).height(size.height()).levels(1).format(Texture::InternalFormat::DEPTH24)
                 .usage(Texture::Usage::DEPTH_ATTACHMENT).build(engine);
-            frame->target = RenderTarget::Builder().texture(RenderTarget::AttachmentPoint::COLOR, frame->color)
+            frame->target = RenderTarget::Builder().samples(4).texture(RenderTarget::AttachmentPoint::COLOR, frame->color)
                 .texture(RenderTarget::AttachmentPoint::DEPTH, frame->depth).build(engine);
             frame->size = size;
         }
