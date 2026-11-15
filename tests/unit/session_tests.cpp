@@ -1900,16 +1900,12 @@ void SessionTests::makoHostToolsRegisterThroughRealLibrary()
     QJsonObject manifest{{QStringLiteral("schema_version"), 1},
                          {QStringLiteral("provider"), QStringLiteral("mako-tools")},
                          {QStringLiteral("tools"), QJsonArray{tool}}};
-    cavo::agent::MakoWorker worker({libraryPath, taskDirectory.path(), manifest});
+    cavo::agent::AgentConfiguration configuration{QStringLiteral("http://127.0.0.1:9/v1"),
+        QStringLiteral("fake-contract-model"), QByteArray("local-contract-test-key"), false};
+    cavo::agent::MakoWorker worker({libraryPath, taskDirectory.path(), manifest, configuration});
     QSignalSpy ready(&worker, &cavo::agent::MakoWorker::ready);
     QSignalSpy failed(&worker, &cavo::agent::MakoWorker::failed);
-    const auto previousKey = qgetenv("MAKO_API_KEY");
-    qputenv("MAKO_API_KEY", "local-contract-test-key");
     worker.initializeRuntime();
-    if (previousKey.isNull())
-        qunsetenv("MAKO_API_KEY");
-    else
-        qputenv("MAKO_API_KEY", previousKey);
     QCOMPARE(failed.size(), 0);
     QCOMPARE(ready.size(), 1);
     worker.close();

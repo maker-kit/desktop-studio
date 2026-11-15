@@ -29,6 +29,7 @@ class AppController : public QObject {
     Q_PROPERTY(cavo::community::AssetService *assets READ assets CONSTANT)
     Q_PROPERTY(cavo::device::DeviceSession *device READ device CONSTANT)
     Q_PROPERTY(cavo::agent::AgentSession *agent READ agent NOTIFY activeContextChanged)
+    Q_PROPERTY(cavo::agent::AgentSettings *agentSettings READ agentSettings CONSTANT)
     Q_PROPERTY(QVariantList projectTabs READ projectTabs NOTIFY projectTabsChanged)
     Q_PROPERTY(bool projectOpening READ projectOpening NOTIFY projectTabsChanged)
     Q_PROPERTY(QString activeContextId READ activeContextId NOTIFY activeContextChanged)
@@ -45,6 +46,7 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantList borderPreviews READ borderPreviews CONSTANT)
 
 public:
+    agent::AgentSettings *agentSettings() const { return agent::AgentSettings::instance(); }
     explicit AppController(QObject *parent = nullptr);
 
     [[nodiscard]] project::ProjectSession *project();

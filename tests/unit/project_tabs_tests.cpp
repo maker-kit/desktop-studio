@@ -183,6 +183,7 @@ void ProjectTabsTests::agentIsolationAndSourceTools()
     QTemporaryDir dir; QImage pixels(12, 9, QImage::Format_RGB32); pixels.fill(Qt::yellow);
     const auto image = dir.filePath("input.png"); QVERIFY(pixels.save(image));
     AppController app;
+    QVERIFY(app.agentSettings()->save("http://127.0.0.1:9/v1", "fake-project-model", "fake-project-key", true));
     QVERIFY(app.createProject("A", dir.path())); QTRY_VERIFY(settled(app));
     auto *a = app.agent(); auto *projectA = app.project(); const auto idA = app.activeContextId();
     a->setDraft("A draft"); QVERIFY(a->attachImage(QUrl::fromLocalFile(image), a->inputRevision()));

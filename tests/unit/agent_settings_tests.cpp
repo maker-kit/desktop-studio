@@ -1,0 +1,334 @@
+#include "app/agent/agent_session.h"
+#include "app/agent/mako_worker.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QDirIterator>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLibrary>
+#include <QProcess>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#ifdef Q_OS_UNIX
+#include <sys/resource.h>
+#include <csignal>
+#endif
+
+using namespace cavo::agent;
+
+namespace {
+QByteArray readFile(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return file.readAll();
+}
+
+class Provider : public QTcpServer {
+public:
+    struct Request { QByteArray headers; QJsonObject body; };
+    QList<Request> requests;
+    bool reject = false;
+    Provider() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (hasPendingConnections()) {
+                auto *socket = nextPendingConnection();
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                auto bytes = std::make_shared<QByteArray>();
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket, bytes] {
+                    bytes->append(socket->readAll());
+                    const auto split = bytes->indexOf("\r\n\r\n");
+                    if (split < 0 || socket->property("answered").toBool()) return;
+                    const auto headers = bytes->left(split);
+                    int length = 0;
+                    for (const auto &line : headers.split('\n'))
+                        if (line.toLower().startsWith("content-length:")) length = line.mid(15).trimmed().toInt();
+                    if (bytes->size() < split + 4 + length) return;
+                    socket->setProperty("answered", true);
+                    requests.append({headers, QJsonDocument::fromJson(bytes->mid(split + 4, length)).object()});
+                    const QByteArray body = reject
+                        ? QByteArray("{\"error\":{\"message\":\"denied fake-new-key\"}}")
+                        : QByteArray("data: {\"id\":\"fake\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"local provider answer\"},\"finish_reason\":null}]}\n\n")
+                            + "data: {\"id\":\"fake\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+                    socket->write(QByteArray(reject ? "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\n"
+                                                   : "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n")
+                        + "Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+    }
+    QString endpoint() const { return QStringLiteral("http://127.0.0.1:%1/v1").arg(serverPort()); }
+};
+}
+
+class AgentSettingsTests : public QObject {
+    Q_OBJECT
+    QLibrary fixture{QStringLiteral(CAVO_IMAGE_FIXTURE)};
+    using Toggle = void (*)(bool);
+    using Action = void (*)();
+    using Record = int32_t (*)(uint8_t *, size_t, size_t *);
+    Action reset = nullptr, finish = nullptr;
+    Toggle rejectLoad = nullptr;
+    Record getRecord = nullptr;
+    QByteArray previousLibrary;
+    QJsonObject record() {
+        size_t length = 0;
+        getRecord(nullptr, 0, &length);
+        QByteArray bytes(length, Qt::Uninitialized);
+        getRecord(reinterpret_cast<uint8_t *>(bytes.data()), bytes.size(), &length);
+        return QJsonDocument::fromJson(bytes).object();
+    }
+private slots:
+    void initTestCase() {
+        previousLibrary = qgetenv("CAVO_MAKO_CORE_LIBRARY");
+        QVERIFY(fixture.load());
+        reset = reinterpret_cast<Action>(fixture.resolve("cavo_fixture_reset"));
+        finish = reinterpret_cast<Action>(fixture.resolve("cavo_fixture_finish"));
+        rejectLoad = reinterpret_cast<Toggle>(fixture.resolve("cavo_fixture_reject_load"));
+        getRecord = reinterpret_cast<Record>(fixture.resolve("cavo_fixture_record"));
+        QVERIFY(reset && finish && rejectLoad && getRecord);
+    }
+    void init() { reset(); qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_IMAGE_FIXTURE); }
+    void cleanupTestCase() {
+        if (previousLibrary.isNull()) qunsetenv("CAVO_MAKO_CORE_LIBRARY");
+        else qputenv("CAVO_MAKO_CORE_LIBRARY", previousLibrary);
+    }
+    void persistencePermissionsAndProcessRestart() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("maker/agent.json");
+        AgentSettings settings(path);
+        QVERIFY(!settings.configured());
+        QVERIFY(settings.save("https://gateway.example/v1", "fake-model", "fake-persisted-key", true));
+        QCOMPARE(QFileInfo(path).permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther), QFileDevice::Permissions{});
+        QCOMPARE(QFileInfo(QFileInfo(path).absolutePath()).permissions() & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther), QFileDevice::Permissions{});
+        AgentSettings reopened(path);
+        QVERIFY(reopened.configuration() == settings.configuration());
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--read-fake-settings", path});
+        QVERIFY(child.waitForFinished(10000));
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(child.exitCode(), 0);
+        QVERIFY(!child.readAllStandardOutput().contains("fake-persisted-key"));
+        QVERIFY(!child.readAllStandardError().contains("fake-persisted-key"));
+        QVERIFY(!QJsonDocument(settings.configuration().coreOptions()).toJson().contains("fake-persisted-key"));
+        QCOMPARE(record().value("engineCount").toInt(), 0);
+    }
+    void invalidInputAndFailedSaveRetainConfiguration() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("agent.json");
+        AgentSettings settings(path);
+        QVERIFY(settings.save("https://gateway.example/v1", "old-model", "fake-old-key", false));
+        const auto original = readFile(path);
+        QVERIFY(!settings.save("https://user:pass@gateway.example/v1", "new", "fake-new-key", true));
+        QCOMPARE(readFile(path), original);
+        QCOMPARE(settings.model(), "old-model");
+        QVERIFY(!settings.save("http://public.example/v1", "new", "fake-new-key", true));
+        QVERIFY(!settings.save("http://127.public.example/v1", "new", "fake-new-key", true));
+        QVERIFY(QFile::rename(path, dir.filePath("original.json")));
+        QVERIFY(QFile::link(dir.filePath("original.json"), path));
+        QVERIFY(!settings.save("https://gateway.example/v1", "new", "fake-new-key", true));
+        QCOMPARE(readFile(path), original);
+        QCOMPARE(settings.model(), "old-model");
+        QVERIFY(!settings.status().contains("fake-new-key"));
+    }
+    void malformedReloadRetainsConfiguration() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("agent.json");
+        AgentSettings settings(path);
+        QVERIFY(settings.save("https://gateway.example/v1", "old", "fake-old-key", false));
+        QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("{ broken fake-old-key"); file.close();
+        QVERIFY(!settings.reload());
+        QCOMPARE(settings.model(), "old");
+        QVERIFY(!settings.status().contains("fake-old-key"));
+    }
+    void atomicWriteFailureRetainsOldFile() {
+#ifdef Q_OS_UNIX
+        QTemporaryDir dir;
+        const auto path = dir.filePath("agent.json");
+        AgentSettings settings(path);
+        QVERIFY(settings.save("https://gateway.example/v1", "old", "fake-old-key", false));
+        const auto original = readFile(path);
+        QProcess child;
+        child.start(QCoreApplication::applicationFilePath(), {"--fail-atomic-save", path});
+        QVERIFY(child.waitForFinished(10000));
+        QCOMPARE(child.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(child.exitCode(), 0);
+        QCOMPARE(readFile(path), original);
+#else
+        QSKIP("File size limit fault injection requires Unix");
+#endif
+    }
+    void nextSendMigratesHistoryAndExistingAndNewSessions() {
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        AgentSession a(nullptr, dir.filePath("A"), &settings);
+        QVERIFY(!a.configured());
+        a.setDraft("first A");
+        QVERIFY(!a.submit(a.draft()));
+        QVERIFY(settings.save("https://old.example/v1", "old-model", "fake-old-key", false));
+        QVERIFY(a.configured());
+        QVERIFY(a.submit(a.draft()));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 1);
+        const auto before = a.messages();
+        QVERIFY(settings.save("https://new.example/v1", "new-model", "fake-new-key", false));
+        QCOMPARE(a.state(), "running");
+        QCOMPARE(record().value("engineCount").toInt(), 1);
+        finish(); QTRY_COMPARE(a.state(), "ready");
+        QVERIFY(a.submit("second A"));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 2);
+        const auto requests = record().value("requests").toArray();
+        QCOMPARE(requests[0].toObject().value("key").toString(), "fake-old-key");
+        QCOMPARE(requests[1].toObject().value("key").toString(), "fake-new-key");
+        QCOMPARE(requests[1].toObject().value("config").toObject().value("model").toString(), "new-model");
+        QCOMPARE(requests[1].toObject().value("history").toArray(), QJsonArray{"first A"});
+        QCOMPARE(a.messages().first(), before.first());
+        finish(); QTRY_COMPARE(a.state(), "ready");
+        AgentSession b(nullptr, dir.filePath("B"), &settings);
+        QVERIFY(b.submit("only B"));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 3);
+        const auto bRequest = record().value("requests").toArray().last().toObject();
+        QCOMPARE(bRequest.value("key").toString(), "fake-new-key");
+        QVERIFY(bRequest.value("history").toArray().isEmpty());
+        QCOMPARE(b.messages().size(), 1);
+        QCOMPARE(a.messages().size(), 4);
+        b.cancel(); QTRY_COMPARE(b.state(), "ready");
+    }
+    void migrationFailurePreservesEngineDraftAndRedactsError() {
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("https://old.example/v1", "old", "fake-old-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        QVERIFY(session.submit("retained history"));
+        QTRY_COMPARE(session.messages().size(), 1);
+        finish(); QTRY_COMPARE(session.state(), "ready");
+        const auto messages = session.messages();
+        QVERIFY(settings.save("https://new.example/v1", "new", "fake-new-key", false));
+        rejectLoad(true);
+        session.setDraft("keep this input");
+        QVERIFY(session.submit(session.draft()));
+        QTRY_COMPARE(session.state(), "error");
+        QCOMPARE(session.messages(), messages);
+        QCOMPARE(session.draft(), "keep this input");
+        QVERIFY(!session.statusLabel().contains("fake-new-key"));
+        QVERIFY(session.statusLabel().contains("[REDACTED]"));
+        QCOMPARE(record().value("requests").toArray().size(), 1);
+        QVERIFY(settings.save("https://old.example/v1", "old", "fake-old-key", false));
+        QVERIFY(session.submit(session.draft()));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 2);
+        QCOMPARE(record().value("engineCount").toInt(), 1);
+        QCOMPARE(record().value("requests").toArray().last().toObject().value("history").toArray(), QJsonArray{"retained history"});
+        session.cancel(); QTRY_COMPARE(session.state(), "ready");
+    }
+    void simultaneousProjectsKeepTheirOwnCredentials() {
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("https://one.example/v1", "model-A", "fake-key-A", false));
+        AgentSession a(nullptr, dir.filePath("A"), &settings);
+        QVERIFY(a.submit("A private"));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 1);
+        QVERIFY(settings.save("https://two.example/v1", "model-B", "fake-key-B", false));
+        AgentSession b(nullptr, dir.filePath("B"), &settings);
+        QVERIFY(b.submit("B private"));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 2);
+        const auto requests = record().value("requests").toArray();
+        QCOMPARE(requests[0].toObject().value("key").toString(), "fake-key-A");
+        QCOMPARE(requests[1].toObject().value("key").toString(), "fake-key-B");
+        QVERIFY(requests[0].toObject().value("history").toArray().isEmpty());
+        QVERIFY(requests[1].toObject().value("history").toArray().isEmpty());
+        QCOMPARE(a.state(), "running"); QCOMPARE(b.state(), "running");
+        a.cancel(); b.cancel();
+        QTRY_COMPARE(a.state(), "ready"); QTRY_COMPARE(b.state(), "ready");
+    }
+    void missingExplicitAbiRequiresUpgradeWithoutConsumingInput() {
+        QTemporaryDir dir;
+        qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_OLD_CREDENTIAL_FIXTURE);
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("https://gateway.example/v1", "fake", "fake-only-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        QSignalSpy failures(&session, &AgentSession::submissionRejected);
+        session.setDraft("keep me"); QVERIFY(session.submit(session.draft()));
+        QTRY_COMPARE(failures.size(), 1);
+        QCOMPARE(failures.first().first().toString(), "mako_upgrade_required");
+        QCOMPARE(session.draft(), "keep me");
+        QVERIFY(session.messages().isEmpty());
+    }
+    void realProviderRoutesCredentialsAndReplaysFullHistory() {
+        Provider first, second;
+        QVERIFY2(first.listen(QHostAddress::LocalHost), qPrintable(first.errorString()));
+        QVERIFY2(second.listen(QHostAddress::LocalHost), qPrintable(second.errorString()));
+        qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_REAL_MAKO_LIBRARY);
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save(first.endpoint(), "fake-first-model", "fake-old-key", false));
+        AgentSession a(nullptr, dir.filePath("A"), &settings);
+        QVERIFY(a.submit("A private first turn"));
+        QTRY_COMPARE_WITH_TIMEOUT(a.state(), "ready", 10000);
+        QCOMPARE(first.requests.size(), 1);
+        QVERIFY(first.requests[0].headers.toLower().contains("authorization: bearer fake-old-key"));
+        QVERIFY(first.requests[0].headers.startsWith("POST /v1/chat/completions "));
+        QVERIFY(settings.save(second.endpoint(), "fake-second-model", "fake-new-key", false));
+        QCOMPARE(second.requests.size(), 0);
+        QVERIFY(a.submit("A second turn"));
+        QTRY_COMPARE_WITH_TIMEOUT(a.state(), "ready", 10000);
+        QCOMPARE(second.requests.size(), 1);
+        QVERIFY(second.requests[0].headers.toLower().contains("authorization: bearer fake-new-key"));
+        QCOMPARE(second.requests[0].body.value("model").toString(), "fake-second-model");
+        const auto context = QJsonDocument(second.requests[0].body).toJson();
+        QVERIFY(context.contains("A private first turn"));
+        QVERIFY(context.contains("local provider answer"));
+        QVERIFY(!context.contains("fake-old-key") && !context.contains("fake-new-key"));
+        AgentSession b(nullptr, dir.filePath("B"), &settings);
+        QVERIFY(b.submit("B only turn"));
+        QTRY_COMPARE_WITH_TIMEOUT(b.state(), "ready", 10000);
+        QCOMPARE(second.requests.size(), 2);
+        QVERIFY(!QJsonDocument(second.requests[1].body).toJson().contains("A private"));
+        QCOMPARE(a.messages().size(), 4);
+        QCOMPARE(b.messages().size(), 2);
+        second.reject = true;
+        QVERIFY(a.submit("provider failure"));
+        QTRY_COMPARE_WITH_TIMEOUT(a.state(), "error", 10000);
+        QVERIFY(!a.statusLabel().contains("fake-new-key"));
+        QVERIFY(a.statusLabel().contains("[REDACTED]"));
+        QDirIterator files(dir.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            const auto path = files.next();
+            if (path == settings.filePath()) continue;
+            const auto content = readFile(path);
+            QVERIFY(!content.contains("fake-old-key") && !content.contains("fake-new-key"));
+        }
+    }
+};
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    QStandardPaths::setTestModeEnabled(true);
+#ifdef Q_OS_UNIX
+    if (app.arguments().value(1) == QStringLiteral("--fail-atomic-save")) {
+        AgentSettings settings(app.arguments().value(2));
+        struct rlimit limit;
+        if (getrlimit(RLIMIT_FSIZE, &limit) != 0) return 2;
+        limit.rlim_cur = 1;
+        std::signal(SIGXFSZ, SIG_IGN);
+        if (setrlimit(RLIMIT_FSIZE, &limit) != 0) return 3;
+        const auto saved = settings.save("https://new.example/v1", "new", "fake-new-key", true);
+        return !saved && settings.model() == QStringLiteral("old") ? 0 : 1;
+    }
+#endif
+    if (app.arguments().value(1) == QStringLiteral("--read-fake-settings")) {
+        AgentSettings settings(app.arguments().value(2));
+        return settings.configured() && settings.model() == QStringLiteral("fake-model")
+            && settings.apiKey() == QStringLiteral("fake-persisted-key") && settings.imageSupport() ? 0 : 1;
+    }
+    AgentSettingsTests tests;
+    return QTest::qExec(&tests, argc, argv);
+}
+#include "agent_settings_tests.moc"

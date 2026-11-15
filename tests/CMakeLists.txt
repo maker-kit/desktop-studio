@@ -24,6 +24,8 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_settings.cpp
+    ../app/agent/agent_settings.h
     ../app/agent/agent_images.cpp
     ../app/agent/agent_session.h
     ../app/project/project_session.cpp
@@ -196,14 +198,33 @@ target_link_libraries(cavo-runtime-configuration-tests PRIVATE Qt6::Core Qt6::Te
 cavo_add_runtime_configuration(cavo-runtime-configuration-tests)
 add_test(NAME cavo-runtime-configuration-tests COMMAND cavo-runtime-configuration-tests)
 
-foreach(fixture IN ITEMS cavo-mako-image-fixture cavo-mako-legacy-fixture)
+foreach(fixture IN ITEMS cavo-mako-image-fixture cavo-mako-legacy-fixture cavo-mako-old-credential-fixture)
     add_library(${fixture} SHARED fixtures/mako_image_fixture.cpp)
     target_include_directories(${fixture} PRIVATE ${CAVO_MAKO_CORE_ROOT}/include)
     target_link_libraries(${fixture} PRIVATE Qt6::Core)
 endforeach()
 target_compile_definitions(cavo-mako-legacy-fixture PRIVATE CAVO_FIXTURE_NO_IMAGE)
+target_compile_definitions(cavo-mako-old-credential-fixture PRIVATE CAVO_FIXTURE_NO_EXPLICIT)
+qt_add_executable(cavo-agent-settings-tests
+    unit/agent_settings_tests.cpp
+    ../app/agent/agent_settings.cpp
+    ../app/agent/agent_session.cpp
+    ../app/agent/agent_images.cpp
+    ../app/agent/mako_worker.cpp
+)
+target_include_directories(cavo-agent-settings-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKO_CORE_ROOT}/include)
+target_compile_definitions(cavo-agent-settings-tests PRIVATE
+    CAVO_IMAGE_FIXTURE="$<TARGET_FILE:cavo-mako-image-fixture>"
+    CAVO_OLD_CREDENTIAL_FIXTURE="$<TARGET_FILE:cavo-mako-old-credential-fixture>"
+    CAVO_REAL_MAKO_LIBRARY="${CAVO_MAKO_CORE_LIBRARY}"
+    CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
+)
+target_link_libraries(cavo-agent-settings-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Test)
+add_dependencies(cavo-agent-settings-tests cavo-mako-image-fixture cavo-mako-old-credential-fixture)
+add_test(NAME cavo-agent-settings-tests COMMAND cavo-agent-settings-tests)
 qt_add_executable(cavo-agent-image-tests
     unit/agent_image_tests.cpp
+    ../app/agent/agent_settings.cpp
     ../app/agent/agent_session.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp

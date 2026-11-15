@@ -2,6 +2,8 @@
 
 #include <QDir>
 #include <QJsonDocument>
+#include <QJsonArray>
+#include <QTemporaryDir>
 #include <QtEndian>
 #include <cstring>
 
@@ -37,7 +39,8 @@ void MakoWorker::initializeRuntime()
     initialize();
 }
 
-void MakoWorker::submit(const QString &text, const QByteArray &image, const QString &mime)
+void MakoWorker::submit(const QString &text, const QByteArray &image, const QString &mime,
+                        const AgentConfiguration &configuration)
 {
     if (text.trimmed().isEmpty())
         return;
@@ -50,7 +53,18 @@ void MakoWorker::submit(const QString &text, const QByteArray &image, const QStr
         emit failed(QStringLiteral("agent_image"), QStringLiteral("图片格式或大小无效"));
         return;
     }
-    if (!initialize())
+    if (!configuration.apiKey.isEmpty() && !m_secrets.contains(configuration.apiKey))
+        m_secrets.append(configuration.apiKey);
+    if (!configuration.complete()) {
+        emit failed(QStringLiteral("agent_configuration"), QStringLiteral("请在设置 → AI 模型中填写 Base URL、模型 ID 和 API Key"));
+        return;
+    }
+    if (!image.isEmpty() && !configuration.imageSupport) {
+        emit failed(QStringLiteral("agent_images_disabled"), QStringLiteral("所选模型未启用图片输入，请在设置 → AI 模型中启用或移除图片"));
+        return;
+    }
+    if (!m_engine) m_config.model = configuration;
+    if (!initialize() || !applyConfiguration(configuration))
         return;
 
     const auto bytes = text.toUtf8();
@@ -162,7 +176,7 @@ void MakoWorker::poll()
             break;
         }
         const auto envelope = QJsonDocument::fromJson(bytes).object();
-        const auto event = envelope.value(QStringLiteral("event")).toObject();
+        const auto event = redact(envelope.value(QStringLiteral("event"))).toObject();
         const auto type = event.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("done") || type == QStringLiteral("error"))
             m_terminalSeen = true;
@@ -193,8 +207,15 @@ bool MakoWorker::loadLibrary()
         emit failed(QStringLiteral("mako_library_load"), m_library.errorString());
         return false;
     }
-    const auto valid = resolve(m_library, "mako_engine_create", m_engineCreate)
-        && resolve(m_library, "mako_engine_destroy", m_engineDestroy)
+    const auto explicitCredentials = resolve(m_library, "mako_engine_create_with_api_key", m_engineCreate)
+        && resolve(m_library, "mako_load_with_api_key", m_engineLoad)
+        && resolve(m_library, "mako_export", m_export);
+    if (!explicitCredentials) {
+        emit failed(QStringLiteral("mako_upgrade_required"), QStringLiteral("当前 mako-core 缺少显式凭证或会话迁移接口，请升级运行库后重试"));
+        m_library.unload();
+        return false;
+    }
+    const auto valid = resolve(m_library, "mako_engine_destroy", m_engineDestroy)
         && resolve(m_library, "mako_run_destroy", m_runDestroy)
         && resolve(m_library, "mako_submit", m_submit)
         && resolve(m_library, "mako_continue_task", m_continue)
@@ -216,26 +237,100 @@ bool MakoWorker::loadLibrary()
 
 bool MakoWorker::createEngine()
 {
-    QDir().mkpath(m_config.taskDirectory);
-    QJsonObject config{{QStringLiteral("taskdir"), m_config.taskDirectory},
-                       {QStringLiteral("builtin_tools"), false},
-                       {QStringLiteral("approval_mode"), QStringLiteral("full-access")},
-                       {QStringLiteral("image_support"), true}};
+    if (!m_config.model.complete()) {
+        emit failed(QStringLiteral("agent_configuration"), QStringLiteral("请先在设置 → AI 模型中完成配置"));
+        return false;
+    }
+    if (!m_secrets.contains(m_config.model.apiKey)) m_secrets.append(m_config.model.apiKey);
+    return createCandidate(m_config.model, m_config.taskDirectory, {}, &m_engine);
+}
+
+bool MakoWorker::createCandidate(const AgentConfiguration &configuration, const QString &directory,
+                                const QByteArray &envelope, MakoEngine **candidate)
+{
+    if (!QDir().mkpath(directory)) {
+        emit failed(QStringLiteral("mako_task_directory"), QStringLiteral("无法创建 AI 会话目录，原会话保留"));
+        return false;
+    }
+    auto config = configuration.coreOptions();
+    config.insert(QStringLiteral("taskdir"), directory);
+    config.insert(QStringLiteral("builtin_tools"), false);
+    config.insert(QStringLiteral("approval_mode"), QStringLiteral("full-access"));
     const auto configBytes = QJsonDocument(config).toJson(QJsonDocument::Compact);
-    const auto code = m_engineCreate(reinterpret_cast<const std::uint8_t *>(configBytes.constData()),
-                                     configBytes.size(), &m_engine);
-    if (code != MAKO_OK || !m_engine) {
+    const auto *options = reinterpret_cast<const uint8_t *>(configBytes.constData());
+    const auto *key = reinterpret_cast<const uint8_t *>(configuration.apiKey.constData());
+    const auto code = envelope.isEmpty()
+        ? m_engineCreate(options, configBytes.size(), key, configuration.apiKey.size(), candidate)
+        : m_engineLoad(options, configBytes.size(), reinterpret_cast<const uint8_t *>(envelope.constData()),
+                       envelope.size(), key, configuration.apiKey.size(), candidate);
+    if (code != MAKO_OK || !*candidate) {
         emit failed(QStringLiteral("mako_engine_create"), lastError());
+        if (*candidate) m_engineDestroy(*candidate);
+        *candidate = nullptr;
         return false;
     }
     const auto manifestBytes = QJsonDocument(m_config.toolManifest).toJson(QJsonDocument::Compact);
-    if (m_registerTools(m_engine, reinterpret_cast<const std::uint8_t *>(manifestBytes.constData()),
+    if (m_registerTools(*candidate, reinterpret_cast<const std::uint8_t *>(manifestBytes.constData()),
                         manifestBytes.size()) != MAKO_OK) {
         emit failed(QStringLiteral("mako_tools_register"), lastError());
-        destroyEngine();
+        m_engineDestroy(*candidate);
+        *candidate = nullptr;
         return false;
     }
     return true;
+}
+
+bool MakoWorker::applyConfiguration(const AgentConfiguration &configuration)
+{
+    if (configuration == m_config.model) return true;
+    size_t length = 0;
+    if (m_export(m_engine, MAKO_EXPORT_ALL, nullptr, 0, &length) != MAKO_ERR_BUFFER_TOO_SMALL
+        || length == 0 || length > 256 * 1024 * 1024) {
+        emit failed(QStringLiteral("agent_configuration_switch"), QStringLiteral("无法完整导出 AI 会话；原会话保留，新配置尚未用于此工程"));
+        return false;
+    }
+    QByteArray envelope(static_cast<qsizetype>(length), Qt::Uninitialized);
+    if (m_export(m_engine, MAKO_EXPORT_ALL, reinterpret_cast<uint8_t *>(envelope.data()), envelope.size(), &length) != MAKO_OK) {
+        emit failed(QStringLiteral("agent_configuration_switch"), lastError());
+        return false;
+    }
+    envelope.resize(static_cast<qsizetype>(length));
+    // The writer lease forbids opening the live directory twice. Load the complete
+    // journal into a fresh directory before releasing the working engine.
+    QTemporaryDir directory(m_config.taskDirectory + QStringLiteral("/configuration-XXXXXX"));
+    if (!directory.isValid()) {
+        emit failed(QStringLiteral("agent_configuration_switch"), QStringLiteral("无法创建配置切换目录；原会话保留"));
+        return false;
+    }
+    MakoEngine *candidate = nullptr;
+    if (!createCandidate(configuration, directory.path(), m_hasSubmitted ? envelope : QByteArray{}, &candidate))
+        return false;
+    m_engineDestroy(m_engine);
+    m_engine = candidate;
+    m_config.model = configuration;
+    directory.setAutoRemove(false);
+    return true;
+}
+
+QJsonValue MakoWorker::redact(const QJsonValue &value) const
+{
+    if (value.isString()) {
+        auto text = value.toString();
+        for (const auto &secret : m_secrets)
+            if (!secret.isEmpty()) text.replace(QString::fromUtf8(secret), QStringLiteral("[REDACTED]"));
+        return text;
+    }
+    if (value.isObject()) {
+        auto object = value.toObject();
+        for (auto it = object.begin(); it != object.end(); ++it) it.value() = redact(it.value());
+        return object;
+    }
+    if (value.isArray()) {
+        auto array = value.toArray();
+        for (auto entry : array) entry = redact(entry);
+        return array;
+    }
+    return value;
 }
 
 QByteArray MakoWorker::pollBytes(auto pollFunction, auto *handle, int32_t &code)
@@ -264,7 +359,7 @@ QString MakoWorker::lastError()
     QByteArray bytes(static_cast<qsizetype>(length), Qt::Uninitialized);
     if (m_lastError(reinterpret_cast<std::uint8_t *>(bytes.data()), bytes.size(), &length) != MAKO_OK)
         return QStringLiteral("读取 mako-core 错误失败");
-    return QString::fromUtf8(bytes.constData(), static_cast<qsizetype>(length));
+    return redact(QString::fromUtf8(bytes.constData(), static_cast<qsizetype>(length))).toString();
 }
 
 void MakoWorker::destroyRun()

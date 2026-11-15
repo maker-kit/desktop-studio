@@ -16,6 +16,8 @@ class AgentImageTests final : public QObject {
     Q_OBJECT
     QLibrary fixture{QString::fromUtf8(CAVO_IMAGE_FIXTURE)};
     QByteArray previousLibrary;
+    QTemporaryDir settingsDirectory;
+    cavo::agent::AgentSettings settings{settingsDirectory.filePath("agent.json")};
     using Reset = void (*)();
     using Reject = void (*)(bool);
     using Record = int32_t (*)(uint8_t *, size_t, size_t *);
@@ -74,6 +76,7 @@ private slots:
     }
     void init() {
         reset();
+        QVERIFY(settings.save("http://127.0.0.1:9/v1", "fixture-model", "fixture-key-not-real", true));
         qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_IMAGE_FIXTURE);
     }
     void cleanupTestCase() {
@@ -84,7 +87,7 @@ private slots:
         QTemporaryDir dir;
         const auto path = image(dir, "misleading.jpg");
         const auto original = bytes(path);
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QSignalSpy submissions(&session, &AgentSession::submitRequested);
         QVERIFY(session.attachImage(QUrl::fromLocalFile(path), session.inputRevision()));
         QCOMPARE(session.imageAttachment().value("mime").toString(), "image/png");
@@ -104,7 +107,7 @@ private slots:
     }
     void invalidSelectionsRetainDraft() {
         QTemporaryDir dir;
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QSignalSpy failures(&session, &AgentSession::submissionRejected);
         QVERIFY(session.attachImage(QUrl::fromLocalFile(image(dir)), session.inputRevision()));
         const auto draft = session.imageAttachment();
@@ -129,7 +132,7 @@ private slots:
         QTemporaryDir dir;
         const auto path = image(dir);
         const auto original = bytes(path);
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QSignalSpy started(&session, &AgentSession::submissionStarted);
         QVERIFY(session.attachImage(QUrl::fromLocalFile(path), session.inputRevision()));
         const auto preview = session.imageAttachment().value("url").toUrl().toLocalFile();
@@ -169,7 +172,7 @@ private slots:
     }
     void rejectedRunRetainsInputAndCanRetry() {
         QTemporaryDir dir;
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QVERIFY(session.attachImage(QUrl::fromLocalFile(image(dir)), session.inputRevision()));
         const auto draft = session.imageAttachment();
         QSignalSpy started(&session, &AgentSession::submissionStarted);
@@ -190,7 +193,7 @@ private slots:
     }
     void immediateStopKeepsTranscriptPreview() {
         QTemporaryDir dir;
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QVERIFY(session.attachImage(QUrl::fromLocalFile(image(dir)), session.inputRevision()));
         const auto preview = session.imageAttachment().value("url").toUrl().toLocalFile();
         QVERIFY(session.submit("发送后立即停止"));
@@ -204,7 +207,7 @@ private slots:
     void unavailableRuntimeRetainsLocalDraft() {
         QTemporaryDir dir;
         qputenv("CAVO_MAKO_CORE_LIBRARY", dir.filePath("missing.dylib").toUtf8());
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QVERIFY(!session.configured());
         QVERIFY(session.attachImage(QUrl::fromLocalFile(image(dir)), session.inputRevision()));
         const auto draft = session.imageAttachment();
@@ -218,7 +221,7 @@ private slots:
     void olderLibraryKeepsTextAndRejectsImage() {
         qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_LEGACY_FIXTURE);
         QTemporaryDir dir;
-        AgentSession session;
+        AgentSession session(nullptr, {}, &settings);
         QSignalSpy started(&session, &AgentSession::submissionStarted);
         QSignalSpy failed(&session, &AgentSession::submissionRejected);
         QVERIFY(session.submit("旧库文字仍可发送"));
@@ -232,6 +235,23 @@ private slots:
         QCOMPARE(failed.last().first().toString(), "agent_images_unavailable");
         QVERIFY(!session.imageAttachment().isEmpty());
         QCOMPARE(session.messages().size(), 2);
+    }
+    void textOnlyCapabilityDoesNotDiscardImageHistory() {
+        QTemporaryDir dir;
+        AgentSession session(nullptr, {}, &settings);
+        QVERIFY(session.attachImage(QUrl::fromLocalFile(image(dir)), session.inputRevision()));
+        QVERIFY(session.submit("image history"));
+        QTRY_COMPARE(session.messages().size(), 1);
+        session.cancel(); QTRY_COMPARE(session.state(), "ready");
+        const auto history = session.messages();
+        QVERIFY(settings.save("http://127.0.0.1:9/v1", "text-only", "fake-text-key", false));
+        session.setDraft("retain this draft");
+        QSignalSpy rejected(&session, &AgentSession::submissionRejected);
+        QVERIFY(!session.submit(session.draft()));
+        QCOMPARE(rejected.last().first().toString(), "agent_image_history");
+        QCOMPARE(session.messages(), history);
+        QCOMPARE(session.draft(), "retain this draft");
+        QCOMPARE(record().value("engineCount").toInt(), 1);
     }
 };
 

@@ -143,6 +143,11 @@ ApplicationWindow {
         const text = textArea.text.trim()
         if (!text)
             return
+        if (!app.agentSettings.configured) {
+            settingsOpen = true
+            agentSettingsDialog.begin()
+            return
+        }
         app.agent.submit(text)
     }
 
@@ -239,6 +244,8 @@ ApplicationWindow {
     Shortcut { sequences: ["Meta+Alt+R", "Ctrl+Alt+R"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: app.applyPattern("rectangle", canvas.selectionGeometry) }
     Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: imageDialog.open() }
     Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: app.createText() }
+
+    AgentSettingsDialog { id: agentSettingsDialog; settings: app.agentSettings }
 
     Dialog {
         id: confirmationDialog
@@ -542,6 +549,7 @@ ApplicationWindow {
                 window.pendingHomePrompt = ""
                 window.secondaryPanel = "ai"
                 if (app.agent.configured) app.agent.submit(app.agent.draft)
+                else if (!app.agentSettings.configured) { window.settingsOpen = true; agentSettingsDialog.begin() }
             }
         }
         function onLocalExampleOpening() {
@@ -937,6 +945,12 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.margins: 12
                             spacing: 8
+                            ActionButton {
+                                visible: !app.agentSettings.configured
+                                text: "先设置 AI 模型"; iconName: "settings-2"; flat: true
+                                Layout.fillWidth: true
+                                onClicked: { window.settingsOpen = true; agentSettingsDialog.begin() }
+                            }
                             Rectangle {
                                 objectName: "agentPendingImage"
                                 visible: !!app.agent.imageAttachment.url
@@ -997,7 +1011,7 @@ ApplicationWindow {
                                 ActionButton {
                                     objectName: "agentAttachImage"
                                     text: "添加图片"; iconName: "image-plus"; iconOnly: true
-                                    enabled: window.editingEnabled && app.agent.state !== "running"
+                                    enabled: window.editingEnabled && app.agent.state !== "running" && app.agent.imageSupport
                                     hoverTip: "添加图片，填写要求后发送"
                                     onClicked: agentImageDialog.begin()
                                 }
@@ -1538,6 +1552,24 @@ ApplicationWindow {
                         contentItem: Item { StudioIcon { anchors.centerIn: parent; name: "x"; color: Theme.textMuted; width: 15; height: 15 } }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                     }
+                }
+                Button {
+                    id: modelSettingsEntry
+                    objectName: "agentSettingsEntry"
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    padding: 12
+                    Accessible.name: "AI 模型设置"
+                    contentItem: RowLayout {
+                        spacing: 12
+                        Text { text: "AI 模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13 }
+                        Item { Layout.fillWidth: true }
+                        Text { text: app.agentSettings.configured ? "已配置" : "未配置"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12 }
+                        StudioIcon { name: "chevron-right"; width: 16; height: 16; color: Theme.textMuted }
+                    }
+                    background: Rectangle { radius: 12; color: modelSettingsEntry.hovered ? Theme.surfaceHover : Theme.surfaceRaised }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    onClicked: agentSettingsDialog.begin()
                 }
                 Text { text: "语言"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 StudioComboBox {

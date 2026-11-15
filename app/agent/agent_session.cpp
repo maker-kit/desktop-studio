@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <utility>
 
 namespace cavo::agent {
 
@@ -25,8 +26,19 @@ QString makoCoreLibraryPath()
 
 } // namespace
 
-AgentSession::AgentSession(QObject *parent, QString taskDirectory) : QObject(parent)
+AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings *settings)
+    : QObject(parent), m_settings(settings ? settings : AgentSettings::instance())
 {
+    qRegisterMetaType<AgentConfiguration>();
+    connect(m_settings, &AgentSettings::changed, this, [this] {
+        emit configurationChanged();
+        if (!m_inFlight && m_configured) {
+            m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
+            m_statusLabel = configured() ? QStringLiteral("新配置将在下次发送时生效，会话历史保留")
+                                         : QStringLiteral("请在设置 → AI 模型中完成配置");
+            emit stateChanged();
+        }
+    });
     const auto libraryPath = makoCoreLibraryPath();
     m_configured = !libraryPath.isEmpty() && QFileInfo::exists(libraryPath);
     if (!m_configured)
@@ -187,8 +199,9 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory) : QObject(par
             emit stateChanged();
         }
     });
-    m_state = QStringLiteral("ready");
-    m_statusLabel = QStringLiteral("mako-core 已配置，首次发送时启动");
+    m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
+    m_statusLabel = configured() ? QStringLiteral("AI 模型已配置，首次发送时启动")
+                                 : QStringLiteral("请在设置 → AI 模型中填写 Base URL、模型 ID 和 API Key");
     m_workerThread.start();
 }
 
@@ -203,7 +216,7 @@ AgentSession::~AgentSession()
 QString AgentSession::state() const { return m_state; }
 QString AgentSession::statusLabel() const { return m_statusLabel; }
 QVariantList AgentSession::messages() const { return m_messages; }
-bool AgentSession::configured() const { return m_configured; }
+bool AgentSession::configured() const { return m_configured && m_settings->configured(); }
 
 void AgentSession::setDraft(const QString &text)
 {
@@ -226,10 +239,23 @@ bool AgentSession::submit(const QString &text)
         emit submissionRejected(QStringLiteral("agent_busy"), QStringLiteral("当前 AI 回合仍在运行"));
         return false;
     }
-    if (!m_configured) {
+    if (!configured()) {
         emit submissionRejected(QStringLiteral("agent_unavailable"),
                                 QStringLiteral("消息未发送：%1").arg(m_statusLabel));
         return false;
+    }
+    if (!m_imageBytes.isEmpty() && !imageSupport()) {
+        emit submissionRejected(QStringLiteral("agent_images_disabled"),
+                                QStringLiteral("当前模型未启用图片输入，请前往设置或移除图片"));
+        return false;
+    }
+    if (!imageSupport()) {
+        for (const auto &message : std::as_const(m_messages)) {
+            if (message.toMap().value(QStringLiteral("image")).toMap().isEmpty()) continue;
+            emit submissionRejected(QStringLiteral("agent_image_history"),
+                                    QStringLiteral("本工程对话历史含图片，请选择支持图像的模型并启用图像输入后继续"));
+            return false;
+        }
     }
     m_inFlight = true;
     m_submittedText = text;
@@ -239,7 +265,8 @@ bool AgentSession::submit(const QString &text)
     m_statusLabel = QStringLiteral("Cavo 正在思考并调用同一组宿主能力");
     emit attachmentChanged();
     emit stateChanged();
-    emit submitRequested(text, m_imageBytes, m_imageAttachment.value(QStringLiteral("mime")).toString());
+    emit submitRequested(text, m_imageBytes, m_imageAttachment.value(QStringLiteral("mime")).toString(),
+                          m_settings->configuration());
     return true;
 }
 

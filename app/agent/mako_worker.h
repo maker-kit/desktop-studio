@@ -4,6 +4,7 @@
 #include <QLibrary>
 #include <QObject>
 #include <QTimer>
+#include "app/agent/agent_settings.h"
 
 #include <mako_core.h>
 
@@ -17,6 +18,7 @@ public:
         QString libraryPath;
         QString taskDirectory;
         QJsonObject toolManifest;
+        AgentConfiguration model;
     };
 
     explicit MakoWorker(Config config, QObject *parent = nullptr);
@@ -24,7 +26,8 @@ public:
 
 public slots:
     void initializeRuntime();
-    void submit(const QString &text, const QByteArray &image = {}, const QString &mime = {});
+    void submit(const QString &text, const QByteArray &image = {}, const QString &mime = {},
+                const cavo::agent::AgentConfiguration &configuration = {});
     void completeTool(const QString &requestId, const QJsonObject &result);
     void cancel();
     void close();
@@ -41,7 +44,10 @@ private slots:
     void poll();
 
 private:
-    using EngineCreateFn = int32_t (*)(const uint8_t *, size_t, MakoEngine **);
+    using EngineCreateFn = int32_t (*)(const uint8_t *, size_t, const uint8_t *, size_t, MakoEngine **);
+    using EngineLoadFn = int32_t (*)(const uint8_t *, size_t, const uint8_t *, size_t,
+                                     const uint8_t *, size_t, MakoEngine **);
+    using ExportFn = int32_t (*)(MakoEngine *, uint64_t, uint8_t *, size_t, size_t *);
     using EngineDestroyFn = void (*)(MakoEngine *);
     using RunDestroyFn = void (*)(MakoRun *);
     using SubmitFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t, MakoRun **);
@@ -59,6 +65,10 @@ private:
     bool initialize();
     bool loadLibrary();
     bool createEngine();
+    bool applyConfiguration(const AgentConfiguration &configuration);
+    bool createCandidate(const AgentConfiguration &configuration, const QString &directory,
+                         const QByteArray &envelope, MakoEngine **candidate);
+    QJsonValue redact(const QJsonValue &value) const;
     QByteArray pollBytes(auto pollFunction, auto *handle, int32_t &code);
     QString lastError();
     void destroyRun();
@@ -71,7 +81,10 @@ private:
     MakoRun *m_run = nullptr;
     bool m_hasSubmitted = false;
     bool m_terminalSeen = false;
+    QList<QByteArray> m_secrets;
     EngineCreateFn m_engineCreate = nullptr;
+    EngineLoadFn m_engineLoad = nullptr;
+    ExportFn m_export = nullptr;
     EngineDestroyFn m_engineDestroy = nullptr;
     RunDestroyFn m_runDestroy = nullptr;
     SubmitFn m_submit = nullptr;

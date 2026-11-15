@@ -7,7 +7,7 @@
 #include <QMutex>
 #include <cstring>
 
-struct MakoEngine { QString taskdir; };
+struct MakoEngine { QString taskdir; QJsonObject config; QString key; QJsonArray history; };
 struct MakoRun { bool cancelled = false; };
 
 namespace {
@@ -15,6 +15,8 @@ QMutex mutex;
 QJsonObject record;
 bool rejectInput = false;
 bool finishRun = false;
+bool rejectLoad = false;
+QByteArray attemptedKey;
 
 int32_t copyBytes(const QByteArray &bytes, uint8_t *out, size_t capacity, size_t *length,
                   int32_t tooSmall, int32_t ok)
@@ -25,7 +27,7 @@ int32_t copyBytes(const QByteArray &bytes, uint8_t *out, size_t capacity, size_t
     return ok;
 }
 
-int32_t submit(const char *entry, const uint8_t *goal, size_t goalSize,
+int32_t submit(MakoEngine *engine, const char *entry, const uint8_t *goal, size_t goalSize,
                 const uint8_t *images, size_t imagesSize, MakoRun **out)
 {
     QMutexLocker lock(&mutex);
@@ -34,7 +36,14 @@ int32_t submit(const char *entry, const uint8_t *goal, size_t goalSize,
     record["images"] = QString::fromLatin1(QByteArray(reinterpret_cast<const char *>(images), imagesSize).toBase64());
     *out = nullptr;
     if (rejectInput) return MAKO_ERR_INVALID_ARG;
+    auto requests = record.value("requests").toArray();
+    requests.append(QJsonObject{{"config", engine->config}, {"key", engine->key},
+        {"history", engine->history}, {"goal", record.value("goal")}});
+    record["requests"] = requests;
+    engine->history.append(record.value("goal"));
     finishRun = false;
+    rejectLoad = false;
+    attemptedKey.clear();
     *out = new MakoRun;
     return MAKO_OK;
 }
@@ -52,6 +61,11 @@ Q_DECL_EXPORT void cavo_fixture_reject(bool reject)
 {
     QMutexLocker lock(&mutex);
     rejectInput = reject;
+}
+Q_DECL_EXPORT void cavo_fixture_reject_load(bool reject)
+{
+    QMutexLocker lock(&mutex);
+    rejectLoad = reject;
 }
 Q_DECL_EXPORT void cavo_fixture_finish()
 {
@@ -72,22 +86,52 @@ Q_DECL_EXPORT int32_t mako_engine_create(const uint8_t *config, size_t size, Mak
     auto configs = record.value("configs").toArray();
     configs.append(record.value("config"));
     record["configs"] = configs;
-    *out = new MakoEngine{record.value("config").toObject().value("taskdir").toString()};
+    *out = new MakoEngine{record.value("config").toObject().value("taskdir").toString(),
+                          record.value("config").toObject(), {}, {}};
     return MAKO_OK;
 }
+#ifndef CAVO_FIXTURE_NO_EXPLICIT
+Q_DECL_EXPORT int32_t mako_engine_create_with_api_key(const uint8_t *config, size_t size,
+    const uint8_t *key, size_t keySize, MakoEngine **out)
+{
+    const auto code = mako_engine_create(config, size, out);
+    QMutexLocker lock(&mutex);
+    attemptedKey = QByteArray(reinterpret_cast<const char *>(key), keySize);
+    (*out)->key = QString::fromUtf8(attemptedKey);
+    return code;
+}
+Q_DECL_EXPORT int32_t mako_export(MakoEngine *engine, uint64_t, uint8_t *out, size_t capacity, size_t *length)
+{
+    return copyBytes(QJsonDocument(QJsonObject{{"history", engine->history}}).toJson(),
+        out, capacity, length, MAKO_ERR_BUFFER_TOO_SMALL, MAKO_OK);
+}
+Q_DECL_EXPORT int32_t mako_load_with_api_key(const uint8_t *config, size_t configSize,
+    const uint8_t *envelope, size_t envelopeSize, const uint8_t *key, size_t keySize, MakoEngine **out)
+{
+    {
+        QMutexLocker lock(&mutex);
+        attemptedKey = QByteArray(reinterpret_cast<const char *>(key), keySize);
+        if (rejectLoad) { *out = nullptr; return MAKO_ERR_INVALID_ARG; }
+    }
+    const auto code = mako_engine_create_with_api_key(config, configSize, key, keySize, out);
+    (*out)->history = QJsonDocument::fromJson(QByteArray(reinterpret_cast<const char *>(envelope), envelopeSize))
+        .object().value("history").toArray();
+    return code;
+}
+#endif
 Q_DECL_EXPORT void mako_engine_destroy(MakoEngine *engine) { delete engine; }
 Q_DECL_EXPORT void mako_run_destroy(MakoRun *run) { delete run; }
-Q_DECL_EXPORT int32_t mako_submit(MakoEngine *, const uint8_t *goal, size_t size, MakoRun **out)
-{ return submit("submitText", goal, size, nullptr, 0, out); }
-Q_DECL_EXPORT int32_t mako_continue_task(MakoEngine *, const uint8_t *goal, size_t size, MakoRun **out)
-{ return submit("continueText", goal, size, nullptr, 0, out); }
+Q_DECL_EXPORT int32_t mako_submit(MakoEngine *engine, const uint8_t *goal, size_t size, MakoRun **out)
+{ return submit(engine, "submitText", goal, size, nullptr, 0, out); }
+Q_DECL_EXPORT int32_t mako_continue_task(MakoEngine *engine, const uint8_t *goal, size_t size, MakoRun **out)
+{ return submit(engine, "continueText", goal, size, nullptr, 0, out); }
 #ifndef CAVO_FIXTURE_NO_IMAGE
-Q_DECL_EXPORT int32_t mako_submit_input(MakoEngine *, const uint8_t *goal, size_t goalSize,
+Q_DECL_EXPORT int32_t mako_submit_input(MakoEngine *engine, const uint8_t *goal, size_t goalSize,
                                         const uint8_t *images, size_t imagesSize, MakoRun **out)
-{ return submit("submitImage", goal, goalSize, images, imagesSize, out); }
-Q_DECL_EXPORT int32_t mako_continue_task_input(MakoEngine *, const uint8_t *goal, size_t goalSize,
+{ return submit(engine, "submitImage", goal, goalSize, images, imagesSize, out); }
+Q_DECL_EXPORT int32_t mako_continue_task_input(MakoEngine *engine, const uint8_t *goal, size_t goalSize,
                                                const uint8_t *images, size_t imagesSize, MakoRun **out)
-{ return submit("continueImage", goal, goalSize, images, imagesSize, out); }
+{ return submit(engine, "continueImage", goal, goalSize, images, imagesSize, out); }
 #endif
 Q_DECL_EXPORT int32_t mako_register_host_tools(MakoEngine *, const uint8_t *, size_t) { return MAKO_OK; }
 Q_DECL_EXPORT int32_t mako_poll_host_tool(MakoEngine *, uint8_t *, size_t, size_t *) { return MAKO_POLL_EMPTY; }
@@ -117,5 +161,5 @@ Q_DECL_EXPORT int32_t mako_poll_event(MakoRun *run, uint8_t *out, size_t capacit
                      MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);
 }
 Q_DECL_EXPORT int32_t mako_last_error(uint8_t *out, size_t capacity, size_t *length)
-{ return copyBytes("fixture rejected input", out, capacity, length, MAKO_ERR_BUFFER_TOO_SMALL, MAKO_OK); }
+{ return copyBytes("fixture rejected input " + attemptedKey, out, capacity, length, MAKO_ERR_BUFFER_TOO_SMALL, MAKO_OK); }
 }

@@ -141,6 +141,8 @@ set(CAVO_APP_SOURCES
     app/device/iot_app_worker.cpp
     app/device/iot_app_worker.h
     app/agent/agent_session.cpp
+    app/agent/agent_settings.cpp
+    app/agent/agent_settings.h
     app/agent/agent_images.cpp
     app/agent/agent_session.h
     app/agent/mako_worker.cpp
@@ -158,6 +160,7 @@ qt_add_qml_module(cavo-studio
     QML_FILES
         app/shell/qml/Main.qml
         app/shell/qml/ProjectTabs.qml
+        app/shell/qml/AgentSettingsDialog.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml
         app/shell/qml/ProjectCoverRenderer.qml
@@ -197,6 +200,8 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/lock-keyhole.svg
         app/shell/assets/icons/align-center-horizontal.svg
         app/shell/assets/icons/chevron-down.svg
+        app/shell/assets/icons/chevron-right.svg
+        app/shell/assets/icons/eye.svg
         app/shell/assets/icons/file-pen-line.svg
         app/shell/assets/icons/folder-open.svg
         app/shell/assets/icons/house.svg

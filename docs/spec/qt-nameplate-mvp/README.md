@@ -132,6 +132,12 @@ mako-core 是 brain，不内置 CAD/CAM、社区或 IoT 实现。maker-desktop �
 
 mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由 mako-core 规格冻结；在该契约落地前，maker-desktop 只实现端口与 fake contract test，不自造第二套工具协议。
 
+2026-11-15 模型设置：设置 → AI 模型按当前原型提供一个 OpenAI 兼容网关的 Base URL、模型 ID、API Key 显隐/编辑和图像输入能力选项。用户明确授权将 Key 与配置保存到 Maker 自己的 `QStandardPaths::AppConfigLocation/agent.json`，此授权覆盖工程准则的默认不落盘要求；不读写独立 Mako 应用的配置。正式界面显示实际绝对路径。JSON 使用 `schema_version=1`、`base_url`、`model`、`api_key`、`image_support`；macOS 应用配置目录权限为 0700，文件为 0600，`QSaveFile` 禁用直接写回退并原子替换。保存失败保留持久化旧文件、内存旧配置及界面输入，重新打开/重启可读取和编辑已保存的 Key。公网 Base URL 必须 HTTPS；本机/内网调试可用 HTTP，不接受 URL 账号、查询参数或片段。此配置不进入工程/归档/社区/TaskMemo、日志或普通诊断。
+
+保存不创建引擎、不发模型请求；发送时冻结一份配置，正在运行的回合沿用旧值，下次发送使用新值。Core JSON 只包含非敏感模型/能力选项，Key 经 `mako_engine_create_with_api_key` / `mako_load_with_api_key` 的独立字节参数传入，不读/写进程凭证环境；旧运行库缺少接口时提示升级。图像能力默认关闭、由用户声明，界面更换模型 ID 后回到仅文字并提示重新确认；带历史图片的会话仍受 Core 对目标模型图像能力的验证，不能通过丢弃历史来迁就仅文字模型。
+
+已存在的工程会话切换配置时，在原引擎空闲后完整 `mako_export(MAKO_EXPORT_ALL)`，载入该工程独立的新任务目录，注册相同宿主工具，成功后才替换旧句柄。原引擎在导出、载入或注册失败时保留，输入和界面消息不清空；完整导出超过 256 MiB 时明确拒绝本次切换，不截断历史。各工程的消息、草稿、任务目录与显式凭证仍独立，持久化只作用于应用模型设置，不增加跨重启恢复工程聊天的产品承诺。导出/载入沿用 Core ABI，未增加依赖或更改 Qt 分发方式。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

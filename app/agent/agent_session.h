@@ -7,6 +7,7 @@
 #include <QVariantList>
 #include <QUrl>
 #include <memory>
+#include "app/agent/agent_settings.h"
 
 class QTemporaryDir;
 
@@ -19,19 +20,21 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString statusLabel READ statusLabel NOTIFY stateChanged)
     Q_PROPERTY(QVariantList messages READ messages NOTIFY messagesChanged)
-    Q_PROPERTY(bool configured READ configured CONSTANT)
+    Q_PROPERTY(bool configured READ configured NOTIFY configurationChanged)
+    Q_PROPERTY(bool imageSupport READ imageSupport NOTIFY configurationChanged)
     Q_PROPERTY(QVariantMap imageAttachment READ imageAttachment NOTIFY attachmentChanged)
     Q_PROPERTY(quint64 inputRevision READ inputRevision NOTIFY attachmentChanged)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
 
 public:
-    explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {});
+    explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {}, AgentSettings *settings = nullptr);
     ~AgentSession() override;
 
     [[nodiscard]] QString state() const;
     [[nodiscard]] QString statusLabel() const;
     [[nodiscard]] QVariantList messages() const;
     [[nodiscard]] bool configured() const;
+    bool imageSupport() const { return m_settings->imageSupport(); }
 
     [[nodiscard]] QVariantMap imageAttachment() const;
     [[nodiscard]] quint64 inputRevision() const;
@@ -47,6 +50,7 @@ public:
 
 signals:
     void stateChanged();
+    void configurationChanged();
     void messagesChanged();
     void attachmentChanged();
     void draftChanged();
@@ -54,7 +58,8 @@ signals:
     void submissionRejected(const QString &code, const QString &message);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
 
-    void submitRequested(const QString &text, const QByteArray &image, const QString &mime);
+    void submitRequested(const QString &text, const QByteArray &image, const QString &mime,
+                          const cavo::agent::AgentConfiguration &configuration);
     void cancelRequested();
     void closeRequested();
     void toolCompletionRequested(const QString &requestId, const QJsonObject &result);
@@ -65,6 +70,7 @@ private:
     QVariantList m_messages;
     QThread m_workerThread;
     MakoWorker *m_worker = nullptr;
+    AgentSettings *m_settings;
     bool m_configured = false;
     bool m_inFlight = false;
     QVariantMap m_imageAttachment;
