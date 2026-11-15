@@ -17,7 +17,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 </style></head><body>
 <div id="cavo-preview">
 <header class="preview-toolbar" aria-label="产品外部预览工具">
-<strong>Maker Desktop · V2</strong><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><button type="button" id="preview-loading">加载反馈 · V 呼吸</button><output id="preview-scale" aria-live="polite"></output>
+<strong>Maker Desktop · V2</strong><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><button type="button" id="preview-loading">加载反馈 · V 呼吸</button><label class="preview-model-failure"><input type="checkbox" id="preview-model-failure">模拟 AI 配置保存失败</label><output id="preview-scale" aria-live="polite"></output>
 </header>
 <main class="preview-stage" aria-label="按所选屏幕比例预览"><div class="preview-fit"><iframe id="cavo-product-frame" title="Maker Desktop 可点击原型"></iframe></div></main>
 </div>
@@ -625,6 +625,52 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     @keyframes cavo-brand-breathe{0%,100%{transform:scale(.88);color:color-mix(in srgb,var(--cv-blue) 60%,#fff);opacity:.30}50%{transform:scale(1.06);color:var(--cv-blue);opacity:1}}
     @media(prefers-reduced-motion:reduce){#cavo-design .cavo-brand-v{animation:none!important;transform:none!important;opacity:1!important;color:var(--cv-blue)!important}}
     @media(prefers-reduced-transparency:reduce){#cavo-design{--cavo-glass:var(--cv-panel)}#cavo-design :is(.cavo-brand-state,.cavo-feedback-preview){background:var(--cv-panel);backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* Model settings follow each platform's existing settings surface. */
+#cavo-design { --model-ink:var(--cv-ink); --model-muted:var(--cv-muted); --model-panel:var(--cv-panel); --model-surface:var(--cv-soft); --model-accent:var(--cv-blue); --model-tint:var(--cv-blue-soft); }
+#cavo-design .cavo-model-entry { width:100%; display:flex; align-items:center; justify-content:flex-start; gap:12px; padding:12px; min-height:48px; border:0; border-radius:12px; background:var(--model-surface); text-align:left; }
+#cavo-design .cavo-model-entry small { margin-left:auto; color:var(--model-muted); font-size:12px; }
+#cavo-design .cavo-model-entry svg { width:16px; height:16px; }
+#cavo-design .cavo-model-appearance-title { margin-top:28px; }
+#cavo-design :is(.cavo-model-dialog,.cavo-model-page) { flex-direction:column; min-height:0; padding:0; border:0; background:var(--model-panel); color:var(--model-ink); overflow:hidden; }
+#cavo-design .cavo-model-dialog { width:560px; max-width:calc(100% - 48px); max-height:calc(100% - 48px); margin:auto; border-radius:22px; box-shadow:0 16px 64px #0002; }
+#cavo-design .cavo-model-dialog[open],#cavo-design .cavo-model-page { display:flex; }
+#cavo-design .cavo-model-dialog::backdrop { background:color-mix(in srgb,var(--model-panel) 36%,transparent); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+#cavo-design .cavo-model-head { display:flex; align-items:center; flex-shrink:0; gap:14px; padding:24px 28px 16px; }
+#cavo-design .cavo-model-head h2 { margin:0; font-size:22px; font-weight:600; line-height:1.3; }
+#cavo-design .cavo-model-head p { margin:4px 0 0; color:var(--model-muted); font-size:12px; }
+#cavo-design .cavo-model-close { width:44px; min-width:44px; height:44px; padding:10px; border:0; border-radius:12px; background:var(--model-surface); }
+#cavo-design .cavo-model-close svg { width:22px; height:22px; }
+#cavo-design .cavo-model-badge { margin-left:auto; border-radius:10px; padding:7px 10px; background:var(--model-tint); color:var(--model-accent); font-size:12px; white-space:nowrap; }
+#cavo-design #cavo-model-form { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+#cavo-design .cavo-model-body { display:grid; align-content:start; gap:20px; padding:8px 28px 24px; overflow:auto; overscroll-behavior:contain; min-height:0; }
+#cavo-design .cavo-model-note { margin:0; padding:12px 14px; border-radius:12px; background:var(--model-tint); color:var(--model-muted); font-size:12px; line-height:1.7; }
+#cavo-design .cavo-model-field { display:grid; gap:8px; min-width:0; }
+#cavo-design .cavo-model-field label { font-size:13px; font-weight:500; }
+#cavo-design .cavo-model-field input,#cavo-design .cavo-model-field select { box-sizing:border-box; width:100%; min-width:0; min-height:48px; border:0; border-radius:12px; padding:12px 14px; font:inherit; font-size:16px; line-height:1.5; color:var(--model-ink); background:var(--model-surface); }
+#cavo-design .cavo-model-field :is(input,select):focus-visible { outline:2px solid var(--model-accent); outline-offset:2px; }
+#cavo-design .cavo-model-key-wrap { position:relative; }
+#cavo-design .cavo-model-key-wrap input { padding-right:60px; }
+#cavo-design #cavo-model-key-toggle { position:absolute; top:2px; right:4px; width:44px; height:44px; padding:11px; border:0; border-radius:10px; color:var(--model-muted); }
+#cavo-design #cavo-model-key-toggle svg { width:22px; height:22px; }
+#cavo-design #cavo-model-key-toggle[aria-pressed=true] { background:var(--model-tint); color:var(--model-accent); }
+#cavo-design .cavo-model-hint { margin:0; color:var(--model-muted); font-size:12px; line-height:1.7; }
+#cavo-design .cavo-model-error { margin:0; font-size:12px; line-height:1.7; color:light-dark(#b33c4c,#ff9ca6); }
+#cavo-design .cavo-model-location { display:grid; gap:8px; padding:16px; border-radius:14px; background:var(--model-surface); }
+#cavo-design .cavo-model-location span { font-size:12px; color:var(--model-muted); }
+#cavo-design .cavo-model-location code { font-size:12px; overflow-wrap:anywhere; }
+#cavo-design .cavo-model-location p { margin:0; color:var(--model-muted); font-size:12px; line-height:1.7; }
+#cavo-design .cavo-model-footer { display:flex; align-items:center; flex-shrink:0; gap:16px; justify-content:space-between; padding:18px 28px max(20px,env(safe-area-inset-bottom)); background:var(--model-panel); }
+#cavo-design .cavo-model-footer p { margin:0; max-width:58%; color:var(--model-muted); font-size:12px; line-height:1.6; }
+#cavo-design .cavo-model-footer>div { display:flex; gap:10px; }
+#cavo-design .cavo-model-footer button { min-height:48px; min-width:72px; padding:12px 18px; border:0; border-radius:12px; }
+#cavo-design .cavo-model-save { background:var(--cv-button,var(--model-accent)); color:var(--cv-button-ink,#fff); }
+#cavo-design .cavo-model-nudge { display:grid; gap:8px; padding:16px; border-radius:14px; margin:12px 0; background:var(--model-tint); font-size:13px; line-height:1.6; }
+#cavo-design .cavo-model-nudge p { margin:0; color:var(--model-muted); font-size:12px; }
+#cavo-design .cavo-model-nudge button { justify-self:start; padding:8px 12px; min-height:44px; color:var(--model-accent); }
+@media(prefers-reduced-transparency:reduce) { #cavo-design .cavo-model-dialog::backdrop { background:var(--model-panel); backdrop-filter:none; -webkit-backdrop-filter:none; } }
+#cavo-design .cavo-model-head .cavo-model-close { order:3; margin-left:4px; }
+#cavo-design .cavo-model-field input,#cavo-design .cavo-model-field select { font-size:14px; min-height:44px; }
   </style>
   <div class="cv-app">
     <header class="cv-head">
@@ -696,7 +742,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
           <section class="cv-profile-popover" id="cv-profile" aria-label="我的" hidden><div class="cv-profile-avatar"><i data-lucide="user-round" aria-hidden="true"></i></div><strong>未登录</strong><p>登录后管理你的 Cavo 账户。<br>当前为本地设计原型。</p><button type="button" data-action="profile-login">登录 / 注册</button></section>
           <button class="cursor-interaction" data-action="palette" aria-label="设置" aria-keyshortcuts="Meta+," data-rail-hint="设置   ⌘," aria-expanded="false" aria-controls="cv-palette"><i data-lucide="settings-2" aria-hidden="true"></i></button>
           <div class="cv-palette" id="cv-palette" aria-label="设置二级菜单" hidden>
-            <div class="cv-settings-heading">设置</div>
+            <div class="cv-settings-heading">设置</div><button type="button" class="cavo-model-entry" data-cavo-model="open"><span>AI 模型</span><small data-cavo-model-summary>未配置</small><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
             <label class="cv-settings-label" for="cv-language">语言</label><select id="cv-language" aria-label="界面语言"><option value="zh">简体中文</option><option value="en">English</option></select>
             <div class="cv-settings-label">外观</div><div class="cv-theme-choice"><button class="cursor-interaction" data-theme="light" aria-pressed="true"><i data-lucide="sun" aria-hidden="true"></i>浅色</button><button class="cursor-interaction" data-theme="dark" aria-pressed="false"><i data-lucide="moon" aria-hidden="true"></i>深色</button></div>
             <div class="cv-palette-title"><span id="cv-palette-mode">浅色主题色</span> · <span id="cv-palette-current">赤霞珠红</span></div>
@@ -960,7 +1006,23 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       </section>
     </div>
     <div class="cv-confirm-overlay" id="cv-confirm-overlay" hidden><section class="cv-device-dialog" role="alertdialog" aria-modal="true" aria-labelledby="cv-confirm-title" aria-describedby="cv-confirm-description"><h2 id="cv-confirm-title">确认操作</h2><p id="cv-confirm-description"></p><div class="cv-confirm-actions"><button class="cursor-interaction" id="cv-confirm-cancel">取消</button><button class="cursor-interaction cv-confirm-destructive" id="cv-confirm-accept">删除</button></div></section></div>
-    <dialog class="cv-auth-dialog" id="cv-auth-dialog" aria-labelledby="cv-auth-title" aria-describedby="cv-auth-status">
+
+    <dialog id="cavo-model-settings" class="cavo-model-dialog" aria-labelledby="cavo-model-title">
+      <header class="cavo-model-head"><button type="button" class="cavo-model-close" data-cavo-model="close" aria-label="返回设置"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button><div><h2 id="cavo-model-title">AI 模型</h2><p>OpenAI 兼容网关</p></div><span class="cavo-model-badge" data-cavo-model-summary>未配置</span></header>
+      <form id="cavo-model-form" novalidate>
+        <div class="cavo-model-body">
+          <p class="cavo-model-note">原型体验 · 请使用示例值，不输入真实凭证。刷新可恢复演示设置，未写入系统配置文件。</p>
+          <div class="cavo-model-field"><label for="cavo-model-url">Base URL</label><input id="cavo-model-url" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://gateway.example/v1" aria-describedby="cavo-model-url-error"><p class="cavo-model-error" id="cavo-model-url-error" hidden></p></div>
+          <div class="cavo-model-field"><label for="cavo-model-id">模型 ID</label><input id="cavo-model-id" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="demo-text-model" aria-describedby="cavo-model-id-error"><p class="cavo-model-error" id="cavo-model-id-error" hidden></p></div>
+          <div class="cavo-model-field"><label for="cavo-model-key">API Key</label><div class="cavo-model-key-wrap"><input id="cavo-model-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="demo-only-not-a-key" aria-describedby="cavo-model-key-error"><button type="button" id="cavo-model-key-toggle" aria-label="显示 API Key" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div><p class="cavo-model-error" id="cavo-model-key-error" hidden></p><p class="cavo-model-hint">此原型只接受 demo- 开头的示例 Key。</p></div>
+          <div class="cavo-model-field"><label for="cavo-model-capability">图像输入</label><select id="cavo-model-capability" aria-describedby="cavo-model-capability-hint"><option value="text">仅文字</option><option value="image">文字与图像</option></select><p class="cavo-model-hint" id="cavo-model-capability-hint">按当前模型的文档设置，更换模型后重新确认。</p></div>
+          <div class="cavo-model-location"><span>本机配置位置 · 示意</span><code>用户配置目录 / Maker / agent.json</code><p>由此应用独立保存，不随作品导出。正式应用显示实际位置。</p></div>
+          <p class="cavo-model-hint">保存不发送模型请求。下次发送使用新配置，已有对话保留；正在运行的回合继续使用原配置。</p>
+        </div>
+        <footer class="cavo-model-footer"><p id="cavo-model-status" role="status" aria-live="polite">尚未保存</p><div><button type="button" data-cavo-model="close">取消</button><button type="submit" class="cavo-model-save">保存</button></div></footer>
+      </form>
+    </dialog>
+<dialog class="cv-auth-dialog" id="cv-auth-dialog" aria-labelledby="cv-auth-title" aria-describedby="cv-auth-status">
       <header class="cv-auth-head"><h2 id="cv-auth-title">登录 Cavo</h2><button type="button" id="cv-auth-close" aria-label="关闭登录弹窗"><i data-lucide="x" aria-hidden="true"></i></button></header>
       <form class="cv-auth-form" id="cv-auth-form" method="dialog">
         <label for="cv-auth-account">账号<input id="cv-auth-account" name="account" placeholder="输入账号" autocomplete="off" required autofocus></label>
@@ -1369,7 +1431,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       }
       function seedAssistant(user,result){assistantSession(assistantScope()).messages.push({user,result});syncAssistant();}
       function sendAssistant(){
-        const input=$('#cv-prompt'),prompt=input.value.trim();if(!prompt)return;
+        const input=$('#cv-prompt'),prompt=input.value.trim();if(!prompt)return;if(!root.cavoModelSettings.ensure($('.cv-chat-history')))return;
         const session=assistantSession(assistantScope());let result;
         if(state.view!=='studio'){result='可以先从作品用途、材料和想表达的内容聊起。打开一个项目后，我会在那份项目自己的会话里继续。（本地交互示意，未调用模型）';}
         else if(npActive()){npAI();result=$('#cv-ai-result').textContent;}
@@ -2174,6 +2236,55 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 -->
+
+<script>
+(() => {
+ const root=document.getElementById('cavo-design'),$=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
+ const panel=$('#cavo-model-settings'),form=$('#cavo-model-form'),status=$('#cavo-model-status'),key=$('#cavo-model-key');
+ const storageKey='cavo-maker-desktop-model-demo-v1',demoKey=/^demo-[A-Za-z0-9_-]{1,64}$/;
+ const sample={baseURL:'https://gateway.example/v1',model:'demo-text-model',key:'demo-only-not-a-key',image:false};
+ let saved=null,returnFocus=null,returnTab=null,profileState=null,active=false;
+ function validURL(value){try{const u=new URL(value),h=u.hostname;const local=h==='localhost'||h==='127.0.0.1'||h==='[::1]'||/^10\./.test(h)||/^192\.168\./.test(h)||/^172\.(1[6-9]|2\d|3[01])\./.test(h);return !u.username&&!u.password&&!u.search&&!u.hash&&(u.protocol==='https:'||u.protocol==='http:'&&local);}catch{return false;}}
+ function validModel(value){return /^[^\s]{1,128}$/.test(value);}
+ try{const value=JSON.parse(localStorage.getItem(storageKey));if(value&&validURL(value.baseURL)&&validModel(value.model)&&demoKey.test(value.key)&&typeof value.image==='boolean')saved=value;}catch{}
+ function summary(){
+  $$('[data-cavo-model-summary]').forEach(e=>e.textContent=saved?'已保存':'未配置');
+  $$('[data-action=attach]').forEach(button=>{button.disabled=!saved?.image;button.setAttribute('aria-label',saved?.image?'图片输入 · 本地原型':'当前模型未启用图像输入');});
+  if(saved)$$('.cavo-model-nudge').forEach(e=>e.hidden=true);
+ }
+ function visibility(show){key.type=show?'text':'password';$('#cavo-model-key-toggle').setAttribute('aria-pressed',String(show));$('#cavo-model-key-toggle').setAttribute('aria-label',show?'隐藏 API Key':'显示 API Key');}
+ function clearErrors(){['url','id','key'].forEach(name=>{const input=$('#cavo-model-'+name),error=$('#cavo-model-'+name+'-error');input.removeAttribute('aria-invalid');error.hidden=true;error.textContent='';});}
+ function populate(){const value=saved||sample;$('#cavo-model-url').value=value.baseURL;$('#cavo-model-id').value=value.model;key.value=value.key;$('#cavo-model-capability').value=value.image?'image':'text';$('#cavo-model-capability-hint').textContent='按当前模型的文档设置，更换模型后重新确认。';visibility(false);clearErrors();status.textContent=saved?'已保存 · 下次发送生效':'尚未保存';}
+ function open(){
+  if(active)return;returnFocus=document.activeElement;populate();
+  if('desktop'==='tablet'){
+   returnTab=$('[data-global-tab][aria-pressed=true]')?.dataset.globalTab||'profile';
+   profileState={home:$('#mx-profile-home').hidden,settings:$('#ct-appearance-settings').hidden};
+   $('[data-global-tab=profile]').click();$('#mx-profile-home').hidden=true;$('#ct-appearance-settings').hidden=true;panel.hidden=false;
+  }else panel.showModal();
+  active=true;summary();panel.querySelector('[data-cavo-model=close]').focus({preventScroll:true});
+ }
+ function leave(){active=false;visibility(false);populate();if('desktop'==='tablet'){panel.hidden=true;$('#mx-profile-home').hidden=profileState?.home??false;$('#ct-appearance-settings').hidden=profileState?.settings??true;}}
+ function close(){if(!active)return;if('desktop'==='tablet'){leave();if(returnTab!=='profile')$('[data-global-tab='+returnTab+']')?.click();returnFocus?.focus({preventScroll:true});}else panel.close();}
+ if('desktop'!=='tablet'){panel.addEventListener('keydown',event=>event.stopPropagation());panel.addEventListener('close',()=>{leave();if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});});}
+ else root.addEventListener('click',event=>{const tab=event.target.closest('[data-global-tab]');if(active&&tab&&tab.dataset.globalTab!=='profile')leave();},{capture:true});
+ root.addEventListener('click',event=>{const action=event.target.closest('[data-cavo-model]')?.dataset.cavoModel;if(action==='open')open();else if(action==='close')close();});
+ $('#cavo-model-key-toggle').addEventListener('click',()=>visibility(key.type==='password'));
+ form.addEventListener('input',event=>{status.textContent='有未保存的修改';const target=event.target;if(target.id==='cavo-model-id'){$('#cavo-model-capability').value='text';$('#cavo-model-capability-hint').textContent='模型已改变，请重新确认图像输入能力。';}const error=$('#'+target.id+'-error');if(error){error.hidden=true;target.removeAttribute('aria-invalid');}});
+ function error(name,message){const input=$('#cavo-model-'+name),hint=$('#cavo-model-'+name+'-error');input.setAttribute('aria-invalid','true');hint.textContent=message;hint.hidden=false;}
+ form.addEventListener('submit',event=>{
+  event.preventDefault();clearErrors();const next={baseURL:$('#cavo-model-url').value.trim(),model:$('#cavo-model-id').value.trim(),key:key.value.trim(),image:$('#cavo-model-capability').value==='image'};
+  if(!validURL(next.baseURL))error('url','填写有效的 HTTPS Base URL；本机或内网调试可用 HTTP，地址不含账号、查询参数或片段。');
+  if(!validModel(next.model))error('id','填写模型 ID，最多 128 个字符，不包含空格。');
+  if(!demoKey.test(next.key))error('key','本原型只接受 demo- 开头的示例 Key，请勿保存真实凭证。');
+  const invalid=form.querySelector('[aria-invalid=true]');if(invalid){status.textContent='请检查标出的字段，输入已保留。';invalid.focus();return;}
+  try{if(root.dataset.modelWriteFailure==='true')throw Error('demo-write-failure');localStorage.setItem(storageKey,JSON.stringify(next));saved=next;summary();visibility(false);status.textContent='已保存 · 下次发送生效';}
+  catch{status.textContent='未能保存，请重试。输入已保留，原配置未改变。';}
+ });
+ root.cavoModelSettings={open,ensure(log){if(saved)return true;let notice=log.querySelector('.cavo-model-nudge');if(!notice){notice=document.createElement('section');notice.className='cavo-model-nudge';notice.setAttribute('role','status');const title=document.createElement('strong');title.textContent='先设置 AI 模型';const copy=document.createElement('p');copy.textContent='填写网关、模型 ID 和 Key 后继续，当前消息已保留。';const button=document.createElement('button');button.type='button';button.dataset.cavoModel='open';button.textContent='前往设置';notice.append(title,copy,button);log.append(notice);}notice.hidden=false;log.scrollTop=log.scrollHeight;return false;}};
+ summary();
+})();
+</script>
 </template>
 <script>
 (()=>{
@@ -2194,6 +2305,8 @@ SOFTWARE.
     if(rotate){rotate.textContent=portrait?'切为横屏':'切为竖屏';rotate.setAttribute('aria-pressed',String(portrait));}
   }
   document.getElementById('preview-loading').addEventListener('click',()=>frame.contentDocument.querySelector('#cavo-design')?.cavoFeedback?.preview());
+
+  document.getElementById('preview-model-failure').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.modelWriteFailure=String(event.target.checked);});
   sizes.addEventListener('change',layout);
   if(rotate)rotate.addEventListener('click',()=>{
     portrait=!portrait;layout();
