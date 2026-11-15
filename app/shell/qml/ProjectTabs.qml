@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import Cavo.Studio
 
 ListView {
@@ -20,31 +19,53 @@ ListView {
         required property int index
         readonly property bool selected: tabs.controller.activeContextId === modelData.id
         objectName: "projectTab_" + modelData.id
-        width: Math.min(210, Math.max(104, label.implicitWidth + 68))
+        width: Math.min(210, Math.max(104, label.implicitWidth + 70 + (modelData.dirty ? 12 : 0)))
         height: 44
         activeFocusOnTab: true
         color: selected ? Theme.surfaceRaised : hover.hovered ? Theme.surfaceHover : "transparent"
-        RowLayout {
+        Item {
             anchors.fill: parent
-            anchors.leftMargin: 10; anchors.rightMargin: 6
-            spacing: 7
-            StudioIcon { name: "file-pen-line"; color: Theme.textMuted; Layout.preferredWidth: 14; Layout.preferredHeight: 14 }
+            anchors.bottomMargin: 2
+            StudioIcon {
+                name: "file-pen-line"
+                color: Theme.textMuted
+                width: 14; height: 14
+                anchors.left: parent.left
+                anchors.leftMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+            }
             Text {
                 id: label
                 objectName: "projectTabTitle"
-                Layout.fillWidth: true
+                // Keep the title centered independently of the close button and dirty mark.
+                anchors.centerIn: parent
+                anchors.alignWhenCentered: false
+                width: Math.min(implicitWidth, Math.max(0, parent.width - 70 - (tab.modelData.dirty ? 12 : 0)))
+                height: parent.height
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
                 text: tab.modelData.title
                 textFormat: Text.PlainText
                 color: tab.selected ? Theme.text : Theme.textMuted
                 font.family: Theme.fontFamily; font.pixelSize: 11
                 elide: Text.ElideRight
             }
-            Rectangle { visible: tab.modelData.dirty; Layout.preferredWidth: 5; Layout.preferredHeight: 5; radius: 2.5; color: Theme.textMuted }
+            Rectangle {
+                visible: tab.modelData.dirty
+                anchors.left: label.right
+                anchors.leftMargin: 7
+                anchors.verticalCenter: parent.verticalCenter
+                width: 4; height: 4; radius: 2
+                color: Theme.textMuted
+            }
             ActionButton {
                 objectName: "projectTabClose_" + tab.modelData.id
                 text: "关闭「" + tab.modelData.title + "」"
                 iconName: "x"; iconOnly: true; iconSize: 14
                 implicitWidth: 22; implicitHeight: 22
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
                 opacity: hover.hovered || tab.activeFocus || activeFocus || hovered || !Qt.styleHints.useHoverEffects ? 1 : 0
                 onClicked: tabs.controller.requestCloseProject(tab.modelData.id)
             }
