@@ -89,7 +89,8 @@ bool AppController::executeProjectSwitch()
         accepted = candidate->project.openProject(arguments.value("path").toString());
     } else if (kind == QStringLiteral("import")) importProjectArchiveNow(arguments.value("url").toUrl());
     else if (kind == QStringLiteral("example")) openLocalExampleNow(arguments.value("id").toString());
-    else if (kind == QStringLiteral("community")) openSelectedCommunityWorkNow();
+    else if (kind == QStringLiteral("community"))
+        openSelectedCommunityWorkNow(arguments.value("artifact").toMap(), arguments.value("parent").toString());
     if (!accepted || (!candidate->project.busy() && !workflowBusy())) {
         discardOpening(candidate);
         emit projectSwitchCancelled();
@@ -133,9 +134,14 @@ void AppController::openLocalExample(const QString &workId)
     requestProjectSwitch(QStringLiteral("example"), {{"id", workId}});
 }
 
-void AppController::openSelectedCommunityWork()
+void AppController::openSelectedCommunityWork(const QString &parentDirectory)
 {
-    requestProjectSwitch(QStringLiteral("community"), {});
+    const auto artifact = m_community.workDetailImportArtifact();
+    if (artifact.isEmpty()) {
+        showToast(QStringLiteral("所选社区作品没有可用的工程归档或模型"));
+        return;
+    }
+    requestProjectSwitch(QStringLiteral("community"), {{"parent", parentDirectory}, {"artifact", artifact}});
 }
 
 } // namespace cavo::shell

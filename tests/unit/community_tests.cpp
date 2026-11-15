@@ -181,6 +181,7 @@ private slots:
     void missingInvalidAndCorruptCovers();
     void lateCoverDoesNotRestoreOldList();
     void projectOpenability();
+    void modelOpenability();
     void jpegAndDescriptorIsolation();
     void paginationAccumulates();
     void paginationMustProgress();
@@ -308,6 +309,41 @@ void CommunityTests::projectOpenability()
     project.insert("sha256", "bad-digest");
     get("invalid", {project});
     QVERIFY(!service.workDetailOpenable());
+}
+
+void CommunityTests::modelOpenability()
+{
+    CommunityServer server;
+    auto model = server.cover("GLB bytes", "model/gltf-binary");
+    model.insert("kind", "model");
+    const auto thumbnail = server.cover(png());
+    cavo::community::CommunityService service;
+    service.setEndpoint(server.url("/mcp"));
+    int serial = 0;
+    auto get = [&](QVariantList artifacts, QString support = "asset") {
+        const auto id = QString::number(++serial);
+        server.detail = CommunityServer::work(id, artifacts);
+        server.detail.insert("support", support);
+        service.getWork(id);
+        QTRY_COMPARE(service.workDetail().value("work_id").toString(), id);
+    };
+    get({model, thumbnail});
+    QVERIFY(service.workDetailOpenable());
+    QCOMPARE(service.workDetailImportArtifact(), model);
+    get({model}); QVERIFY(!service.workDetailOpenable());
+    get({model, model, thumbnail}); QVERIFY(!service.workDetailOpenable());
+    get({model, thumbnail}, "inspiration"); QVERIFY(!service.workDetailOpenable());
+    model.insert("format_version", 4);
+    get({model, thumbnail}); QVERIFY(!service.workDetailOpenable());
+    model.remove("format_version");
+    model.insert("size_bytes", 10.5);
+    get({model, thumbnail}); QVERIFY(!service.workDetailOpenable());
+    model.insert("size_bytes", "10");
+    get({model, thumbnail}); QVERIFY(!service.workDetailOpenable());
+    model.insert("size_bytes", 256LL * 1024 * 1024 + 1);
+    get({model, thumbnail}); QVERIFY(!service.workDetailOpenable());
+    model.insert("size_bytes", 10); model.insert("url", "https://example.invalid/model.glb");
+    get({model, thumbnail}); QVERIFY(!service.workDetailOpenable());
 }
 
 void CommunityTests::jpegAndDescriptorIsolation()

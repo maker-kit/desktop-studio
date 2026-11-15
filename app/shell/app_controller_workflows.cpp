@@ -1,10 +1,15 @@
 #include "app/shell/app_controller.h"
 #include <QFile>
+#include <QJsonArray>
 #include <QTimer>
 
 namespace cavo::shell {
 void AppController::bindProjectWorkflows(ProjectContext *ctx)
 {
+    connect(&ctx->project, &project::ProjectSession::busyChanged, this, [this, ctx] {
+        if (ctx != m_workflowOwner || ctx->project.busy()) return;
+        QTimer::singleShot(0, this, &AppController::continueCommunityModelImport);
+    });
     connect(&ctx->project, &project::ProjectSession::projectSaved, this, [this, ctx] {
         if (ctx != m_workflowOwner) return;
         if (!ctx->project.coverPending()) continuePublishAfterSave();
@@ -54,5 +59,34 @@ void AppController::bindProjectWorkflows(ProjectContext *ctx)
         m_communityImportRoot.clear();
         finishWorkflow(QStringLiteral("社区工程已下载、校验并作为本地副本打开"));
     });
+}
+
+void AppController::continueCommunityModelImport()
+{
+    auto *ctx = m_workflowOwner.data();
+    if (!ctx || ctx != m_opening || ctx->project.busy()) return;
+    if (m_workflow == Workflow::CommunityModelCreating && m_communityModelCreated) {
+        setWorkflow(Workflow::CommunityModelImporting, QStringLiteral("正在由 SDK 检查并导入社区模型"));
+        if (!ctx->project.importGltf(m_communityArchivePath) && m_workflow == Workflow::CommunityModelImporting)
+            failWorkflow(QStringLiteral("无法启动 SDK 模型导入"));
+    } else if (m_workflow == Workflow::CommunityModelImporting) {
+        if (ctx->project.sceneRevision() != ctx->project.revision()
+            || ctx->project.space3d().value("nodes").toArray().isEmpty()) {
+            failWorkflow(QStringLiteral("模型导入未返回可用的三维场景"));
+            return;
+        }
+        setWorkflow(Workflow::CommunityModelSaving, QStringLiteral("正在保存社区模型工程"));
+        if (!ctx->project.saveProject() && m_workflow == Workflow::CommunityModelSaving)
+            failWorkflow(QStringLiteral("无法保存社区模型工程"));
+    } else if (m_workflow == Workflow::CommunityModelSaving) {
+        if (ctx->project.dirty()) {
+            failWorkflow(QStringLiteral("社区模型工程未完成保存"));
+            return;
+        }
+        m_communityModelCreated = false;
+        m_communityImportRoot.clear();
+        finishWorkflow(QStringLiteral("社区模型已校验、导入并保存为本地工程"));
+        contextOpened(ctx);
+    }
 }
 }

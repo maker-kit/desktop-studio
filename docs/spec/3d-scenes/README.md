@@ -147,3 +147,13 @@
 桌面基础快照/reader/GLB/事务历史已提交 `84949ac`，2D 原型纠偏已提交 `bb67d63`。继续在已有真实 mesh 接缝上完成场景产品路径，按 SDK 实际交付逐步接点集与板件，不等待全部领域能力齐备，也不把基础视口完成当作场景 2/3 完成。
 
 当前验证严格禁止可见窗口、激活应用、抢焦点、原生输入、截图、录屏或浏览器证据；只用源码、构建、headless/offscreen 验证，不停止或重启用户应用。两处材质修复已按人类授权完成无窗口 GPU 检查，不重复已通过的矩阵。完整可见产品、最终视觉和性能仍未验收。只本地提交，保留既有 past/v1、layout 与 session 用户改动。
+
+### 社区模型消费与桌子工程包（2026-11-15）
+
+社区详情沿用既有卡片、封面和操作按钮。`support=asset` 的 `model+thumbnail` 可提供“导入为本地工程”，模型只接受受信对象引用、有效 SHA-256、正整数大小且不超过 256 MiB 的 GLB 或受限 glTF 描述，不将素材视为原生工程 ZIP。发起操作时冻结产物描述，复用 AssetService 的对象票据与下载后大小/摘要检查；在独立候选上下文创建工程并调用既有 `ProjectSession::importGltf`。待最终快照与保存完成后才加入 Tab/最近工程；失败显示 SDK 原始错误，释放候选并清理仅本次创建的未发布目录，原工程和未保存历史保留。模型兼容性完全由 SDK 判定，Desktop 不解析、去材质、转换或重写 GLB。原有 `project/application/zip` 路径保留。
+
+离屏 HTTP 夹具与当前真实 SDK 检查覆盖受限 GLB 下载、导入、保存重开、撤销重做、迟到详情不换源、忙碌保护、大小/摘要不符、无效票据、SDK 拒绝和旧 ZIP 回归；社区服务描述/封面检查 14 项通过，导入检查 8 项通过。本次消费的 release SHA-256 仍为 `453dc87dc8130d1d9d25576fb33a751ffcf9d54c1c1b56dafbdb41c54dcaf0eb`，没有依赖或分发变化，沿用既有 Qt/Filament 许可结论。
+
+当前 Cloud `curated-3d-v1` 的 12 个原始 GLB 均按清单核对实际字节后，经同一 release 公开导入入口检查，**12 个均被 SDK 拒绝**：Fox、RiggedFigure、RiggedSimple、RecursiveSkeletons 涉及不支持的 animations/skins/cameras/lights；IridescenceSuzanne、TrafficCone、ChairDamaskPurplegold、GlassBrokenWindow、GlassVaseFlowers、CarbonFibre、ClearCoatCarPaint 涉及不支持的 glTF extensions；MetalRoughSpheresNoTextures 涉及不支持的 materials/textures/images。尤其两个候选 ChairDamaskPurplegold 与 GlassBrokenWindow 目前也不能导入；应用接线通过不代表社区这些素材已可用。SDK 子集扩展或 Cloud 更换兼容素材仍由对应 owner 收口。
+
+单板榫卯桌只从 `example/proj/desk-chair` 复制到隔离目录，经公开 SDK 保存、`setCover`、`exportArchive` 生成完整可编辑 ZIP；三维封面由现有 Metal/Filament 生产渲染器无窗口离屏生成，并作为 current canonical cover 随 ZIP 导出。交接目录 `/private/tmp/cavo-community-desk-chair-20261115/` 的 `handoff.json` 包含产物摘要、大小、格式版本与观察方向：`project.zip` 为 format 4、12,970 bytes、SHA-256 `c115ce6976cfb56e6fdf9d1ea19d44e8f71363c20c90a05db84901b297efd619`；`thumbnail.png` 为 960×720、9,730 bytes、SHA-256 `f3457ecdeffe316d051394bea053354c1cdca4d085a100790442c4dbb97c605c`。SDK 导出无 warnings，另一个新 root 导入后作者场景一致、封面 current，家具参数重生成与撤销恢复通过。由 Cloud owner 负责按现有 editable/project+thumbnail 契约发布，Desktop 不写社区生产数据。原范例和用户文件未改动；现有桌子爆炸/三步装配仍只是该家具的显示模式，不扩展为通用爆炸或装配求解。

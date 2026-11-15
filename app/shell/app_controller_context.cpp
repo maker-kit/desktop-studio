@@ -26,6 +26,7 @@ void AppController::bindContext(ProjectContext *ctx)
     connect(&ctx->project, &project::ProjectSession::titleChanged, this, &AppController::projectTabsChanged);
     connect(&ctx->project, &project::ProjectSession::dirtyChanged, this, &AppController::projectTabsChanged);
     connect(&ctx->project, &project::ProjectSession::projectCreationFailed, this, [this, ctx](const QString &message) {
+        if (ctx == m_workflowOwner && workflowBusy()) { failWorkflow(message); return; }
         if (ctx == m_opening) emit projectCreationFailed(message);
         showToast(message);
         discardOpening(ctx);
@@ -102,6 +103,10 @@ void AppController::bindContext(ProjectContext *ctx)
 
 void AppController::contextOpened(ProjectContext *ctx)
 {
+    if (ctx == m_workflowOwner && m_workflow == Workflow::CommunityModelCreating) {
+        m_communityModelCreated = true;
+        return;
+    }
     ctx->agent.clearImage();
     ctx->visibleTab = true;
     m_projectLibrary.opened(ctx->project.projectRoot(), ctx->project.title(), ctx->relocatedId);

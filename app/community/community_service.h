@@ -39,6 +39,7 @@ public:
     [[nodiscard]] QVariantMap localExample(const QString &workId) const;
     [[nodiscard]] QVariantMap workDetail() const;
     [[nodiscard]] bool workDetailOpenable() const;
+    [[nodiscard]] QVariantMap workDetailImportArtifact() const;
     [[nodiscard]] QString lastPublishedWorkId() const;
     [[nodiscard]] bool configured() const;
     [[nodiscard]] bool authenticated() const;

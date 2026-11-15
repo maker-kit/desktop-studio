@@ -631,7 +631,7 @@ void AppController::startJob()
     m_assets.uploadFile(QStringLiteral("job"), projectContext().process.jobPath(), projectContext().process.jobMime());
 }
 
-void AppController::openSelectedCommunityWorkNow()
+void AppController::openSelectedCommunityWorkNow(const QVariantMap &artifact, const QString &parentDirectory)
 {
     if (workflowBusy()) {
         showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));
@@ -641,35 +641,28 @@ void AppController::openSelectedCommunityWorkNow()
         showToast(QStringLiteral("社区工程下载需要配置 IoT 对象存储服务"));
         return;
     }
-    const auto detail = m_community.workDetail();
-    const auto workId = detail.value(QStringLiteral("work_id")).toString();
-    QVariantMap projectArtifact;
-    int projectCount = 0;
-    const auto artifacts = detail.value(QStringLiteral("artifacts")).toList();
-    for (const auto &value : artifacts) {
-        const auto artifact = value.toMap();
-        if (artifact.value(QStringLiteral("kind")).toString() == QStringLiteral("project")) {
-            projectArtifact = artifact;
-            ++projectCount;
-        }
-    }
-    if (workId.isEmpty() || projectCount != 1 || !m_community.workDetailOpenable()) {
-        showToast(QStringLiteral("所选社区作品没有可用的工程归档"));
+    if (artifact.isEmpty()) {
+        showToast(QStringLiteral("所选社区作品没有可用的工程归档或模型"));
         return;
     }
     const auto cacheRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
         + QStringLiteral("/community");
-    const auto projectsRoot = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)
-        + QStringLiteral("/Cavo Projects");
-    if (!QDir().mkpath(cacheRoot) || !QDir().mkpath(projectsRoot)) {
+    const auto projectsRoot = parentDirectory.isEmpty() ? defaultProjectDirectory() : parentDirectory;
+    if (!QDir(projectsRoot).isAbsolute() || !QDir().mkpath(cacheRoot) || !QDir().mkpath(projectsRoot)) {
         showToast(QStringLiteral("无法创建社区工程的本地目录"));
         return;
     }
     const auto nonce = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    m_communityArchivePath = cacheRoot + QLatin1Char('/') + nonce + QStringLiteral(".cavo");
+    const bool model = artifact.value("kind").toString() == "model";
+    const auto extension = model ? artifact.value("mime_type").toString() == "model/gltf-binary"
+                                  ? QStringLiteral(".glb") : QStringLiteral(".gltf")
+                                : QStringLiteral(".cavo");
+    m_communityImportArtifact = artifact;
+    m_communityArchivePath = cacheRoot + QLatin1Char('/') + nonce + extension;
     m_communityImportRoot = projectsRoot + QStringLiteral("/Community-") + nonce.left(8);
-    setWorkflow(Workflow::CommunityDownloading, QStringLiteral("正在下载并校验社区工程归档"));
-    m_assets.downloadArtifact(projectArtifact, m_communityArchivePath);
+    setWorkflow(Workflow::CommunityDownloading, model ? QStringLiteral("正在下载并校验社区模型")
+                                                     : QStringLiteral("正在下载并校验社区工程归档"));
+    m_assets.downloadArtifact(artifact, m_communityArchivePath);
 }
 
 QString AppController::preparePublishThumbnail()
@@ -915,8 +908,16 @@ void AppController::handleArtifactDownloaded(const QString &path, const QVariant
         return;
     }
     if (m_workflow != Workflow::CommunityDownloading || path != m_communityArchivePath
-        || artifact.value(QStringLiteral("kind")).toString() != QStringLiteral("project"))
+        || artifact != m_communityImportArtifact)
         return;
+    if (artifact.value("kind").toString() == "model") {
+        setWorkflow(Workflow::CommunityModelCreating, QStringLiteral("正在为社区模型创建本地工程"));
+        const QFileInfo destination(m_communityImportRoot);
+        if ((!m_workflowOwner || !m_workflowOwner->project.createNewProject(destination.absolutePath(), destination.fileName()))
+            && m_workflow == Workflow::CommunityModelCreating)
+            failWorkflow(QStringLiteral("无法创建社区模型的本地工程"));
+        return;
+    }
     setWorkflow(Workflow::CommunityImporting, QStringLiteral("正在由 maker-sdk 校验并导入社区工程"));
     if (!m_workflowOwner || !m_workflowOwner->project.importArchive(path, m_communityImportRoot))
         failWorkflow(QStringLiteral("无法启动 maker-sdk 社区工程导入"));
@@ -966,6 +967,12 @@ void AppController::setWorkflow(Workflow workflow, const QString &status)
 void AppController::failWorkflow(const QString &message)
 {
     auto *opening = m_opening.data();
+    if (m_communityModelCreated && opening && opening == m_workflowOwner) {
+        const auto root = opening->project.projectRoot();
+        // Remove only the unpublished project created by this import, after its SDK handle closes.
+        connect(opening, &QObject::destroyed, this, [root] { QDir(root).removeRecursively(); });
+    }
+    m_communityModelCreated = false;
     m_pendingCaptureId.clear();
     m_pendingImageId.clear();
     if (!m_pendingPhotoPath.isEmpty())
@@ -1009,6 +1016,7 @@ void AppController::clearWorkflowFiles()
         && m_preparedThumbnailPath != m_publishThumbnailPath)
         QFile::remove(m_preparedThumbnailPath);
     m_communityArchivePath.clear();
+    m_communityImportArtifact.clear();
     m_localImportRoot.clear();
     m_publishArchivePath.clear();
     m_publishThumbnailPath.clear();

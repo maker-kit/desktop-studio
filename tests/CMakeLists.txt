@@ -119,6 +119,17 @@ add_test(NAME cavo-project-tabs-tests COMMAND cavo-project-tabs-tests)
 set_tests_properties(cavo-project-tabs-tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
 
+qt_add_executable(cavo-community-import-tests unit/community_import_tests.cpp ${cavo_tabs_sources})
+target_include_directories(cavo-community-import-tests PRIVATE
+    ${CMAKE_SOURCE_DIR} ${CAVO_IOT_SDK_ROOT}/app-ffi/include
+    ${CAVO_MAKO_CORE_ROOT}/include ${CAVO_MAKER_SDK_ROOT}/include)
+target_compile_definitions(cavo-community-import-tests PRIVATE ${cavo_tabs_definitions})
+target_link_libraries(cavo-community-import-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test Qt6::Sql)
+cavo_add_runtime_configuration(cavo-community-import-tests)
+add_test(NAME cavo-community-import-tests COMMAND cavo-community-import-tests)
+set_tests_properties(cavo-community-import-tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
+
 qt_add_executable(cavo-scene3d-tests
     unit/scene3d_tests.cpp
     ../app/scene3d/scene_camera.cpp

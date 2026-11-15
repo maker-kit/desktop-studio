@@ -136,23 +136,38 @@ QVariantMap CommunityService::localExample(const QString &workId) const
 QVariantMap CommunityService::workDetail() const { return m_workDetail; }
 bool CommunityService::workDetailOpenable() const
 {
-    if (m_workDetail.value("work_id").toString().isEmpty()) return false;
+    return !workDetailImportArtifact().isEmpty();
+}
+
+QVariantMap CommunityService::workDetailImportArtifact() const
+{
+    if (m_workDetail.value("work_id").toString().isEmpty()) return {};
     static const QRegularExpression objectRef(QStringLiteral("^cavo-object:owners/[0-9a-f]{64}/[0-9a-f]{32}$"));
     static const QRegularExpression digest(QStringLiteral("^[0-9a-f]{64}$"));
-    int projects = 0;
+    const bool model = m_workDetail.value("support").toString() == "asset";
+    const auto artifacts = m_workDetail.value("artifacts").toList();
+    QVariantMap selected;
+    int matches = 0, thumbnails = 0;
     bool valid = false;
-    for (const auto &value : m_workDetail.value("artifacts").toList()) {
+    for (const auto &value : artifacts) {
         const auto artifact = value.toMap();
-        if (artifact.value("kind").toString() != "project") continue;
-        ++projects;
-        valid = artifact.value("mime_type").toString() == "application/zip"
-            && artifact.value("format_version").toInt() > 0
-            && artifact.value("size_bytes").toLongLong() > 0
-            && artifact.value("size_bytes").toLongLong() <= 256LL * 1024 * 1024
+        const auto kind = artifact.value("kind").toString();
+        if (kind == "thumbnail") ++thumbnails;
+        if (kind != (model ? "model" : "project")) continue;
+        ++matches;
+        selected = artifact;
+        const auto mime = artifact.value("mime_type").toString();
+        const auto byteCount = QJsonValue::fromVariant(artifact.value("size_bytes"));
+        const auto size = byteCount.toInteger(-1);
+        valid = (model ? (mime == "model/gltf-binary" || mime == "model/gltf+json")
+                         && !artifact.contains("format_version")
+                       : mime == "application/zip" && artifact.value("format_version").toInt() > 0)
+            && byteCount.isDouble() && size > 0 && size <= 256LL * 1024 * 1024
             && objectRef.match(artifact.value("url").toString()).hasMatch()
             && digest.match(artifact.value("sha256").toString()).hasMatch();
     }
-    return projects == 1 && valid;
+    if (model && (artifacts.size() != 2 || thumbnails != 1)) return {};
+    return matches == 1 && valid ? selected : QVariantMap{};
 }
 QString CommunityService::lastPublishedWorkId() const { return m_lastPublishedWorkId; }
 bool CommunityService::configured() const { return m_endpoint.isValid() && !m_endpoint.isEmpty(); }

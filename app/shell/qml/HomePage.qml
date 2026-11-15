@@ -299,13 +299,22 @@ Item {
                 }
                 WorkCover { objectName: "cloudDetailCover"; Layout.fillWidth: true; Layout.preferredHeight: 180; work: root.controller.community.workDetail; fillMode: Image.PreserveAspectFit }
                 Text { Layout.fillWidth: true; text: root.controller.community.workDetail.description || ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12; wrapMode: Text.WordWrap }
-                Text { visible: !root.controller.community.workDetailOpenable; Layout.fillWidth: true; text: "此作品仅供浏览，未提供可打开的工程。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
-                Text { visible: root.controller.community.workDetailOpenable && !root.controller.assets.configured; Layout.fillWidth: true; text: "连接对象存储后可下载工程。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                Text { visible: root.controller.community.workDetail.support === "asset"; Layout.fillWidth: true; text: "三维模型素材 · 下载后检查格式兼容性，导入成功后保存为独立工程。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                Text {
+                    readonly property var attribution: root.controller.community.workDetail.source_attribution || ({})
+                    visible: !!attribution.creator || !!attribution.license_id
+                    Layout.fillWidth: true
+                    text: [attribution.original_title, attribution.creator, attribution.license_id, attribution.source_url].filter(function(value) { return !!value }).join(" · ")
+                    textFormat: Text.PlainText
+                    color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WrapAnywhere
+                }
+                Text { visible: !root.controller.community.workDetailOpenable; Layout.fillWidth: true; text: "此作品仅供浏览，未提供当前可导入的工程或模型。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                Text { visible: root.controller.community.workDetailOpenable && !root.controller.assets.configured; Layout.fillWidth: true; text: "连接对象存储后可下载作品。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
                 ActionButton {
                     objectName: "openCloudWorkButton"
                     visible: root.controller.community.workDetailOpenable
                     Layout.alignment: Qt.AlignRight
-                    text: "打开为本地工程"
+                    text: root.controller.community.workDetail.support === "asset" ? "导入为本地工程" : "打开为本地工程"
                     iconName: "arrow-up-right"
                     iconTrailing: true
                     accent: true
