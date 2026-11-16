@@ -1,0 +1,53 @@
+{
+  "work_id": "divider-box",
+  "title": "十字分格收纳盒",
+  "subtitle": "300 × 200 × 150 mm · 7 个板件",
+  "description": "300 × 200 × 150 mm 名义尺寸，3 mm 板厚，5 块指接外框板件与 2 块交叉隔板。底板带定位插槽，交叉隔板采用半搭接，形成四格收纳空间；支持整体尺寸编辑、装配/爆炸和二维排版。",
+  "source": "local-example",
+  "sort_order": 7,
+  "cover": "thumbnails/cover.png",
+  "support": "editable",
+  "media_kind": "project-3d",
+  "supportNote": "仅规则指接板件；激光功率与速度为虚拟预览参数，未做真机、材料、配合公差或承载验收。",
+  "license": "MIT",
+  "license_file": "agent/LICENSE.txt",
+  "part_count": 7,
+  "dimensions_mm": {
+    "width": 300,
+    "depth": 200,
+    "height": 150,
+    "material_thickness": 3
+  },
+  "generator": {
+    "sdk_revision": "862c973a8e31eee4b639cd7203f33ad86246e26e",
+    "kind": "finger-joint-box",
+    "layout_id": "furniture-divider-box-layout"
+  },
+  "cover_provenance": "从实际 SDK mesh 顶点、索引与装配 world 变换正投影导出；无外站图片、桌面截图或示意几何。",
+  "artifacts": [
+    {
+      "kind": "project",
+      "path": ".",
+      "formatVersion": 4
+    },
+    {
+      "kind": "thumbnail",
+      "path": "thumbnails/cover.png"
+    }
+  ],
+  "checksums": {
+    "agent/LICENSE.txt": "sha256:e4ef45b51f8d2eeec45eb453981376db082f2c10e4d83ac7e53abe9f324a5f88",
+    "assets/042a22383f421ba129d9ebec5acf823149aa3e3fde3b494acec5f2de5295c286": "sha256:042a22383f421ba129d9ebec5acf823149aa3e3fde3b494acec5f2de5295c286",
+    "assets/0ca82985eb91999de74126ba43ca7114517f0305458a999301afd1333dc17fc2": "sha256:0ca82985eb91999de74126ba43ca7114517f0305458a999301afd1333dc17fc2",
+    "assets/1d3bbfab45a2f9065e568c7ed4c187523b1e44464ae5864d72f87043c50805ad": "sha256:1d3bbfab45a2f9065e568c7ed4c187523b1e44464ae5864d72f87043c50805ad",
+    "assets/3d322d195d79d06d9a9d298a2f8aad270a7f6c25bd10ac0ecc968610831643b6": "sha256:3d322d195d79d06d9a9d298a2f8aad270a7f6c25bd10ac0ecc968610831643b6",
+    "assets/a1375ac3aa90eae5833960f48b0d792fa0c12228ed5d8788bf4fe8888539427a": "sha256:a1375ac3aa90eae5833960f48b0d792fa0c12228ed5d8788bf4fe8888539427a",
+    "assets/bcab57d774caa420e42e1c5ad290640335d12838907f7a9ae9271a02aee45b98": "sha256:bcab57d774caa420e42e1c5ad290640335d12838907f7a9ae9271a02aee45b98",
+    "assets/f4acc723a154abe680df310ba422817c0b1f447b21d3c2a36b4d2cc29902913d": "sha256:f4acc723a154abe680df310ba422817c0b1f447b21d3c2a36b4d2cc29902913d",
+    "manifest.json": "sha256:7dfc205265ee596dc5f9655c40d0ca7b67d508193fbe8762732509249d700f02",
+    "scene.json": "sha256:78fda226dff7da4392a7513d79ce24abb1a80c1c4c7301c261b7caecf7760d9f",
+    "thumbnails/cover.json": "sha256:c674af5e5d97615bf552cc05c9b2fe1bda2781016d10a10219c63c16bb4ebd94",
+    "thumbnails/cover.png": "sha256:ac4e0af461be4018dbdf8fe493abb48b0e6acc8e9b91b2256d8d9642e585a83b"
+  },
+  "divider_count": 2
+}

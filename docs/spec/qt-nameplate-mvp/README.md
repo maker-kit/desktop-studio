@@ -176,6 +176,10 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 本次正式消费 SDK `862c973a8e31eee4b639cd7203f33ad86246e26e`，checkout `f043da3` 仅文档更新；arm64 release 4,105,632 bytes，SHA-256 `9c74f1b5702c0090fbe4fdc2547862a54d5081c546daff576648f643f0454e21`，runtime manifest 与 bundle 一致。本地真实 SDK 检查覆盖显式模式、严格拒绝/无自动降级、原始字节不变、warning、重复导入、撤销重做/源文件移除/保存重开和 required 扩展拒绝；既有严格导入历史用例也通过。社区 localhost 假服务回归 11 passed/0 failed，覆盖两模式成功、artifact 冻结、摘要/大小/票据/SDK 拒绝、无自动降级、required 扩展失败保留源工程及旧 ZIP。隐藏实际 Main 20 checks/0 failures/0 QML warnings，覆盖首页 capability、默认/显式模式、实际导入/warning、工程切换/详情失效与会话隔离。应用构建成功，无真实 Cloud/模型/设备请求或可见窗口；不把这些检查称为社区所有外部模型或最终视觉均已验收。
 
+2026-11-16 分格盒范例：沿正式 SDK `862c973` 的 `generate-divider-box.json` 生成独立 `example/proj/divider-box`，300×200×150mm、3mm 板厚、5 块外框板件与 2 块交叉隔板；两组底板 `tabSlot` 与一组隔板 `halfLapSlot`、真实 mesh、二维槽轮廓和排版审计均由 SDK 输出，未向 UI 塞轮廓或复制算法。例库按已有目录数据自动发现，共 8 项，原有 7 项及其摘要保留。封面继续从实际 mesh/world 变换离屏投影，绑定已保存 head 后由 SDK 导出 format v4 工程与 current 封面；仅追加格式允许的 `agent/LICENSE.txt` MIT 许可，作者场景/资产字节不改写。
+
+分格盒复用原尺寸编辑与事务、整盒/爆炸/二维排版视图；装配视图新增“装入分隔板”步骤，外框完成后再显示隔板，若有盒盖则最后装盖，不伪造装配求解。普通盒、带盖盒、分格盒、带盖分格盒 4 个数据行相关检查为 6 passed/0 failed（含 init/cleanup），覆盖部件/视图/爆炸、参数修改不丢隔板、撤销重做和保存重开。最终数据包另经真实目录发现、复制打开/选中、只读视图、参数编辑/撤销/保存重开、ZIP 重新导入、current 封面及同 sourceRevision 的 7 板件 sheet-layout CAM 验证；保持 `physicalMachine:false / virtual-runtime-only`。现有交接格式的 `project.zip / thumbnail.png / LICENSE.txt / handoff.json` 已备齐于 `/private/tmp/cavo-history-work/box-examples-handoff/divider-box/`，索引追加该项；这是本地交付记录，云端状态另行验收。大型模型选择弹窗与统一社区来源等 UI 确认稿后接入，不在此自由扩展。无依赖或分发方式变化，沿既有 Qt/Filament 许可结论。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

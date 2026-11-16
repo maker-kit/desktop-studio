@@ -124,6 +124,8 @@ QStringList Scene3dSession::assemblySteps() const
     if (furnitureKind() != "finger-joint-box")
         return {QStringLiteral("立起侧腿板"), QStringLiteral("横梁榫片插入腿板"), QStringLiteral("桌板套入顶部榫头")};
     QStringList steps{QStringLiteral("放置底板"), QStringLiteral("装入左右侧板"), QStringLiteral("装入前后板")};
+    if (!furnitureParams().value("dividers").toList().isEmpty())
+        steps.append(QStringLiteral("装入分隔板"));
     if (furnitureParams().value("lid").toMap().value("kind").toString() != "none")
         steps.append(QStringLiteral("装入盒盖"));
     return steps;
@@ -140,7 +142,8 @@ QVector<SceneNode> Scene3dSession::renderNodes() const
                 const auto &role = node.furnitureRole;
                 return (m_assemblyStep < 1 && (role == "left" || role == "right"))
                     || (m_assemblyStep < 2 && (role == "front" || role == "back"))
-                    || (m_assemblyStep < 3 && role == "lid");
+                    || (m_assemblyStep < 3 && role.startsWith("divider-"))
+                    || (m_assemblyStep < 3 + int(!furnitureParams().value("dividers").toList().isEmpty()) && role == "lid");
             }
             return (m_assemblyStep < 2 && node.furnitureRole == "top")
                 || (m_assemblyStep < 1 && node.furnitureRole.startsWith("rail-"));
