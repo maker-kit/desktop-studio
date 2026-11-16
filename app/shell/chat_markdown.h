@@ -26,7 +26,8 @@ public:
     bool selectionActive() const { return m_selectionActive; }
     void setSelectionActive(bool active);
     QVariantList segments() const { return m_segments; }
-    Q_INVOKABLE void copySource() const;
+    Q_INVOKABLE bool copySource() const;
+    Q_INVOKABLE static bool copyText(const QString &text);
     Q_INVOKABLE void stylePlainText(QQuickTextDocument *document) const;
     Q_INVOKABLE static bool isSafeLink(const QString &link);
 signals:

@@ -28,6 +28,8 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
     Q_PROPERTY(QVariantList toolSteps READ toolSteps NOTIFY toolStepsChanged)
     Q_PROPERTY(QString lastPrompt READ lastPrompt NOTIFY toolStepsChanged)
+    Q_PROPERTY(QVariantMap reference READ reference NOTIFY referenceChanged)
+    Q_PROPERTY(QString turnId READ turnId NOTIFY toolStepsChanged)
 
 public:
     explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {}, AgentSettings *settings = nullptr);
@@ -48,6 +50,10 @@ public:
     QVariantList toolSteps() const { return m_toolSteps; }
     QString lastPrompt() const { return m_lastPrompt; }
     QJsonObject turnContext() const { return m_turnContext; }
+    QVariantMap reference() const { return m_reference; }
+    QString turnId() const { return m_turnId; }
+    Q_INVOKABLE void quoteMessage(const QString &id, const QString &text);
+    Q_INVOKABLE void clearReference();
     void setDraft(const QString &text);
     Q_INVOKABLE bool submit(const QString &text);
     Q_INVOKABLE void cancel();
@@ -62,6 +68,7 @@ signals:
     void attachmentChanged();
     void draftChanged();
     void toolStepsChanged();
+    void referenceChanged();
     void submissionStarted(const QString &text);
     void submissionRejected(const QString &code, const QString &message);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
@@ -83,6 +90,11 @@ private:
     AgentSettings *m_settings;
     std::function<QJsonObject()> m_contextProvider;
     QJsonObject m_turnContext;
+    QString m_turnId;
+    QVariantMap m_reference;
+    QVariantMap m_submittedReference;
+    quint64 m_referenceRevision = 0;
+    quint64 m_submittedReferenceRevision = 0;
     bool m_configured = false;
     bool m_inFlight = false;
     bool m_cancelPending = false;

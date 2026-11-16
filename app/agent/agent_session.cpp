@@ -8,11 +8,17 @@
 #include <QJsonArray>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <utility>
 
 namespace cavo::agent {
 
 namespace {
+
+QVariantMap chatMessage(const QString &role, const QString &text)
+{
+    return {{"id", QUuid::createUuid().toString(QUuid::WithoutBraces)}, {"role", role}, {"text", text}};
+}
 
 QString makoCoreLibraryPath()
 {
@@ -65,8 +71,10 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         emit stateChanged();
     });
     connect(m_worker, &MakoWorker::runStarted, this, [this] {
-        QVariantMap message{{QStringLiteral("role"), QStringLiteral("user")},
-                            {QStringLiteral("text"), m_submittedText}};
+        auto message = chatMessage("user", m_submittedText);
+        if (!m_submittedReference.isEmpty()) message.insert("reference", m_submittedReference);
+        if (m_referenceRevision == m_submittedReferenceRevision) clearReference();
+        m_submittedReference.clear();
         if (!m_submittedImage.isEmpty())
             message.insert(QStringLiteral("image"), m_submittedImage);
         m_messages.append(message);
@@ -115,9 +123,9 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                     last[QStringLiteral("text")] = last.value(QStringLiteral("text")).toString() + text;
                     m_messages.last() = last;
                 } else {
-                    m_messages.append(QVariantMap{{QStringLiteral("role"), QStringLiteral("assistant")},
-                                                  {QStringLiteral("text"), text},
-                                                  {QStringLiteral("streaming"), true}});
+                    auto message = chatMessage("assistant", text);
+                    message.insert("streaming", true);
+                    m_messages.append(message);
                 }
             }
             emit messagesChanged();
@@ -136,8 +144,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                 last[QStringLiteral("streaming")] = false;
                 m_messages.last() = last;
             } else {
-                m_messages.append(QVariantMap{{QStringLiteral("role"), QStringLiteral("assistant")},
-                                              {QStringLiteral("text"), answer}});
+                m_messages.append(chatMessage("assistant", answer));
             }
             m_state = QStringLiteral("ready");
             m_statusLabel = QStringLiteral("AI 回合已完成");
@@ -177,6 +184,34 @@ void AgentSession::setDraft(const QString &text)
     m_draft = text;
     ++m_draftRevision;
     emit draftChanged();
+}
+
+void AgentSession::quoteMessage(const QString &id, const QString &text)
+{
+    if (id.isEmpty()) return;
+    QString body = text, source = QStringLiteral("Cavo");
+    bool found = false;
+    for (const auto &value : std::as_const(m_messages)) {
+        const auto message = value.toMap();
+        if (message.value("id") != id) continue;
+        source = message.value("role") == "user" ? QStringLiteral("你") : QStringLiteral("Cavo");
+        if (!message.value("text").toString().isEmpty()) body = message.value("text").toString();
+        found = true;
+        break;
+    }
+    // Supplemental cards belong to this session's displayed task/proposal, not another engine.
+    if (!found && id != "welcome" && id != "task-" + m_turnId && !id.startsWith("proposal-")) return;
+    if (body.trimmed().isEmpty()) return;
+    m_reference = {{"id", id}, {"source", source}, {"text", body}, {"summary", body.simplified().left(512)}};
+    ++m_referenceRevision;
+    emit referenceChanged();
+}
+
+void AgentSession::clearReference()
+{
+    m_reference.clear();
+    ++m_referenceRevision;
+    emit referenceChanged();
 }
 
 void AgentSession::invalidateImagePicker()
@@ -226,9 +261,17 @@ bool AgentSession::submit(const QString &text)
         }
     }
     m_turnContext = m_contextProvider ? m_contextProvider() : QJsonObject{};
+    m_submittedReference = m_reference;
+    m_submittedReferenceRevision = m_referenceRevision;
+    auto excerpt = m_reference.value("summary").toString().left(256);
+    while (excerpt.toUtf8().size() > 256) excerpt.chop(1);
+    if (!excerpt.isEmpty() && excerpt.back().isHighSurrogate()) excerpt.chop(1);
+    if (!m_reference.isEmpty()) m_turnContext.insert("quoted_message", QJsonObject{
+        {"source", m_reference.value("source").toString()}, {"text", excerpt}});
     m_inFlight = true;
     m_cancelPending = false;
     m_lastPrompt = text;
+    m_turnId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_toolSteps.clear();
     emit toolStepsChanged();
     m_submittedText = text;

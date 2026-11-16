@@ -184,6 +184,7 @@ private slots:
         const auto revision = app.project()->revision(); const auto original = app.project()->space3d();
         const auto design = readObject(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT) + "/contracts/fixtures/control-v1/generate-finger-joint-box.json").value("design");
         provider.arguments = {{"expected_revision", qint64(revision)}, {"scope", "whole_project"}, {"design", design}};
+        app.agent()->quoteMessage("welcome", QString(4000, QChar(0x56fe)));
         QVERIFY(app.agent()->submit("Generate a new box proposal and keep this table."));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 15000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));

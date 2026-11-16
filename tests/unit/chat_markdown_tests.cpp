@@ -86,7 +86,9 @@ private slots:
         QVERIFY(markdown.segments() != selectedRendering);
         QCOMPARE(markdown.segments().last().toMap().value("kind").toString(), "code");
         QVERIFY(markdown.segments().last().toMap().value("plainText").toString().endsWith("  unfinished("));
-        markdown.copySource();
+        QVERIFY(markdown.copySource());
+        QCOMPARE(QGuiApplication::clipboard()->text(), markdown.sourceText());
+        QVERIFY(!ChatMarkdown::copyText({}));
         QCOMPARE(QGuiApplication::clipboard()->text(), markdown.sourceText());
     }
     void themeChangesReformatWithoutChangingSource() {

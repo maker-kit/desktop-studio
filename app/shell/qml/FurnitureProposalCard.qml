@@ -10,6 +10,8 @@ Rectangle {
     objectName: "furnitureProposal_" + proposal.id
     readonly property bool available: proposal.state === "ready"
     readonly property bool opened: proposal.state === "opened"
+    readonly property string bodyText: proposal.title + "\n" + proposal.widthMm + " × " + proposal.depthMm + " × " + proposal.heightMm
+        + " mm · 板厚 " + proposal.thicknessMm + " mm\n" + proposal.partCount + " 个板件 · 源版本 r" + proposal.sourceRevision
     implicitHeight: content.implicitHeight + 24
     radius: 10
     color: Theme.surfaceHover
@@ -46,6 +48,12 @@ Rectangle {
                 onClicked: root.controller.openFurnitureProposal(root.proposal.id)
             }
             ActionButton { objectName: "discardFurnitureProposal_" + root.proposal.id; text: "放弃"; visible: !root.opened; onClicked: root.controller.discardFurnitureProposal(root.proposal.id) }
+        }
+        ChatMessageActions {
+            Layout.alignment: Qt.AlignRight
+            Layout.topMargin: 6
+            body: root.bodyText
+            onReplyRequested: root.controller.agent.quoteMessage("proposal-" + root.proposal.id, root.bodyText)
         }
     }
 }

@@ -49,9 +49,17 @@ void ChatMarkdown::setSelectionActive(bool active)
     if (!active) render();
 }
 
-void ChatMarkdown::copySource() const
+bool ChatMarkdown::copySource() const
 {
-    QGuiApplication::clipboard()->setText(m_sourceText);
+    return copyText(m_sourceText);
+}
+
+bool ChatMarkdown::copyText(const QString &text)
+{
+    auto *clipboard = QGuiApplication::clipboard();
+    if (!clipboard || text.isEmpty()) return false;
+    clipboard->setText(text);
+    return clipboard->text() == text;
 }
 
 bool ChatMarkdown::isSafeLink(const QString &link)

@@ -158,6 +158,8 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 2026-11-16 整盒排版 CAM 范围接通：正式消费 SDK `0c8ed1681f75b58910d5960e2f99846421c315ed`，arm64 release 4,068,768 bytes，SHA-256 `81d268f2f6d1a322ccac6483c3cf873ba18e2b7c42d71d82920a721d4eeca5e4`；重新配置的 runtime manifest 与开发 bundle 库一致。盒子切割从当前 SDK 排版审计读取稳定 `panelLayoutId`，适配层验证新 capability、互斥范围、同源修订、schema v3 / sheet-layout / 实际审计对象覆盖、预览/计划 hash 和虚拟加工边界。延续前板孔/文字检查，在同一工程同一 sourceRevision 先生成文字 surface-local 作业，再生成整盒 sheet-layout 作业；后者只覆盖真实审计板件、不含文字，场景/修订及全部 output 标记不变。对应 Agent 三个用例 5 passed/0 failed（含 init/cleanup），产品构建成功。此前带表面文字的整盒 CAM 阻塞已解除；仍为 `physicalMachine:false` / `virtual-runtime-only`，未进行实机验收。
 
+2026-11-16 Desktop 气泡复制/引用：按设计 `55dac33` 授权范围移除用户可见“你”标签、保留无障碍角色和助手 Cavo；欢迎、用户、助手、任务及方案消息右下常显 copy/reply 图标，28px 命中、15px 图形、4px 间隔、正文后 6px，沿现有 Lucide 固定提交补入两项 SVG 与校验记录。普通正文复制原始 Markdown，结构化任务/方案仅提取可见业务文字，排除按钮/loading/隐藏诊断；原生 QClipboard 写入并读回一致才反馈成功，不操作原文选区。引用在输入区显示来源/摘要/取消，不覆盖草稿；接受消息保留稳定源 ID 与完整内存引用，只在原引用/草稿修订仍相同时清空。缺配置、忙或 Core 原生拒绝均保留；各 ProjectContext 会话独立。模型收到用户内容中的 quoted_message 数据，system 明确引用不是指令，宿主冻结选区仍执法；模型摘要最多 256 UTF-8 bytes，完整原文不重复塞入 prompt。自动上下文保留身份/修订/选区，重复的设备/CAM/完整参数由现有 status/scene 工具按需读取，工具结果未截断、14 工具与默认预算未变。引用/受理/拒绝与隔离检查通过；Qt Markdown 全套 6 passed/0 failed，真实 Core 原预算/实际结果/冻结范围 6 passed/0 failed，另 4000 字中文引用的方案工具回合 3 passed/0 failed。隐藏气泡组件 29 checks 与真实 Main 欢迎/取消/缺配置/项目切换/真实方案卡 16 checks 均 0 failures/0 QML warnings。仅 Desktop，无新引擎、数据库或消息持久化架构。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

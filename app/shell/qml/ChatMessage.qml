@@ -12,9 +12,20 @@ Item {
     property bool retryEnabled: true
     readonly property bool isUser: message.role === "user"
     readonly property string sourceText: message.text || ""
+    readonly property string bodyText: {
+        const parts = sourceText.length ? [sourceText] : []
+        for (const step of toolSteps) {
+            const state = ({done: "已完成", error: "未完成", cancelled: "已停止"})[step.state]
+            parts.push(toolLabel(step.tool) + (state ? " · " + state : ""))
+        }
+        return parts.join("\n")
+    }
     signal retryRequested()
-    implicitHeight: roleRow.height + 4 + bubble.height
+    signal replyRequested(string id, string text)
+    implicitHeight: bubble.y + bubble.height
     objectName: isUser ? "agentUserMessage" : "agentAssistantMessage"
+    Accessible.role: Accessible.StaticText
+    Accessible.name: (isUser ? "你" : "Cavo") + "：" + sourceText
 
     function toolLabel(tool) {
         const labels = {mako__furniture__generate: "生成板件", mako__project__history: "工程历史",
@@ -42,35 +53,26 @@ Item {
     }
     RowLayout {
         id: roleRow
+        visible: !root.isUser
         x: bubble.x
         width: bubble.width
-        height: 16
+        height: visible ? 16 : 0
         spacing: 4
         Text {
             objectName: "chatMessageRole"
-            text: root.isUser ? "你" : "Cavo"
+            text: "Cavo"
             color: Theme.textMuted
             font.family: Theme.fontFamily; font.pixelSize: 10
         }
         Item { Layout.fillWidth: true }
-        ActionButton {
-            objectName: "chatCopyMessage"
-            text: "复制"; flat: true; compact: true
-            implicitHeight: 16; implicitWidth: 34; padding: 0; font.pixelSize: 10
-            visible: root.sourceText.length > 0
-            onClicked: {
-                if (root.isUser) userText.copyWholeMessage()
-                else markdown.copySource()
-            }
-        }
     }
     Rectangle {
         id: bubble
         objectName: "chatMessageBubble"
         width: root.isUser ? Math.min(root.width * 0.88, Math.max(88, measure.implicitWidth + 24, root.message.image ? 160 : 0)) : root.width * 0.94
         x: root.isUser ? root.width - width : 0
-        y: roleRow.height + 4
-        height: content.implicitHeight + 20
+        y: root.isUser ? 0 : roleRow.height + 4
+        height: content.implicitHeight + 20 + actions.implicitHeight + 6
         radius: 12
         topLeftRadius: root.isUser ? 12 : 4
         topRightRadius: root.isUser ? 4 : 12
@@ -81,6 +83,21 @@ Item {
             x: 12; y: 10
             width: parent.width - 24
             spacing: 8
+            Rectangle {
+                objectName: "chatSentReference"
+                width: parent.width
+                height: visible ? sentReference.implicitHeight + 12 : 0
+                visible: !!root.message.reference
+                radius: 6; color: Theme.background
+                Text {
+                    id: sentReference
+                    x: 7; y: 6; width: parent.width - 14
+                    text: root.message.reference ? root.message.reference.source + " · " + root.message.reference.summary : ""
+                    textFormat: Text.PlainText
+                    maximumLineCount: 2; elide: Text.ElideRight; wrapMode: Text.WordWrap
+                    color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10
+                }
+            }
             Image {
                 objectName: "agentMessageImage"
                 width: parent.width
@@ -105,10 +122,6 @@ Item {
                 font.family: Theme.fontFamily; font.pixelSize: 12
                 onTextChanged: markdown.stylePlainText(textDocument)
                 Component.onCompleted: markdown.stylePlainText(textDocument)
-                function copyWholeMessage() {
-                    const start = selectionStart, end = selectionEnd
-                    selectAll(); copy(); select(start, end)
-                }
             }
             Repeater {
                 model: root.isUser ? [] : markdown.segments
@@ -176,6 +189,13 @@ Item {
                 enabled: root.retryEnabled
                 onClicked: root.retryRequested()
             }
+        }
+        ChatMessageActions {
+            id: actions
+            anchors.right: parent.right; anchors.rightMargin: 12
+            y: content.y + content.implicitHeight + 6
+            body: root.bodyText
+            onReplyRequested: root.replyRequested(root.message.id || "", root.bodyText)
         }
     }
 }

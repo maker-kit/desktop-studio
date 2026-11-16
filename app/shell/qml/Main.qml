@@ -889,17 +889,25 @@ ApplicationWindow {
                                         retryVisible: index === app.agent.messages.length - 1 && modelData.role === "assistant" && app.agent.state === "error" && app.agent.lastPrompt.length > 0
                                         retryEnabled: window.editingEnabled
                                         onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
+                                        onReplyRequested: function(id, text) { app.agent.quoteMessage(id, text) }
                                     }
+                                }
+                                ChatMessage {
+                                    width: parent.width
+                                    visible: app.agent.messages.length === 0 && app.agent.toolSteps.length === 0
+                                    message: ({id: "welcome", role: "assistant", text: "你好，我是 Cavo。告诉我想做什么，或先选择一个部件继续编辑。"})
+                                    onReplyRequested: function(id, text) { app.agent.quoteMessage(id, text) }
                                 }
                                 ChatMessage {
                                     width: parent.width
                                     visible: (app.agent.messages.length === 0 || app.agent.messages[app.agent.messages.length - 1].role !== "assistant")
                                         && (app.agent.toolSteps.length > 0 || (app.agent.state === "error" && app.agent.lastPrompt.length > 0))
-                                    message: ({role: "assistant", text: ""})
+                                    message: ({id: "task-" + app.agent.turnId, role: "assistant", text: ""})
                                     toolSteps: app.agent.toolSteps
                                     retryVisible: app.agent.state === "error" && app.agent.lastPrompt.length > 0
                                     retryEnabled: window.editingEnabled
                                     onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
+                                    onReplyRequested: function(id, text) { app.agent.quoteMessage(id, text) }
                                 }
                                 Repeater {
                                     model: app.furnitureProposals
@@ -998,6 +1006,23 @@ ApplicationWindow {
                                 target: app.agent
                                 function onDraftChanged() {
                                     if (agentPrompt.text !== app.agent.draft) agentPrompt.text = app.agent.draft
+                                }
+                            }
+                            Rectangle {
+                                objectName: "agentPendingReference"
+                                visible: !!app.agent.reference.id
+                                Layout.fillWidth: true
+                                implicitHeight: 48
+                                radius: 6; color: Theme.surfaceRaised
+                                RowLayout {
+                                    anchors.fill: parent; anchors.margins: 8
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text { text: "引用 · " + (app.agent.reference.source || ""); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                                        Text { Layout.fillWidth: true; text: app.agent.reference.summary || ""; textFormat: Text.PlainText; elide: Text.ElideRight; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                                    }
+                                    ActionButton { objectName: "cancelAgentReference"; text: "取消引用"; iconName: "x"; iconOnly: true; hoverTip: text; implicitWidth: 28; implicitHeight: 28; onClicked: app.agent.clearReference() }
                                 }
                             }
                             TextArea {

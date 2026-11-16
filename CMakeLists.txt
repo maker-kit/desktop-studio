@@ -188,6 +188,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/SceneInspector.qml
         app/shell/qml/FurnitureInspector.qml
         app/shell/qml/BoxPanelInspector.qml
+        app/shell/qml/ChatMessageActions.qml
         app/shell/qml/SceneProcessInspector.qml
         app/shell/qml/ActionButton.qml
         app/shell/qml/StudioIcon.qml
@@ -206,6 +207,8 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/arrow-up.svg
         app/shell/assets/icons/arrow-up-right.svg
         app/shell/assets/icons/camera.svg
+        app/shell/assets/icons/copy.svg
+        app/shell/assets/icons/reply.svg
         app/shell/assets/icons/check.svg
         app/shell/assets/icons/loader-circle.svg
         app/shell/assets/icons/refresh-cw.svg
