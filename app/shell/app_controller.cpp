@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMimeDatabase>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUuid>
@@ -77,6 +78,8 @@ AppController::AppController(QObject *parent)
       m_assets(this),
       m_device(this)
 {
+    const auto savedWidth = QSettings().value(QStringLiteral("layout/assistantWidth"), 320).toDouble();
+    if (qIsFinite(savedWidth)) m_assistantWidth = qBound<qreal>(280, savedWidth, 560);
     setupProjectLibrary();
     m_current = makeContext();
     configureCommunity();
@@ -202,6 +205,17 @@ void AppController::setDarkMode(bool darkMode)
 }
 
 QString AppController::toast() const { return m_toast; }
+
+void AppController::setAssistantWidth(qreal width)
+{
+    if (!qIsFinite(width)) return;
+    width = qBound<qreal>(280, qRound(width), 560);
+    if (m_assistantWidth == width) return;
+    m_assistantWidth = width;
+    QSettings settings;
+    settings.setValue(QStringLiteral("layout/assistantWidth"), width);
+    emit assistantWidthChanged();
+}
 
 void AppController::dismissToast()
 {

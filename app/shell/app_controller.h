@@ -37,6 +37,7 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantMap viewState READ viewState WRITE setViewState NOTIFY activeContextChanged)
     Q_PROPERTY(QVariantMap projectCloseRequest READ projectCloseRequest NOTIFY closeRequestChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
+    Q_PROPERTY(qreal assistantWidth READ assistantWidth WRITE setAssistantWidth NOTIFY assistantWidthChanged)
     Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
     Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
     Q_PROPERTY(QString workflowStatus READ workflowStatus NOTIFY workflowChanged)
@@ -60,6 +61,8 @@ public:
     [[nodiscard]] agent::AgentSession *agent();
     [[nodiscard]] bool darkMode() const;
     void setDarkMode(bool darkMode);
+    qreal assistantWidth() const { return m_assistantWidth; }
+    void setAssistantWidth(qreal width);
     [[nodiscard]] QString toast() const;
     [[nodiscard]] bool workflowBusy() const;
     [[nodiscard]] QString workflowStatus() const;
@@ -142,6 +145,7 @@ signals:
     void localExampleOpening();
     void localExamplePreviewRequested(const QVariantMap &work);
     void darkModeChanged();
+    void assistantWidthChanged();
     void toastChanged();
     void workflowChanged();
     void selectedObjectChanged();
@@ -251,6 +255,7 @@ private:
     QVariantMap m_jobOwnership;
     Workflow m_workflow = Workflow::Idle;
     bool m_darkMode = false;
+    qreal m_assistantWidth = 320;
 };
 
 } // namespace cavo::shell

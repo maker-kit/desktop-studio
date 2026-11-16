@@ -169,6 +169,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ProjectTabs.qml
         app/shell/qml/AgentSettingsDialog.qml
         app/shell/qml/ChatMessage.qml
+        app/shell/qml/AssistantDivider.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml
         app/shell/qml/ProjectCoverRenderer.qml

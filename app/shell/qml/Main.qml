@@ -214,7 +214,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: !inlineEditor.editing || !inlineEditor.activeFocus
+        enabled: (!inlineEditor.editing || !inlineEditor.activeFocus) && !assistantDivider.resizing
         onActivated: {
             if (inlineEditor.editing) {
                 inlineEditor.cancel()
@@ -806,8 +806,11 @@ ApplicationWindow {
                         spacing: 0
 
                         RowLayout {
+                            objectName: "assistantPanelHeader"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: secondaryPanel === "ai" ? 52 : 57
+                            Layout.preferredHeight: secondaryPanel === "ai" ? 43 : 57
+                            Layout.minimumHeight: Layout.preferredHeight
+                            Layout.maximumHeight: Layout.preferredHeight
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
                             Text { text: secondaryPanel === "shape" ? "图形" : "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
@@ -1077,6 +1080,7 @@ ApplicationWindow {
                     id: canvasRegion
                     objectName: "workspaceViewportRegion"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: assistantHost.visible ? 320 : 0
                     Layout.fillHeight: true
                     color: Theme.background
 
@@ -1384,6 +1388,8 @@ ApplicationWindow {
                     id: inspector
                     objectName: "workspaceInspector"
                     Layout.preferredWidth: 236
+                    Layout.minimumWidth: 236
+                    Layout.maximumWidth: 236
                     Layout.fillHeight: true
                     color: Theme.surface
                     clip: true
@@ -1399,6 +1405,8 @@ ApplicationWindow {
                             Layout.leftMargin: 14
                             Layout.rightMargin: 14
                             implicitHeight: 43
+                            Layout.minimumHeight: 43
+                            Layout.maximumHeight: 43
                             spacing: 0
                             currentIndex: window.inspectorTab === "process" ? 1 : 0
                             onCurrentIndexChanged: window.inspectorTab = currentIndex === 1 ? "process" : "edit"
@@ -1486,9 +1494,25 @@ ApplicationWindow {
                     id: assistantHost
                     objectName: "assistantHost"
                     visible: secondaryPanel === "ai"
-                    Layout.preferredWidth: visible ? 320 : 0
+                    Layout.preferredWidth: visible ? assistantDivider.effectiveWidth : 0
+                    Layout.minimumWidth: Layout.preferredWidth
+                    Layout.maximumWidth: Layout.preferredWidth
                     Layout.fillHeight: true
                 }
+            }
+
+            AssistantDivider {
+                id: assistantDivider
+                objectName: "assistantDivider"
+                visible: secondaryPanel === "ai"
+                x: assistantHost.x - width / 2
+                height: parent.height
+                z: 25
+                preferredWidth: app.assistantWidth
+                maximumWidth: Math.max(0, Math.min(560, workspaceView.width - rail.width - inspector.width
+                    - (shapePanelSlot.visible ? shapePanelSlot.width : 0) - 320))
+                onWidthCommitted: function(value) { app.assistantWidth = value }
+                onVisibleChanged: if (!visible) cancelResize()
             }
 
             Rectangle {
