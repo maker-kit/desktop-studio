@@ -176,7 +176,8 @@ StudioScrollView {
                 onClicked: { root.selectGlassTarget(false); root.session.selectNode(modelData.id) }
             }
         }
-        ActionButton { objectName: "editTopSurface"; visible: root.modelTargetShown && root.session.canEditSurface; text: "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
+        BoxPanelInspector { visible: root.session.furnitureKind === "finger-joint-box" && root.session.selectedPanelRole === "front"; Layout.fillWidth: true; controller: root.controller; editable: root.editable }
+        ActionButton { objectName: "editTopSurface"; visible: root.modelTargetShown && root.session.canEditSurface; text: root.session.furnitureKind === "finger-joint-box" ? "编辑前板外表面" : "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
         ActionButton { objectName: "importSceneModel"; text: "导入模型"; iconName: "plus"; compact: true; Layout.fillWidth: true; enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport; onClicked: root.importModelRequested() }
         ActionButton {
             objectName: "deleteSceneNode"

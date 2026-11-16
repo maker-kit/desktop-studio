@@ -154,6 +154,8 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 2026-11-16 生成结果卡与独立方案：`mako__furniture__generate` 默认 `action:proposal`，在独立临时 SDK 工程中创建、生成并保存真实桌/盒板件，完成后在源工程 Chat 中显示真实尺寸/板件数和“打开此方案”。显式修改原工程使用 `action:edit`，共用原生成事务。候选只绑定源 context/revision，不改源场景、历史或标签；生成中及待打开时源 revision 变化永久失效，undo 不复活旧候选。放弃/原生停止不发布结果，迟到完成不能改回可用状态或覆盖停止步骤。点击打开复用既有工程/资产复制与打开机制，保存为独立工程和新标签；打开前刷新输入、等待源事务及 SDK 打开完成时均检查源 revision，源项目保持原样。已打开方案提供“查看工程”；未打开的候选不进入最近工程库，临时工程随会话释放，不引入新版本系统。隐藏 Main 实测 22 checks/0 failures/0 QML warnings；真实 SDK 的隔离/新工程/失效/放弃/停止和打开时输入提交冲突检查通过，真实 Core + localhost 假模型验证默认盒方案工具回传和源桌不变。仍保留完整 14 工具和原预算参数，仅精简重复 prompt/工具说明以保留实际工具结果；不通过增加预算或截断结果过检。前板孔阵列、表面文字与 CAM 接线仍待完成。
 
+2026-11-16 前板孔、文字与表面 CAM：选中规则盒前板后，属性区读取真实孔阵列并支持新增、编辑及移除；孔径/间距/起点以毫米提交同一 SDK 生成事务，保留其他板件孔数据、设计参数与排版坐标，几何越界由 SDK 原子拒绝。前板外表面绑定 extrusion bottom，实例范围使用真实 front node，翻转 X/Z 的局部平面保持外侧文字朝向；编辑入口、画布与加工提示使用“前板外表面”，桌面上表面行为保持。Chat 支持显式 selected_part 前板孔编辑、surface 视图和 bound-surface text，文字仍走 SDK 排字/对象/绑定；回合受理时冻结选区，之后改选不能扩大写入范围。实际 SDK 检查验证 2×3 孔的切割路径、非前板几何与排版不变、非法/过期拒绝、文字输出绑定、surface-local schema v2 CAM 作业和保存重开。全套 Agent 工程检查 11 passed/0 failed；桌子表面回归 4 passed/0 failed；隐藏真实 Main 前板属性/小数输入/实际生成/选区/表面/加工入口 31 checks/0 failures/0 QML warnings。保留完整 14 工具与原 Core 预算，通过精简重复说明和宿主已验证的 schema 下限元数据避免工具回传预算回归，未截断实际结果。带前板文字后的整盒 panel layout CAM 仍等待 SDK 正式范围能力交接；表面雕刻与板件切割分别验证，不混合坐标或宣称物理加工完成。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

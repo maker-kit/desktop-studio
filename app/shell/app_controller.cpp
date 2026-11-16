@@ -245,7 +245,7 @@ void AppController::generateCam()
         return;
     }
     if (surface && projectContext().scene3d.surfaceObjects().isEmpty()) {
-        showToast(QStringLiteral("请先在上表面添加雕刻内容"));
+        showToast(QStringLiteral("请先在当前表面添加雕刻内容"));
         return;
     }
     const auto jobRoot = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)

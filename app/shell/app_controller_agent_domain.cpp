@@ -94,7 +94,8 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     const bool view = tool == "mako__scene__view";
     const bool cam = tool == "mako__cam__generate";
     const bool edit = tool == "mako__cam__edit";
-    if (!generate && !history && !view && !cam && !edit) return false;
+    const bool text = tool == "mako__project__apply" && args.contains("text");
+    if (!generate && !history && !view && !cam && !edit && !text) return false;
     const auto fail = [&](const QString &code, const QString &message) { reject(source, id, code, message); return true; };
     if (source != m_current) return fail("inactive_context", QStringLiteral("原工程已切到后台，请回到该工程后重试"));
     if (args.value("expected_revision").toInteger(-1) != qint64(source->project.revision()))
@@ -112,8 +113,20 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         return fail("revision_conflict", QStringLiteral("等待当前场景快照更新后重试"));
     if (view) {
         const auto mode = args.value("mode").toString();
+        if (mode == "surface") {
+            const auto node = args.value("node_id").toString();
+            const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
+            if (node.isEmpty() || (!frozen.isEmpty() && frozen != node))
+                return fail("unsupported_scope", QStringLiteral("表面目标与提交时的部件范围不一致"));
+            source->scene3d.selectNode(node);
+            if (source->scene3d.selectedNodeId() != node || !source->scene3d.beginSurfaceEdit())
+                return fail("unsupported", QStringLiteral("当前部件没有可编辑的外表面"));
+            complete(source, id, source->scene3d.surfaceContext());
+            return true;
+        }
         if (!source->scene3d.hasFurniture() || !QStringList{"whole", "explode", "layout", "assembly"}.contains(mode))
             return fail("unsupported", QStringLiteral("当前工程不支持该板件视图"));
+        source->scene3d.endSurfaceEdit();
         source->scene3d.setViewMode(mode);
         if (args.contains("explosion")) source->scene3d.setExplosion(args.value("explosion").toDouble());
         if (args.contains("assembly_step")) source->scene3d.setAssemblyStep(args.value("assembly_step").toInt());
@@ -137,15 +150,55 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             {"dirty", source->project.dirty()}, {"cam", context.value("cam")}};
         for (const auto &key : {"furniture_params", "panel_design"})
             if (context.contains(key)) content.insert(key, context.value(key));
+        if (source->scene3d.surfaceEditing()) {
+            QJsonArray ids;
+            for (const auto &value : source->scene3d.surfaceObjects()) ids.append(value.toMap().value("id").toString());
+            content.insert("surface_object_ids", ids);
+        }
         return content;
     };
+    if (text) {
+        const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
+        if (args.contains("edits") || args.value("text").toString().trimmed().isEmpty()
+            || !source->scene3d.surfaceEditing() || (!frozen.isEmpty() && frozen != source->scene3d.surfaceTargetId()))
+            return fail("unsupported_scope", QStringLiteral("文字需要当前绑定表面，且不能与 edits 混用"));
+        runProjectTool(source, id, [this, source, args] { addText(args.value("text").toString()); return source->project.busy(); }, result);
+        return true;
+    }
     if (generate) {
-        if (args.value("scope") != "whole_project")
-            return fail("unsupported_scope", QStringLiteral("SDK 仅支持整工程板件重生成，不支持只改选中板件的几何"));
         if (args.contains("params") == args.contains("design"))
             return fail("invalid_argument", QStringLiteral("params 与 design 必须且只能提供一个"));
+        const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
+        if (args.value("scope") == "selected_part") {
+            const auto node = args.value("node_id").toString();
+            auto proposed = args.value("design").toObject();
+            auto current = QJsonObject::fromVariantMap(source->scene3d.furnitureParams());
+            current.insert("kind", "fingerJointBox");
+            const auto oldHoles = current.take("holeArrays").toArray(), newHoles = proposed.take("holeArrays").toArray();
+            if (proposal || args.value("action") != "edit" || source->scene3d.furnitureKind() != "finger-joint-box"
+                || source->scene3d.selectedPanelRole() != "front" || node != source->scene3d.selectedNodeId()
+                || current != proposed || (!frozen.isEmpty() && frozen != node))
+                return fail("unsupported_scope", QStringLiteral("局部编辑只支持当前前板孔阵列，不能修改整盒尺寸或其他板件"));
+            QJsonArray oldOthers, newOthers; QVariantList front;
+            for (const auto &value : oldHoles) if (value.toObject().value("partRole") != "front") oldOthers.append(value);
+            for (const auto &value : newHoles) {
+                if (value.toObject().value("partRole") == "front") front.append(value.toObject().toVariantMap());
+                else newOthers.append(value);
+            }
+            if (oldOthers != newOthers) return fail("unsupported_scope", QStringLiteral("本次只允许修改前板孔阵列"));
+            runProjectTool(source, id, [source, node, front] {
+                return source->scene3d.setFrontHoleArrays(node, source->project.revision(), front);
+            }, result);
+            return true;
+        }
+        if (args.value("scope") != "whole_project" || (!proposal && !frozen.isEmpty()))
+            return fail("unsupported_scope", QStringLiteral("修改整盒尺寸需要整工程范围，请先清除部件选择"));
         if (proposal) { startFurnitureProposal(source, id, args); return true; }
         if (args.value("action") != "edit") return fail("invalid_argument", QStringLiteral("未知板件生成操作"));
+        if (args.contains("design") && source->scene3d.hasFurniture()
+            && (source->scene3d.furnitureKind() != "finger-joint-box"
+                || args.value("design").toObject().value("id") != QJsonValue::fromVariant(source->scene3d.furnitureParams().value("id"))))
+            return fail("unsupported_scope", QStringLiteral("更换工程类型或设计身份请生成独立方案"));
         runProjectTool(source, id, [source, args] {
             return args.contains("design")
                 ? source->project.generateFurnitureDesign(source->project.revision(), args.value("design").toObject())

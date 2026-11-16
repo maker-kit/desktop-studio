@@ -52,6 +52,8 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
     Q_PROPERTY(QString furnitureKind READ furnitureKind NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
+    Q_PROPERTY(QString selectedPanelRole READ selectedPanelRole NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantList frontHoleArrays READ frontHoleArrays NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureLayoutAudit READ furnitureLayoutAudit NOTIFY sceneChanged)
     Q_PROPERTY(QString viewMode READ viewMode WRITE setViewMode NOTIFY viewChanged)
     Q_PROPERTY(qreal explosion READ explosion WRITE setExplosion NOTIFY viewChanged)
@@ -61,6 +63,7 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool surfaceEditing READ surfaceEditing NOTIFY surfaceChanged)
     Q_PROPERTY(bool canEditSurface READ canEditSurface NOTIFY selectionChanged)
     Q_PROPERTY(QString surfaceName READ surfaceName NOTIFY surfaceChanged)
+    Q_PROPERTY(QString surfaceLabel READ surfaceLabel NOTIFY surfaceChanged)
     Q_PROPERTY(QString surfaceTargetId READ surfaceTargetId NOTIFY surfaceChanged)
     Q_PROPERTY(QString surfaceScopeLabel READ surfaceScopeLabel NOTIFY surfaceChanged)
     Q_PROPERTY(QVariantMap surfaceBounds READ surfaceBounds NOTIFY surfaceChanged)
@@ -103,6 +106,9 @@ public:
     bool hasFurniture() const { return !furnitureParams().isEmpty(); }
     QString furnitureKind() const;
     QVariantMap furnitureParams() const;
+    QString selectedPanelRole() const;
+    QVariantList frontHoleArrays() const;
+    Q_INVOKABLE bool setFrontHoleArrays(const QString &nodeId, qulonglong sourceRevision, const QVariantList &arrays);
     QVariantMap furnitureLayoutAudit() const;
     QString viewMode() const { return m_viewMode; }
     void setViewMode(const QString &mode);
@@ -117,6 +123,7 @@ public:
     bool surfaceEditing() const { return !m_surfaceNodeId.isEmpty(); }
     bool canEditSurface() const;
     QString surfaceName() const;
+    QString surfaceLabel() const;
     QString surfaceTargetId() const { return m_surfaceNodeId; }
     QString surfaceScopeLabel() const;
     QVariantMap surfaceBounds() const;

@@ -32,6 +32,7 @@ public:
     QList<QJsonObject> requests;
     QJsonObject arguments;
     bool callTool = true;
+    std::function<void()> beforeToolReply;
     ToolProvider() {
         connect(this, &QTcpServer::newConnection, this, [this] {
             while (hasPendingConnections()) {
@@ -49,6 +50,7 @@ public:
                     socket->setProperty("answered", true);
                     requests.append(QJsonDocument::fromJson(bytes->mid(split + 4, length)).object());
                     const bool first = callTool && requests.size() == 1;
+                    if (first && beforeToolReply) beforeToolReply();
                     QJsonObject delta;
                     if (first) delta.insert("tool_calls", QJsonArray{QJsonObject{{"index", 0}, {"id", "call-table"},
                         {"type", "function"}, {"function", QJsonObject{{"name", "mako__furniture__generate"},
@@ -261,6 +263,106 @@ private slots:
         QCOMPARE(app.activeContextId(), sourceId); QCOMPARE(app.projectTabs().size(), 1);
         QCOMPARE(app.furnitureProposals().last().toMap().value("state").toString(), "expired");
         QVERIFY(!app.projectOpening());
+    }
+    void boxFrontHolesTextAndSurfaceJobAreReal() {
+        const QString font = "/System/Library/Fonts/Supplemental/Arial Unicode.ttf";
+        if (!QFile::exists(font)) QSKIP("Test font is unavailable");
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.createProject("Front panel", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto *project = app.project(); auto *scene = app.scene3d();
+        auto design = readObject(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT) + "/contracts/fixtures/control-v1/generate-finger-joint-box.json").value("design").toObject();
+        QVERIFY(project->generateFurnitureDesign(project->revision(), design)); QTRY_VERIFY(!project->busy() && !scene->loading());
+        const auto original = project->space3d(); const auto originalObjects = project->sceneObjects();
+        const QString front = "furniture-demo-box-part-front", back = "furniture-demo-box-part-back";
+        scene->selectNode(front); QCOMPARE(scene->selectedPanelRole(), "front");
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        const auto call = [&](const QString &tool, QJsonObject args) {
+            args.insert("expected_revision", qint64(project->revision()));
+            emit app.agent()->hostToolRequested(QString::number(results.size()), tool, args);
+        };
+        const QJsonObject holes{{"id", "front-vents"}, {"partRole", "front"}, {"rows", 2}, {"columns", 3},
+            {"holeDiameterMm", 6}, {"rowSpacingMm", 20}, {"columnSpacingMm", 20}, {"originXMm", 40}, {"originYMm", 40}, {"edgeMarginMm", 10}};
+        design = QJsonObject::fromVariantMap(scene->furnitureParams()); design.insert("kind", "fingerJointBox");
+        design.insert("holeArrays", QJsonArray{holes});
+        auto changesDimensions = design; changesDimensions.insert("widthMm", 320);
+        call("mako__furniture__generate", {{"scope", "selected_part"}, {"node_id", front}, {"action", "edit"}, {"design", changesDimensions}});
+        QTRY_COMPARE(results.size(), 1); QVERIFY(!results.last().at(1).toJsonObject().value("ok").toBool()); QCOMPARE(project->space3d(), original);
+        call("mako__furniture__generate", {{"scope", "selected_part"}, {"node_id", front}, {"action", "edit"}, {"design", design}});
+        QTRY_COMPARE(results.size(), 2); QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), qPrintable(project->statusMessage()));
+        QCOMPARE(QJsonArray::fromVariantList(scene->frontHoleArrays()), QJsonArray{holes}); QCOMPARE(scene->selectedNodeId(), front);
+        const auto generated = project->space3d();
+        for (int i = 0; i < generated.value("definitions").toArray().size(); ++i) {
+            const auto old = original.value("definitions").toArray()[i].toObject(), now = generated.value("definitions").toArray()[i].toObject();
+            const bool isFront = old.value("extensions").toObject().value("generator").toObject().value("role") == "front";
+            QCOMPARE(old.value("id"), now.value("id"));
+            if (isFront) QVERIFY(old.value("assetHash") != now.value("assetHash"));
+            else { QCOMPARE(old.value("assetHash"), now.value("assetHash")); QCOMPARE(old.value("boundsMm"), now.value("boundsMm")); }
+        }
+        for (int i = 0; i < originalObjects.size(); ++i) {
+            const auto old = originalObjects[i].toMap(), now = project->sceneObjects()[i].toMap();
+            QCOMPARE(old.value("id"), now.value("id")); QCOMPARE(old.value("transform"), now.value("transform"));
+            if (old.value("extensions").toMap().value("furnitureRole") == "front") QVERIFY(old.value("d") != now.value("d"));
+            else QCOMPARE(old.value("d"), now.value("d"));
+        }
+        call("mako__cam__generate", {{"scope", "whole_project"}, {"kind", "box_virtual"}});
+        QTRY_COMPARE_WITH_TIMEOUT(results.size(), 3, 15000); QVERIFY(results.last().at(1).toJsonObject().value("ok").toBool());
+        bool cutHoles = false;
+        for (const auto &value : app.process()->plan().value("operations").toList()) {
+            const auto operation = value.toMap();
+            if (operation.value("sourceObjectId") == "furniture-demo-box-layout-front")
+                cutHoles = operation.value("paths").toList().size() >= 7;
+        }
+        QVERIFY(cutHoles); QVERIFY(!app.process()->physicalMachine());
+        app.beginProcessEdit();
+        const auto revision = project->revision(); QSignalSpy errors(project, &cavo::project::ProjectSession::commandFailed);
+        auto invalid = holes; invalid.insert("originXMm", 0);
+        QVERIFY(scene->setFrontHoleArrays(front, revision, {invalid.toVariantMap()})); QTRY_VERIFY(!project->busy());
+        QCOMPARE(errors.size(), 1); QCOMPARE(project->revision(), revision); QCOMPARE(project->space3d(), generated);
+        QVERIFY(!scene->setFrontHoleArrays(front, revision - 1, {}));
+        scene->selectNode(back); QVERIFY(!scene->canEditSurface()); QVERIFY(!scene->setFrontHoleArrays(back, revision, {}));
+        scene->selectNode(front);
+        call("mako__scene__view", {{"mode", "surface"}, {"node_id", front}}); QTRY_COMPARE(results.size(), 4);
+        QVERIFY(scene->surfaceEditing()); const auto context = scene->surfaceContext(); const auto binding = context.value("binding").toObject();
+        QCOMPARE(binding.value("surface"), "bottom"); QCOMPARE(binding.value("scope"), "instance"); QCOMPARE(binding.value("nodeId"), front);
+        QCOMPARE(binding.value("applyToAllInstances"), false);
+        QCOMPARE(binding.value("planeToDefinition").toArray(), QJsonArray({-1,0,0,0,0,1,0,0,0,0,-1,0,300,0,0,1}));
+        call("mako__project__apply", {{"text", "Front"}}); QTRY_COMPARE_WITH_TIMEOUT(results.size(), 5, 15000);
+        QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), qPrintable(project->statusMessage()));
+        QCOMPARE(scene->surfaceObjects().size(), 1); const auto text = scene->surfaceObjects().first().toMap(); const auto textId = text.value("id").toString();
+        QCOMPARE(text.value("kind").toString(), "text"); QCOMPARE(text.value("content").toString(), "Front"); QVERIFY(text.value("output").toBool());
+        QVERIFY(!scene->surfaceArtworks().isEmpty()); QCOMPARE(scene->surfaceArtworks().first().nodeId, front);
+        const auto engravingRevision = project->revision();
+        call("mako__cam__generate", {{"scope", "selected_surface"}, {"kind", "selected_surface"}});
+        QTRY_COMPARE_WITH_TIMEOUT(results.size(), 6, 15000); QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), qPrintable(app.process()->statusLabel()));
+        const auto plan = QJsonObject::fromVariantMap(app.process()->plan());
+        QCOMPARE(plan.value("schemaVersion").toInt(), 2); QCOMPARE(plan.value("coordinateSpace"), "surface-local");
+        QCOMPARE(plan.value("sourceRevision").toInteger(), qint64(engravingRevision)); QCOMPARE(plan.value("surfaceBinding").toObject().value("id"), context.value("id"));
+        QVERIFY(!plan.contains("panelProcess")); QVERIFY(QFile::exists(app.process()->jobPath())); QVERIFY(!app.process()->physicalMachine());
+        QVERIFY(!plan.value("operations").toArray().isEmpty());
+        for (const auto &value : plan.value("operations").toArray()) QCOMPARE(value.toObject().value("sourceObjectId"), textId);
+        app.beginProcessEdit(); QVERIFY(project->saveProject()); QTRY_VERIFY(!project->busy());
+        const auto root = project->projectRoot(); QVERIFY(project->openProject(root)); QTRY_VERIFY(!project->busy() && !scene->loading());
+        scene->selectNode(front); QVERIFY(scene->beginSurfaceEdit());
+        QCOMPARE(scene->surfaceContext().value("id"), context.value("id")); QCOMPARE(scene->surfaceObjects().size(), 1);
+        QCOMPARE(QJsonArray::fromVariantList(scene->frontHoleArrays()), QJsonArray{holes});
+    }
+    void frozenSelectionCannotBeWidenedToAnotherPanel() {
+        ToolProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "fake-tool-model", "fake-tool-key", false));
+        QVERIFY(app.createProject("Frozen scope", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto design = readObject(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT) + "/contracts/fixtures/control-v1/generate-finger-joint-box.json").value("design").toObject();
+        QVERIFY(app.project()->generateFurnitureDesign(app.project()->revision(), design)); QTRY_VERIFY(!app.project()->busy());
+        const QString front = "furniture-demo-box-part-front", back = "furniture-demo-box-part-back";
+        app.scene3d()->selectNode(back); const auto original = app.project()->space3d(); const auto revision = app.project()->revision();
+        provider.arguments = {{"expected_revision", qint64(revision)}, {"scope", "selected_part"}, {"action", "edit"}, {"node_id", front}, {"design", design}};
+        provider.beforeToolReply = [&] { app.scene3d()->selectNode(front); };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit("Edit only the selected panel."));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 15000);
+        QCOMPARE(app.agent()->turnContext().value("selected_node_id"), back); QCOMPARE(app.scene3d()->selectedNodeId(), front);
+        QCOMPARE(results.size(), 1); QCOMPARE(results.last().at(1).toJsonObject().value("error").toObject().value("code"), "unsupported_scope");
+        QCOMPARE(app.project()->space3d(), original); QCOMPARE(app.project()->revision(), revision);
     }
     void structuredBoxUsesSdkAndVirtualJob() {
         QTemporaryDir dir;

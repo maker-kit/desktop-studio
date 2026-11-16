@@ -225,6 +225,7 @@ bool AgentSession::submit(const QString &text)
             return false;
         }
     }
+    m_turnContext = m_contextProvider ? m_contextProvider() : QJsonObject{};
     m_inFlight = true;
     m_cancelPending = false;
     m_lastPrompt = text;
@@ -239,7 +240,7 @@ bool AgentSession::submit(const QString &text)
     emit attachmentChanged();
     emit stateChanged();
     emit submitRequested(text, m_imageBytes, m_imageAttachment.value(QStringLiteral("mime")).toString(),
-                          m_settings->configuration(), m_contextProvider ? m_contextProvider() : QJsonObject{});
+                          m_settings->configuration(), m_turnContext);
     return true;
 }
 

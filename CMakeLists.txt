@@ -187,6 +187,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ProcessInspector.qml
         app/shell/qml/SceneInspector.qml
         app/shell/qml/FurnitureInspector.qml
+        app/shell/qml/BoxPanelInspector.qml
         app/shell/qml/SceneProcessInspector.qml
         app/shell/qml/ActionButton.qml
         app/shell/qml/StudioIcon.qml

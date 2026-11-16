@@ -63,6 +63,39 @@ bool Scene3dSession::setFurnitureParameter(const QString &key, qreal value, qulo
     return m_project->generateFurniture(sourceRevision, QJsonObject::fromVariantMap(params));
 }
 
+QString Scene3dSession::selectedPanelRole() const
+{
+    return m_nodeIndex.contains(m_selectedId) ? m_nodes[m_nodeIndex.value(m_selectedId)].furnitureRole : QString{};
+}
+
+QVariantList Scene3dSession::frontHoleArrays() const
+{
+    QVariantList result;
+    if (furnitureKind() != "finger-joint-box") return result;
+    for (const auto &value : furnitureParams().value("holeArrays").toList())
+        if (value.toMap().value("partRole") == "front") result.append(value);
+    return result;
+}
+
+bool Scene3dSession::setFrontHoleArrays(const QString &nodeId, qulonglong sourceRevision, const QVariantList &arrays)
+{
+    if (!m_project || m_project->busy() || previewLocked() || surfaceEditing()
+        || sourceRevision != m_revision || m_revision != m_project->revision()
+        || furnitureKind() != "finger-joint-box" || nodeId != m_selectedId || selectedPanelRole() != "front") return false;
+    QJsonArray holes;
+    const auto params = QJsonObject::fromVariantMap(furnitureParams());
+    for (const auto &value : params.value("holeArrays").toArray())
+        if (value.toObject().value("partRole") != "front") holes.append(value);
+    for (const auto &value : arrays) {
+        const auto array = QJsonObject::fromVariantMap(value.toMap());
+        if (array.value("partRole") != "front" || array.value("id").toString().isEmpty()) return false;
+        holes.append(array);
+    }
+    auto design = params;
+    design.insert("kind", "fingerJointBox"); design.insert("holeArrays", holes);
+    return m_project->generateFurnitureDesign(sourceRevision, design);
+}
+
 void Scene3dSession::setViewMode(const QString &mode)
 {
     if (m_viewMode == mode || !hasFurniture()

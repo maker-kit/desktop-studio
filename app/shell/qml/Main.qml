@@ -1328,7 +1328,7 @@ ApplicationWindow {
                                     anchors.leftMargin: 12
                                     anchors.rightMargin: 12
                                     ActionButton { objectName: "returnFromSurface"; text: "返回三维"; iconName: "arrow-left"; compact: true; enabled: !app.project.busy; onClicked: { app.beginProcessEdit(); app.scene3d.endSurfaceEdit() } }
-                                    Text { text: app.scene3d.surfaceName + " · 上表面"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Text { text: app.scene3d.surfaceName + " · " + app.scene3d.surfaceLabel; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
                                     Text { text: app.scene3d.surfaceScopeLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                                 }
                             }
@@ -1374,7 +1374,7 @@ ApplicationWindow {
                                 Text {
                                     id: canvasStatus
                                     anchors.centerIn: parent
-                                    text: window.surfaceEditing ? app.scene3d.surfaceName + " · 上表面 · mm" : app.layout.photoAvailable ? app.layout.photoLabel
+                                    text: window.surfaceEditing ? app.scene3d.surfaceName + " · " + app.scene3d.surfaceLabel + " · mm" : app.layout.photoAvailable ? app.layout.photoLabel
                                         : canvas.workspaceWidthMm + " × " + canvas.workspaceHeightMm + " mm 工作区"
                                     color: app.layout.calibrationValid ? Theme.success : Theme.textMuted
                                     font.family: Theme.fontFamily

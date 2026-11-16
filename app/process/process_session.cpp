@@ -67,7 +67,7 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
         m_statusLabel = QStringLiteral("整板刀路预览已就绪 · 仅软件几何预览");
         rebuildRouterSegments();
     }
-    if (m_plan.contains("surfaceBinding")) m_statusLabel = QStringLiteral("上表面雕刻预览已就绪 · 仅软件模拟");
+    if (m_plan.contains("surfaceBinding")) m_statusLabel = QStringLiteral("表面雕刻预览已就绪 · 仅软件模拟");
     emit previewProgressChanged();
     emit stateChanged();
 }

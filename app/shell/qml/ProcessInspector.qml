@@ -144,7 +144,7 @@ ColumnLayout {
                 }
             }
 
-            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: root.controller.scene3d.surfacePlanSupported ? "上表面雕刻 · 表面局部毫米坐标。预览仅软件模拟，尚未开放设备加工。" : "上表面雕刻 · 表面专用路径预览需要更新 SDK；当前可编辑雕刻参数，尚不能生成或下发加工任务。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: root.controller.scene3d.surfaceLabel + (root.controller.scene3d.surfacePlanSupported ? "雕刻 · 表面局部毫米坐标。预览仅软件模拟，尚未开放设备加工。" : "雕刻 · 当前可编辑参数，尚不能生成加工任务。"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
 
             Rectangle {
                 Layout.fillWidth: true

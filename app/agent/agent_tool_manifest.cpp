@@ -6,7 +6,7 @@ QJsonObject studioToolManifest()
 {
     QJsonArray tools{
         QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__studio__status")},
-                    {QStringLiteral("description"), QStringLiteral("Project/selection/workflow state.")},
+                    {QStringLiteral("description"), QStringLiteral("Studio state.")},
                     {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
                     {QStringLiteral("effect"), QStringLiteral("read_only")},
                     {QStringLiteral("timeout_ms"), 5000}},
@@ -26,13 +26,13 @@ QJsonObject studioToolManifest()
                     {QStringLiteral("effect"), QStringLiteral("read_only")},
                     {QStringLiteral("timeout_ms"), 10000}},
         QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__apply")},
-                    {QStringLiteral("description"), QStringLiteral("Atomic SDK edits.")},
+                    {QStringLiteral("description"), QStringLiteral("edits XOR bound-surface text.")},
                     {QStringLiteral("input_schema"), QJsonObject{
                         {QStringLiteral("type"), QStringLiteral("object")},
-                        {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision"), QStringLiteral("edits")}},
+                        {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision")}},
                         {QStringLiteral("properties"), QJsonObject{
-                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                                                              {QStringLiteral("minimum"), 1}}},
+                            {"text", QJsonObject{{"type", "string"}, {"minLength", 1}}},
+                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}},
                             {QStringLiteral("edits"), QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
                                                                   {QStringLiteral("minItems"), 1},
                                                                   {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}}}}}}}},
@@ -49,8 +49,7 @@ QJsonObject studioToolManifest()
                         {QStringLiteral("type"), QStringLiteral("object")},
                         {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision")}},
                         {QStringLiteral("properties"), QJsonObject{
-                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                                                              {QStringLiteral("minimum"), 1}}}}}}},
+                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}}}}}},
                     {QStringLiteral("effect"), QStringLiteral("side_effect")},
                     {QStringLiteral("timeout_ms"), 15000}},
         QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__refresh")},
@@ -59,14 +58,13 @@ QJsonObject studioToolManifest()
                         {QStringLiteral("type"), QStringLiteral("object")},
                         {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision"), QStringLiteral("workspace_base_token")}},
                         {QStringLiteral("properties"), QJsonObject{
-                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                                                              {QStringLiteral("minimum"), 1}}},
+                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}},
                             {QStringLiteral("workspace_base_token"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
                                                                                   {QStringLiteral("minLength"), 1}}}}}}},
                     {QStringLiteral("effect"), QStringLiteral("side_effect")},
                     {QStringLiteral("timeout_ms"), 15000}}};
 
-    const QJsonObject revision{{"type", "integer"}, {"minimum", 1}};
+    const QJsonObject revision{{"type", "integer"}};
     const auto choice = [](QJsonArray values) { return QJsonObject{{"type", "string"}, {"enum", values}}; };
     const auto add = [&](const QString &name, const QString &description, QJsonObject properties,
                          QJsonArray required, bool readOnly = false) {
@@ -76,21 +74,20 @@ QJsonObject studioToolManifest()
             {"effect", readOnly ? "read_only" : "side_effect"}, {"timeout_ms", readOnly ? 5000 : 60000}});
     };
     add("mako__furniture__generate",
-        "Exactly one: table params patch in mm; or design:{kind:fingerJointBox,id,widthMm,depthMm,heightMm,materialThicknessMm,"
+        "params:table patch(mm) XOR design:{kind:fingerJointBox,id,widthMm,depthMm,heightMm,materialThicknessMm,"
         "fingerWidthMm,fitClearanceMm,lid:{kind:none|removable},holeArrays:[],sheetLengthMm,sheetWidthMm,layoutGapMm}. "
-        "Optional virtualLaserCut:{materialId,powerPercent,feedMmMin,repeat,airAssist}. "
-        "Default action proposal: new-project card. edit: explicit current-project change.",
-        {{"scope", choice({"whole_project"})}, {"action", choice({"proposal", "edit"})}, {"params", QJsonObject{{"type", "object"}}},
+        "virtualLaserCut?:{materialId,powerPercent,feedMmMin,repeat,airAssist}. "
+        "proposal(default):new project; edit:current. selected_part:front holeArrays only; preserve other fields.",
+        {{"scope", choice({"whole_project", "selected_part"})}, {"node_id", QJsonObject{{"type", "string"}}}, {"action", choice({"proposal", "edit"})}, {"params", QJsonObject{{"type", "object"}}},
          {"design", QJsonObject{{"type", "object"}}}}, {"scope"});
     add("mako__project__history", "Undo/redo/save.",
         {{"action", choice({"undo", "redo", "save"})}}, {"action"});
-    add("mako__scene__view", "View only; no geometry change.",
-        {{"mode", choice({"whole", "explode", "layout", "assembly"})},
+    add("mako__scene__view", "View; surface requires node_id.",
+        {{"mode", choice({"whole", "explode", "layout", "assembly", "surface"})}, {"node_id", QJsonObject{{"type", "string"}}},
          {"explosion", QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
-         {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}, {"maximum", 3}}}}, {"mode"});
+         {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}}}}, {"mode"});
     add("mako__cam__status", "CAM state/validation.", {}, {}, true);
-    add("mako__cam__generate", "Table router: preview only. Nameplate: confirmed layout; "
-        "surface: active surface; box: virtualLaserCut. No device start.",
+    add("mako__cam__generate", "table_router:preview; nameplate:locked layout; selected_surface:active; box_virtual:virtualLaserCut.",
         {{"kind", choice({"table_router", "box_virtual", "nameplate", "selected_surface"})},
          {"scope", choice({"whole_project", "selected_surface"})},
          {"tool_diameter_mm", QJsonObject{{"type", "number"}, {"minimum", 1}, {"maximum", 8}}},

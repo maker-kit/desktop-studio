@@ -12,7 +12,9 @@ bool Scene3dSession::canEditSurface() const
 {
     if (!m_project || !m_project->scene3dCapabilities().contains("surfaceBindings")) return false;
     for (const auto &node : m_nodes)
-        if (node.id == m_selectedId && node.furnitureRole == "top" && node.geometryKind == "mesh") return true;
+        if (node.id == m_selectedId && node.geometryKind == "mesh"
+            && ((furnitureKind() == "single-sheet-table" && node.furnitureRole == "top")
+                || (furnitureKind() == "finger-joint-box" && node.furnitureRole == "front"))) return true;
     return false;
 }
 
@@ -49,6 +51,12 @@ QString Scene3dSession::surfaceName() const
     return m_nodeIndex.contains(m_surfaceNodeId) ? m_nodes[m_nodeIndex.value(m_surfaceNodeId)].name : QString{};
 }
 
+QString Scene3dSession::surfaceLabel() const
+{
+    return m_surfaceContext.value("binding").toObject().value("surface") == "bottom"
+        ? QStringLiteral("前板外表面") : QStringLiteral("上表面");
+}
+
 QString Scene3dSession::surfaceScopeLabel() const
 {
     return m_surfaceContext.value("binding").toObject().value("scope").toString() == "definition"
@@ -75,11 +83,13 @@ void Scene3dSession::synchronizeSurface()
     if (!surfaceEditing()) return;
     if (!m_nodeIndex.contains(m_surfaceNodeId)) { endSurfaceEdit(); return; }
     const auto &node = m_nodes[m_nodeIndex.value(m_surfaceNodeId)];
+    const bool front = furnitureKind() == "finger-joint-box" && node.furnitureRole == "front";
+    const QString surface = front ? "bottom" : "top";
     const auto bindings = m_project->space3d().value("surfaceBindings").toArray();
     QJsonObject existing;
     for (const auto &value : bindings) {
         const auto binding = value.toObject();
-        if (binding.value("surface").toString() != "top") continue;
+        if (binding.value("surface").toString() != surface) continue;
         const bool target = binding.value("scope").toString() == "instance"
             ? binding.value("nodeId").toString() == node.id : binding.value("definitionId").toString() == node.definitionId;
         if (!target) continue;
@@ -92,15 +102,20 @@ void Scene3dSession::synchronizeSurface()
     } else {
         const auto low = node.bounds.value("min").toArray(), high = node.bounds.value("max").toArray();
         if (low.size() != 3 || high.size() != 3) { endSurfaceEdit(); return; }
-        const QJsonArray frame{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1};
+        const auto params = furnitureParams();
+        const double width = front ? params.value("widthMm").toDouble() : high[0].toDouble()-low[0].toDouble();
+        const double height = front ? params.value("heightMm").toDouble() : high[1].toDouble()-low[1].toDouble();
+        // The box front exterior is the extrusion bottom; flip X/Z to preserve outward text orientation.
+        const QJsonArray frame = front ? QJsonArray{-1,0,0,0,0,1,0,0,0,0,-1,0,width,0,0,1}
+            : QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1};
         int instances = 0;
         for (const auto &candidate : m_nodes) if (candidate.definitionId == node.definitionId) ++instances;
-        QJsonObject binding{{"surface", "top"}, {"planeToDefinition", frame},
+        QJsonObject binding{{"surface", surface}, {"planeToDefinition", frame},
             {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}},
-                {"max", QJsonArray{high[0].toDouble()-low[0].toDouble(),high[1].toDouble()-low[1].toDouble()}}}},
-            {"objectIds", QJsonArray{}}, {"scope", instances == 1 ? "definition" : "instance"},
-            {"applyToAllInstances", instances == 1}};
-        binding.insert(instances == 1 ? "definitionId" : "nodeId", instances == 1 ? node.definitionId : node.id);
+                {"max", QJsonArray{width,height}}}},
+            {"objectIds", QJsonArray{}}, {"scope", !front && instances == 1 ? "definition" : "instance"},
+            {"applyToAllInstances", !front && instances == 1}};
+        binding.insert(!front && instances == 1 ? "definitionId" : "nodeId", !front && instances == 1 ? node.definitionId : node.id);
         const auto id = m_surfaceContext.value("id").toString(QUuid::createUuid().toString(QUuid::WithoutBraces));
         m_surfaceContext = {{"id", id}, {"binding", binding}};
     }

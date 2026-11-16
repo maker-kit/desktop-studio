@@ -47,6 +47,7 @@ public:
     QString draft() const { return m_draft; }
     QVariantList toolSteps() const { return m_toolSteps; }
     QString lastPrompt() const { return m_lastPrompt; }
+    QJsonObject turnContext() const { return m_turnContext; }
     void setDraft(const QString &text);
     Q_INVOKABLE bool submit(const QString &text);
     Q_INVOKABLE void cancel();
@@ -81,6 +82,7 @@ private:
     MakoWorker *m_worker = nullptr;
     AgentSettings *m_settings;
     std::function<QJsonObject()> m_contextProvider;
+    QJsonObject m_turnContext;
     bool m_configured = false;
     bool m_inFlight = false;
     bool m_cancelPending = false;
