@@ -268,6 +268,12 @@ install(TARGETS cavo-studio
 )
 
 if(APPLE)
+    add_custom_command(TARGET cavo-studio POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:cavo-studio>/Contents/Frameworks"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CAVO_MAKER_SDK_LIBRARY}" "${CAVO_IOT_APP_LIBRARY}" "${CAVO_MAKO_CORE_LIBRARY}"
+            "$<TARGET_BUNDLE_DIR:cavo-studio>/Contents/Frameworks"
+        VERBATIM)
     set(CAVO_BUNDLE_FRAMEWORKS "cavo-studio.app/Contents/Frameworks")
     set(CAVO_BUNDLE_RESOURCES "cavo-studio.app/Contents/Resources")
     install(DIRECTORY example/proj DESTINATION "${CAVO_BUNDLE_RESOURCES}/example")

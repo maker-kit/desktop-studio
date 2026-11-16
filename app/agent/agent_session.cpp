@@ -240,6 +240,20 @@ bool AgentSession::submit(const QString &text)
         emit submissionRejected(QStringLiteral("agent_busy"), QStringLiteral("当前 AI 回合仍在运行"));
         return false;
     }
+    if (!m_settings->reload()) {
+        m_state = QStringLiteral("error");
+        m_statusLabel = m_settings->status();
+        emit stateChanged();
+        emit submissionRejected(QStringLiteral("agent_configuration_file"), m_statusLabel);
+        return false;
+    }
+    if (!m_settings->configured()) {
+        m_state = QStringLiteral("unavailable");
+        m_statusLabel = QStringLiteral("连接已保存，请选择或填写模型 ID；当前消息已保留");
+        emit stateChanged();
+        emit submissionRejected(QStringLiteral("agent_model_missing"), m_statusLabel);
+        return false;
+    }
     if (!configured()) {
         emit submissionRejected(QStringLiteral("agent_unavailable"),
                                 QStringLiteral("消息未发送：%1").arg(m_statusLabel));

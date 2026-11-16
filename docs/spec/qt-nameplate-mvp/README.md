@@ -132,13 +132,15 @@ mako-core 是 brain，不内置 CAD/CAM、社区或 IoT 实现。maker-desktop �
 
 mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由 mako-core 规格冻结；在该契约落地前，maker-desktop 只实现端口与 fake contract test，不自造第二套工具协议。
 
-2026-11-15 模型设置：设置 → AI 模型按当前原型提供一个 OpenAI 兼容网关的 Base URL、模型 ID、API Key 显隐/编辑和图像输入能力选项。用户明确授权将 Key 与配置保存到 Maker 自己的 `QStandardPaths::AppConfigLocation/agent.json`，此授权覆盖工程准则的默认不落盘要求；不读写独立 Mako 应用的配置。正式界面显示实际绝对路径。JSON 使用 `schema_version=1`、`base_url`、`model`、`api_key`、`image_support`；macOS 应用配置目录权限为 0700，文件为 0600，`QSaveFile` 禁用直接写回退并原子替换。保存失败保留持久化旧文件、内存旧配置及界面输入，重新打开/重启可读取和编辑已保存的 Key。公网 Base URL 必须 HTTPS；本机/内网调试可用 HTTP，不接受 URL 账号、查询参数或片段。此配置不进入工程/归档/社区/TaskMemo、日志或普通诊断。
+2026-11-15 模型设置：设置 → AI 模型按当前原型提供一个 OpenAI 兼容网关的 Base URL、模型 ID、API Key 显隐/编辑和图像输入能力选项。用户明确授权将 Key 与配置保存到 Maker 自己的 `QStandardPaths::AppConfigLocation/mako.config.json`，此授权覆盖工程准则的默认不落盘要求；不读写独立 Mako 应用的配置。正式界面显示实际绝对路径。JSON 使用 `schema_version=1`、`base_url`、`model`、`api_key`、`image_support`；macOS 应用配置目录权限为 0700，文件为 0600，`QSaveFile` 禁用直接写回退并原子替换。保存失败保留持久化旧文件、内存旧配置及界面输入，重新打开/重启可读取和编辑已保存的 Key。公网 Base URL 必须 HTTPS；本机/内网调试可用 HTTP，不接受 URL 账号、查询参数或片段。此配置不进入工程/归档/社区/TaskMemo、日志或普通诊断。
 
 保存不创建引擎、不发模型请求；发送时冻结一份配置，正在运行的回合沿用旧值，下次发送使用新值。Core JSON 只包含非敏感模型/能力选项，Key 经 `mako_engine_create_with_api_key` / `mako_load_with_api_key` 的独立字节参数传入，不读/写进程凭证环境；旧运行库缺少接口时提示升级。图像能力默认关闭、由用户声明，界面更换模型 ID 后回到仅文字并提示重新确认；带历史图片的会话仍受 Core 对目标模型图像能力的验证，不能通过丢弃历史来迁就仅文字模型。
 
 已存在的工程会话切换配置时，在原引擎空闲后完整 `mako_export(MAKO_EXPORT_ALL)`，载入该工程独立的新任务目录，注册相同宿主工具，成功后才替换旧句柄。原引擎在导出、载入或注册失败时保留，输入和界面消息不清空；完整导出超过 256 MiB 时明确拒绝本次切换，不截断历史。各工程的消息、草稿、任务目录与显式凭证仍独立，持久化只作用于应用模型设置，不增加跨重启恢复工程聊天的产品承诺。导出/载入沿用 Core ABI，未增加依赖或更改 Qt 分发方式。
 
 2026-11-16 公司兼容网关修正：有效 Base URL 与 Key 可先保存，`model` 允许为空并可在 reload/启动恢复；连接可保存与对话可发送是两个状态，发送仍要求已选择模型，草稿保留并引导设置。用户点击读取/刷新时由 Qt Network 异步 GET Base URL 下的 `/models`，Bearer 显式凭证，保存与逐键输入不发请求。列表可搜索选择，保留手填 ID；不由模型名称推断图像能力。地址/Key 改变使列表与旧请求代次失效，旧响应不能覆盖新连接。认证、不支持、网络和格式错误只显示固定可读信息，不显示任意服务正文；同连接刷新失败或空列表保留上次成功列表，配置与输入保留；关闭设置页取消在途请求。请求不进入 Core、不读进程凭证环境，不改密钥落盘路径或权限。
+
+2026-11-16 发送链修正：以本应用独立目录的 `mako.config.json` 为唯一正式配置文件；仅当它不存在时按 `agent.config.json` → `agent.json` 优先级兼容同目录旧文件，校验后以私有临时文件非覆盖式迁移，保留原文件。正式文件存在但无效时明确报错，不回退旧文件或继续旧凭证。空闲回合每次发送前重读配置，外部编辑下次发送生效；失败保留草稿。Enter / 小键盘 Enter 共用发送入口，Shift+Enter 换行，中文输入法组合与长按不触发发送。缺配置在 Chat 状态显示并提供主动设置入口，不强制弹窗。开发构建将三套已配置 native 库复制到应用 Frameworks，避免仅安装产物有 Core 而开发 `.app` 缺库。Core 仅接宿主显式配置与 Key，不读独立 Mako 应用配置；Maker 使用精简 CAD/CAM system prompt，避免通用代码助手说明占满默认输入预算。
 
 ### 3.3 DevicePort
 

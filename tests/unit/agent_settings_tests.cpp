@@ -276,6 +276,65 @@ private slots:
         QCOMPARE(settings.model(), "old");
         QVERIFY(!settings.status().contains("fake-old-key"));
     }
+    void canonicalMigrationAndPriority() {
+        QTemporaryDir dir;
+        const auto legacyPath = dir.filePath("agent.json");
+        const auto canonicalPath = dir.filePath("mako.config.json");
+        AgentSettings legacy(legacyPath);
+        QVERIFY(legacy.save("https://legacy.example/v1", "legacy-model", "fake-legacy-key", false));
+        const auto original = readFile(legacyPath);
+        AgentSettings canonical(canonicalPath);
+        QVERIFY(canonical.configured());
+        QCOMPARE(canonical.model(), "legacy-model");
+        QCOMPARE(readFile(canonicalPath), original);
+        QCOMPARE(readFile(legacyPath), original);
+        // The immediately previous filename wins over the oldest one when canonical is absent.
+        QTemporaryDir priority;
+        AgentSettings oldest(priority.filePath("agent.json"));
+        QVERIFY(oldest.save("https://oldest.example/v1", "oldest", "fake-oldest-key", false));
+        AgentSettings previous(priority.filePath("agent.config.json"));
+        QVERIFY(previous.save("https://previous.example/v1", "previous", "fake-previous-key", false));
+        AgentSettings preferred(priority.filePath("mako.config.json"));
+        QCOMPARE(preferred.model(), "previous");
+        QVERIFY(QFile::exists(previous.filePath()));
+        QVERIFY(canonical.save("https://canonical.example/v1", "canonical-model", "fake-canonical-key", false));
+        AgentSettings reopened(canonicalPath);
+        QCOMPARE(reopened.model(), "canonical-model");
+        QCOMPARE(readFile(legacyPath), original);
+        QFile invalid(canonicalPath); QVERIFY(invalid.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        invalid.write("{ broken canonical"); invalid.close();
+        QVERIFY(!reopened.reload());
+        QCOMPARE(reopened.model(), "canonical-model");
+        AgentSession session(nullptr, dir.filePath("task"), &reopened);
+        session.setDraft("keep invalid canonical draft");
+        QSignalSpy errors(&session, &AgentSession::submissionRejected);
+        QVERIFY(!session.submit(session.draft()));
+        QCOMPARE(errors.first().first().toString(), "agent_configuration_file");
+        QCOMPARE(session.draft(), "keep invalid canonical draft");
+        QCOMPARE(record().value("engineCount").toInt(), 0);
+    }
+    void submitReloadsExternalModelWithoutOldCredentialFallback() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("mako.config.json");
+        AgentSettings settings(path);
+        QVERIFY(settings.save("https://gateway.example/v1", "", "fake-before-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        AgentSettings external(path);
+        QVERIFY(external.save("https://gateway.example/v1", "external-model", "fake-external-key", false));
+        QVERIFY(!settings.configured());
+        QVERIFY(session.submit("use externally selected model"));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 1);
+        QCOMPARE(settings.model(), "external-model");
+        const auto request = record().value("requests").toArray().first().toObject();
+        QCOMPARE(request.value("config").toObject().value("model").toString(), "external-model");
+        session.cancel(); QTRY_COMPARE(session.state(), "ready");
+        QFile invalid(path); QVERIFY(invalid.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        invalid.write("not json"); invalid.close();
+        session.setDraft("retain after file error");
+        QVERIFY(!session.submit(session.draft()));
+        QCOMPARE(session.draft(), "retain after file error");
+        QCOMPARE(record().value("requests").toArray().size(), 1);
+    }
     void atomicWriteFailureRetainsOldFile() {
 #ifdef Q_OS_UNIX
         QTemporaryDir dir;

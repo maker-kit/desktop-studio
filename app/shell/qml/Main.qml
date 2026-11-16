@@ -140,14 +140,10 @@ ApplicationWindow {
     }
 
     function submitAgent(textArea) {
+        if (textArea.inputMethodComposing) return
         const text = textArea.text.trim()
         if (!text)
             return
-        if (!app.agentSettings.configured) {
-            settingsOpen = true
-            agentSettingsDialog.begin()
-            return
-        }
         app.agent.submit(text)
     }
 
@@ -548,8 +544,7 @@ ApplicationWindow {
                 app.agent.draft = window.pendingHomePrompt
                 window.pendingHomePrompt = ""
                 window.secondaryPanel = "ai"
-                if (app.agent.configured) app.agent.submit(app.agent.draft)
-                else if (!app.agentSettings.configured) { window.settingsOpen = true; agentSettingsDialog.begin() }
+                app.agent.submit(app.agent.draft)
             }
         }
         function onLocalExampleOpening() {
@@ -1004,6 +999,15 @@ ApplicationWindow {
                                 placeholderTextColor: Theme.textMuted
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 11
+                                Keys.priority: Keys.BeforeItem
+                                Keys.onPressed: function(event) {
+                                    if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) return
+                                    if (event.modifiers & Qt.ShiftModifier) return
+                                    if (inputMethodComposing) { event.accepted = false; return }
+                                    event.accepted = true
+                                    if (!event.isAutoRepeat && window.editingEnabled && app.agent.state !== "running")
+                                        window.submitAgent(agentPrompt)
+                                }
                                 background: Rectangle { radius: 10; color: Theme.background; border.color: agentPrompt.activeFocus ? Theme.accent : Theme.border }
                             }
                             RowLayout {

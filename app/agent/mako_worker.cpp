@@ -255,6 +255,10 @@ bool MakoWorker::createCandidate(const AgentConfiguration &configuration, const 
     auto config = configuration.coreOptions();
     config.insert(QStringLiteral("taskdir"), directory);
     config.insert(QStringLiteral("builtin_tools"), false);
+    config.insert(QStringLiteral("system_prompt"), QStringLiteral(
+        "You are Maker's CAD/CAM assistant. Use the registered host tools to read and change the user's project. "
+        "Use exact IDs and expected revisions. Never widen selected-part requests to whole-project generation. "
+        "Report actual tool results and unsupported operations. Virtual previews do not prove physical manufacture; device start is a user action."));
     config.insert(QStringLiteral("approval_mode"), QStringLiteral("full-access"));
     const auto configBytes = QJsonDocument(config).toJson(QJsonDocument::Compact);
     const auto *options = reinterpret_cast<const uint8_t *>(configBytes.constData());

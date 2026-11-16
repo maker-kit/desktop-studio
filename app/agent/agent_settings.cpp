@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTemporaryFile>
 #include <QUrl>
 
 namespace cavo::agent {
@@ -65,7 +66,7 @@ QJsonObject AgentConfiguration::coreOptions() const
 
 AgentSettings::AgentSettings(QString path, QObject *parent)
     : QObject(parent), m_filePath(path.isEmpty()
-          ? QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/agent.json")
+          ? QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/mako.config.json")
           : QFileInfo(path).absoluteFilePath())
 {
     reload();
@@ -86,17 +87,23 @@ bool AgentSettings::report(const QString &status, bool success)
 
 bool AgentSettings::reload()
 {
-    const QFileInfo info(m_filePath);
-    if (!info.exists()) return report(QStringLiteral("尚未设置 AI 模型"));
+    const QFileInfo canonical(m_filePath);
+    const bool migrate = canonical.fileName() == "mako.config.json" && !canonical.exists() && !canonical.isSymLink();
+    const QFileInfo previous(canonical.dir().filePath("agent.config.json"));
+    const auto legacyPath = previous.exists() || previous.isSymLink()
+        ? previous.absoluteFilePath() : canonical.dir().filePath("agent.json");
+    const QFileInfo info(migrate ? legacyPath : m_filePath);
+    if (!info.exists()) return report(QStringLiteral("未找到 mako.config.json，请先设置 Base URL、API Key 和模型"));
     if (info.isSymLink() || QFileInfo(info.absolutePath()).isSymLink()
         || !QFile::setPermissions(info.absolutePath(), directoryPermissions)
-        || !QFile::setPermissions(m_filePath, filePermissions))
+        || !QFile::setPermissions(info.absoluteFilePath(), filePermissions))
         return report(QStringLiteral("无法安全读取 AI 模型设置，原配置保留"));
-    QFile file(m_filePath);
+    QFile file(info.absoluteFilePath());
     if (!file.open(QIODevice::ReadOnly) || file.size() > 128 * 1024)
         return report(QStringLiteral("无法读取 AI 模型设置，原配置保留"));
     QJsonParseError error;
-    const auto object = QJsonDocument::fromJson(file.readAll(), &error).object();
+    const auto bytes = file.readAll();
+    const auto object = QJsonDocument::fromJson(bytes, &error).object();
     AgentConfiguration candidate{object.value(QStringLiteral("base_url")).toString(),
         object.value(QStringLiteral("model")).toString(),
         object.value(QStringLiteral("api_key")).toString().toUtf8(),
@@ -104,6 +111,17 @@ bool AgentSettings::reload()
     if (file.error() != QFileDevice::NoError || error.error != QJsonParseError::NoError
         || object.value(QStringLiteral("schema_version")).toInt() != 1 || !candidate.connectionComplete())
         return report(QStringLiteral("AI 模型设置格式无效，原配置保留"));
+    if (migrate) {
+        QTemporaryFile migrated(canonical.dir().filePath(".agent-migrate-XXXXXX"));
+        if (!migrated.open() || !migrated.setPermissions(filePermissions)
+            || migrated.write(bytes) != bytes.size() || !migrated.flush())
+            return report(QStringLiteral("旧 AI 配置迁移失败，原文件保留，请检查配置目录权限"));
+        migrated.close();
+        // QFile rename refuses to replace a canonical file created concurrently.
+        if (!migrated.rename(m_filePath))
+            return report(QStringLiteral("旧 AI 配置迁移未完成，请重新读取 mako.config.json；原文件保留"));
+        migrated.setAutoRemove(false);
+    }
     if (candidate.baseUrl != m_configuration.baseUrl || candidate.apiKey != m_configuration.apiKey)
         invalidateModels();
     m_configuration = std::move(candidate);
