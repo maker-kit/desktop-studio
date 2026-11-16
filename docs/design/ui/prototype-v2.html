@@ -624,13 +624,21 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-home-rail button[aria-current=page]{background:var(--cv-blue-soft);color:var(--cv-blue)}
     #cavo-design .cv-home-rail button:not([aria-current=page]):hover{background:var(--cv-soft);color:var(--cv-ink)}
     #cavo-design .cv-app{display:grid;grid-template-columns:minmax(0,1fr) 0px;grid-template-rows:44px minmax(0,1fr);transition:grid-template-columns 220ms cubic-bezier(.2,.8,.2,1)}
-    #cavo-design .cv-app.cv-assistant-open{grid-template-columns:minmax(0,1fr) 320px}
+    #cavo-design .cv-app.cv-assistant-open{grid-template-columns:minmax(0,1fr) var(--cv-assistant-width,320px)}
     #cavo-design .cv-head{grid-column:1/-1;grid-row:1;padding-right:12px}
     #cavo-design .cv-main-pane{grid-column:1;grid-row:2;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
     #cavo-design .cv-head-assistant{flex-shrink:0;width:34px;min-height:32px;padding:6px}
     #cavo-design .cv-head-assistant[aria-expanded=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
-    #cavo-design .cv-assistant{grid-column:2;grid-row:2;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--cv-panel);border-left:1px solid var(--cv-line);overflow:hidden}
-    #cavo-design .cv-assistant-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;min-height:52px;flex-shrink:0}
+    #cavo-design .cv-assistant{grid-column:2;grid-row:2;position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--cv-panel);border-left:1px solid var(--cv-line);overflow:hidden}
+    #cavo-design .cv-assistant-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 16px;height:44px;min-height:44px;box-sizing:border-box;border-bottom:1px solid var(--cv-line);flex-shrink:0}
+    #cavo-design .cv-inspector-tabs{height:44px;min-height:44px;box-sizing:border-box;align-items:stretch}
+    #cavo-design .cv-inspector-tabs button{height:43px;min-height:0;padding:0 8px}
+    #cavo-design .cv-assistant-resize{position:absolute;left:0;top:0;bottom:0;width:7px;z-index:8;cursor:col-resize;touch-action:none}
+    #cavo-design .cv-assistant-resize:after{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--cv-blue);opacity:0}
+    #cavo-design .cv-assistant-resize:hover:after,#cavo-design .cv-assistant-resize:focus-visible:after,#cavo-design .cv-resizing .cv-assistant-resize:after{opacity:.65}
+    #cavo-design .cv-assistant-resize:focus-visible{outline:2px solid var(--cv-blue);outline-offset:-2px}
+    #cavo-design .cv-app.cv-resizing{transition:none;cursor:col-resize}
+    #cavo-design .cv-app.cv-resizing *{cursor:col-resize!important;user-select:none!important;-webkit-user-select:none!important}
     #cavo-design .cv-assistant-head strong{font-size:13px;font-weight:600}
     #cavo-design .cv-assistant-head button{width:30px;min-height:30px;padding:6px}
     #cavo-design .cv-assistant-context{display:grid;gap:5px;padding:0 16px 12px;font-size:11px;line-height:1.6;color:var(--cv-muted);flex-shrink:0}
@@ -777,6 +785,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       <button type="button" class="cv-head-assistant cursor-interaction" data-action="toggle-assistant" aria-label="AI 助手" aria-keyshortcuts="Meta+J" aria-controls="cv-assistant" aria-expanded="false" title="AI 助手 · ⌘J"><i data-lucide="sparkles" aria-hidden="true"></i></button>
     </header>
     <aside class="cv-assistant" id="cv-assistant" aria-label="AI 助手" hidden>
+      <div class="cv-assistant-resize" id="cv-assistant-resize" role="separator" tabindex="0" aria-label="调整 AI 助手宽度" aria-orientation="vertical" aria-controls="cv-assistant" aria-valuemin="280" aria-valuemax="560" aria-valuenow="320" aria-valuetext="AI 助手宽度 320 像素"></div>
       <header class="cv-assistant-head"><strong>AI 助手</strong><button type="button" data-action="close-assistant" aria-label="收起 AI 助手"><i data-lucide="x" aria-hidden="true"></i></button></header>
       <div class="cv-assistant-context" id="cv-assistant-context"></div>
       <div class="cv-assistant-content" id="cv-assistant-content"></div>
@@ -1226,6 +1235,44 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       const aiMessages=document.createElement('div');aiMessages.id='cv-ai-messages';$('.cv-chat-history').append(aiMessages);
       $('#cv-user-message').hidden=true;$('#cv-ai-result').hidden=true;
       const aiSessions=new Map();let activeAiScope=null;
+      const assistantDivider=$('#cv-assistant-resize'),panelWidthKey='cavo-desktop-assistant-width-v2';
+      let assistantPanelWidth=320,panelDrag=null;
+      try{const width=Number(localStorage.getItem(panelWidthKey));if(Number.isFinite(width)&&width>=280)assistantPanelWidth=width;}catch{}
+      function assistantWidthLimits(){
+        let mainMinimum=640;
+        if(state.view==='studio'){
+          const inspector=$$('.cv-inspector,.a3-inspector,.g3-inspector').find(e=>!e.hidden&&e.getBoundingClientRect().width);
+          mainMinimum=320+$('.cv-rail').getBoundingClientRect().width+($('#cv-flyout').hidden?0:$('#cv-flyout').getBoundingClientRect().width)+(inspector?.getBoundingClientRect().width||236);
+        }
+        return {min:280,max:Math.max(280,Math.min(560,$('.cv-app').clientWidth-mainMinimum))};
+      }
+      function setAssistantWidth(value,remember=false){
+        const limits=assistantWidthLimits();assistantPanelWidth=Math.round(Math.max(limits.min,Math.min(limits.max,value)));
+        $('.cv-app').style.setProperty('--cv-assistant-width',assistantPanelWidth+'px');
+        assistantDivider.setAttribute('aria-valuemin',limits.min);assistantDivider.setAttribute('aria-valuemax',Math.floor(limits.max));assistantDivider.setAttribute('aria-valuenow',assistantPanelWidth);assistantDivider.setAttribute('aria-valuetext','AI 助手宽度 '+assistantPanelWidth+' 像素');
+        if(remember)try{localStorage.setItem(panelWidthKey,String(assistantPanelWidth));}catch{}
+      }
+      function finishPanelResize(cancel=false){
+        if(!panelDrag)return;const drag=panelDrag;panelDrag=null;
+        setAssistantWidth(cancel?drag.width:assistantPanelWidth,!cancel);$('.cv-app').classList.remove('cv-resizing');
+        if(assistantDivider.hasPointerCapture(drag.pointer))assistantDivider.releasePointerCapture(drag.pointer);
+      }
+      assistantDivider.addEventListener('pointerdown',event=>{
+        if(event.button!==0)return;event.preventDefault();assistantDivider.focus({preventScroll:true});
+        panelDrag={pointer:event.pointerId,x:event.clientX,width:assistantPanelWidth};$('.cv-app').classList.add('cv-resizing');assistantDivider.setPointerCapture(event.pointerId);
+      });
+      assistantDivider.addEventListener('pointermove',event=>{if(panelDrag&&event.pointerId===panelDrag.pointer)setAssistantWidth(panelDrag.width+panelDrag.x-event.clientX);});
+      assistantDivider.addEventListener('pointerup',()=>finishPanelResize());
+      assistantDivider.addEventListener('pointercancel',()=>finishPanelResize(true));
+      assistantDivider.addEventListener('lostpointercapture',()=>finishPanelResize(true));
+      window.addEventListener('blur',()=>finishPanelResize(true));
+      assistantDivider.addEventListener('dblclick',()=>setAssistantWidth(320,true));
+      assistantDivider.addEventListener('keydown',event=>{
+        if(event.key==='Escape'&&panelDrag){event.preventDefault();event.stopPropagation();finishPanelResize(true);return;}
+        const limits=assistantWidthLimits(),next={ArrowLeft:assistantPanelWidth+16,ArrowRight:assistantPanelWidth-16,Home:limits.min,End:limits.max}[event.key];
+        if(next!==undefined){event.preventDefault();event.stopPropagation();setAssistantWidth(next,true);}
+      });
+      new ResizeObserver(()=>{if(!panelDrag)setAssistantWidth(assistantPanelWidth);}).observe($('.cv-main-pane'));
       const drafts={studio:null,door:null,idea:null,nameplate:null,glass:null,assembly:null,box:null};
       const closedProjects=new Set();
       const projectFields=['inspectorTab','preview','moved','canRedo','photo','zoom','locked','homePrompt'];
@@ -1539,6 +1586,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         if(changed){if(activeAiScope)assistantSession(activeAiScope).draft=input.value;activeAiScope=scope;input.value=assistantSession(scope).draft;}
         const session=assistantSession(scope),project=state.view==='studio';
         $('.cv-app').classList.toggle('cv-assistant-open',state.aiOpen);$('#cv-assistant').hidden=!state.aiOpen;
+        setAssistantWidth(assistantPanelWidth);
         $('[data-action="toggle-assistant"]').setAttribute('aria-expanded',String(state.aiOpen));
         const title=document.createElement('strong'),detail=document.createElement('span');
         title.textContent=project?($('[data-project="'+state.project+'"] span')?.textContent||'当前项目'):'全局助手';
