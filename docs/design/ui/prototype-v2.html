@@ -17,7 +17,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 </style></head><body>
 <div id="cavo-preview">
 <header class="preview-toolbar" aria-label="产品外部预览工具">
-<strong>Maker Desktop · V2</strong><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><button type="button" id="preview-loading">加载反馈 · V 呼吸</button><label class="preview-model-failure"><input type="checkbox" id="preview-model-failure">模拟 AI 配置保存失败</label><button type="button" id="preview-chat">对话排版 · Markdown</button><button type="button" id="preview-cad">CAD 主线 · 本地预演</button><label><input type="checkbox" id="preview-cad-failure">模拟工具失败</label><label>模型列表示例<select id="preview-model-list-response"><option value="normal">正常</option><option value="auth">认证失败</option><option value="network">网络失败</option><option value="empty">空列表</option></select></label><output id="preview-scale" aria-live="polite"></output>
+<strong>Maker Desktop · V2</strong><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><button type="button" id="preview-loading">加载反馈 · V 呼吸</button><label class="preview-model-failure"><input type="checkbox" id="preview-model-failure">模拟 AI 配置保存失败</label><button type="button" id="preview-chat" aria-pressed="false">对话排版 · 三点 loading</button><button type="button" id="preview-cad">CAD 主线 · 本地预演</button><label><input type="checkbox" id="preview-cad-failure">模拟工具失败</label><label>模型列表示例<select id="preview-model-list-response"><option value="normal">正常</option><option value="auth">认证失败</option><option value="network">网络失败</option><option value="empty">空列表</option></select></label><output id="preview-scale" aria-live="polite"></output>
 </header>
 <main class="preview-stage" aria-label="按所选屏幕比例预览"><div class="preview-fit"><iframe id="cavo-product-frame" title="Maker Desktop 可点击原型"></iframe></div></main>
 </div>
@@ -666,12 +666,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-chat-actions button{display:grid;place-items:center;width:24px;min-width:24px;height:24px;min-height:24px;padding:5px;border:0;border-radius:5px;color:var(--cv-muted);background:transparent}
     #cavo-design .cv-chat-actions button:hover{background:var(--cv-panel);color:var(--cv-ink)}
     #cavo-design .cv-chat-actions svg{width:14px;height:14px}
-    #cavo-design .cv-chat-pending{display:inline-flex;align-items:baseline;gap:2px;min-width:0;color:var(--cv-muted);font-size:11px;line-height:1.4;white-space:nowrap}
-    #cavo-design .cv-thinking-dots{display:inline-flex;gap:2px;align-items:center}
-    #cavo-design .cv-thinking-dots span{width:3px;height:3px;border-radius:50%;background:currentColor;animation:cv-thinking-dot 1400ms ease-in-out infinite}
-    #cavo-design .cv-thinking-dots span:nth-child(2){animation-delay:160ms}
-    #cavo-design .cv-thinking-dots span:nth-child(3){animation-delay:320ms}
-    @keyframes cv-thinking-dot{0%,70%,100%{opacity:.3}35%{opacity:1}}
+    #cavo-design .cv-chat-pending{display:inline-flex;align-items:center;min-width:0;height:24px;color:var(--cv-muted)}
+    #cavo-design .cv-thinking-dots{display:inline-flex;gap:4px;align-items:center}
+    #cavo-design .cv-thinking-dots span{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:0;animation:cv-thinking-dot 1500ms ease-in-out infinite}
+    #cavo-design .cv-thinking-dots span:nth-child(2){animation-delay:220ms}
+    #cavo-design .cv-thinking-dots span:nth-child(3){animation-delay:440ms}
+    @keyframes cv-thinking-dot{0%,65%,100%{opacity:0}30%{opacity:1}}
     @media(prefers-reduced-motion:reduce){#cavo-design .cv-thinking-dots span{animation:none;opacity:.7}}
     #cavo-design .cv-quote-preview{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 10px;background:var(--cv-soft);border:0;border-radius:10px;font-size:11px;line-height:1.5;flex-shrink:0}
     #cavo-design .cv-quote-preview>div{flex:1;min-width:0;display:grid;gap:3px}
@@ -1646,9 +1646,9 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         const pending=role==='agent'&&(message.pending||(message.cad?.status==='running'?'tools':null));
         if(pending){
           const status=document.createElement('span');status.className='cv-chat-pending';status.setAttribute('role','status');
-          const label=document.createElement('span');label.textContent=({thinking:'正在思考',tools:'正在处理',responding:'正在生成'})[pending]||'正在处理';
+          status.setAttribute('aria-label','Agent 正在处理');
           const dots=document.createElement('span');dots.className='cv-thinking-dots';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('span'));
-          status.append(label,dots);footer.append(status);
+          status.append(dots);footer.append(status);
         }
         footer.append(actions);turn.append(bubble,footer);return turn;
       }
@@ -1682,16 +1682,15 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         $$('.cv-home-rail [data-action="home"]').forEach(button=>{if(state.view==='home'&&button.closest('#cv-home'))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
         history.scrollTop=changed||atEnd?history.scrollHeight:scrollTop;fitAssistantInput();
       }
+      let chatPreview=null;
       root.addEventListener('cv-chat-preview',()=>{
+        if(chatPreview?.pending){chatPreview.pending=null;chatPreview=null;root.dataset.chatPreviewActive='false';syncAssistant();return;}
         state.aiOpen=true;const title=state.view==='studio'?($('[data-project="'+state.project+'"] span')?.textContent||'当前工程'):'创作想法';
         const session=assistantSession(assistantScope());if(session.messages.some(message=>message.pending||message.cad?.status==='running')){feedback('本地状态示例仍在继续，请稍候。');return;}
         const result='你好，我会围绕 **'+title+'** 继续协作。\n\n### 接下来怎么做\n- **先看布局**：确认文字和图案的位置。\n- **再调参数**：保持作品比例，按需修改尺寸。\n- **最后预览**：检查通过后再进入加工步骤。\n\n示例版本为 `r1`。你可以直接说“把文字往下移一点”。\n\n> 这是本地排版示例，未调用模型或设备。';
-        const message={user:'你好，帮我整理一下当前方案。',result:'我先看一下 **'+title+'** 的布局与当前工程上下文。',pending:'thinking'};
-        session.messages.push(message);syncAssistant();
-        // Only the external preview stages these states; real waiting follows host events.
-        setTimeout(()=>{message.result+='\n\n已读取当前工程，继续整理可调整的内容。';message.pending='tools';syncAssistant();},1400);
-        setTimeout(()=>{message.result=result;message.pending='responding';syncAssistant();},3000);
-        setTimeout(()=>{message.pending=null;syncAssistant();},5000);
+        const message={user:'你好，帮我整理一下当前方案。',result,pending:'thinking'};
+        // The external toggle holds a local preview; real waiting follows host events.
+        chatPreview=message;root.dataset.chatPreviewActive='true';session.messages.push(message);syncAssistant();
       });
       function seedAssistant(user,result){assistantSession(assistantScope()).messages.push({user,result});syncAssistant();}
       let assistantComposing=false;
@@ -2819,7 +2818,11 @@ SOFTWARE.
     document.getElementById('preview-scale').textContent=width+' × '+height+' · '+Math.round(scale*100)+'%';
     if(rotate){rotate.textContent=portrait?'切为横屏':'切为竖屏';rotate.setAttribute('aria-pressed',String(portrait));}
   }
-  document.getElementById('preview-chat').addEventListener('click',()=>frame.contentDocument.querySelector('#cavo-design').dispatchEvent(new CustomEvent('cv-chat-preview')));
+  const previewChat=document.getElementById('preview-chat');
+  previewChat.addEventListener('click',()=>{
+    const root=frame.contentDocument.querySelector('#cavo-design');root.dispatchEvent(new CustomEvent('cv-chat-preview'));
+    const active=root.dataset.chatPreviewActive==='true';previewChat.setAttribute('aria-pressed',String(active));previewChat.textContent=active?'结束对话 loading 演示':'对话排版 · 三点 loading';
+  });
   document.getElementById('preview-cad').addEventListener('click',()=>frame.contentDocument.querySelector('#cavo-design').dispatchEvent(new CustomEvent('cv-cad-demo')));
   document.getElementById('preview-cad-failure').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.cadToolFailure=String(event.target.checked);});
   frame.addEventListener('load',()=>{if(new URLSearchParams(location.search).get('demo')==='cad')frame.contentDocument.querySelector('#cavo-design').dispatchEvent(new CustomEvent('cv-cad-demo'));});
