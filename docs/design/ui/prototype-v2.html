@@ -364,11 +364,11 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-confirm-actions .cv-confirm-destructive{background:light-dark(#b63f50,#e7808b);color:light-dark(#fff,#241013)}
     @media(pointer:coarse){#cavo-design .cv-project-tab>button.cv-tab-close{opacity:1;pointer-events:auto;min-height:44px;width:30px}#cavo-design .cv-project-tab>[role=tab]{padding-right:36px}}
     @media(prefers-reduced-motion:reduce){#cavo-design .np-track[data-indeterminate=true] .np-fill{animation:none}}
-    #cavo-design .g3-canvas{min-width:0;padding:14px 13px 12px;display:flex;flex-direction:column;gap:12px}
+    #cavo-design .g3-canvas{min-width:0;padding:0;display:flex;flex-direction:column;gap:0}
     #cavo-design .g3-toolbar{align-self:center;display:flex;gap:2px;flex-wrap:wrap;padding:4px;background:var(--cv-panel);border:1px solid var(--cv-line);border-radius:10px;max-width:100%}
     #cavo-design .g3-toolbar button{min-width:30px;min-height:30px;padding:6px}
     #cavo-design .g3-toolbar button[aria-pressed=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
-    #cavo-design .g3-stage{position:relative;flex:1;min-height:340px;border:1px solid var(--cv-line);border-radius:8px;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,var(--cv-panel),var(--cv-bg))}
+    #cavo-design .g3-stage{position:relative;flex:1;min-height:0;border:0;border-radius:0;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,var(--cv-panel),var(--cv-bg))}
     #cavo-design #g3-art{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
     #cavo-design #g3-art:active{cursor:grabbing}
     #cavo-design .g3-stage-heading{position:absolute;top:12px;left:12px;pointer-events:none;display:grid;gap:4px;font-size:11px;color:var(--cv-muted)}
@@ -425,12 +425,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-inspector>.cv-pane{overflow-y:auto;min-height:0;scrollbar-width:thin}
     #cavo-design .g3-material-summary{font-size:11px;color:var(--cv-muted);padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--cv-line)}
     #cavo-design.a3-mode .cv-flyout-items{display:none}
-    #cavo-design .a3-canvas{min-width:0;padding:14px 13px 12px;display:flex;flex-direction:column;gap:12px}
+    #cavo-design .a3-canvas{min-width:0;padding:0;display:flex;flex-direction:column;gap:0}
     #cavo-design .a3-toolbar{display:flex;align-self:center;align-items:center;gap:2px;padding:4px;border:1px solid var(--cv-line);border-radius:10px;background:var(--cv-panel);max-width:100%;flex-wrap:wrap;justify-content:center}
     #cavo-design .a3-toolbar button{font-size:11px;padding:6px 8px;min-height:30px}
     #cavo-design .a3-modes{display:flex;gap:2px;flex-wrap:wrap;justify-content:center}
     #cavo-design .a3-modes button[aria-pressed=true]{background:var(--cv-blue-soft);color:var(--cv-blue)}
-    #cavo-design .a3-stage{position:relative;flex:1;min-height:340px;overflow:hidden;border:1px solid var(--cv-line);border-radius:8px;background:radial-gradient(ellipse at 50% 35%,var(--cv-panel),var(--cv-bg))}
+    #cavo-design .a3-stage{position:relative;flex:1;min-height:0;overflow:hidden;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 35%,var(--cv-panel),var(--cv-bg))}
     #cavo-design #a3-art{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
     #cavo-design #a3-art:active{cursor:grabbing}
     #cavo-design .a3-heading{position:absolute;left:14px;top:14px;display:grid;gap:3px;pointer-events:none;font-size:11px;color:var(--cv-muted)}
@@ -495,6 +495,14 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .a3-part-route{font-size:11px;color:var(--cv-muted);margin:-6px 0 15px}
     @media(max-width:700px){#cavo-design .a3-canvas{grid-column:2;grid-row:1;min-height:475px}#cavo-design .a3-inspector{grid-column:1/-1;grid-row:2;border-left:0;border-top:1px solid var(--cv-line)}#cavo-design .a3-inspector-body{overflow:visible}#cavo-design .a3-heading{top:53px}#cavo-design .a3-selection-label{bottom:60px}#cavo-design .a3-toolbar{gap:0}#cavo-design .a3-toolbar button{padding:6px}#cavo-design .a3-stage{min-height:320px}#cavo-design .a3-assembly>div{min-width:100px}}
     @media(pointer:coarse){#cavo-design .a3-toolbar button,#cavo-design .a3-view-controls button,#cavo-design .a3-assembly button,#cavo-design .a3-playback button{min-width:44px;min-height:44px}#cavo-design .a3-fields input{font-size:16px;min-height:44px}}
+
+    /* All desktop viewports share an edge-to-edge canvas and inset tools. */
+    #cavo-design :is(.a3-canvas,.g3-canvas){padding:0;gap:0;min-height:0}
+    #cavo-design :is(.a3-stage,.g3-stage){min-height:0}
+    #cavo-design :is(.a3-stage>.a3-toolbar,.g3-stage>.g3-toolbar){position:absolute;top:32px;left:50%;transform:translateX(-50%);z-index:4;margin:0;width:max-content;max-width:calc(100% - 56px);box-shadow:0 4px 18px #101c3014}
+    #cavo-design :is(.a3-heading,.g3-stage-heading){top:auto;bottom:48px;left:14px;max-width:calc(100% - 28px)}
+    #cavo-design :is(.a3-view-controls,.g3-views){top:auto;bottom:12px;z-index:3}
+    #cavo-design :is(.a3-view-foot,.g3-view-foot){padding:4px 12px;min-height:30px;background:var(--cv-panel);flex-shrink:0}
 
 
 #community-study{--bg:#fafaf8;--panel:#fff;--soft:#f0f2ee;--ink:#242824;--muted:#646b65;--line:#dfe2dc;--accent:#087568;--on:#fff;--tint:#e4f3ed;--danger:#b5373d;--shadow:0 16px 60px #16241c26;color:var(--ink);font:14px/1.6 "Avenir Next","PingFang SC","Microsoft YaHei",sans-serif;color-scheme:light;isolation:isolate}
@@ -936,11 +944,11 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         <div class="cv-zoom"><span id="cv-mode"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i>已选择 1 个对象</span><span id="np-cursor" aria-label="光标在工作区中的坐标，单位毫米" hidden>X —　Y — mm</span><div><button class="cursor-interaction" data-action="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="cv-zoom-value">100%</span><button class="cursor-interaction" data-action="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></div></div>
       </main>
       <main class="a3-canvas" id="a3-canvas" aria-label="桌子切割与装配视口" hidden>
+        <div class="a3-stage" id="a3-stage">
         <div class="a3-toolbar" role="toolbar" aria-label="桌子视图与编辑工具">
           <button class="cursor-interaction" data-a3="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z"><i data-lucide="undo-2" aria-hidden="true"></i></button><button class="cursor-interaction" data-a3="redo" aria-label="重做" data-tooltip="重做"><i data-lucide="redo-2" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span>
           <div class="a3-modes" role="group" aria-label="桌子查看方式"><button class="cursor-interaction" data-a3-mode="whole" aria-pressed="true">整体</button><button class="cursor-interaction" data-a3-mode="explode" aria-pressed="false">爆炸</button><button class="cursor-interaction" data-a3-mode="layout" aria-pressed="false">切割排版</button><button class="cursor-interaction" data-a3-mode="assembly" aria-pressed="false">装配</button></div><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-a3="fit" aria-label="适应视口" data-tooltip="适应视口 · F"><i data-lucide="scan" aria-hidden="true"></i></button>
         </div>
-        <div class="a3-stage" id="a3-stage">
           <canvas id="a3-art" role="img" aria-label="可旋转、点选部件的桌子；整体尺寸也可在右侧编辑">五块板件从板材切割到桌子装配的预览</canvas>
           <div class="a3-heading"><strong id="a3-stage-title">一张自己的桌子</strong><span id="a3-stage-subtitle">1200 × 700 × 740 mm</span></div>
           <div class="a3-view-controls" id="a3-view-controls"><button class="cursor-interaction" data-a3="iso" aria-label="等轴视角" data-tooltip="等轴视角"><i data-lucide="box" aria-hidden="true"></i></button><button class="cursor-interaction" data-a3="top" aria-label="俯视" data-tooltip="俯视"><i data-lucide="panel-top" aria-hidden="true"></i></button></div>
@@ -987,10 +995,10 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         <div class="a3-process-foot" id="a3-process-foot" hidden><button class="cursor-interaction" data-a3="edit" id="a3-back" hidden><i data-lucide="arrow-left" aria-hidden="true"></i>返回编辑</button><button class="cv-primary cursor-interaction" data-a3="preview" id="a3-preview"><i data-lucide="scan-line" aria-hidden="true"></i><span id="a3-preview-label">加工预览</span></button></div>
       </aside>
       <main class="g3-canvas" id="g3-canvas" aria-label="玻璃内雕三维视口" hidden>
+        <div class="g3-stage" id="g3-stage">
         <div class="g3-toolbar" role="toolbar" aria-label="三维视口工具">
           <button class="cursor-interaction" data-g3="orbit" aria-label="旋转视角" data-tooltip="旋转视角" aria-pressed="true"><i data-lucide="orbit" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="move" aria-label="移动模型" data-tooltip="移动模型" aria-pressed="false"><i data-lucide="move-3d" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z"><i data-lucide="undo-2" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="redo" aria-label="重做" data-tooltip="重做 · ⇧⌘Z"><i data-lucide="redo-2" aria-hidden="true"></i></button><span class="cv-toolbar-divider"></span><button class="cursor-interaction" data-g3="glass" aria-pressed="true" aria-label="显示玻璃体" data-tooltip="显示玻璃体"><i data-lucide="box" aria-hidden="true"></i></button><button class="cursor-interaction" data-g3="fit" aria-label="适应视口" data-tooltip="适应视口 · F"><i data-lucide="scan" aria-hidden="true"></i></button>
         </div>
-        <div class="g3-stage" id="g3-stage">
           <canvas id="g3-art" role="img" aria-label="可旋转的透明玻璃与内部小树；位置、尺寸和旋转也可在右侧输入"></canvas>
           <div class="g3-stage-heading"><strong id="g3-stage-title">玻璃内雕</strong><span id="g3-stage-subtitle">60 × 40 × 80 mm</span></div>
           <div class="g3-views" role="group" aria-label="标准视角"><button class="cursor-interaction" data-g3-view="iso" aria-pressed="true">等轴</button><button class="cursor-interaction" data-g3-view="front" aria-pressed="false">正</button><button class="cursor-interaction" data-g3-view="top" aria-pressed="false">顶</button></div>
