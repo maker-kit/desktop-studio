@@ -82,6 +82,17 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
             if (plan.contains(key)) cam.insert(key, plan.value(key));
         context.insert("cam", cam);
     }
+    auto cam = context.value("cam").toObject();
+    const auto pointPlan = QJsonObject::fromVariantMap(source->scene3d.pointPlan());
+    QJsonObject points{{"state", source->scene3d.previewState()}, {"job_available", false}, {"physicalMachine", false}};
+    for (const auto &key : {"sourceRevision", "planHash", "pointCount", "validation"})
+        if (pointPlan.contains(key)) points.insert(key, pointPlan.value(key));
+    cam.insert("glass_points", points);
+    context.insert("cam", cam);
+    context.insert("capabilities", QJsonObject{{"glass_points", QJsonObject{
+        {"supported", !source->project.scene3dCapabilities().value("pointSimulation").toMap().isEmpty()},
+        {"has_points", source->scene3d.hasPoints()}, {"can_sample_selected_mesh", source->scene3d.canSampleMesh()},
+        {"preview_only", true}}}});
     return context;
 }
 
@@ -102,6 +113,7 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         return fail("revision_conflict", QStringLiteral("工程在处理期间已修改，本次未覆盖，请按当前工程重试"));
     if (edit && args.value("action") == "cancel") {
         if (source->process.state() == "generating") emit source->project.camCancelRequested();
+        if (source->scene3d.previewLocked()) source->scene3d.returnToPointEditing();
         complete(source, id, {{"cancel_requested", true}, {"state", source->process.state()}});
         return true;
     }
@@ -135,6 +147,7 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     }
     if (edit) {
         if (args.value("action") != "return_to_edit") return fail("invalid_argument", QStringLiteral("未知加工操作"));
+        source->scene3d.returnToPointEditing();
         beginProcessEdit();
         complete(source, id, agentContext(source).value("cam").toObject());
         return true;
@@ -220,7 +233,9 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         }, result);
     } else if (cam) {
         const auto kind = args.value("kind").toString();
-        if (kind == "table_router") {
+        if (kind == "glass_points") {
+            generateAgentPointPreview(source, id, args);
+        } else if (kind == "table_router") {
             if (args.value("scope") != "whole_project") return fail("unsupported_scope", QStringLiteral("整板刀路必须使用整工程范围"));
             runProjectTool(source, id, [this, args] {
                 return generateFurniturePreview(args.value("tool_diameter_mm").toDouble(3.175), args.value("step_down_mm").toDouble(3));

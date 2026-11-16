@@ -200,6 +200,7 @@ private:
     void executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     QJsonObject agentContext(ProjectContext *source) const;
     bool executeDomainTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
+    void generateAgentPointPreview(ProjectContext *source, const QString &requestId, const QJsonObject &arguments);
     void startFurnitureProposal(ProjectContext *source, const QString &requestId, const QJsonObject &arguments);
     FurnitureProposal *findFurnitureProposal(const QString &id) const;
     [[nodiscard]] QJsonObject selectedSceneObject() const;

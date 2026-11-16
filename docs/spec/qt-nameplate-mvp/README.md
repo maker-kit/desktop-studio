@@ -182,6 +182,8 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 分格盒复用原尺寸编辑与事务、整盒/爆炸/二维排版视图；装配视图新增“装入分隔板”步骤，外框完成后再显示隔板，若有盒盖则最后装盖，不伪造装配求解。普通盒、带盖盒、分格盒、带盖分格盒 4 个数据行相关检查为 6 passed/0 failed（含 init/cleanup），覆盖部件/视图/爆炸、参数修改不丢隔板、撤销重做和保存重开。最终数据包另经真实目录发现、复制打开/选中、只读视图、参数编辑/撤销/保存重开、ZIP 重新导入、current 封面及同 sourceRevision 的 7 板件 sheet-layout CAM 验证；保持 `physicalMachine:false / virtual-runtime-only`。现有交接格式的 `project.zip / thumbnail.png / LICENSE.txt / handoff.json` 已备齐于 `/private/tmp/cavo-history-work/box-examples-handoff/divider-box/`，索引追加该项；这是本地交付记录，云端状态另行验收。大型模型选择弹窗与统一社区来源等 UI 确认稿后接入，不在此自由扩展。无依赖或分发方式变化，沿既有 Qt/Filament 许可结论。
 
+2026-11-16 Agent 玻璃内雕入口：保留 14 个宿主工具，在 `cam.generate` 增加 `glass_points` 与显式 `node_id`，读取当前 SDK 能力，沿已有节点变换、持久内雕 setup、点集/网格采样与 `Scene3dSession` 软件预览操作，不建立第二个 Agent 循环。等待最终 SDK 点计划才完成工具，验证工程、修订及 `planHash`；结果明确 `preview_only:true / job_available:false / physicalMachine:false / virtual-runtime-only`。取消及返回编辑复用手动入口，错误、过期、非法节点和冻结选区越界明确拒绝。正式 Core + SDK、隔离 localhost 假模型的新场景检查覆盖能力可发现、实际变换→420 点计划→保存、真实结果回传、源修订、保存重开、手动续编/撤销及取消；没有模型付费请求、可见窗口或物理设备操作。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

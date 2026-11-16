@@ -26,7 +26,7 @@ QJsonObject studioToolManifest()
                     {QStringLiteral("effect"), QStringLiteral("read_only")},
                     {QStringLiteral("timeout_ms"), 10000}},
         QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__apply")},
-                    {QStringLiteral("description"), QStringLiteral("edits XOR bound-surface text.")},
+                    {QStringLiteral("description"), QStringLiteral("edits XOR bound-surface text. Glass edits: set3dNodeTransform{id,localTransform[16]}, setPointEngravingSetup{id,setup:{nodeId,materialBoundsMm:{min:[x,y,z],max:[x,y,z]},marginMm}}.")},
                     {QStringLiteral("input_schema"), QJsonObject{
                         {QStringLiteral("type"), QStringLiteral("object")},
                         {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision")}},
@@ -87,8 +87,9 @@ QJsonObject studioToolManifest()
          {"explosion", QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
          {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}}}}, {"mode"});
     add("mako__cam__status", "CAM state/validation.", {}, {}, true);
-    add("mako__cam__generate", "table_router:preview; nameplate:locked layout; selected_surface:active; box_virtual:virtualLaserCut.",
-        {{"kind", choice({"table_router", "box_virtual", "nameplate", "selected_surface"})},
+    add("mako__cam__generate", "table_router:preview; nameplate:locked layout; selected_surface:active; box_virtual:virtualLaserCut; glass_points:node_id pointSet/mesh, existing SDK setup, software preview only.",
+        {{"kind", choice({"table_router", "box_virtual", "nameplate", "selected_surface", "glass_points"})},
+         {"node_id", QJsonObject{{"type", "string"}, {"minLength", 1}}},
          {"scope", choice({"whole_project", "selected_surface"})},
          {"tool_diameter_mm", QJsonObject{{"type", "number"}, {"minimum", 1}, {"maximum", 8}}},
          {"step_down_mm", QJsonObject{{"type", "number"}, {"minimum", 1}, {"maximum", 5}}}}, {"kind", "scope"});

@@ -15,6 +15,7 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller.cpp
     ../app/shell/app_controller_agent.cpp
     ../app/shell/app_controller_agent_domain.cpp
+    ../app/shell/app_controller_agent_points.cpp
     ../app/shell/app_controller_proposals.cpp
     ../app/shell/furniture_proposal.cpp
     ../app/shell/furniture_proposal.h
@@ -60,6 +61,10 @@ qt_add_executable(cavo-unit-tests
     ../app/scene3d/scene_transform.cpp
     ../app/scene3d/scene_surface.cpp
     ../app/canvas/artwork_render.cpp
+    ../app/canvas/ink_drawing.cpp
+    ../app/canvas/ink_source.cpp
+    ../app/canvas/ink_project_session.cpp
+    ../app/canvas/ink_project_session.h
     ../app/scene3d/scene3d_engrave.cpp
     ../app/scene3d/scene3d_sampling.cpp
     ../app/project/maker_sdk_adapter.h
@@ -151,6 +156,18 @@ target_link_libraries(cavo-agent-project-tests PRIVATE Qt6::Core Qt6::Gui Qt6::N
 cavo_add_runtime_configuration(cavo-agent-project-tests)
 add_test(NAME cavo-agent-project-tests COMMAND cavo-agent-project-tests)
 set_tests_properties(cavo-agent-project-tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
+
+qt_add_executable(cavo-agent-scenario-tests unit/agent_scenario_tests.cpp ${cavo_tabs_sources})
+target_include_directories(cavo-agent-scenario-tests PRIVATE
+    ${CMAKE_SOURCE_DIR} ${CAVO_IOT_SDK_ROOT}/app-ffi/include
+    ${CAVO_MAKO_CORE_ROOT}/include ${CAVO_MAKER_SDK_ROOT}/include)
+target_compile_definitions(cavo-agent-scenario-tests PRIVATE ${cavo_tabs_definitions}
+    CAVO_REAL_MAKO_LIBRARY="${CAVO_MAKO_CORE_LIBRARY}")
+target_link_libraries(cavo-agent-scenario-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test Qt6::Sql)
+cavo_add_runtime_configuration(cavo-agent-scenario-tests)
+add_test(NAME cavo-agent-scenario-tests COMMAND cavo-agent-scenario-tests)
+set_tests_properties(cavo-agent-scenario-tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
 
 qt_add_executable(cavo-scene3d-tests
