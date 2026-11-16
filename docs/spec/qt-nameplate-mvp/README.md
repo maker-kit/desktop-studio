@@ -168,6 +168,10 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 本轮必要检查：最终隐藏消息组件 40 checks/0 failures/0 QML warnings；实际 Main 引用/方案卡 16 checks/0 failures/0 QML warnings；Markdown 6 passed/0 failed；结构化终态、脱敏日志/轮转、协议失败停止与引用隔离 6 passed/0 failed（含 init/cleanup）。此前 Core `7263a8b` 的真实 Main + localhost 假服务生命周期检查 36 checks/0 failures/0 QML warnings，覆盖首字前、3 工具完成后、持续 SSE、HTTP401 与自动 fallback、取消、停止按钮及工程隔离；新 Core 预算修复的正式交接与回归单独记录，不混作本项验收。
 
+2026-11-16 预算故障正式依赖更新：总架构放行消费 Core `3574d6af58c8c07a29b1f6e77796b712814a2ece`（mako-core 0.1.0），arm64 release `libmako_core.dylib` 5,912,656 bytes，SHA-256 `d834d9442781262e99ac7fb56434465e6393ff013ce5554edf3439674c1c7f38`；开发 bundle 与 runtime manifest 已核对同一摘要。Core 按剩余 page-in 预算收缩最后一页，耗尽返回 `retryable:false / remaining_bytes:0` 和停止重试指引，机器原因仍为 ContextBudgetExceeded；planner 优先省略可选旧 compaction summary，再减少较新的完整 turn。默认 8192/输出预留 1024、估算器与安全余量、ABI、依赖和完整工具协议未变，宿主未仿制该策略或裁掉真实结果。
+
+正式新 Core 的隐藏实际 Main + release SDK + localhost 假服务回归：真实盒工程执行 check/scene → 两次 Core detail_get → 当前工程 edit → 最终回复，共 4 次模型 HTTP fixture 请求；两页实际 1024/768 bytes 均成功，盒宽真实更新到 320mm，另一个真实工程修订不变，15 个声明（14 宿主 + Core detail_get）保留。19827-byte 实际场景完整保留在 DetailBook，字节长度及 SHA-256 与原 DetailRef 一致，无预算终态错误；24 checks/0 failures/0 QML warnings。新 Core 整轮生命周期、首字前/工具后等待、SSE、HTTP401/fallback、取消及停止按钮/工程隔离回归 36 checks/0 failures/0 QML warnings。未连接真实模型或设备、未重启用户应用；该本地确定性链路不等同所有真实模型任务均已验收。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。
