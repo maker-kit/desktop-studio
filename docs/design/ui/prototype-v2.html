@@ -49,8 +49,6 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cad-candidate strong{font-size:13px;font-weight:500}
     #cavo-design .cad-candidate small{font-size:11px;color:var(--cv-muted)}
     #cavo-design .cad-error{color:light-dark(#a63848,#ffa3b2)}
-    #cavo-design .cad-working-v{display:inline-block;font-weight:700;color:var(--cv-blue);font-size:17px;animation:cad-v-breathe 2s ease-in-out infinite}
-    @keyframes cad-v-breathe{0%,100%{transform:scale(.88);color:color-mix(in srgb,var(--cv-blue),white 40%);opacity:.3}50%{transform:scale(1.06);color:var(--cv-blue);opacity:1}}
     #cavo-design .cad-surface-label{display:grid;gap:6px;font-size:11px;color:var(--cv-muted)}
     #cavo-design .cad-surface-label input{width:100%;background:var(--cv-soft);border:1px solid var(--cv-line);border-radius:6px;padding:8px;color:var(--cv-ink);font-size:12px}
     #cavo-design .cad-revision{min-height:17px;font-size:11px;color:var(--cv-muted)}
@@ -60,7 +58,6 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cad-execution button{width:100%;font-size:11px;background:var(--cv-soft)}
     #cavo-design .cad-check-button{width:100%;background:var(--cv-soft);font-size:12px;margin-top:10px}
     #cavo-design #a3-stage[data-cad-kind=box] .a3-selection-label{bottom:64px}
-    @media(prefers-reduced-motion:reduce){#cavo-design .cad-working-v{animation:none}}
 
     #cavo-design .cv-app{-webkit-user-select:none;user-select:none}
     #cavo-design :is(button,label,nav,[role="tab"],summary){-webkit-user-select:none;user-select:none}
@@ -659,14 +656,22 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-assistant .cv-ai-input textarea{font:inherit;font-size:12px;line-height:1.6;resize:none;min-height:42px;max-height:120px;overflow-y:auto}
     #cavo-design .cv-assistant .cv-ai-result{border:0;padding:0;line-height:1.8;font-size:12px;color:var(--cv-ink)}
     #cavo-design .cv-assistant .cv-ai-credit{flex-shrink:0}
-    #cavo-design #cv-ai-messages{display:flex;flex-direction:column;gap:16px;padding:12px 0 4px;user-select:text;-webkit-user-select:text}
-    #cavo-design .cv-chat-turn{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;width:94%;flex-shrink:0}
+    #cavo-design #cv-ai-messages{display:flex;flex-direction:column;gap:12px;padding:8px 0 4px;user-select:text;-webkit-user-select:text}
+    #cavo-design .cv-chat-turn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:94%;flex-shrink:0}
     #cavo-design .cv-chat-turn[data-chat-role=user]{align-items:flex-end;align-self:flex-end;width:auto;max-width:88%}
     #cavo-design .cv-chat-role{padding:0 3px;font-size:10px;line-height:1.4;color:var(--cv-muted)}
-    #cavo-design .cv-chat-actions{display:flex;justify-content:flex-end;align-items:center;gap:4px;margin-top:6px;white-space:normal;user-select:none;-webkit-user-select:none}
+    #cavo-design .cv-chat-footer{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;user-select:none;-webkit-user-select:none}
+    #cavo-design .cv-chat-actions{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-left:auto;white-space:normal;user-select:none;-webkit-user-select:none}
     #cavo-design .cv-chat-actions button{display:grid;place-items:center;width:28px;min-width:28px;height:28px;min-height:28px;padding:6px;border:0;border-radius:7px;color:var(--cv-muted);background:transparent}
     #cavo-design .cv-chat-actions button:hover{background:var(--cv-panel);color:var(--cv-ink)}
     #cavo-design .cv-chat-actions svg{width:15px;height:15px}
+    #cavo-design .cv-chat-pending{display:inline-flex;align-items:baseline;gap:2px;min-width:0;color:var(--cv-muted);font-size:11px;line-height:1.4;white-space:nowrap}
+    #cavo-design .cv-thinking-dots{display:inline-flex;gap:2px;align-items:center}
+    #cavo-design .cv-thinking-dots span{width:3px;height:3px;border-radius:50%;background:currentColor;animation:cv-thinking-dot 1400ms ease-in-out infinite}
+    #cavo-design .cv-thinking-dots span:nth-child(2){animation-delay:160ms}
+    #cavo-design .cv-thinking-dots span:nth-child(3){animation-delay:320ms}
+    @keyframes cv-thinking-dot{0%,70%,100%{opacity:.3}35%{opacity:1}}
+    @media(prefers-reduced-motion:reduce){#cavo-design .cv-thinking-dots span{animation:none;opacity:.7}}
     #cavo-design .cv-quote-preview{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 10px;background:var(--cv-soft);border:0;border-radius:10px;font-size:11px;line-height:1.5;flex-shrink:0}
     #cavo-design .cv-quote-preview>div{flex:1;min-width:0;display:grid;gap:3px}
     #cavo-design .cv-quote-preview small{color:var(--cv-muted)}
@@ -676,17 +681,19 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-message-quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     @media(pointer:coarse){#cavo-design .cv-chat-actions button,#cavo-design .cv-quote-preview button{width:44px;min-width:44px;height:44px;min-height:44px}}
 
-    #cavo-design .cv-assistant .cv-chat-bubble{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:10px 12px;border:0;border-radius:12px;background:var(--cv-soft);color:var(--cv-ink);font-size:12px;line-height:1.55;overflow-wrap:anywhere;text-align:left}
+    #cavo-design .cv-assistant .cv-chat-bubble{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:8px 10px;border:0;border-radius:12px;background:var(--cv-soft);color:var(--cv-ink);font-size:12px;line-height:1.45;overflow-wrap:anywhere;text-align:left}
     #cavo-design .cv-chat-turn[data-chat-role=user] .cv-chat-bubble{background:var(--cv-blue-soft);white-space:pre-wrap;border-top-right-radius:4px}
     #cavo-design .cv-chat-turn[data-chat-role=agent] .cv-chat-bubble{width:100%;border-top-left-radius:4px;white-space:normal}
     #cavo-design .cv-chat-bubble .cad-message{margin:0;font-size:inherit;line-height:inherit}
-    #cavo-design .cv-chat-bubble .cad-message p{margin:6px 0}
+    #cavo-design .cv-chat-bubble .cad-message p{margin:4px 0}
+    #cavo-design .cv-chat-bubble .cad-message li{padding:2px 0}
+    #cavo-design .cv-chat-bubble .cad-message footer{margin-top:6px}
     #cavo-design .cv-chat-markdown>*{margin:0}
-    #cavo-design .cv-chat-markdown>*+*{margin-top:8px}
+    #cavo-design .cv-chat-markdown>*+*{margin-top:6px}
     #cavo-design .cv-chat-markdown :is(h1,h2,h3,h4,h5,h6){font-size:13px;font-weight:600;line-height:1.4}
     #cavo-design .cv-chat-markdown :is(ul,ol){padding-left:18px}
     #cavo-design .cv-chat-markdown li{margin:0;padding:0}
-    #cavo-design .cv-chat-markdown li+li{margin-top:3px}
+    #cavo-design .cv-chat-markdown li+li{margin-top:2px}
     #cavo-design .cv-chat-markdown strong{font-weight:600}
     #cavo-design .cv-chat-markdown code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;padding:1px 4px;border-radius:4px;background:var(--cv-panel)}
     #cavo-design .cv-chat-markdown pre{max-width:100%;overflow-x:auto;padding:10px;border-radius:8px;background:var(--cv-panel);line-height:1.5;white-space:pre}
@@ -1633,8 +1640,16 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         }
         const actions=document.createElement('div');actions.className='cv-chat-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','消息操作');
         actions.append(chatAction('复制消息','copy',()=>copyChatText(source)),chatAction('引用并回复','reply',()=>{const session=assistantSession(assistantScope());session.quote={role,text:source};syncAssistant();$('#cv-prompt').focus();}));
-        bubble.append(actions);if(role==='agent'){const label=document.createElement('span');label.className='cv-chat-role';label.textContent='Cavo';turn.append(label);}
-        turn.append(bubble);return turn;
+        if(role==='agent'){const label=document.createElement('span');label.className='cv-chat-role';label.textContent='Cavo';turn.append(label);}
+        const footer=document.createElement('div');footer.className='cv-chat-footer';
+        const pending=role==='agent'&&(message.pending||(message.cad?.status==='running'?'tools':null));
+        if(pending){
+          const status=document.createElement('span');status.className='cv-chat-pending';status.setAttribute('role','status');
+          const label=document.createElement('span');label.textContent=({thinking:'正在思考',tools:'正在处理',responding:'正在生成'})[pending]||'正在处理';
+          const dots=document.createElement('span');dots.className='cv-thinking-dots';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('span'));
+          status.append(label,dots);footer.append(status);
+        }
+        footer.append(actions);turn.append(bubble,footer);return turn;
       }
       function syncAssistant(){
         const scope=assistantScope(),input=$('#cv-prompt'),changed=scope!==activeAiScope;
@@ -1668,7 +1683,14 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       }
       root.addEventListener('cv-chat-preview',()=>{
         state.aiOpen=true;const title=state.view==='studio'?($('[data-project="'+state.project+'"] span')?.textContent||'当前工程'):'创作想法';
-        seedAssistant('你好，帮我整理一下当前方案。','你好，我会围绕 **'+title+'** 继续协作。\n\n### 接下来怎么做\n- **先看布局**：确认文字和图案的位置。\n- **再调参数**：保持作品比例，按需修改尺寸。\n- **最后预览**：检查通过后再进入加工步骤。\n\n示例版本为 `r1`。你可以直接说“把文字往下移一点”。\n\n> 这是本地排版示例，未调用模型或设备。');
+        const session=assistantSession(assistantScope());if(session.messages.some(message=>message.pending||message.cad?.status==='running')){feedback('本地状态示例仍在继续，请稍候。');return;}
+        const result='你好，我会围绕 **'+title+'** 继续协作。\n\n### 接下来怎么做\n- **先看布局**：确认文字和图案的位置。\n- **再调参数**：保持作品比例，按需修改尺寸。\n- **最后预览**：检查通过后再进入加工步骤。\n\n示例版本为 `r1`。你可以直接说“把文字往下移一点”。\n\n> 这是本地排版示例，未调用模型或设备。';
+        const message={user:'你好，帮我整理一下当前方案。',result:'我先看一下 **'+title+'** 的布局与当前工程上下文。',pending:'thinking'};
+        session.messages.push(message);syncAssistant();
+        // Only the external preview stages these states; real waiting follows host events.
+        setTimeout(()=>{message.result+='\n\n已读取当前工程，继续整理可调整的内容。';message.pending='tools';syncAssistant();},1400);
+        setTimeout(()=>{message.result=result;message.pending='responding';syncAssistant();},3000);
+        setTimeout(()=>{message.pending=null;syncAssistant();},5000);
       });
       function seedAssistant(user,result){assistantSession(assistantScope()).messages.push({user,result});syncAssistant();}
       let assistantComposing=false;
@@ -2416,7 +2438,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       function cadMessage(task){
         const section=document.createElement('section');section.className='cad-message';section.dataset.cadStatus=task.status;section.setAttribute('aria-label','创作操作反馈');
         const header=document.createElement('header'),mark=document.createElement('span');
-        if(task.status==='running'){mark.className='cad-working-v';mark.textContent='V';mark.setAttribute('aria-hidden','true');}else mark.innerHTML='<i data-lucide="'+({error:'triangle-alert',cancelled:'square',candidate:'box',applied:'check',done:'check',expired:'info'}[task.status]||'info')+'" aria-hidden="true"></i>';
+        mark.innerHTML='<i data-lucide="'+({running:'sparkles',error:'triangle-alert',cancelled:'square',candidate:'box',applied:'check',done:'check',expired:'info'}[task.status]||'info')+'" aria-hidden="true"></i>';
         const title=document.createElement('span');title.textContent={running:'本地步骤演示',error:'这次没有改动工程',cancelled:'已停止 · 工程保持原样',candidate:'方案已准备好',applied:'已打开方案',done:'已更新同一工程',expired:'方案已过期'}[task.status];if(task.status==='error')title.className='cad-error';header.append(mark,title);
         const scope=document.createElement('p');scope.textContent=task.scope+' · 源版本 r'+task.revision;
         const text=document.createElement('p');text.className='cad-result';text.setAttribute('role','status');text.textContent=task.text;
