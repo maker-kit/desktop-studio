@@ -21,10 +21,13 @@ bool AppController::generatePanelPreview()
             && generator.value("params").toObject().value("virtualLaserCut").isObject()) supported = true;
     }
     if (!supported) return false;
+    const auto audit = ctx.scene3d.furnitureLayoutAudit();
+    const auto layoutId = audit.value("layoutId").toString();
+    if (layoutId.isEmpty()) return false;
     const auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/jobs";
     if (!QDir().mkpath(root)) return false;
     ctx.process.requestGenerate();
-    if (ctx.project.generateCam({{"profileId", "cavo-virtual-c-v1"}, {"profileVersion", "1"},
+    if (ctx.project.generateCam({{"panelLayoutId", layoutId}, {"profileId", "cavo-virtual-c-v1"}, {"profileVersion", "1"},
         {"toleranceMm", .05}, {"jobOutputPath", root + "/job-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".gcode"}})) return true;
     ctx.process.setUnavailable(QStringLiteral("无法启动板式盒虚拟加工"));
     return false;

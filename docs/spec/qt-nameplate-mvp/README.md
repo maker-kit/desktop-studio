@@ -156,6 +156,8 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 2026-11-16 前板孔、文字与表面 CAM：选中规则盒前板后，属性区读取真实孔阵列并支持新增、编辑及移除；孔径/间距/起点以毫米提交同一 SDK 生成事务，保留其他板件孔数据、设计参数与排版坐标，几何越界由 SDK 原子拒绝。前板外表面绑定 extrusion bottom，实例范围使用真实 front node，翻转 X/Z 的局部平面保持外侧文字朝向；编辑入口、画布与加工提示使用“前板外表面”，桌面上表面行为保持。Chat 支持显式 selected_part 前板孔编辑、surface 视图和 bound-surface text，文字仍走 SDK 排字/对象/绑定；回合受理时冻结选区，之后改选不能扩大写入范围。实际 SDK 检查验证 2×3 孔的切割路径、非前板几何与排版不变、非法/过期拒绝、文字输出绑定、surface-local schema v2 CAM 作业和保存重开。全套 Agent 工程检查 11 passed/0 failed；桌子表面回归 4 passed/0 failed；隐藏真实 Main 前板属性/小数输入/实际生成/选区/表面/加工入口 31 checks/0 failures/0 QML warnings。保留完整 14 工具与原 Core 预算，通过精简重复说明和宿主已验证的 schema 下限元数据避免工具回传预算回归，未截断实际结果。带前板文字后的整盒 panel layout CAM 仍等待 SDK 正式范围能力交接；表面雕刻与板件切割分别验证，不混合坐标或宣称物理加工完成。
 
+2026-11-16 整盒排版 CAM 范围接通：正式消费 SDK `0c8ed1681f75b58910d5960e2f99846421c315ed`，arm64 release 4,068,768 bytes，SHA-256 `81d268f2f6d1a322ccac6483c3cf873ba18e2b7c42d71d82920a721d4eeca5e4`；重新配置的 runtime manifest 与开发 bundle 库一致。盒子切割从当前 SDK 排版审计读取稳定 `panelLayoutId`，适配层验证新 capability、互斥范围、同源修订、schema v3 / sheet-layout / 实际审计对象覆盖、预览/计划 hash 和虚拟加工边界。延续前板孔/文字检查，在同一工程同一 sourceRevision 先生成文字 surface-local 作业，再生成整盒 sheet-layout 作业；后者只覆盖真实审计板件、不含文字，场景/修订及全部 output 标记不变。对应 Agent 三个用例 5 passed/0 failed（含 init/cleanup），产品构建成功。此前带表面文字的整盒 CAM 阻塞已解除；仍为 `physicalMachine:false` / `virtual-runtime-only`，未进行实机验收。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。
