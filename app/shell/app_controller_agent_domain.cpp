@@ -92,7 +92,7 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
     context.insert("capabilities", QJsonObject{{"glass_points", QJsonObject{
         {"supported", !source->project.scene3dCapabilities().value("pointSimulation").toMap().isEmpty()},
         {"has_points", source->scene3d.hasPoints()}, {"can_sample_selected_mesh", source->scene3d.canSampleMesh()},
-        {"preview_only", true}}}});
+        {"preview_only", true}}}, {"model_strokes", "2D source+PNG; not human input"}});
     return context;
 }
 

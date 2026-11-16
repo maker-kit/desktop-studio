@@ -79,6 +79,7 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller_agent.cpp
     app/shell/app_controller_agent_domain.cpp
     app/shell/app_controller_agent_points.cpp
+    app/shell/app_controller_agent_ink.cpp
     app/shell/app_controller_proposals.cpp
     app/shell/furniture_proposal.cpp
     app/shell/furniture_proposal.h

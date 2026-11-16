@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/agent/agent_session.h"
+#include "app/canvas/ink_project_session.h"
 #include "app/layout/layout_session.h"
 #include "app/process/process_session.h"
 #include "app/project/project_session.h"
@@ -17,6 +18,7 @@ public:
 
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     project::ProjectSession project;
+    canvas::InkProjectSession ink{&project, this};
     scene3d::Scene3dSession scene3d{&project, this};
     layout::LayoutSession layout{this};
     process::ProcessSession process{this};

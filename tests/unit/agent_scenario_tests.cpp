@@ -4,6 +4,7 @@
 
 #include <QDirIterator>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
@@ -77,6 +78,26 @@ public:
 QJsonObject call(const QString &name, const QJsonObject &args = {})
 {
     return {{"name", name}, {"arguments", args}};
+}
+
+QJsonObject generatedInk(bool blue = false)
+{
+    return {{"boundsMm", QJsonArray{40,50,20,10}}, {"dpi", 254}, {"strokes", QJsonArray{
+        QJsonObject{{"points", QJsonArray{QJsonArray{42,55,1}, QJsonArray{58,55,1}}},
+            {"widthMm", 1}, {"rgba16", blue ? QJsonArray{0,0,65535,65535} : QJsonArray{0,0,0,65535}}, {"eraser", false}}}}};
+}
+QJsonObject inkObject(AppController &app)
+{
+    for (const auto &value : app.project()->sceneObjects()) {
+        auto object = QJsonObject::fromVariantMap(value.toMap());
+        object.remove("assetSource");
+        if (object.value("extensions").toObject().contains("cavoInkDrawing")) return object;
+    }
+    return {};
+}
+QJsonObject inkLink(const QJsonObject &object)
+{
+    return object.value("extensions").toObject().value("cavoInkDrawing").toObject();
 }
 } // namespace
 
@@ -184,6 +205,121 @@ private slots:
         QTRY_VERIFY(!app.project()->busy());
         QCOMPARE(results.size(), 2); QCOMPARE(app.scene3d()->previewState(), "editing");
         QVERIFY(!app.scene3d()->pointPreview()); QVERIFY(app.process()->jobPath().isEmpty());
+    }
+
+    void realCoreGeneratedInkSourcePngAndCam()
+    {
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "ink-model", "fake-ink-key", false));
+        QVERIFY(app.createProject("Generated strokes", dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        provider.toolCount = 5;
+        provider.script = [&](int index) {
+            const auto revision = qint64(app.project()->revision());
+            const auto object = inkObject(app);
+            if (index == 0) return call("mako__studio__status");
+            if (index == 1) return call("mako__project__apply", {{"expected_revision", revision}, {"ink", generatedInk()}});
+            if (index == 2) return call("mako__project__scene", {{"ink_object_id", object.value("id")}});
+            if (index == 3) {
+                auto ink = generatedInk(true); ink.insert("id", object.value("id"));
+                ink.insert("expectedSourceAssetHash", inkLink(object).value("sourceAssetHash"));
+                return call("mako__project__apply", {{"expected_revision", revision}, {"ink", ink}});
+            }
+            if (index == 6) return call("mako__cam__generate", {{"expected_revision", revision},
+                {"kind", "nameplate"}, {"scope", "whole_project"}});
+            return call("mako__project__history", {{"expected_revision", revision}, {"action", "save"}});
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("在当前二维工程生成透明背景线条，把线条改成蓝色，并保存可编辑源。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 5); QCOMPARE(provider.requests.size(), 6);
+        for (const auto &row : results) QVERIFY2(row[1].toJsonObject().value("ok").toBool(), QJsonDocument(row[1].toJsonObject()).toJson().constData());
+        const auto created = results[1][1].toJsonObject().value("content").toObject();
+        QCOMPARE(created.value("origin"), "model_strokes"); QVERIFY(!created.value("human_input").toBool());
+        const auto read = results[2][1].toJsonObject().value("content").toObject();
+        QCOMPARE(read.value("source").toObject().value("codec"), "maker-desktop-ink");
+        QCOMPARE(read.value("asset_hash"), created.value("sourceAssetHash"));
+        const auto object = inkObject(app), link = inkLink(object);
+        QCOMPARE(object.value("name"), QStringLiteral("AI 生成笔画"));
+        QCOMPARE(object.value("id"), created.value("sceneObjectId"));
+        QVERIFY(link.value("sourceAssetHash") != created.value("sourceAssetHash"));
+        QVERIFY(!app.project()->dirty());
+        const auto root = app.project()->projectRoot();
+        cavo::project::MakerSdkAdapter reopened(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+        QVERIFY(reopened.openProject(root).ok);
+        const auto snapshot = reopened.snapshot();
+        QCOMPARE(snapshot.payload.value("scene").toObject().value("objects").toArray().first(), object);
+        const auto savedRevision = snapshot.payload.value("revision").toInteger();
+        QByteArray bytes, png; QVERIFY(reopened.readInkSource(savedRevision, object.value("id").toString(), bytes).ok);
+        QVERIFY(reopened.readAsset(savedRevision, object.value("assetHash").toString(), png).ok);
+        const auto image = QImage::fromData(png, "PNG"); QVERIFY(!image.isNull());
+        QCOMPARE(image.size(), QSize(200,100)); QCOMPARE(image.pixelColor(0,0).alpha(), 0);
+        QVERIFY(image.pixelColor(100,50).blue() > 200); QVERIFY(image.pixelColor(100,50).alpha() > 200);
+        app.project()->undo(); QTRY_VERIFY(!app.project()->busy());
+        QCOMPARE(inkLink(inkObject(app)).value("sourceAssetHash"), created.value("sourceAssetHash"));
+        app.project()->redo(); QTRY_VERIFY(!app.project()->busy()); QCOMPARE(inkObject(app), object);
+        QVERIFY(app.ink()->open(object.value("id").toString())); QTRY_VERIFY(!app.ink()->busy());
+        QVERIFY(app.ink()->editable()); QVERIFY(!app.ink()->modified());
+        QCOMPARE(app.ink()->originalSource(), bytes);
+        QVERIFY(app.ink()->drawing()->beginStroke(1, {{45,53}, 1}, Qt::black, .5));
+        QVERIFY(app.ink()->drawing()->endStroke(1)); QVERIFY(app.ink()->modified());
+        QVERIFY(app.ink()->save()); QTRY_VERIFY(!app.project()->busy() && !app.ink()->busy());
+        QVERIFY(!app.ink()->modified()); QCOMPARE(app.ink()->drawing()->strokes().size(), 2);
+        // Placement/calibration remains the existing manual gate; the Agent cannot invent a device photo.
+        app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
+        app.layout()->setPhoto("isolated placement fixture", true); app.layout()->confirmPlacement();
+        QVERIFY(app.layout()->locked()); provider.toolCount = 7;
+        QVERIFY(app.agent()->submit(QStringLiteral("按已经确认的材料摆放生成加工预览。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 6); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(app.process()->state(), "ready"); QVERIFY(!app.process()->physicalMachine());
+        QVERIFY(QFile::exists(app.process()->jobPath()));
+        QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), app.project()->revision());
+        bool raster = false;
+        for (const auto &value : app.process()->plan().value("operations").toList())
+            raster |= value.toMap().value("sourceObjectId") == object.value("id").toString()
+                && value.toMap().value("mode") == "raster";
+        QVERIFY(raster);
+    }
+
+    void inkRejectsInvalidDataAndPreservesDrafts()
+    {
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.createProject("Ink guards", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto *project = app.project(); auto *agent = app.agent(); auto *ink = app.ink();
+        const auto context = app.activeContextId();
+        QSignalSpy results(agent, &cavo::agent::AgentSession::toolCompletionRequested);
+        const auto send = [&](const QString &id, const QJsonObject &drawing) {
+            emit agent->hostToolRequested(id, "mako__project__apply", {{"expected_revision", qint64(project->revision())}, {"ink", drawing}});
+        };
+        const auto revision = project->revision();
+        auto bad = generatedInk(); bad.insert("path", "/must-not-be-read.png"); send("path", bad);
+        QTRY_COMPARE(results.size(), 1); QVERIFY(!results.last()[1].toJsonObject().value("ok").toBool());
+        bad = generatedInk(); bad.insert("boundsMm", QJsonArray{0,0,1e10,1e10}); send("huge", bad);
+        QTRY_COMPARE(results.size(), 2); QVERIFY(!results.last()[1].toJsonObject().value("ok").toBool());
+        bad = generatedInk(); bad.insert("strokes", QJsonArray{QJsonObject{{"points", QJsonArray{QJsonArray{1,1,2}}}}}); send("bad-points", bad);
+        QTRY_COMPARE(results.size(), 3); QVERIFY(!results.last()[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(project->revision(), revision); QVERIFY(project->sceneObjects().isEmpty());
+        QVERIFY(ink->create(QRectF(0,0,20,10), 254));
+        QVERIFY(ink->drawing()->beginStroke(1, {{5,5}, 1}, Qt::black, 1)); QVERIFY(ink->drawing()->endStroke(1));
+        QVERIFY(ink->modified()); send("draft", generatedInk()); QTRY_COMPARE(results.size(), 4);
+        QCOMPARE(results.last()[1].toJsonObject().value("error").toObject().value("code"), "unsaved_ink");
+        QVERIFY(!ink->create(QRectF(0,0,10,10), 254)); QVERIFY(!ink->open("another-source"));
+        QCOMPARE(ink->previewDrawing()->strokes().size(), 1);
+        QVERIFY(app.createProject("Other ink context", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        QVERIFY(app.ink() != ink); QVERIFY(!app.ink()->active());
+        send("background", generatedInk()); QTRY_COMPARE(results.size(), 5);
+        QCOMPARE(results.last()[1].toJsonObject().value("error").toObject().value("code"), "inactive_context");
+        QVERIFY(app.activateProject(context)); QCOMPARE(app.ink(), ink); QVERIFY(ink->modified());
+        QVERIFY(ink->undo()); QVERIFY(!ink->modified()); QVERIFY(ink->redo()); QVERIFY(ink->modified());
+        QVERIFY(ink->clear()); QVERIFY(!ink->modified()); QVERIFY(ink->undo()); QVERIFY(ink->modified());
+        QVERIFY(project->renameProject("external revision")); QTRY_VERIFY(!project->busy());
+        QVERIFY(!ink->editable()); QVERIFY(ink->modified()); QVERIFY(!ink->save());
+        QVERIFY(!ink->error().isEmpty()); QCOMPARE(ink->previewDrawing()->strokes().size(), 1);
+        QVERIFY(ink->discard()); QVERIFY(!ink->active()); QVERIFY(!ink->modified());
     }
 };
 

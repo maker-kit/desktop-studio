@@ -14,18 +14,24 @@ namespace cavo::canvas {
 // Source points use the existing 2D workspace's local millimetres, never screen pixels.
 class InkDrawing final {
 public:
-    struct Point { QPointF positionMm; qreal pressure = 1; };
+    struct Point {
+        QPointF positionMm;
+        qreal pressure = 1;
+        bool operator==(const Point &) const = default;
+    };
     struct Stroke {
         QVector<Point> points;
         QColor color;
         qreal widthMm = 1;
         bool eraser = false;
+        bool operator==(const Stroke &) const = default;
     };
 
     bool beginStroke(qint64 pointerId, Point point, const QColor &color, qreal widthMm, bool eraser = false);
     bool appendPoint(qint64 pointerId, Point point);
     bool endStroke(qint64 pointerId);
     bool cancelStroke(qint64 pointerId);
+    bool cancelStroke() { return cancelStroke(m_pointerId); }
     bool handlePointerEvent(QPointerEvent *event, const QTransform &itemToMm,
                             const QColor &color, qreal widthMm, bool eraser = false);
     bool undo();

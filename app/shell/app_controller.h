@@ -22,6 +22,7 @@ class AppController : public QObject {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(cavo::project::ProjectSession *project READ project NOTIFY activeContextChanged)
+    Q_PROPERTY(cavo::canvas::InkProjectSession *ink READ ink NOTIFY activeContextChanged)
     Q_PROPERTY(cavo::scene3d::Scene3dSession *scene3d READ scene3d NOTIFY activeContextChanged)
     Q_PROPERTY(cavo::project::ProjectLibrary *projectLibrary READ projectLibrary CONSTANT)
     Q_PROPERTY(cavo::layout::LayoutSession *layout READ layout NOTIFY activeContextChanged)
@@ -53,6 +54,7 @@ public:
     explicit AppController(QObject *parent = nullptr);
 
     [[nodiscard]] project::ProjectSession *project();
+    canvas::InkProjectSession *ink() { return &projectContext().ink; }
     scene3d::Scene3dSession *scene3d() { return &projectContext().scene3d; }
     project::ProjectLibrary *projectLibrary() { return &m_projectLibrary; }
     [[nodiscard]] layout::LayoutSession *layout();
@@ -201,6 +203,7 @@ private:
     QJsonObject agentContext(ProjectContext *source) const;
     bool executeDomainTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     void generateAgentPointPreview(ProjectContext *source, const QString &requestId, const QJsonObject &arguments);
+    bool executeAgentInkTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     void startFurnitureProposal(ProjectContext *source, const QString &requestId, const QJsonObject &arguments);
     FurnitureProposal *findFurnitureProposal(const QString &id) const;
     [[nodiscard]] QJsonObject selectedSceneObject() const;

@@ -105,7 +105,7 @@ PortResult MakerSdkAdapter::storeInkDrawing(std::uint64_t revision, const QJsonO
     if (creating) {
         auto object = image;
         object.insert("id", id); object.insert("kind", "image"); object.insert("layerId", "layer-default");
-        object.insert("name", QStringLiteral("手绘作品")); object.insert("output", true);
+        object.insert("name", request.value("name").toString(QStringLiteral("手绘作品"))); object.insert("output", true);
         object.insert("transform", QJsonArray{1,0,0,1,request.value("xMm").toDouble(),request.value("yMm").toDouble()});
         object.insert("laser", QJsonObject{{"mode", "raster"}, {"powerPercent", 22}, {"feedMmMin", 1000},
             {"repeat", 1}, {"airAssist", false}, {"lineIntervalMm", .2}});

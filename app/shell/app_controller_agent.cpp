@@ -7,6 +7,7 @@ namespace cavo::shell {
 void AppController::executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool,
                                     const QJsonObject &arguments)
 {
+    if (executeAgentInkTool(source, requestId, tool, arguments)) return;
     if (executeDomainTool(source, requestId, tool, arguments)) return;
     if ((tool == QStringLiteral("mako__project__apply") || tool == QStringLiteral("mako__project__checkout")
          || tool == QStringLiteral("mako__project__refresh")) && (workflowBusy() || m_opening || m_closeTarget)) {
