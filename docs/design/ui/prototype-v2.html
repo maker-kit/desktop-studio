@@ -656,15 +656,16 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-assistant .cv-ai-input textarea{font:inherit;font-size:12px;line-height:1.6;resize:none;min-height:42px;max-height:120px;overflow-y:auto}
     #cavo-design .cv-assistant .cv-ai-result{border:0;padding:0;line-height:1.8;font-size:12px;color:var(--cv-ink)}
     #cavo-design .cv-assistant .cv-ai-credit{flex-shrink:0}
-    #cavo-design #cv-ai-messages{display:flex;flex-direction:column;gap:12px;padding:8px 0 4px;user-select:text;-webkit-user-select:text}
+    #cavo-design #cv-ai-messages{display:flex;flex-direction:column;gap:8px;padding:6px 0 4px;user-select:text;-webkit-user-select:text}
     #cavo-design .cv-chat-turn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:94%;flex-shrink:0}
     #cavo-design .cv-chat-turn[data-chat-role=user]{align-items:flex-end;align-self:flex-end;width:auto;max-width:88%}
     #cavo-design .cv-chat-role{padding:0 3px;font-size:10px;line-height:1.4;color:var(--cv-muted)}
-    #cavo-design .cv-chat-footer{display:flex;align-items:center;gap:8px;width:100%;min-height:28px;user-select:none;-webkit-user-select:none}
-    #cavo-design .cv-chat-actions{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-left:auto;white-space:normal;user-select:none;-webkit-user-select:none}
-    #cavo-design .cv-chat-actions button{display:grid;place-items:center;width:28px;min-width:28px;height:28px;min-height:28px;padding:6px;border:0;border-radius:7px;color:var(--cv-muted);background:transparent}
+    #cavo-design .cv-chat-footer{display:flex;align-items:center;gap:6px;width:100%;min-height:24px;user-select:none;-webkit-user-select:none}
+    #cavo-design .cv-chat-actions{display:flex;justify-content:flex-end;align-items:center;gap:0;margin-left:auto;white-space:normal;user-select:none;-webkit-user-select:none}
+    #cavo-design .cv-chat-turn[data-chat-role=agent] .cv-chat-actions{margin-left:0;order:-1}
+    #cavo-design .cv-chat-actions button{display:grid;place-items:center;width:24px;min-width:24px;height:24px;min-height:24px;padding:5px;border:0;border-radius:5px;color:var(--cv-muted);background:transparent}
     #cavo-design .cv-chat-actions button:hover{background:var(--cv-panel);color:var(--cv-ink)}
-    #cavo-design .cv-chat-actions svg{width:15px;height:15px}
+    #cavo-design .cv-chat-actions svg{width:14px;height:14px}
     #cavo-design .cv-chat-pending{display:inline-flex;align-items:baseline;gap:2px;min-width:0;color:var(--cv-muted);font-size:11px;line-height:1.4;white-space:nowrap}
     #cavo-design .cv-thinking-dots{display:inline-flex;gap:2px;align-items:center}
     #cavo-design .cv-thinking-dots span{width:3px;height:3px;border-radius:50%;background:currentColor;animation:cv-thinking-dot 1400ms ease-in-out infinite}
@@ -681,15 +682,15 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-message-quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
     @media(pointer:coarse){#cavo-design .cv-chat-actions button,#cavo-design .cv-quote-preview button{width:44px;min-width:44px;height:44px;min-height:44px}}
 
-    #cavo-design .cv-assistant .cv-chat-bubble{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:8px 10px;border:0;border-radius:12px;background:var(--cv-soft);color:var(--cv-ink);font-size:12px;line-height:1.45;overflow-wrap:anywhere;text-align:left}
+    #cavo-design .cv-assistant .cv-chat-bubble{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:6px 8px;border:0;border-radius:12px;background:var(--cv-soft);color:var(--cv-ink);font-size:12px;line-height:1.45;overflow-wrap:anywhere;text-align:left}
     #cavo-design .cv-chat-turn[data-chat-role=user] .cv-chat-bubble{background:var(--cv-blue-soft);white-space:pre-wrap;border-top-right-radius:4px}
-    #cavo-design .cv-chat-turn[data-chat-role=agent] .cv-chat-bubble{width:100%;border-top-left-radius:4px;white-space:normal}
+    #cavo-design .cv-chat-turn[data-chat-role=agent] .cv-chat-bubble{width:fit-content;border-top-left-radius:4px;white-space:normal}
     #cavo-design .cv-chat-bubble .cad-message{margin:0;font-size:inherit;line-height:inherit}
     #cavo-design .cv-chat-bubble .cad-message p{margin:4px 0}
     #cavo-design .cv-chat-bubble .cad-message li{padding:2px 0}
     #cavo-design .cv-chat-bubble .cad-message footer{margin-top:6px}
     #cavo-design .cv-chat-markdown>*{margin:0}
-    #cavo-design .cv-chat-markdown>*+*{margin-top:6px}
+    #cavo-design .cv-chat-markdown>*+*{margin-top:4px}
     #cavo-design .cv-chat-markdown :is(h1,h2,h3,h4,h5,h6){font-size:13px;font-weight:600;line-height:1.4}
     #cavo-design .cv-chat-markdown :is(ul,ol){padding-left:18px}
     #cavo-design .cv-chat-markdown li{margin:0;padding:0}
