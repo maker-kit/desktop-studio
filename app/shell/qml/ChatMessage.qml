@@ -10,6 +10,8 @@ Item {
     property var toolSteps: []
     property bool retryVisible: false
     property bool retryEnabled: true
+    property bool turnRunning: false
+    property string terminalLabel: ""
     readonly property bool isUser: message.role === "user"
     readonly property string sourceText: message.text || ""
     readonly property string bodyText: {
@@ -22,7 +24,7 @@ Item {
     }
     signal retryRequested()
     signal replyRequested(string id, string text)
-    implicitHeight: bubble.y + bubble.height
+    implicitHeight: terminal.visible ? terminal.y + terminal.height : actionRow.y + actionRow.height
     objectName: isUser ? "agentUserMessage" : "agentAssistantMessage"
     Accessible.role: Accessible.StaticText
     Accessible.name: (isUser ? "你" : "Cavo") + "：" + sourceText
@@ -69,10 +71,11 @@ Item {
     Rectangle {
         id: bubble
         objectName: "chatMessageBubble"
-        width: root.isUser ? Math.min(root.width * 0.88, Math.max(88, measure.implicitWidth + 24, root.message.image ? 160 : 0)) : root.width * 0.94
+        width: Math.min(root.width * (root.isUser ? 0.88 : 0.94), Math.max(72, measure.implicitWidth + 16,
+            root.message.image ? 160 : 0, root.toolSteps.length ? root.width * 0.94 : 0))
         x: root.isUser ? root.width - width : 0
         y: root.isUser ? 0 : roleRow.height + 4
-        height: content.implicitHeight + 20 + actions.implicitHeight + 6
+        height: content.implicitHeight + 12
         radius: 12
         topLeftRadius: root.isUser ? 12 : 4
         topRightRadius: root.isUser ? 4 : 12
@@ -80,9 +83,9 @@ Item {
         border.width: 0
         Column {
             id: content
-            x: 12; y: 10
-            width: parent.width - 24
-            spacing: 8
+            x: 8; y: 6
+            width: parent.width - 16
+            spacing: 4
             Rectangle {
                 objectName: "chatSentReference"
                 width: parent.width
@@ -190,12 +193,42 @@ Item {
                 onClicked: root.retryRequested()
             }
         }
+    }
+    ChatTurnActivity {
+        id: activity
+        objectName: "agentTurnActivity"
+        visible: !root.isUser && root.turnRunning
+        x: bubble.x
+        y: bubble.y + bubble.height + 2
+        width: bubble.width
+        height: 10
+    }
+    Item {
+        id: actionRow
+        objectName: "chatMessageActionRow"
+        x: bubble.x
+        y: activity.visible ? activity.y + activity.height + 2 : bubble.y + bubble.height + 2
+        width: bubble.width
+        height: actions.implicitHeight
         ChatMessageActions {
             id: actions
-            anchors.right: parent.right; anchors.rightMargin: 12
-            y: content.y + content.implicitHeight + 6
+            anchors.left: root.isUser ? undefined : parent.left
+            anchors.right: root.isUser ? parent.right : undefined
             body: root.bodyText
             onReplyRequested: root.replyRequested(root.message.id || "", root.bodyText)
         }
+    }
+    Text {
+        id: terminal
+        objectName: "agentTurnOutcome"
+        visible: !root.isUser && !root.turnRunning && root.terminalLabel.length > 0
+        x: bubble.x
+        y: actionRow.y + actionRow.height + 2
+        width: root.width * 0.94
+        text: root.terminalLabel
+        textFormat: Text.PlainText
+        wrapMode: Text.WordWrap
+        color: root.retryVisible ? Theme.danger : Theme.textMuted
+        font.family: Theme.fontFamily; font.pixelSize: 10
     }
 }

@@ -71,7 +71,9 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         emit stateChanged();
     });
     connect(m_worker, &MakoWorker::runStarted, this, [this] {
+        m_diagnostics.record("accepted");
         auto message = chatMessage("user", m_submittedText);
+        message.insert("turnId", m_turnId);
         if (!m_submittedReference.isEmpty()) message.insert("reference", m_submittedReference);
         if (m_referenceRevision == m_submittedReferenceRevision) clearReference();
         m_submittedReference.clear();
@@ -93,28 +95,36 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     });
     connect(m_worker, &MakoWorker::hostToolRequested, this,
         [this](const QString &id, const QString &tool, const QJsonObject &arguments) {
+            m_toolTimers[id].start();
+            m_diagnostics.record("tool_requested", {{"call_id", id}, {"tool", tool}});
+            setActivity(QStringLiteral("正在处理…"));
             m_toolSteps.append(QVariantMap{{"id", id}, {"tool", tool}, {"state", "running"},
                 {"revision", arguments.value("expected_revision").toInteger()}, {"message", QStringLiteral("正在执行 SDK 操作")}});
             emit toolStepsChanged();
         });
     connect(m_worker, &MakoWorker::hostToolRequested, this, &AgentSession::hostToolRequested);
     connect(m_worker, &MakoWorker::hostToolCancelled, this, [this](const QString &id) {
+        m_diagnostics.record("tool_cancelled", {{"call_id", id}, {"state", "cancelled"}});
+        m_toolTimers.remove(id);
         finishToolSteps(QStringLiteral("cancelled"), QStringLiteral("操作已停止"), id);
     });
     connect(m_worker, &MakoWorker::hostToolCancelled, this, &AgentSession::hostToolCancelled);
+    connect(m_worker, &MakoWorker::diagnosticEvent, this, [this](const QJsonObject &metadata) {
+        m_diagnostics.record(metadata.value("phase").toString("model"), metadata);
+        if (metadata.value("state") == "in_progress" && m_inFlight) setActivity(QStringLiteral("正在思考…"));
+        if (metadata.value("phase") == "tool_requested" && m_inFlight) setActivity(QStringLiteral("正在处理…"));
+        if (metadata.value("phase") == "tool_completed" && m_inFlight) setActivity(QStringLiteral("正在思考…"));
+    });
     connect(m_worker, &MakoWorker::failed, this, [this](const QString &code, const QString &message) {
-        m_inFlight = false;
-        m_submittedImage.clear();
-        m_submittedText.clear();
-        m_state = QStringLiteral("error");
-        m_statusLabel = message;
-        finishToolSteps(QStringLiteral("error"), message);
-        emit stateChanged();
-        emit submissionRejected(code, message);
+        failTurn(AgentDiagnostics::failure(code, message));
+        emit submissionRejected(code, m_statusLabel);
     });
     connect(m_worker, &MakoWorker::eventReceived, this, [this](const QJsonObject &event) {
         const auto type = event.value(QStringLiteral("type")).toString();
         if (type == QStringLiteral("text_delta")) {
+            if (!m_inFlight) return;
+            if (m_activityLabel != QStringLiteral("正在生成…")) m_diagnostics.record("generating");
+            setActivity(QStringLiteral("正在生成…"));
             auto text = event.value(QStringLiteral("text")).toString();
             if (!m_messages.isEmpty()) {
                 auto last = m_messages.last().toMap();
@@ -124,19 +134,21 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                     m_messages.last() = last;
                 } else {
                     auto message = chatMessage("assistant", text);
+                    message.insert("turnId", m_turnId);
                     message.insert("streaming", true);
                     m_messages.append(message);
                 }
             }
             emit messagesChanged();
         } else if (type == QStringLiteral("stream_reset")) {
+            m_diagnostics.record("stream_reset");
+            setActivity(QStringLiteral("正在思考…"));
             if (!m_messages.isEmpty() && m_messages.last().toMap().value(QStringLiteral("streaming")).toBool())
                 m_messages.removeLast();
             emit messagesChanged();
         } else if (type == QStringLiteral("done")) {
             m_inFlight = false;
-            finishToolSteps(m_cancelPending ? QStringLiteral("cancelled") : QStringLiteral("error"),
-                m_cancelPending ? QStringLiteral("操作已停止") : QStringLiteral("操作未返回执行结果"));
+            finishToolSteps(QStringLiteral("error"), QStringLiteral("操作未返回执行结果"));
             const auto answer = event.value(QStringLiteral("answer")).toString();
             if (!m_messages.isEmpty() && m_messages.last().toMap().value(QStringLiteral("streaming")).toBool()) {
                 auto last = m_messages.last().toMap();
@@ -144,18 +156,20 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                 last[QStringLiteral("streaming")] = false;
                 m_messages.last() = last;
             } else {
-                m_messages.append(chatMessage("assistant", answer));
+                auto message = chatMessage("assistant", answer);
+                message.insert("turnId", m_turnId);
+                m_messages.append(message);
             }
             m_state = QStringLiteral("ready");
-            m_statusLabel = QStringLiteral("AI 回合已完成");
+            m_statusLabel = QStringLiteral("本轮回复已结束");
+            m_outcome = {{"terminal", "completed"}, {"summary", m_statusLabel}};
+            m_diagnostics.record("terminal", m_outcome);
+            setActivity({});
             emit messagesChanged();
             emit stateChanged();
         } else if (type == QStringLiteral("error")) {
-            m_inFlight = false;
-            m_state = QStringLiteral("error");
-            m_statusLabel = event.value(QStringLiteral("message")).toString();
-            finishToolSteps(m_cancelPending ? QStringLiteral("cancelled") : QStringLiteral("error"), m_statusLabel);
-            emit stateChanged();
+            failTurn(AgentDiagnostics::failure(event.value("reason").toString(event.value("code").toString()),
+                event.value("message").toString(), event.value("http_status").toInt(), event.value("retryable").toBool()));
         }
     });
     m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
@@ -177,6 +191,43 @@ QString AgentSession::state() const { return m_state; }
 QString AgentSession::statusLabel() const { return m_statusLabel; }
 QVariantList AgentSession::messages() const { return m_messages; }
 bool AgentSession::configured() const { return m_configured && m_settings->configured(); }
+
+void AgentSession::setActivity(const QString &label)
+{
+    if (m_activityLabel == label) return;
+    m_activityLabel = label;
+    emit activityChanged();
+}
+
+void AgentSession::finishStreamingMessage()
+{
+    if (m_messages.isEmpty() || !m_messages.last().toMap().value("streaming").toBool()) return;
+    auto last = m_messages.last().toMap();
+    last["streaming"] = false;
+    m_messages.last() = last;
+    emit messagesChanged();
+}
+
+void AgentSession::failTurn(const QJsonObject &failure)
+{
+    const bool cancelled = failure.value("code") == "cancelled";
+    m_inFlight = false;
+    m_submittedImage.clear();
+    m_submittedText.clear();
+    m_state = cancelled ? QStringLiteral("ready") : QStringLiteral("error");
+    m_outcome = failure;
+    m_outcome.insert("terminal", cancelled ? "cancelled" : "error");
+    m_statusLabel = failure.value("summary").toString();
+    if (!cancelled) {
+        m_statusLabel += " [" + failure.value("code").toString() + "]";
+        if (failure.contains("http_status")) m_statusLabel += " · HTTP " + QString::number(failure.value("http_status").toInt());
+    }
+    m_diagnostics.record("terminal", m_outcome);
+    finishStreamingMessage();
+    finishToolSteps(cancelled ? QStringLiteral("cancelled") : QStringLiteral("error"), m_statusLabel);
+    setActivity({});
+    emit stateChanged();
+}
 
 void AgentSession::setDraft(const QString &text)
 {
@@ -269,9 +320,12 @@ bool AgentSession::submit(const QString &text)
     if (!m_reference.isEmpty()) m_turnContext.insert("quoted_message", QJsonObject{
         {"source", m_reference.value("source").toString()}, {"text", excerpt}});
     m_inFlight = true;
-    m_cancelPending = false;
     m_lastPrompt = text;
     m_turnId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_outcome = {};
+    m_toolTimers.clear();
+    m_diagnostics.begin(m_turnId);
+    setActivity(QStringLiteral("正在思考…"));
     m_toolSteps.clear();
     emit toolStepsChanged();
     m_submittedText = text;
@@ -289,7 +343,7 @@ bool AgentSession::submit(const QString &text)
 
 void AgentSession::cancel()
 {
-    if (m_inFlight) m_cancelPending = true;
+    if (m_inFlight) m_diagnostics.record("cancel_requested");
     ++m_inputRevision;
     emit attachmentChanged();
     if (m_worker)
@@ -315,12 +369,25 @@ void AgentSession::completeHostTool(const QString &requestId, const QJsonObject 
     for (auto &value : m_toolSteps) {
         auto step = value.toMap();
         if (step.value("id") != requestId) continue;
+        QJsonObject metadata{{"call_id", requestId}, {"tool", step.value("tool").toString()},
+            {"state", result.value("ok").toBool() ? "done" : "error"}};
+        if (m_toolTimers.contains(requestId)) metadata.insert("tool_elapsed_ms", m_toolTimers.take(requestId).elapsed());
+        if (!result.value("ok").toBool()) {
+            const auto errorCode = AgentDiagnostics::failure(result.value("error").toObject().value("code").toString()).value("code");
+            metadata.insert("code", errorCode == "internal" ? QJsonValue("tool_failed") : errorCode);
+        }
+        m_diagnostics.record("tool_completed", metadata);
         step["state"] = result.value("ok").toBool() ? "done" : "error";
         step["message"] = result.value("ok").toBool() ? QStringLiteral("SDK 操作已完成")
             : result.value("error").toObject().value("message").toString();
         value = step;
         emit toolStepsChanged();
         break;
+    }
+    if (m_inFlight) {
+        bool running = false;
+        for (const auto &value : std::as_const(m_toolSteps)) running |= value.toMap().value("state") == "running";
+        setActivity(running ? QStringLiteral("正在处理…") : QStringLiteral("正在思考…"));
     }
     if (m_worker)
         emit toolCompletionRequested(requestId, result);

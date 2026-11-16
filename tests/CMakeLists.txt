@@ -29,6 +29,7 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_diagnostics.cpp
     ../app/agent/agent_tool_manifest.cpp
     ../app/agent/agent_tool_manifest.h
     ../app/agent/agent_settings.cpp
@@ -230,6 +231,7 @@ qt_add_executable(cavo-agent-settings-tests
     ../app/agent/agent_settings.cpp
     ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_diagnostics.cpp
     ../app/agent/agent_tool_manifest.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp
@@ -249,6 +251,7 @@ qt_add_executable(cavo-agent-image-tests
     ../app/agent/agent_settings.cpp
     ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_diagnostics.cpp
     ../app/agent/agent_tool_manifest.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp

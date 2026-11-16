@@ -14,6 +14,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <QTest>
 #ifdef Q_OS_UNIX
 #include <sys/resource.h>
@@ -121,6 +122,9 @@ class AgentSettingsTests : public QObject {
     }
 private slots:
     void initTestCase() {
+        QCoreApplication::setOrganizationName("CavoAgentTests");
+        QCoreApplication::setApplicationName("agent-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        QStandardPaths::setTestModeEnabled(true);
         previousLibrary = qgetenv("CAVO_MAKO_CORE_LIBRARY");
         QVERIFY(fixture.load());
         reset = reinterpret_cast<Action>(fixture.resolve("cavo_fixture_reset"));
@@ -130,6 +134,65 @@ private slots:
         QVERIFY(reset && finish && rejectLoad && getRecord);
     }
     void init() { reset(); qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_IMAGE_FIXTURE); }
+    void structuredTerminalAndLocalDiagnostics() {
+        const auto fail = reinterpret_cast<void (*)(const char *, const char *, int)>(fixture.resolve("cavo_fixture_error"));
+        QVERIFY(fail);
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("http://127.0.0.1:1/v1", "fake", "private-fixture-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        QVERIFY(session.submit("private-fixture-prompt"));
+        QTRY_COMPARE(session.messages().size(), 1);
+        fail("context_budget_exceeded", "request estimate 9906 exceeds hard input budget 7168 private-fixture-body", 0);
+        QTRY_COMPARE(session.state(), "error");
+        QCOMPARE(session.outcome().value("code"), "context_budget_exceeded");
+        QCOMPARE(session.outcome().value("request_estimate"), 9906);
+        QVERIFY(session.statusLabel().contains("9906 / 7168"));
+        QVERIFY(!session.statusLabel().contains("private-fixture"));
+        QVERIFY(session.activityLabel().isEmpty());
+        const auto snapshot = session.outcome();
+        AgentSession other(nullptr, dir.filePath("other"), &settings);
+        QVERIFY(other.outcome().isEmpty());
+        reset(); QVERIFY(session.submit("cancel-fixture")); QTRY_COMPARE(session.messages().size(), 2);
+        session.cancel(); QTRY_COMPARE(session.state(), "ready");
+        QCOMPARE(session.statusLabel(), QString::fromUtf8("已停止"));
+        QCOMPARE(session.outcome().value("terminal"), "cancelled");
+        QVERIFY(snapshot.value("code") == "context_budget_exceeded");
+
+        AgentDiagnostics log;
+        log.begin(QUuid::createUuid().toString());
+        log.record("tool_requested", {{"call_id", "private-fixture-call"}, {"tool", "private-fixture-tool"},
+            {"prompt", "private-fixture-prompt"}, {"summary", "private-fixture-body"}, {"path", dir.path()}});
+        const auto bytes = readFile(AgentDiagnostics::path());
+        QVERIFY(bytes.contains("context_budget_exceeded"));
+        QVERIFY(!bytes.contains("private-fixture"));
+        QVERIFY(!bytes.contains(dir.path().toUtf8()));
+        const auto permissions = QFile::permissions(AgentDiagnostics::path());
+        QVERIFY(!(permissions & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther)));
+
+        QFile rotated(AgentDiagnostics::path());
+        QVERIFY(rotated.open(QIODevice::Append));
+        QCOMPARE(rotated.write(QByteArray(512 * 1024, ' ')), 512 * 1024);
+        rotated.close();
+        log.record("terminal", {{"terminal", "completed"}});
+        QVERIFY(QFile::exists(AgentDiagnostics::path() + ".1"));
+        QVERIFY(QFileInfo(AgentDiagnostics::path()).size() < 1024);
+    }
+    void invalidProtocolStopsTheActualRun() {
+        const auto corrupt = reinterpret_cast<void (*)()>(fixture.resolve("cavo_fixture_corrupt_event"));
+        QVERIFY(corrupt);
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("http://127.0.0.1:1/v1", "fake", "fake-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        QVERIFY(session.submit("local protocol fixture")); QTRY_COMPARE(session.messages().size(), 1);
+        corrupt(); QTRY_COMPARE(session.state(), "error");
+        QCOMPARE(session.outcome().value("code"), "agent_protocol");
+        QCOMPARE(record().value("cancelCount").toInt(), 1);
+        QTest::qWait(80); QCOMPARE(session.state(), "error");
+        reset(); QVERIFY(session.submit("new turn after protocol failure")); QTRY_COMPARE(session.messages().size(), 2);
+        finish(); QTRY_COMPARE(session.state(), "ready");
+    }
     void cleanupTestCase() {
         if (previousLibrary.isNull()) qunsetenv("CAVO_MAKO_CORE_LIBRARY");
         else qputenv("CAVO_MAKO_CORE_LIBRARY", previousLibrary);
@@ -512,7 +575,7 @@ private slots:
         QCOMPARE(session.messages(), messages);
         QCOMPARE(session.draft(), "keep this input");
         QVERIFY(!session.statusLabel().contains("fake-new-key"));
-        QVERIFY(session.statusLabel().contains("[REDACTED]"));
+        QVERIFY(session.statusLabel().contains("[mako_engine_create]"));
         QCOMPARE(record().value("requests").toArray().size(), 1);
         QVERIFY(settings.save("https://old.example/v1", "old", "fake-old-key", false));
         QVERIFY(session.submit(session.draft()));

@@ -75,8 +75,8 @@ void ChatMarkdown::stylePlainText(QQuickTextDocument *quickDocument) const
     auto *document = quickDocument->textDocument();
     for (auto block = document->begin(); block.isValid(); block = block.next()) {
         auto format = block.blockFormat();
-        if (format.lineHeight() == 155 && format.topMargin() == 0 && format.bottomMargin() == 0) continue;
-        format.setLineHeight(155, QTextBlockFormat::ProportionalHeight);
+        if (format.lineHeight() == 145 && format.topMargin() == 0 && format.bottomMargin() == 0) continue;
+        format.setLineHeight(145, QTextBlockFormat::ProportionalHeight);
         format.setTopMargin(0); format.setBottomMargin(0);
         QTextCursor(block).setBlockFormat(format);
     }
@@ -119,9 +119,9 @@ void ChatMarkdown::render()
         for (auto block = part.begin(); block.isValid(); block = block.next()) {
             auto format = block.blockFormat();
             format.setTopMargin(0);
-            format.setBottomMargin(block == part.lastBlock() || kind == "code" || kind == "table" ? 0 : block.textList() ? 3 : 8);
+            format.setBottomMargin(block == part.lastBlock() || kind == "code" || kind == "table" ? 0 : block.textList() ? 2 : 4);
             if (kind == "quote") { format.setLeftMargin(0); format.setRightMargin(0); format.setIndent(0); }
-            format.setLineHeight(155, QTextBlockFormat::ProportionalHeight);
+            format.setLineHeight(145, QTextBlockFormat::ProportionalHeight);
             if (format.headingLevel() > 0) format.setLineHeight(140, QTextBlockFormat::ProportionalHeight);
             QTextCursor cursor(block);
             cursor.setBlockFormat(format);

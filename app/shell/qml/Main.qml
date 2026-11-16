@@ -864,13 +864,14 @@ ApplicationWindow {
                             Column {
                                 width: secondaryPanelView.width - 32
                                 x: 16
-                                spacing: 16
+                                spacing: 8
                                 topPadding: 12
                                 bottomPadding: 12
 
                                 Text {
                                     width: parent.width
                                     text: app.agent.statusLabel
+                                    visible: app.agent.state !== "running"
                                     textFormat: Text.PlainText
                                     color: app.agent.state === "error" ? Theme.danger : Theme.textMuted
                                     font.family: Theme.fontFamily
@@ -883,10 +884,13 @@ ApplicationWindow {
                                     delegate: ChatMessage {
                                         required property var modelData
                                         required property int index
+                                        readonly property bool currentTurn: modelData.turnId === app.agent.turnId && modelData.role === "assistant"
                                         width: parent.width
                                         message: modelData
-                                        toolSteps: index === app.agent.messages.length - 1 && modelData.role === "assistant" ? app.agent.toolSteps : []
-                                        retryVisible: index === app.agent.messages.length - 1 && modelData.role === "assistant" && app.agent.state === "error" && app.agent.lastPrompt.length > 0
+                                        toolSteps: currentTurn && index === app.agent.messages.length - 1 ? app.agent.toolSteps : []
+                                        turnRunning: currentTurn && index === app.agent.messages.length - 1 && app.agent.state === "running"
+                                        terminalLabel: currentTurn && index === app.agent.messages.length - 1 && app.agent.outcome.terminal !== "completed" ? app.agent.statusLabel : ""
+                                        retryVisible: currentTurn && index === app.agent.messages.length - 1 && app.agent.state === "error" && app.agent.lastPrompt.length > 0
                                         retryEnabled: window.editingEnabled
                                         onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
                                         onReplyRequested: function(id, text) { app.agent.quoteMessage(id, text) }
@@ -894,16 +898,19 @@ ApplicationWindow {
                                 }
                                 ChatMessage {
                                     width: parent.width
-                                    visible: app.agent.messages.length === 0 && app.agent.toolSteps.length === 0
+                                    visible: app.agent.messages.length === 0 && app.agent.toolSteps.length === 0 && app.agent.state !== "running"
                                     message: ({id: "welcome", role: "assistant", text: "你好，我是 Cavo。告诉我想做什么，或先选择一个部件继续编辑。"})
                                     onReplyRequested: function(id, text) { app.agent.quoteMessage(id, text) }
                                 }
                                 ChatMessage {
                                     width: parent.width
-                                    visible: (app.agent.messages.length === 0 || app.agent.messages[app.agent.messages.length - 1].role !== "assistant")
-                                        && (app.agent.toolSteps.length > 0 || (app.agent.state === "error" && app.agent.lastPrompt.length > 0))
+                                    visible: (app.agent.messages.length === 0 || app.agent.messages[app.agent.messages.length - 1].role !== "assistant"
+                                        || app.agent.messages[app.agent.messages.length - 1].turnId !== app.agent.turnId)
+                                        && (app.agent.state === "running" || app.agent.toolSteps.length > 0 || (app.agent.state === "error" && app.agent.lastPrompt.length > 0))
                                     message: ({id: "task-" + app.agent.turnId, role: "assistant", text: ""})
                                     toolSteps: app.agent.toolSteps
+                                    turnRunning: app.agent.state === "running"
+                                    terminalLabel: app.agent.outcome.terminal !== "completed" ? app.agent.statusLabel : ""
                                     retryVisible: app.agent.state === "error" && app.agent.lastPrompt.length > 0
                                     retryEnabled: window.editingEnabled
                                     onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }

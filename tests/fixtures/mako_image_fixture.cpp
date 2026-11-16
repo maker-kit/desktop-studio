@@ -15,6 +15,7 @@ QMutex mutex;
 QJsonObject record;
 bool rejectInput = false;
 bool finishRun = false;
+QJsonObject terminalError;
 bool rejectLoad = false;
 QByteArray attemptedKey;
 
@@ -42,6 +43,7 @@ int32_t submit(MakoEngine *engine, const char *entry, const uint8_t *goal, size_
     record["requests"] = requests;
     engine->history.append(record.value("goal"));
     finishRun = false;
+    terminalError = {};
     rejectLoad = false;
     attemptedKey.clear();
     *out = new MakoRun;
@@ -56,6 +58,7 @@ Q_DECL_EXPORT void cavo_fixture_reset()
     record = {};
     rejectInput = false;
     finishRun = false;
+    terminalError = {};
 }
 Q_DECL_EXPORT void cavo_fixture_reject(bool reject)
 {
@@ -71,6 +74,17 @@ Q_DECL_EXPORT void cavo_fixture_finish()
 {
     QMutexLocker lock(&mutex);
     finishRun = true;
+}
+Q_DECL_EXPORT void cavo_fixture_error(const char *reason, const char *message, int status)
+{
+    QMutexLocker lock(&mutex);
+    terminalError = {{"type", "error"}, {"reason", reason}, {"message", message},
+        {"http_status", status}, {"retryable", false}};
+}
+Q_DECL_EXPORT void cavo_fixture_corrupt_event()
+{
+    QMutexLocker lock(&mutex);
+    terminalError = {{"invalid_event", true}};
 }
 Q_DECL_EXPORT int32_t cavo_fixture_record(uint8_t *out, size_t capacity, size_t *length)
 {
@@ -156,6 +170,12 @@ Q_DECL_EXPORT int32_t mako_cancel(MakoRun *run)
 Q_DECL_EXPORT int32_t mako_poll_event(MakoRun *run, uint8_t *out, size_t capacity, size_t *length)
 {
     QMutexLocker lock(&mutex);
+    if (!terminalError.isEmpty())
+        return copyBytes(QJsonDocument(QJsonObject{{"event", terminalError}}).toJson(QJsonDocument::Compact),
+                         out, capacity, length, MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);
+    if (run->cancelled)
+        return copyBytes("{\"event\":{\"type\":\"error\",\"reason\":\"cancelled\",\"message\":\"run cancelled\"}}",
+                         out, capacity, length, MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);
     if (!finishRun && !run->cancelled) return MAKO_POLL_EMPTY;
     return copyBytes("{\"event\":{\"type\":\"done\",\"answer\":\"fixture answer\"}}", out, capacity, length,
                      MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);

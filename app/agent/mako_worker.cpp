@@ -114,7 +114,7 @@ void MakoWorker::submit(const QString &text, const QByteArray &image, const QStr
 
 void MakoWorker::completeTool(const QString &requestId, const QJsonObject &result)
 {
-    if (!m_engine)
+    if (!m_engine || !m_run)
         return;
     const auto requestBytes = requestId.toUtf8();
     const auto resultBytes = QJsonDocument(result).toJson(QJsonDocument::Compact);
@@ -122,13 +122,13 @@ void MakoWorker::completeTool(const QString &requestId, const QJsonObject &resul
         m_engine, reinterpret_cast<const std::uint8_t *>(requestBytes.constData()), requestBytes.size(),
         reinterpret_cast<const std::uint8_t *>(resultBytes.constData()), resultBytes.size());
     if (code != MAKO_OK)
-        emit failed(QStringLiteral("host_tool_complete"), lastError());
+        failRun(QStringLiteral("host_tool_complete"), lastError());
 }
 
 void MakoWorker::cancel()
 {
     if (m_run && m_cancel(m_run) != MAKO_OK)
-        emit failed(QStringLiteral("agent_cancel"), lastError());
+        failRun(QStringLiteral("agent_cancel"), lastError());
 }
 
 void MakoWorker::close()
@@ -151,15 +151,22 @@ void MakoWorker::poll()
         if (code == MAKO_POLL_EMPTY)
             break;
         if (code != MAKO_POLL_OK) {
-            emit failed(QStringLiteral("host_tool_poll"), lastError());
-            break;
+            failRun(QStringLiteral("host_tool_poll"), lastError());
+            return;
         }
         const auto message = QJsonDocument::fromJson(bytes).object();
         const auto requestId = message.value(QStringLiteral("request_id")).toString();
-        if (message.value(QStringLiteral("type")).toString() == QStringLiteral("call"))
+        if (requestId.isEmpty() || !message.value("type").isString()) {
+            failRun("agent_protocol", "invalid host-tool envelope");
+            return;
+        }
+        if (message.value(QStringLiteral("type")).toString() == QStringLiteral("call")) {
+            QJsonObject metadata{{"phase", "tool_dispatched"}};
+            for (const auto &key : {"run_id", "call_id", "request_id", "tool"}) metadata.insert(key, message.value(key));
+            emit diagnosticEvent(metadata);
             emit hostToolRequested(requestId, message.value(QStringLiteral("tool")).toString(),
                                    message.value(QStringLiteral("arguments")).toObject());
-        else if (message.value(QStringLiteral("type")).toString() == QStringLiteral("cancel"))
+        } else if (message.value(QStringLiteral("type")).toString() == QStringLiteral("cancel"))
             emit hostToolCancelled(requestId);
     }
 
@@ -179,12 +186,28 @@ void MakoWorker::poll()
             break;
         }
         if (code != MAKO_POLL_OK) {
-            emit failed(QStringLiteral("agent_event_poll"), lastError());
-            break;
+            failRun(QStringLiteral("agent_event_poll"), lastError());
+            return;
         }
         const auto envelope = QJsonDocument::fromJson(bytes).object();
         const auto event = redact(envelope.value(QStringLiteral("event"))).toObject();
         const auto type = event.value(QStringLiteral("type")).toString();
+        if (type.isEmpty()) {
+            failRun("agent_protocol", "invalid event envelope");
+            return;
+        }
+        if (type == "model_usage" || type == "error" || type == "done"
+            || type == "action_request" || type == "action_result") {
+            QJsonObject metadata{{"run_id", envelope.value("run_id")},
+                {"phase", type == "action_request" ? "tool_requested" : type == "action_result" ? "tool_completed" : "model"}};
+            for (const auto &key : {"request_id", "attempt_id", "call_id", "tool", "state"})
+                if (event.contains(key)) metadata.insert(key, event.value(key));
+            if (type == "action_result") {
+                metadata.insert("state", event.value("is_error").toBool() ? "error" : "done");
+                if (event.value("is_error").toBool()) metadata.insert("code", event.value("error_reason").toString("tool_failed"));
+            }
+            emit diagnosticEvent(metadata);
+        }
         if (type == QStringLiteral("done") || type == QStringLiteral("error"))
             m_terminalSeen = true;
         emit eventReceived(event);
@@ -379,6 +402,14 @@ void MakoWorker::destroyRun()
     if (m_run && m_runDestroy)
         m_runDestroy(m_run);
     m_run = nullptr;
+}
+
+void MakoWorker::failRun(const QString &code, const QString &message)
+{
+    m_pollTimer->stop();
+    if (m_run) m_cancel(m_run);
+    destroyRun();
+    emit failed(code, message);
 }
 
 void MakoWorker::destroyEngine()

@@ -36,6 +36,7 @@ signals:
     void ready();
     void runStarted();
     void eventReceived(const QJsonObject &event);
+    void diagnosticEvent(const QJsonObject &metadata);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
     void hostToolCancelled(const QString &requestId);
     void failed(const QString &code, const QString &message);
@@ -71,6 +72,7 @@ private:
     QJsonValue redact(const QJsonValue &value) const;
     QByteArray pollBytes(auto pollFunction, auto *handle, int32_t &code);
     QString lastError();
+    void failRun(const QString &code, const QString &message);
     void destroyRun();
     void destroyEngine();
 

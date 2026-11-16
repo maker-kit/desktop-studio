@@ -162,6 +162,12 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 2026-11-16 规则板式范例数据：新增 `example/proj/pencil-holder`（90×90×110mm、5 板件）、`lidded-storage-box`（220×150×100mm、活动盖、6 板件）、`open-tray`（240×160×45mm、5 板件），均为 3mm 板厚，板件数量从 SDK 审计/工程定义计算。数据由同一正式 SDK 指接盒事务生成、保存并导出 format v4 ZIP，范例目录使用该导出的权威 manifest/scene/assets；没有将示例硬编码进业务代码，原 4 个范例保留，目录自动加载总计 7 项。封面只投影实际 mesh 顶点/索引及装配 world 变换，通过离屏 QPainter 输出 768×960 PNG，并以 3D capture 绑定保存 head；无网站图片、桌面截图或替代几何。每个范例附 MIT 许可、名义尺寸、实际板件数、制造边界和文件 SHA，激光参数只用于虚拟预览。最终包逐一验证范例目录发现、真实工程复制/打开/前板选中、非破坏装配/爆炸/排版、宽度编辑/undo/保存重开、带许可 ZIP 导入、同一工程真相及 current 原生封面、相同 sourceRevision 的 sheet-layout CAM；三项均通过，`physicalMachine:false`。Cloud 发布交接文件集中在 `/private/tmp/cavo-history-work/box-examples-handoff/<id>/handoff.json`（project.zip、thumbnail.png、LICENSE.txt、SHA/尺寸/边界），由总架构转接现有 editable 发布；本地完成不冒充云端已发布。分格盒、抽屉、动物/飞机/跑车等复杂结构继续等待 SDK 通用板件能力，不发布空工程卡片。
 
+2026-11-16 Chat 运行状态与诊断：按最终 Desktop 设计 `28a38b6` 更新正文为 12px/1.45、段距 4px、列表项距 2px、消息距 8px、气泡内距 6×8px；短气泡随内容收拢。复制/引用位于气泡外，助手靠左、用户靠右，24px 命中、14px 图形、按钮无额外间隔。当前助手气泡正下方按气泡实际宽度居中显示三个淡灰点，独立 10px 行、上下各 2px，无可见状态文字；点径 5px、间距 4px，1500ms 周期、相位 0/225/450ms，在 0/225/450/975ms 时透明度为 0/.5/1/0，之后保持为零；系统减少动效时显示静态点。只绑定真实整轮运行态，正文出现或工具返回不提前结束，实际 done/error/cancel 才停；停止按钮保留，错误和停止结果留在消息旁。`done` 仅称“本轮回复已结束”，不据此宣称用户任务完成。
+
+失败保留 Core 的 `reason`、`retryable`、`http_status` 与安全摘要，预算错误仅额外提取数字；服务正文不直接显示。宿主协议失败取消并释放实际 run，避免错误后继续显示完成，迟到工具结果不交给已结束 run。本机诊断沿应用私有目录 `logs/agent.jsonl`，owner-only，512KiB 主文件加两份轮转。白名单仅记 UTC 时间、随机会话/turn/run、Core request/attempt、工具/call 关联、阶段、耗时、终态、已知错误码/HTTP 状态和固定摘要；非 UUID call ID 记摘要哈希。不写凭证、地址、headers/body、聊天、工程路径、工具参数或结果。Core 当前未暴露服务端 HTTP request-id header，宿主只记 Core request/attempt ID。用户真实故障已从持久终态的白名单元信息确认输入预算溢出及 Core detail_get 分页预算错误循环，尺寸统计已交总架构/Core owner；本次不改变默认预算、完整 14 宿主工具、真实结果或冻结范围，不把 UI 修复称为 Core 根因已解决。相关检查使用隐藏生产组件、真实 release Core/SDK 与本地假服务，未启动真实模型或设备。
+
+本轮必要检查：最终隐藏消息组件 40 checks/0 failures/0 QML warnings；实际 Main 引用/方案卡 16 checks/0 failures/0 QML warnings；Markdown 6 passed/0 failed；结构化终态、脱敏日志/轮转、协议失败停止与引用隔离 6 passed/0 failed（含 init/cleanup）。此前 Core `7263a8b` 的真实 Main + localhost 假服务生命周期检查 36 checks/0 failures/0 QML warnings，覆盖首字前、3 工具完成后、持续 SSE、HTTP401 与自动 fallback、取消、停止按钮及工程隔离；新 Core 预算修复的正式交接与回归单独记录，不混作本项验收。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

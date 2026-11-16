@@ -148,6 +148,7 @@ set(CAVO_APP_SOURCES
     app/device/iot_app_worker.cpp
     app/device/iot_app_worker.h
     app/agent/agent_session.cpp
+    app/agent/agent_diagnostics.cpp
     app/agent/agent_tool_manifest.cpp
     app/agent/agent_tool_manifest.h
     app/agent/agent_settings.cpp
@@ -172,6 +173,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ProjectTabs.qml
         app/shell/qml/AgentSettingsDialog.qml
         app/shell/qml/ChatMessage.qml
+        app/shell/qml/ChatTurnActivity.qml
         app/shell/qml/FurnitureProposalCard.qml
         app/shell/qml/AssistantDivider.qml
         app/shell/qml/HomePage.qml

@@ -9,6 +9,7 @@
 #include <memory>
 #include <functional>
 #include "app/agent/agent_settings.h"
+#include "app/agent/agent_diagnostics.h"
 
 class QTemporaryDir;
 
@@ -30,6 +31,8 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QString lastPrompt READ lastPrompt NOTIFY toolStepsChanged)
     Q_PROPERTY(QVariantMap reference READ reference NOTIFY referenceChanged)
     Q_PROPERTY(QString turnId READ turnId NOTIFY toolStepsChanged)
+    Q_PROPERTY(QString activityLabel READ activityLabel NOTIFY activityChanged)
+    Q_PROPERTY(QVariantMap outcome READ outcome NOTIFY stateChanged)
 
 public:
     explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {}, AgentSettings *settings = nullptr);
@@ -52,6 +55,8 @@ public:
     QJsonObject turnContext() const { return m_turnContext; }
     QVariantMap reference() const { return m_reference; }
     QString turnId() const { return m_turnId; }
+    QString activityLabel() const { return m_activityLabel; }
+    QVariantMap outcome() const { return m_outcome.toVariantMap(); }
     Q_INVOKABLE void quoteMessage(const QString &id, const QString &text);
     Q_INVOKABLE void clearReference();
     void setDraft(const QString &text);
@@ -69,6 +74,7 @@ signals:
     void draftChanged();
     void toolStepsChanged();
     void referenceChanged();
+    void activityChanged();
     void submissionStarted(const QString &text);
     void submissionRejected(const QString &code, const QString &message);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
@@ -82,6 +88,13 @@ signals:
 
 private:
     void finishToolSteps(const QString &state, const QString &message, const QString &requestId = {});
+    void setActivity(const QString &label);
+    void failTurn(const QJsonObject &failure);
+    void finishStreamingMessage();
+    AgentDiagnostics m_diagnostics;
+    QJsonObject m_outcome;
+    QString m_activityLabel;
+    QHash<QString, QElapsedTimer> m_toolTimers;
     QString m_state = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("mako-core 运行库尚未连接");
     QVariantList m_messages;
@@ -97,7 +110,6 @@ private:
     quint64 m_submittedReferenceRevision = 0;
     bool m_configured = false;
     bool m_inFlight = false;
-    bool m_cancelPending = false;
     QVariantMap m_imageAttachment;
     QByteArray m_imageBytes;
     quint64 m_inputRevision = 0;
