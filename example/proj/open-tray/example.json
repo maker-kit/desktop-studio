@@ -1,0 +1,50 @@
+{
+  "work_id": "open-tray",
+  "title": "开放托盘",
+  "subtitle": "240 × 160 × 45 mm · 5 个板件",
+  "description": "240 × 160 × 45 mm 名义尺寸，3 mm 板厚，5 块指接板件。顶部开放。支持整体尺寸编辑、装配/爆炸与同源二维排版。",
+  "source": "local-example",
+  "sort_order": 6,
+  "cover": "thumbnails/cover.png",
+  "support": "editable",
+  "media_kind": "project-3d",
+  "supportNote": "仅规则指接板件；激光功率与速度为虚拟预览参数，未做真机、材料、配合公差或承载验收。",
+  "license": "MIT",
+  "license_file": "agent/LICENSE.txt",
+  "part_count": 5,
+  "dimensions_mm": {
+    "width": 240,
+    "depth": 160,
+    "height": 45,
+    "material_thickness": 3
+  },
+  "generator": {
+    "sdk_revision": "0c8ed1681f75b58910d5960e2f99846421c315ed",
+    "kind": "finger-joint-box",
+    "layout_id": "furniture-open-tray-layout"
+  },
+  "cover_provenance": "从实际 SDK mesh 顶点、索引与装配 world 变换正投影导出；无外站图片、桌面截图或示意几何。",
+  "artifacts": [
+    {
+      "kind": "project",
+      "path": ".",
+      "formatVersion": 4
+    },
+    {
+      "kind": "thumbnail",
+      "path": "thumbnails/cover.png"
+    }
+  ],
+  "checksums": {
+    "agent/LICENSE.txt": "sha256:e4ef45b51f8d2eeec45eb453981376db082f2c10e4d83ac7e53abe9f324a5f88",
+    "assets/14804b94f914b0820fd90ab81914ddf51d7ae3d874b365e7acb3b2dc4e1d8a65": "sha256:14804b94f914b0820fd90ab81914ddf51d7ae3d874b365e7acb3b2dc4e1d8a65",
+    "assets/29a65ba20b766d03ccaf80b63c3e70e48513463069e1e0cccdc0bf251dacfe85": "sha256:29a65ba20b766d03ccaf80b63c3e70e48513463069e1e0cccdc0bf251dacfe85",
+    "assets/671337a115b3baa2c4452e54b419816fcb25f0a6da500e16ffe9db3473cac547": "sha256:671337a115b3baa2c4452e54b419816fcb25f0a6da500e16ffe9db3473cac547",
+    "assets/6ec890a38a35369493272b4e1b87a9f129bc592ab67759f42cf9d7b3c2cd281a": "sha256:6ec890a38a35369493272b4e1b87a9f129bc592ab67759f42cf9d7b3c2cd281a",
+    "assets/88a1da1527878372e14d64343ed34511a890601fa05c7cec29cb2b5ab533d2b3": "sha256:88a1da1527878372e14d64343ed34511a890601fa05c7cec29cb2b5ab533d2b3",
+    "manifest.json": "sha256:a14f6071d090c922ef9a63dadbb997e2e668f609c3ac2b8fe774b9b86658d55e",
+    "scene.json": "sha256:b558dc72fa5e46b3829bb98447dd2067ab3df67eac8d3bbf9012eef9891ac7e3",
+    "thumbnails/cover.json": "sha256:29738c51846b350be461688da46348f881827b7940f5a9ba460af0d3c0dc28a3",
+    "thumbnails/cover.png": "sha256:2f7da9c7d1062bd5007f6e5e888251b03e670b9e7f5951c3465c0ea332c527a7"
+  }
+}

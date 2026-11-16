@@ -1,0 +1,48 @@
+{
+  "work_id": "pencil-holder",
+  "title": "指接笔筒",
+  "subtitle": "90 × 90 × 110 mm · 5 个板件",
+  "description": "90 × 90 × 110 mm 名义尺寸，3 mm 板厚，5 块指接板件。顶部开放。支持整体尺寸编辑、装配/爆炸与同源二维排版。",
+  "source": "local-example",
+  "sort_order": 4,
+  "cover": "thumbnails/cover.png",
+  "support": "editable",
+  "media_kind": "project-3d",
+  "supportNote": "仅规则指接板件；激光功率与速度为虚拟预览参数，未做真机、材料、配合公差或承载验收。",
+  "license": "MIT",
+  "license_file": "agent/LICENSE.txt",
+  "part_count": 5,
+  "dimensions_mm": {
+    "width": 90,
+    "depth": 90,
+    "height": 110,
+    "material_thickness": 3
+  },
+  "generator": {
+    "sdk_revision": "0c8ed1681f75b58910d5960e2f99846421c315ed",
+    "kind": "finger-joint-box",
+    "layout_id": "furniture-pencil-holder-layout"
+  },
+  "cover_provenance": "从实际 SDK mesh 顶点、索引与装配 world 变换正投影导出；无外站图片、桌面截图或示意几何。",
+  "artifacts": [
+    {
+      "kind": "project",
+      "path": ".",
+      "formatVersion": 4
+    },
+    {
+      "kind": "thumbnail",
+      "path": "thumbnails/cover.png"
+    }
+  ],
+  "checksums": {
+    "agent/LICENSE.txt": "sha256:e4ef45b51f8d2eeec45eb453981376db082f2c10e4d83ac7e53abe9f324a5f88",
+    "assets/b975a55fb309201900b56b54bf378515c709e8cf4150b29a08d480e65fb788c0": "sha256:b975a55fb309201900b56b54bf378515c709e8cf4150b29a08d480e65fb788c0",
+    "assets/df2249d7ce2cb50dfe9a34abf5fc4f86c6963e7fa0c9ca34ff2be120e3886060": "sha256:df2249d7ce2cb50dfe9a34abf5fc4f86c6963e7fa0c9ca34ff2be120e3886060",
+    "assets/f8b10e1477b661b11f9c3e5d3d8a1f3c9f87649e1bf53e3248bb01cf5153dc55": "sha256:f8b10e1477b661b11f9c3e5d3d8a1f3c9f87649e1bf53e3248bb01cf5153dc55",
+    "manifest.json": "sha256:eee2d1cf68999925c09e760ccc86b9b2c7c70b757718056a7c9f23e506987d97",
+    "scene.json": "sha256:85631eff4ccc1bf05cd218d6d3cd1b371197dab441122d10969c02c908bc10f1",
+    "thumbnails/cover.json": "sha256:683045dabe4f5234f24d9d395e3d2f0dc58c969866e47e3f0325bd07070fd297",
+    "thumbnails/cover.png": "sha256:c899d19126f8a1a814e16c50e474e0987fcd07995d6a54abc44a2959e64b7a2b"
+  }
+}

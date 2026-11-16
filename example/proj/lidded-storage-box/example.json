@@ -1,0 +1,51 @@
+{
+  "work_id": "lidded-storage-box",
+  "title": "活动盖收纳盒",
+  "subtitle": "220 × 150 × 100 mm · 6 个板件",
+  "description": "220 × 150 × 100 mm 名义尺寸，3 mm 板厚，6 块指接板件。活动盖独立可取下。支持整体尺寸编辑、装配/爆炸与同源二维排版。",
+  "source": "local-example",
+  "sort_order": 5,
+  "cover": "thumbnails/cover.png",
+  "support": "editable",
+  "media_kind": "project-3d",
+  "supportNote": "仅规则指接板件；激光功率与速度为虚拟预览参数，未做真机、材料、配合公差或承载验收。",
+  "license": "MIT",
+  "license_file": "agent/LICENSE.txt",
+  "part_count": 6,
+  "dimensions_mm": {
+    "width": 220,
+    "depth": 150,
+    "height": 100,
+    "material_thickness": 3
+  },
+  "generator": {
+    "sdk_revision": "0c8ed1681f75b58910d5960e2f99846421c315ed",
+    "kind": "finger-joint-box",
+    "layout_id": "furniture-lidded-storage-box-layout"
+  },
+  "cover_provenance": "从实际 SDK mesh 顶点、索引与装配 world 变换正投影导出；无外站图片、桌面截图或示意几何。",
+  "artifacts": [
+    {
+      "kind": "project",
+      "path": ".",
+      "formatVersion": 4
+    },
+    {
+      "kind": "thumbnail",
+      "path": "thumbnails/cover.png"
+    }
+  ],
+  "checksums": {
+    "agent/LICENSE.txt": "sha256:e4ef45b51f8d2eeec45eb453981376db082f2c10e4d83ac7e53abe9f324a5f88",
+    "assets/24e6be919724c5804664a852ea4ff43067bc7ab73f6966c3cfad221dda723f20": "sha256:24e6be919724c5804664a852ea4ff43067bc7ab73f6966c3cfad221dda723f20",
+    "assets/2b61b2669f81055625a57dcf7c3e23d6b478153c6dd0b283b8f9881717bd7104": "sha256:2b61b2669f81055625a57dcf7c3e23d6b478153c6dd0b283b8f9881717bd7104",
+    "assets/8fe6d95c1dca6b8f91a7e281cb80e809a497e4bcce54ff6995aa539d87c62f1e": "sha256:8fe6d95c1dca6b8f91a7e281cb80e809a497e4bcce54ff6995aa539d87c62f1e",
+    "assets/9b22be83dbd720bda13b7de5d1fe080ccee87b7cbffb87424b8ef3adf431f726": "sha256:9b22be83dbd720bda13b7de5d1fe080ccee87b7cbffb87424b8ef3adf431f726",
+    "assets/b0055e7d9ae70d3ffe866b9fde42e7c46e70d36a5894b462afaef1d5a83c7d98": "sha256:b0055e7d9ae70d3ffe866b9fde42e7c46e70d36a5894b462afaef1d5a83c7d98",
+    "assets/bd2a0297ba783138bc5c516bf9edd36cd8c2e6c13d68400c6d66d992555d814e": "sha256:bd2a0297ba783138bc5c516bf9edd36cd8c2e6c13d68400c6d66d992555d814e",
+    "manifest.json": "sha256:fcfb2b539c4c852cc6f12fbb917c35a23d4f883513715df45713f0bd0e9a409b",
+    "scene.json": "sha256:4a10ddf99390b717c6beb856908584522e8277afe348d0ecb5f68b3d5c90e6b0",
+    "thumbnails/cover.json": "sha256:138f2701a8c5acb9744969ec76398bc47a30f1f7f8fe1692231bfa464c2c974e",
+    "thumbnails/cover.png": "sha256:f533b4426b7498cd021d0196a2e8ba59a2bf8552ecd2a12bf932d1e9ff53e81e"
+  }
+}
