@@ -298,6 +298,17 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-ruler-unit{position:absolute;left:0;top:0;width:20px;height:20px;z-index:3;background:var(--cv-panel)}
     #cavo-design .cv-ruler-bottom,#cavo-design .cv-ruler-right{display:none}
     #cavo-design .cv-bed-caption{top:30px;left:30px}
+    #cavo-design .cv-canvas{padding:0;gap:0;min-height:0}
+    #cavo-design .cv-coordinate-frame{min-height:0;border-radius:0}
+    #cavo-design .cv-coordinate-frame>.cv-canvas-toolbar{position:absolute;top:32px;left:50%;transform:translateX(-50%);z-index:4;margin:0;max-width:calc(100% - 56px);box-shadow:0 4px 18px #101c3014}
+    #cavo-design .cv-coordinate-frame>.cv-canvas-source{position:absolute;left:32px;bottom:34px;z-index:3;max-width:calc(100% - 64px);margin:0;padding:4px 7px;border-radius:5px;background:var(--cv-panel);pointer-events:none}
+    #cavo-design .cv-canvas-source span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #cavo-design .cv-coordinate-frame>.np-context{position:absolute;right:16px;bottom:44px;z-index:3;margin:0;max-width:calc(100% - 48px)}
+    #cavo-design #np-context-label{display:none}
+    #cavo-design .np-context button{background:var(--cv-panel);box-shadow:0 2px 10px #101c300d}
+    #cavo-design .cv-bed-caption{top:auto;bottom:12px}
+    #cavo-design .cv-canvas>.cv-zoom{margin:0;padding:4px 12px;min-height:30px;background:var(--cv-panel);flex-shrink:0}
+    @container(max-width:640px){#cavo-design .cv-inline-dimensions{display:none}#cavo-design .cv-size-compact{display:block}}
     #cavo-design .cv-inline-dimensions{gap:7px}
     #cavo-design .cv-context-menu{position:absolute;z-index:40;width:210px;max-width:calc(100% - 16px);background:var(--cv-panel);border:1px solid var(--cv-line);border-radius:11px;padding:5px;box-shadow:0 12px 35px #0002}
     #cavo-design .cv-context-menu button{width:100%;justify-content:flex-start;gap:10px;padding:8px 10px;min-height:34px;font-size:12px;text-align:left}
@@ -821,23 +832,6 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         </div>
       </aside>
       <main class="cv-canvas" aria-label="铭牌编辑画布">
-        <div class="np-context" id="np-context" hidden><span id="np-context-label">工作区 · 400 × 400 mm</span><button data-np="capture"><i data-lucide="camera" aria-hidden="true"></i><span id="np-capture-label">获取底板照片</span></button></div>
-        <div class="cv-canvas-source"><i data-lucide="cloud" aria-hidden="true"></i><span id="cv-project-source">来自 Cavo 云 · 铭牌模板</span></div>
-        <div class="cv-canvas-toolbar" role="toolbar" aria-label="画布快捷工具">
-          <button class="cursor-interaction" data-action="select" aria-label="选择工具" aria-pressed="true" data-tooltip="选择 · V"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i></button>
-          <button class="cursor-interaction" data-action="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z" disabled><i data-lucide="undo-2" aria-hidden="true"></i></button>
-          <button class="cursor-interaction" data-action="redo" aria-label="重做" data-tooltip="重做 · ⇧⌘Z" disabled><i data-lucide="redo-2" aria-hidden="true"></i></button>
-          <button class="cursor-interaction" data-action="object-menu" aria-label="元素操作" aria-haspopup="menu" aria-controls="cv-context-menu" data-tooltip="元素操作"><i data-lucide="ellipsis-vertical" aria-hidden="true"></i></button>
-          <span class="cv-toolbar-divider" aria-hidden="true"></span>
-          <span class="cv-toolbar-state" data-tooltip="设备照片 · 定位已校准" aria-label="设备照片，定位已校准"><i class="cv-dot"></i><span class="cv-toolbar-state-label">已校准</span></span>
-          <span class="cv-toolbar-divider" aria-hidden="true"></span>
-          <div class="cv-inline-dimensions" aria-label="选中对象位置和尺寸，单位毫米"><span>X<b>40.0</b></span><span>Y<b>25.0</b></span><span>W<b>80.0</b></span><span>H<b>32.0</b></span><span>旋转<b>0°</b></span></div>
-          <details class="cv-size-compact"><summary class="cursor-interaction" aria-label="展开位置、尺寸与旋转">位置 / 尺寸</summary><div class="cv-size-popover"><span>位置 X<b>40.0 mm</b></span><span>位置 Y<b>25.0 mm</b></span><span>宽度 W<b>80.0 mm</b></span><span>高度 H<b>32.0 mm</b></span><span>旋转<b>0°</b></span></div></details>
-          <button class="cursor-interaction" data-action="lock" aria-label="锁定宽高比例" aria-pressed="true" data-tooltip="锁定比例"><i data-lucide="lock-keyhole" aria-hidden="true"></i></button>
-          <span class="cv-toolbar-divider" aria-hidden="true"></span>
-          <span class="cv-toolbar-extra"><button class="cursor-interaction" data-action="photo" aria-label="显示或隐藏参考底图" aria-pressed="true" data-tooltip="参考底图"><i data-lucide="camera" aria-hidden="true"></i></button><button class="cursor-interaction" data-action="align" aria-label="居中图案" data-tooltip="居中图案"><i data-lucide="align-center-horizontal" aria-hidden="true"></i></button></span>
-          <details class="cv-tools-overflow"><summary class="cursor-interaction" aria-label="更多画布工具"><i data-lucide="ellipsis" aria-hidden="true"></i></summary><div class="cv-size-popover"><button class="cursor-interaction" data-action="photo" aria-pressed="true"><i data-lucide="camera" aria-hidden="true"></i>参考底图</button><button class="cursor-interaction" data-action="align"><i data-lucide="align-center-horizontal" aria-hidden="true"></i>居中图案</button></div></details>
-        </div>
         <div class="cv-coordinate-frame" aria-label="工作区视口，顶部与左侧内沿坐标标尺，单位毫米">
           <span class="cv-ruler-unit" aria-hidden="true">mm</span>
           <div class="cv-ruler cv-ruler-top" data-axis="x" aria-hidden="true"></div>
@@ -876,6 +870,23 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
           </div>
           <div class="cv-ruler cv-ruler-right" data-axis="y" aria-hidden="true"></div>
           <div class="cv-ruler cv-ruler-bottom" data-axis="x" aria-hidden="true"></div>
+        <div class="np-context" id="np-context" hidden><span id="np-context-label">工作区 · 400 × 400 mm</span><button data-np="capture"><i data-lucide="camera" aria-hidden="true"></i><span id="np-capture-label">获取底板照片</span></button></div>
+        <div class="cv-canvas-source"><i data-lucide="cloud" aria-hidden="true"></i><span id="cv-project-source">来自 Cavo 云 · 铭牌模板</span></div>
+        <div class="cv-canvas-toolbar" role="toolbar" aria-label="画布快捷工具">
+          <button class="cursor-interaction" data-action="select" aria-label="选择工具" aria-pressed="true" data-tooltip="选择 · V"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i></button>
+          <button class="cursor-interaction" data-action="undo" aria-label="撤销" data-tooltip="撤销 · ⌘Z" disabled><i data-lucide="undo-2" aria-hidden="true"></i></button>
+          <button class="cursor-interaction" data-action="redo" aria-label="重做" data-tooltip="重做 · ⇧⌘Z" disabled><i data-lucide="redo-2" aria-hidden="true"></i></button>
+          <button class="cursor-interaction" data-action="object-menu" aria-label="元素操作" aria-haspopup="menu" aria-controls="cv-context-menu" data-tooltip="元素操作"><i data-lucide="ellipsis-vertical" aria-hidden="true"></i></button>
+          <span class="cv-toolbar-divider" aria-hidden="true"></span>
+          <span class="cv-toolbar-state" data-tooltip="设备照片 · 定位已校准" aria-label="设备照片，定位已校准"><i class="cv-dot"></i><span class="cv-toolbar-state-label">已校准</span></span>
+          <span class="cv-toolbar-divider" aria-hidden="true"></span>
+          <div class="cv-inline-dimensions" aria-label="选中对象位置和尺寸，单位毫米"><span>X<b>40.0</b></span><span>Y<b>25.0</b></span><span>W<b>80.0</b></span><span>H<b>32.0</b></span><span>旋转<b>0°</b></span></div>
+          <details class="cv-size-compact"><summary class="cursor-interaction" aria-label="展开位置、尺寸与旋转">位置 / 尺寸</summary><div class="cv-size-popover"><span>位置 X<b>40.0 mm</b></span><span>位置 Y<b>25.0 mm</b></span><span>宽度 W<b>80.0 mm</b></span><span>高度 H<b>32.0 mm</b></span><span>旋转<b>0°</b></span></div></details>
+          <button class="cursor-interaction" data-action="lock" aria-label="锁定宽高比例" aria-pressed="true" data-tooltip="锁定比例"><i data-lucide="lock-keyhole" aria-hidden="true"></i></button>
+          <span class="cv-toolbar-divider" aria-hidden="true"></span>
+          <span class="cv-toolbar-extra"><button class="cursor-interaction" data-action="photo" aria-label="显示或隐藏参考底图" aria-pressed="true" data-tooltip="参考底图"><i data-lucide="camera" aria-hidden="true"></i></button><button class="cursor-interaction" data-action="align" aria-label="居中图案" data-tooltip="居中图案"><i data-lucide="align-center-horizontal" aria-hidden="true"></i></button></span>
+          <details class="cv-tools-overflow"><summary class="cursor-interaction" aria-label="更多画布工具"><i data-lucide="ellipsis" aria-hidden="true"></i></summary><div class="cv-size-popover"><button class="cursor-interaction" data-action="photo" aria-pressed="true"><i data-lucide="camera" aria-hidden="true"></i>参考底图</button><button class="cursor-interaction" data-action="align"><i data-lucide="align-center-horizontal" aria-hidden="true"></i>居中图案</button></div></details>
+        </div>
         </div>
         <div class="cv-zoom"><span id="cv-mode"><i data-lucide="mouse-pointer-2" aria-hidden="true"></i>已选择 1 个对象</span><span id="np-cursor" aria-label="光标在工作区中的坐标，单位毫米" hidden>X —　Y — mm</span><div><button class="cursor-interaction" data-action="zoom-out" aria-label="缩小"><i data-lucide="minus" aria-hidden="true"></i></button><span id="cv-zoom-value">100%</span><button class="cursor-interaction" data-action="zoom-in" aria-label="放大"><i data-lucide="plus" aria-hidden="true"></i></button></div></div>
       </main>
