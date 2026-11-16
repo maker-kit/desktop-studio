@@ -176,6 +176,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ChatTurnActivity.qml
         app/shell/qml/FurnitureProposalCard.qml
         app/shell/qml/AssistantDivider.qml
+        app/shell/qml/AssistantPanel.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml
         app/shell/qml/ProjectCoverRenderer.qml

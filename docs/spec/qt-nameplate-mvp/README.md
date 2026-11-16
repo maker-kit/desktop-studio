@@ -118,6 +118,8 @@ maker-desktop 不直接链接 kurbo、Clipper2、usvg、image、VTracer、HarfBu
 
 ### 3.2 AgentPort 与 mako-tools
 
+2026-11-16 左右面板独立：图形二级面板与右侧 Agent Chat 使用独立实例和开合状态，切换左侧工具不搬移或重建 Chat，不丢失草稿、引用及运行回合。按工程保存两侧状态，兼容旧 `secondaryPanel: ai/shape`；Escape 优先关闭获得焦点的面板并回到入口。保持窗口最小宽度 1080px、图形 244px、检查器 236px、画布至少 320px；双开时 Chat 临时收紧到 216px，放宽后恢复偏好，临时约束不写入存储。隐藏真实 Main、隔离设置与本地假 SSE 的探针验证两侧开合、旧状态迁移、多工程恢复、窄宽控件/长消息、实际 Core 回合与停止、拖动持久化及焦点恢复：43 checks / 0 failures / 0 QML warnings。
+
 mako-core 通过现有 C ABI 提供 engine/run 生命周期、文字/图片输入、事件轮询和取消。所有同一 engine/run 的调用和对应错误读取固定在专属工作线程；句柄不进入 QML 或 GUI 线程。
 
 mako-core 是 brain，不内置 CAD/CAM、社区或 IoT 实现。maker-desktop 组装的 `mako-tools` 只转发到本节四个 application service，至少覆盖：
