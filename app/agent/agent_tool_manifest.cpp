@@ -27,13 +27,14 @@ QJsonObject studioToolManifest()
                     {QStringLiteral("effect"), QStringLiteral("read_only")},
                     {QStringLiteral("timeout_ms"), 10000}},
         QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__apply")},
-                    {QStringLiteral("description"), QStringLiteral("edits XOR text XOR ink:{id?,expectedSourceAssetHash?,boundsMm:[x,y,w,h],dpi?,strokes:[{points:[[x,y,pressure0..1]],widthMm,rgba16:[r,g,b,a]0..65535,eraser}]}. Ink=model strokes. Glass edits:set3dNodeTransform/setPointEngravingSetup; read scene.")},
+                    {QStringLiteral("description"), QStringLiteral("edits XOR text(2D/active surface;object_id updates) XOR ink:{id?,expectedSourceAssetHash?,boundsMm:[x,y,w,h],dpi?,strokes:[{points:[[x,y,pressure0..1]],widthMm,rgba16:[r,g,b,a]0..65535,eraser}]}. Ink=model strokes. Glass edits:set3dNodeTransform/setPointEngravingSetup.")},
                     {QStringLiteral("input_schema"), QJsonObject{
                         {QStringLiteral("type"), QStringLiteral("object")},
                         {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision")}},
                         {QStringLiteral("properties"), QJsonObject{
                             {"ink", QJsonObject{{"type", "object"}}},
                             {"text", QJsonObject{{"type", "string"}, {"minLength", 1}}},
+                            {"object_id", QJsonObject{{"type", "string"}, {"minLength", 1}}},
                             {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")}}},
                             {QStringLiteral("edits"), QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
                                                                   {QStringLiteral("minItems"), 1},

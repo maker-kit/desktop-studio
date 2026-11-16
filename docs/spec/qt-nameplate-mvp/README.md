@@ -184,6 +184,12 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 2026-11-16 Agent 玻璃内雕入口：保留 14 个宿主工具，在 `cam.generate` 增加 `glass_points` 与显式 `node_id`，读取当前 SDK 能力，沿已有节点变换、持久内雕 setup、点集/网格采样与 `Scene3dSession` 软件预览操作，不建立第二个 Agent 循环。等待最终 SDK 点计划才完成工具，验证工程、修订及 `planHash`；结果明确 `preview_only:true / job_available:false / physicalMachine:false / virtual-runtime-only`。取消及返回编辑复用手动入口，错误、过期、非法节点和冻结选区越界明确拒绝。正式 Core + SDK、隔离 localhost 假模型的新场景检查覆盖能力可发现、实际变换→420 点计划→保存、真实结果回传、源修订、保存重开、手动续编/撤销及取消；没有模型付费请求、可见窗口或物理设备操作。
 
+2026-11-17 Agent 铭牌文字与失败恢复：同一 `project.apply` 的 `text` 在二维工程创建文字，可用 `object_id` 或发送时冻结的文字选区修改原对象；三维仍限当前绑定表面，显式目标必须属于该表面。复用已有字体排字、SDK 字体资产和事务，不新增工具或生成循环。原始 edits 的目标也按发送时选区执法，后台工程、加工只读及设备作业期间拒绝写入。真实 Core + localhost 假模型验证 MAKER 创建→scene→同 id 改 HELLO→保存→SDK 重开，持久文字/字体/字形/轮廓严格相同，显示别名另行核对；随后撤销重做、手工续改/撤销、既有材料摆放确认与同修订铭牌 engraving CAM 通过（3 passed/0 failed，含 init/cleanup）。绑定表面外文字拒绝且当前表面文字可编辑的检查为 3 passed/0 failed，含 init/cleanup。
+
+宿主向 Core 回传失败时，将领域码映射到 Core 已有 `invalid_arguments / conflict / permission_denied / cancelled / timeout / unavailable / failed`，原领域码保留在 `error.details.studio_code`；UI 和领域完成事件仍保留原结果。已知映射保留领域 retryable，未知码按不可重试 failed；不将失败转换成成功。实际二维文字与三维节点回合均验证：发送后 UI 改选兄弟对象→越界拒绝且工程不变→模型读到 permission_denied 与 unsupported_scope→同回合改回原目标成功，兄弟对象不变（4 passed/0 failed，含 init/cleanup），不再因 host_tool_complete 协议枚举错误中断。
+
+本批消费总架构正式放行 SDK `d2e850ead303a4e6165afc7d57014bd87fe93d11`，arm64 release 4,277,200 bytes，SHA-256 `8498354350f77efdf2cabf9b076852e9c36e82def6ba49ea3ea2cba183e64a65`；Core `5d7e89de90f142f0590506088dd13ddb7f81edb3`，5,928,592 bytes，SHA-256 `93ff12b89a41c952daf7af0a8e18913441012cf8ba411824d1fe39c14ce8b7f2`。玻璃原 32-byte 详情页链路通过不代表大页已通过：保留 `limit:2048` 的真实 14 工具 fixture 已暴露 Core 原子详情页后的 ContextBudgetExceeded（8677/7168），该项待 Core 正式修复后验证；宿主不永久改小页、不增预算、不截断实际计划。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

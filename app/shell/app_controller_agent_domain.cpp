@@ -172,10 +172,29 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     };
     if (text) {
         const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
-        if (args.contains("edits") || args.value("text").toString().trimmed().isEmpty()
-            || !source->scene3d.surfaceEditing() || (!frozen.isEmpty() && frozen != source->scene3d.surfaceTargetId()))
-            return fail("unsupported_scope", QStringLiteral("文字需要当前绑定表面，且不能与 edits 混用"));
-        runProjectTool(source, id, [this, source, args] { addText(args.value("text").toString()); return source->project.busy(); }, result);
+        const auto frozenObject = source->agent.state() == "running" ? source->agent.turnContext().value("selected_object_id").toString() : QString{};
+        const auto target = args.value("object_id").toString(frozenObject);
+        if (args.contains("edits") || args.contains("ink") || args.value("text").toString().trimmed().isEmpty()
+            || (!source->scene3d.nodes().isEmpty() && !source->scene3d.surfaceEditing())
+            || (!frozen.isEmpty() && frozen != source->scene3d.surfaceTargetId())
+            || (!frozenObject.isEmpty() && frozenObject != target))
+            return fail("unsupported_scope", QStringLiteral("文字需要二维工程或当前绑定表面，且不能超出提交时的选择范围"));
+        if (!target.isEmpty()) {
+            const auto object = source->object(target);
+            if (object.value("kind") != "text") return fail("unsupported_scope", QStringLiteral("目标不是当前范围内可编辑的文字"));
+            if (source->scene3d.surfaceEditing()) {
+                bool onSurface = false;
+                for (const auto &value : source->scene3d.surfaceObjects())
+                    onSurface |= value.toMap().value("id").toString() == target;
+                if (!onSurface) return fail("unsupported_scope", QStringLiteral("目标文字不属于当前绑定表面"));
+            }
+            if (object.value("content") == args.value("text")) { complete(source, id, result()); return true; }
+            runProjectTool(source, id, [source, object, args] {
+                return source->project.updateText(object, args.value("text").toString());
+            }, result);
+        } else {
+            runProjectTool(source, id, [this, source, args] { addText(args.value("text").toString()); return source->project.busy(); }, result);
+        }
         return true;
     }
     if (generate) {

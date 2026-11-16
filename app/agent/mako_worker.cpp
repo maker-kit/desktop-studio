@@ -17,6 +17,29 @@ bool resolve(QLibrary &library, const char *symbol, Function &function)
     return function != nullptr;
 }
 
+QJsonObject coreHostResult(QJsonObject result)
+{
+    // Core accepts a closed error enum; keep the domain code as model-readable detail.
+    if (result.value("ok").toBool()) return result;
+    auto error = result.value("error").toObject();
+    const auto domain = error.value("code").toString();
+    if (QStringList{"invalid_arguments", "conflict", "permission_denied", "cancelled", "timeout", "unavailable", "failed"}.contains(domain))
+        return result;
+    QString code = "failed";
+    if (domain == "revision_conflict" || domain == "inactive_context") code = "conflict";
+    else if (domain == "unsupported_scope" || domain == "read_only" || domain == "process_read_only") code = "permission_denied";
+    else if (domain.startsWith("invalid_") || domain == "operation_rejected") code = "invalid_arguments";
+    else if (domain == "host_timeout") code = "timeout";
+    else if (domain == "host_busy" || domain == "unsupported" || domain == "operation_unavailable"
+             || domain == "tool_not_available" || domain == "unsaved_ink" || domain.endsWith("_unavailable")) code = "unavailable";
+    else error.insert("retryable", false);
+    auto details = error.value("details").toObject();
+    details.insert("studio_code", domain);
+    error.insert("code", code); error.insert("details", details);
+    result.insert("error", error);
+    return result;
+}
+
 } // namespace
 
 MakoWorker::MakoWorker(Config config, QObject *parent)
@@ -117,7 +140,7 @@ void MakoWorker::completeTool(const QString &requestId, const QJsonObject &resul
     if (!m_engine || !m_run)
         return;
     const auto requestBytes = requestId.toUtf8();
-    const auto resultBytes = QJsonDocument(result).toJson(QJsonDocument::Compact);
+    const auto resultBytes = QJsonDocument(coreHostResult(result)).toJson(QJsonDocument::Compact);
     const auto code = m_completeHostTool(
         m_engine, reinterpret_cast<const std::uint8_t *>(requestBytes.constData()), requestBytes.size(),
         reinterpret_cast<const std::uint8_t *>(resultBytes.constData()), resultBytes.size());

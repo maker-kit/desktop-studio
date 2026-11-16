@@ -109,6 +109,7 @@ bool AppController::executeAgentInkTool(ProjectContext *source, const QString &i
                 }
                 QRectF bounds; qreal dpi; QString error; bool unsupported = false;
                 if (payload.value("readOnly").toBool() || !canvas::InkDrawing::decodeSource(bytes, bounds, dpi, error, unsupported)) {
+                    if (error.isEmpty()) error = QStringLiteral("此笔画源只读，保留当前图片显示与加工");
                     finish("read_only", message.isEmpty() ? error : message); return;
                 }
                 const auto link = payload.value("object").toObject().value("extensions").toObject().value("cavoInkDrawing").toObject();

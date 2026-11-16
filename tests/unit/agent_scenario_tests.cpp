@@ -321,6 +321,183 @@ private slots:
         QVERIFY(!ink->error().isEmpty()); QCOMPARE(ink->previewDrawing()->strokes().size(), 1);
         QVERIFY(ink->discard()); QVERIFY(!ink->active()); QVERIFY(!ink->modified());
     }
+
+    void realCoreNameplateTextCreateEditAndCam()
+    {
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "nameplate-model", "fake-nameplate-key", false));
+        QVERIFY(app.createProject("Agent nameplate", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        QJsonObject original;
+        const auto textObject = [&] {
+            for (const auto &value : app.project()->sceneObjects()) {
+                auto object = QJsonObject::fromVariantMap(value.toMap());
+                if (object.value("kind") == "text") {
+                    object.remove("fontSource");
+                    // Scene display aliases are rebuilt from the SDK outline after reopening.
+                    if (object.value("pathData") != object.value("outlineD")) return QJsonObject{};
+                    object.remove("pathData");
+                    return object;
+                }
+            }
+            return QJsonObject{};
+        };
+        provider.toolCount = 4;
+        provider.script = [&](int index) {
+            const auto revision = qint64(app.project()->revision());
+            if (index == 0) return call("mako__project__apply", {{"expected_revision", revision}, {"text", "MAKER"}});
+            if (index == 1) { original = textObject(); return call("mako__project__scene"); }
+            if (index == 2) return call("mako__project__apply", {{"expected_revision", revision},
+                {"object_id", original.value("id")}, {"text", "HELLO"}});
+            if (index == 5) return call("mako__cam__generate", {{"expected_revision", revision},
+                {"kind", "nameplate"}, {"scope", "whole_project"}});
+            return call("mako__project__history", {{"expected_revision", revision}, {"action", "save"}});
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("在当前二维铭牌工程添加 MAKER，再改成 HELLO，保存可编辑文字。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 4); QCOMPARE(provider.requests.size(), 5);
+        for (const auto &row : results) QVERIFY2(row[1].toJsonObject().value("ok").toBool(), QJsonDocument(row[1].toJsonObject()).toJson().constData());
+        const auto edited = textObject();
+        QCOMPARE(original.value("content"), "MAKER"); QCOMPARE(edited.value("content"), "HELLO");
+        QCOMPARE(edited.value("id"), original.value("id")); QCOMPARE(edited.value("transform"), original.value("transform"));
+        QCOMPARE(edited.value("fontRef"), original.value("fontRef"));
+        QVERIFY(!edited.value("fontRef").toObject().value("assetHash").toString().isEmpty());
+        QVERIFY(!edited.value("outlineD").toString().isEmpty());
+        QVERIFY(edited.value("outlineD") != original.value("outlineD"));
+        QVERIFY(!app.project()->dirty());
+        cavo::project::MakerSdkAdapter reopened(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
+        QVERIFY(reopened.openProject(app.project()->projectRoot()).ok);
+        const auto saved = reopened.snapshot().payload.value("scene").toObject().value("objects").toArray().first();
+        QCOMPARE(saved, edited);
+        app.project()->undo(); QTRY_VERIFY(!app.project()->busy()); QCOMPARE(textObject(), original);
+        app.project()->redo(); QTRY_VERIFY(!app.project()->busy()); QCOMPARE(textObject(), edited);
+        app.updateText(edited.value("id").toString(), "MANUAL"); QTRY_VERIFY(!app.project()->busy());
+        QCOMPARE(textObject().value("content"), "MANUAL");
+        app.project()->undo(); QTRY_VERIFY(!app.project()->busy()); QCOMPARE(textObject(), edited);
+        app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
+        app.layout()->setPhoto("isolated nameplate placement fixture", true); app.layout()->confirmPlacement();
+        QVERIFY(app.layout()->locked()); provider.toolCount = 6;
+        QVERIFY(app.agent()->submit(QStringLiteral("按已确认摆放生成铭牌加工预览。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 5); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(app.process()->state(), "ready"); QVERIFY(!app.process()->physicalMachine());
+        QVERIFY(QFile::exists(app.process()->jobPath()));
+        QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), app.project()->revision());
+        bool engraved = false;
+        for (const auto &value : app.process()->plan().value("operations").toList())
+            engraved |= value.toMap().value("sourceObjectId") == edited.value("id").toString()
+                && value.toMap().value("mode") == "engraveFill";
+        QVERIFY(engraved);
+    }
+
+    void surfaceTextUpdatesStayOnBoundSurface()
+    {
+        QTemporaryDir dir; AppController app;
+        const auto root = dir.filePath("box"); QVERIFY(copyExample("lidded-storage-box", root));
+        QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(root)));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        QString front;
+        for (const auto &value : app.project()->space3d().value("nodes").toArray()) {
+            const auto node = value.toObject();
+            if (node.value("extensions").toObject().value("furnitureRole") == "front") front = node.value("id").toString();
+        }
+        QVERIFY(!front.isEmpty()); app.scene3d()->selectNode(front); QVERIFY(app.scene3d()->beginSurfaceEdit());
+        app.addText("BOUND"); QTRY_VERIFY(!app.project()->busy());
+        QCOMPARE(app.scene3d()->surfaceObjects().size(), 1);
+        auto unbound = QJsonObject::fromVariantMap(app.scene3d()->surfaceObjects().first().toMap());
+        const auto boundId = unbound.value("id");
+        unbound.remove("pathData"); unbound.remove("fontSource"); unbound.insert("id", "unbound-text");
+        QVERIFY(app.project()->addObject(unbound)); QTRY_VERIFY(!app.project()->busy());
+        const auto revision = app.project()->revision(); const auto objects = app.project()->sceneObjects();
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        emit app.agent()->hostToolRequested("outside", "mako__project__apply", {
+            {"expected_revision", qint64(revision)}, {"object_id", "unbound-text"}, {"text", "WRONG"}});
+        QTRY_COMPARE(results.size(), 1);
+        QCOMPARE(results.last()[1].toJsonObject().value("error").toObject().value("code"), "unsupported_scope");
+        QCOMPARE(app.project()->revision(), revision); QCOMPARE(app.project()->sceneObjects(), objects);
+        emit app.agent()->hostToolRequested("bound", "mako__project__apply", {
+            {"expected_revision", qint64(revision)}, {"object_id", boundId}, {"text", "EDITED"}});
+        QTRY_COMPARE(results.size(), 2); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(app.scene3d()->surfaceObjects().first().toMap().value("content").toString(), "EDITED");
+        QCOMPARE(app.project()->sceneObjects().last().toMap().value("content").toString(), "BOUND");
+    }
+
+    void realCoreRejectsScopeWidening_data()
+    {
+        QTest::addColumn<bool>("glass");
+        QTest::newRow("2d-text") << false;
+        QTest::newRow("glass-transform") << true;
+    }
+
+    void realCoreRejectsScopeWidening()
+    {
+        QFETCH(bool, glass);
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "scope-model", "fake-scope-key", false));
+        QString selected, sibling;
+        if (glass) {
+            const auto root = dir.filePath("glass"); QVERIFY(copyExample("glass-engraving", root));
+            QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(root)));
+            QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+            auto node = app.project()->space3d().value("nodes").toArray().first().toObject();
+            selected = node.value("id").toString(); sibling = "sibling-point-node";
+            node.insert("id", sibling);
+            QVERIFY(app.project()->applyCommand("add3dNode", {{"node", node}})); QTRY_VERIFY(!app.project()->busy());
+            app.scene3d()->selectNode(selected);
+        } else {
+            QVERIFY(app.createProject("Scope text", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+            app.addText("FIRST"); QTRY_VERIFY(!app.project()->busy());
+            app.addText("SECOND"); QTRY_VERIFY(!app.project()->busy());
+            QCOMPARE(app.project()->sceneObjects().size(), 2);
+            selected = app.project()->sceneObjects()[0].toMap().value("id").toString();
+            sibling = app.project()->sceneObjects()[1].toMap().value("id").toString();
+            app.selectSceneObject(selected);
+        }
+        const auto before = app.project()->sceneObjects(); const auto before3d = app.project()->space3d();
+        const auto revision = app.project()->revision(); provider.toolCount = 2;
+        bool rejectionPreservedProject = false;
+        provider.script = [&](int index) {
+            if (index == 1) {
+                rejectionPreservedProject = app.project()->revision() == revision && app.project()->sceneObjects() == before
+                    && app.project()->space3d() == before3d;
+                if (glass) return call("mako__project__apply", {{"expected_revision", qint64(revision)}, {"edits", QJsonArray{
+                    QJsonObject{{"kind", "set3dNodeTransform"}, {"id", selected},
+                        {"localTransform", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1}}}}}});
+                return call("mako__project__apply", {{"expected_revision", qint64(revision)}, {"object_id", selected}, {"text", "RECOVERED"}});
+            }
+            // A late UI selection change must not expand the submitted turn's scope.
+            if (glass) {
+                app.scene3d()->selectNode(sibling);
+                return call("mako__project__apply", {{"expected_revision", qint64(revision)}, {"edits", QJsonArray{
+                    QJsonObject{{"kind", "set3dNodeTransform"}, {"id", sibling},
+                        {"localTransform", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,1,0,0,1}}}}}});
+            }
+            app.selectSceneObject(sibling);
+            return call("mako__project__apply", {{"expected_revision", qint64(revision)}, {"object_id", sibling}, {"text", "WRONG TARGET"}});
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("只修改我发送时选中的对象。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 2);
+        QCOMPARE(results.first()[1].toJsonObject().value("error").toObject().value("code"), "unsupported_scope");
+        const auto response = QJsonDocument(provider.requests[1].value("messages").toArray()).toJson();
+        QVERIFY(response.contains("permission_denied")); QVERIFY(response.contains("unsupported_scope"));
+        QVERIFY(rejectionPreservedProject); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
+        QVERIFY(app.project()->revision() > revision);
+        if (glass) {
+            const auto nodes = app.project()->space3d().value("nodes").toArray();
+            QCOMPARE(nodes[1], before3d.value("nodes").toArray()[1]);
+            QVERIFY(nodes[0] != before3d.value("nodes").toArray()[0]);
+        } else {
+            QCOMPARE(app.project()->sceneObjects()[1], before[1]);
+            QCOMPARE(app.project()->sceneObjects()[0].toMap().value("content").toString(), "RECOVERED");
+        }
+    }
 };
 
 int main(int argc, char **argv)
