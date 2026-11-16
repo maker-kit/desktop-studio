@@ -73,6 +73,8 @@ endfunction()
 
 set(CAVO_APP_SOURCES
     app/shell/main.cpp
+    app/shell/chat_markdown.cpp
+    app/shell/chat_markdown.h
     app/shell/app_controller.cpp
     app/shell/app_controller_agent.cpp
     app/shell/app_controller_agent_domain.cpp
@@ -166,6 +168,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/Main.qml
         app/shell/qml/ProjectTabs.qml
         app/shell/qml/AgentSettingsDialog.qml
+        app/shell/qml/ChatMessage.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml
         app/shell/qml/ProjectCoverRenderer.qml

@@ -79,7 +79,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         }
         m_submittedImage.clear();
         emit messagesChanged();
-        if (m_draft.trimmed() == m_submittedText.trimmed()) setDraft({});
+        if (m_draftRevision == m_submittedDraftRevision && m_draft.trimmed() == m_submittedText.trimmed()) setDraft({});
         emit submissionStarted(m_submittedText);
         m_submittedText.clear();
     });
@@ -175,6 +175,7 @@ void AgentSession::setDraft(const QString &text)
 {
     if (m_draft == text) return;
     m_draft = text;
+    ++m_draftRevision;
     emit draftChanged();
 }
 
@@ -230,6 +231,7 @@ bool AgentSession::submit(const QString &text)
     m_toolSteps.clear();
     emit toolStepsChanged();
     m_submittedText = text;
+    m_submittedDraftRevision = m_draftRevision;
     m_submittedImage = m_imageAttachment;
     m_submittedRevision = ++m_inputRevision;
     m_state = QStringLiteral("running");

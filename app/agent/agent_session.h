@@ -90,6 +90,8 @@ private:
     quint64 m_submittedRevision = 0;
     QString m_submittedText;
     QString m_draft;
+    quint64 m_draftRevision = 0;
+    quint64 m_submittedDraftRevision = 0;
     QString m_lastPrompt;
     QVariantList m_toolSteps;
     QVariantMap m_submittedImage;

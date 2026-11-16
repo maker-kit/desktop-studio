@@ -30,14 +30,6 @@ ApplicationWindow {
     property bool exitConfirmed: false
     onClosing: function(event) { event.accepted = exitConfirmed || app.requestExit() }
 
-    function agentToolLabel(tool) {
-        const labels = {mako__furniture__generate: "生成板件", mako__project__history: "工程历史",
-            mako__scene__view: "切换视图", mako__cam__generate: "生成加工预览", mako__cam__edit: "编辑加工参数",
-            mako__project__apply: "修改工程", mako__project__scene: "读取工程", mako__studio__status: "读取当前状态",
-            mako__device__status: "读取设备状态", mako__cam__status: "读取加工状态"}
-        return labels[tool] || "处理工程"
-    }
-
     function rememberContext() {
         app.process.playing = false
         app.viewState = { secondaryPanel: secondaryPanel, inspectorTab: inspectorTab,
@@ -56,6 +48,7 @@ ApplicationWindow {
             if (generation !== app.activationGeneration) return
             artworkScroll.contentItem.contentY = state.artworkY || 0
             agentScroll.contentItem.contentY = state.agentY || 0
+            agentPrompt.text = app.agent.draft
             sceneInspector.restoreViewState(state.sceneInspector || {})
             sceneProcessInspector.restoreViewState(state.sceneProcess || {})
             restoringContext = false
@@ -866,15 +859,16 @@ ApplicationWindow {
                             Layout.fillHeight: true
                             contentWidth: availableWidth
                             Column {
-                                width: secondaryPanelView.width - 28
-                                x: 14
-                                spacing: 10
-                                topPadding: 14
-                                bottomPadding: 14
+                                width: secondaryPanelView.width - 32
+                                x: 16
+                                spacing: 16
+                                topPadding: 12
+                                bottomPadding: 12
 
                                 Text {
                                     width: parent.width
                                     text: app.agent.statusLabel
+                                    textFormat: Text.PlainText
                                     color: app.agent.state === "error" ? Theme.danger : Theme.textMuted
                                     font.family: Theme.fontFamily
                                     font.pixelSize: 10
@@ -883,66 +877,26 @@ ApplicationWindow {
 
                                 Repeater {
                                     model: app.agent.messages
-                                    delegate: Rectangle {
-                                        id: messageBubble
+                                    delegate: ChatMessage {
                                         required property var modelData
+                                        required property int index
                                         width: parent.width
-                                        implicitHeight: messageContent.implicitHeight + 20
-                                        radius: 10
-                                        color: modelData.role === "user" ? Theme.accentSoft : Theme.surfaceRaised
-                                        border.color: modelData.role === "user" ? Theme.accent : Theme.border
-                                        Column {
-                                            id: messageContent
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            anchors.margins: 10
-                                            spacing: 6
-                                            Image {
-                                                objectName: "agentMessageImage"
-                                                width: parent.width
-                                                height: visible ? Math.min(128, width) : 0
-                                                visible: !!messageBubble.modelData.image
-                                                source: messageBubble.modelData.image ? messageBubble.modelData.image.url : ""
-                                                sourceSize.width: 256
-                                                sourceSize.height: 256
-                                                fillMode: Image.PreserveAspectFit
-                                            }
-                                            Text {
-                                                width: parent.width
-                                                text: messageBubble.modelData.text || ""
-                                                textFormat: Text.PlainText
-                                                color: Theme.text
-                                                font.family: Theme.fontFamily
-                                                font.pixelSize: 12
-                                                lineHeight: 1.8
-                                                wrapMode: Text.WordWrap
-                                            }
-                                        }
+                                        message: modelData
+                                        toolSteps: index === app.agent.messages.length - 1 && modelData.role === "assistant" ? app.agent.toolSteps : []
+                                        retryVisible: index === app.agent.messages.length - 1 && modelData.role === "assistant" && app.agent.state === "error" && app.agent.lastPrompt.length > 0
+                                        retryEnabled: window.editingEnabled
+                                        onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
                                     }
                                 }
-
-                                Repeater {
-                                    model: app.agent.toolSteps
-                                    delegate: RowLayout {
-                                        required property var modelData
-                                        width: parent.width
-                                        spacing: 7
-                                        StudioIcon { name: modelData.state === "done" ? "check" : modelData.state === "running" ? "loader-circle" : "info"; width: 14; height: 14; color: modelData.state === "error" ? Theme.danger : Theme.textMuted }
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: window.agentToolLabel(modelData.tool) + " · " + (modelData.state === "running" ? "处理中" : modelData.state === "done" ? "已完成" : modelData.state === "cancelled" ? "已停止" : modelData.message || "未完成")
-                                            wrapMode: Text.WordWrap; color: modelData.state === "error" ? Theme.danger : Theme.textMuted
-                                            font.family: Theme.fontFamily; font.pixelSize: 11; lineHeight: 1.5
-                                        }
-                                    }
-                                }
-                                ActionButton {
-                                    objectName: "agentRetry"
-                                    visible: app.agent.state === "error" && app.agent.lastPrompt.length > 0
-                                    text: "按当前版本重试"; compact: true
-                                    enabled: window.editingEnabled
-                                    onClicked: { agentPrompt.text = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
+                                ChatMessage {
+                                    width: parent.width
+                                    visible: (app.agent.messages.length === 0 || app.agent.messages[app.agent.messages.length - 1].role !== "assistant")
+                                        && (app.agent.toolSteps.length > 0 || (app.agent.state === "error" && app.agent.lastPrompt.length > 0))
+                                    message: ({role: "assistant", text: ""})
+                                    toolSteps: app.agent.toolSteps
+                                    retryVisible: app.agent.state === "error" && app.agent.lastPrompt.length > 0
+                                    retryEnabled: window.editingEnabled
+                                    onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
                                 }
                             }
                         }
@@ -978,7 +932,7 @@ ApplicationWindow {
                                         ActionButton {
                                             required property var modelData
                                             text: modelData.label; compact: true; implicitHeight: 28
-                                            onClicked: { agentPrompt.text = modelData.prompt; agentPrompt.forceActiveFocus() }
+                                            onClicked: { app.agent.draft = modelData.prompt; agentPrompt.forceActiveFocus() }
                                         }
                                     }
                                 }
@@ -1026,6 +980,12 @@ ApplicationWindow {
                                         hoverTip: text
                                         onClicked: app.agent.clearImage()
                                     }
+                                }
+                            }
+                            Connections {
+                                target: app.agent
+                                function onDraftChanged() {
+                                    if (agentPrompt.text !== app.agent.draft) agentPrompt.text = app.agent.draft
                                 }
                             }
                             TextArea {

@@ -189,6 +189,34 @@ private slots:
         QCOMPARE(session.draft(), "keep pending selection");
         QCOMPARE(record().value("engineCount").toInt(), 0);
     }
+    void acceptedSendClearsOnlyTheSubmittedDraft() {
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("mako.config.json"));
+        QVERIFY(settings.save("https://gateway.example/v1", "fake-model", "fake-draft-key", false));
+        AgentSession first(nullptr, dir.filePath("first"), &settings);
+        AgentSession other(nullptr, dir.filePath("other"), &settings);
+        other.setDraft("other project draft");
+        QSignalSpy accepted(&first, &AgentSession::submissionStarted);
+        first.setDraft("first draft");
+        QVERIFY(first.submit(first.draft()));
+        QTRY_COMPARE(accepted.size(), 1);
+        QCOMPARE(first.state(), "running");
+        QVERIFY(first.draft().isEmpty());
+        QCOMPARE(first.messages().first().toMap().value("text").toString(), "first draft");
+        QCOMPARE(other.draft(), "other project draft");
+        first.setDraft("keep while busy");
+        QVERIFY(!first.submit(first.draft()));
+        QCOMPARE(first.draft(), "keep while busy");
+        finish(); QTRY_COMPARE(first.state(), "ready");
+
+        first.setDraft("same text");
+        QVERIFY(first.submit(first.draft()));
+        first.setDraft("newer edit"); first.setDraft("same text");
+        QTRY_COMPARE(accepted.size(), 2);
+        QCOMPARE(first.draft(), "same text");
+        QCOMPARE(other.draft(), "other project draft");
+        finish(); QTRY_COMPARE(first.state(), "ready");
+    }
     void explicitModelDiscoveryAndSelection() {
         ModelGateway gateway;
         QVERIFY2(gateway.listen(QHostAddress::LocalHost), qPrintable(gateway.errorString()));

@@ -268,3 +268,14 @@ add_test(
         -DPROJECT_ROOT=${CMAKE_SOURCE_DIR}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/prototype_contract.cmake
 )
+
+qt_add_executable(cavo-chat-markdown-tests
+    unit/chat_markdown_tests.cpp
+    ../app/shell/chat_markdown.cpp
+    ../app/shell/chat_markdown.h
+)
+target_include_directories(cavo-chat-markdown-tests PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(cavo-chat-markdown-tests PRIVATE Qt6::Gui Qt6::Quick Qt6::Test)
+add_test(NAME cavo-chat-markdown-tests COMMAND cavo-chat-markdown-tests)
+set_tests_properties(cavo-chat-markdown-tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
