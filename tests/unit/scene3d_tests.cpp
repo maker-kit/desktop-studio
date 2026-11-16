@@ -128,6 +128,8 @@ private slots:
     void surfaceBindingHistoryAndPersistence();
     void furnitureRegenerationPreservesBindings();
     void furnitureViewsRemainSeparateFromProject();
+    void boxViewsAndParameters_data();
+    void boxViewsAndParameters();
     void furnitureAuditTracksEditsHistoryAndReopen();
     void routerPlanUsesFrozenAuditWithoutDeviceJob();
     void sessionSharesGeometryAndPreservesWorldOnReparent();
@@ -1237,6 +1239,70 @@ void Scene3dTests::furnitureViewsRemainSeparateFromProject()
     QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.revision() > 0);
     QCOMPARE(scene.furnitureParams().value("tableLengthMm").toDouble(), 1250.0);
     QCOMPARE(scene.viewMode(), "whole");
+}
+
+void Scene3dTests::boxViewsAndParameters_data()
+{
+    QTest::addColumn<bool>("lid");
+    QTest::newRow("open-box") << false;
+    QTest::newRow("removable-lid") << true;
+}
+
+void Scene3dTests::boxViewsAndParameters()
+{
+    QFETCH(bool, lid);
+    QTemporaryDir directory;
+    const auto root = directory.filePath("box");
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.createNewProject(directory.path(), "box")); QTRY_VERIFY(!project.busy() && !scene.loading());
+    QFile fixture(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT) + "/contracts/fixtures/control-v1/generate-finger-joint-box.json");
+    QVERIFY(fixture.open(QIODevice::ReadOnly));
+    auto design = QJsonDocument::fromJson(fixture.readAll()).object().value("design").toObject();
+    if (lid) design.insert("lid", QJsonObject{{"kind", "removable"}, {"clearanceMm", .2}});
+    QVERIFY(project.generateFurnitureDesign(project.revision(), design));
+    QTRY_VERIFY2(!project.busy() && scene.furnitureKind() == "finger-joint-box" && !scene.loading(), qPrintable(project.statusMessage() + " / " + scene.furnitureKind() + " / " + scene.error()));
+    const int parts = lid ? 6 : 5;
+    QCOMPARE(scene.nodes().size(), parts + 1); QCOMPARE(project.sceneObjects().size(), parts);
+    QCOMPARE(scene.furnitureLayoutAudit().value("parts").toList().size(), parts);
+    QCOMPARE(scene.assemblySteps().size(), lid ? 4 : 3);
+    const auto whole = scene.renderNodes();
+    QSet<QString> roles;
+    for (const auto &node : whole) if (!node.furnitureRole.isEmpty()) roles.insert(node.furnitureRole);
+    QCOMPARE(roles, lid ? QSet<QString>({"bottom", "front", "back", "left", "right", "lid"})
+                        : QSet<QString>({"bottom", "front", "back", "left", "right"}));
+    const auto original = project.space3d(); const auto revision = project.revision();
+    scene.setViewMode("explode"); scene.setExplosion(1);
+    const auto exploded = scene.renderNodes(); int moved = 0;
+    for (int i = 0; i < whole.size(); ++i) if (whole[i].world != exploded[i].world) ++moved;
+    QCOMPARE(moved, parts);
+    scene.setViewMode("assembly"); scene.setAssemblyStep(0); QCOMPARE(scene.renderNodes().size(), 2);
+    scene.setAssemblyStep(1); QCOMPARE(scene.renderNodes().size(), 4);
+    scene.setAssemblyStep(2); QCOMPARE(scene.renderNodes().size(), 6);
+    scene.setAssemblyStep(100); QCOMPARE(scene.assemblyStep(), lid ? 3 : 2); QCOMPARE(scene.renderNodes().size(), parts + 1);
+    QCOMPARE(project.space3d(), original); QCOMPARE(project.revision(), revision);
+    scene.setViewMode("layout");
+    const auto layoutId = project.sceneObjects().first().toMap().value("id").toString();
+    scene.selectLayoutObject(layoutId); QCOMPARE(scene.selectedLayoutObjectId(), layoutId);
+    QVERIFY(!scene.setFurnitureParameter("widthMm", 320, revision - 1));
+    QVERIFY(!scene.setFurnitureParameter("id", 320, revision));
+    QVERIFY(scene.setFurnitureParameter("widthMm", 320, revision));
+    QTRY_VERIFY(!project.busy() && !scene.loading() && scene.revision() == project.revision());
+    QCOMPARE(scene.furnitureParams().value("widthMm").toDouble(), 320.0);
+    QCOMPARE(scene.selectedLayoutObjectId(), layoutId); QCOMPARE(scene.nodes().size(), parts + 1);
+    QVERIFY(project.space3d() != original); const auto regenerated = project.space3d();
+    QVERIFY(project.canUndo()); project.undo(); QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(project.space3d(), original);
+    QVERIFY(project.canRedo()); project.redo(); QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(project.space3d(), regenerated);
+    QVERIFY(scene.setFurnitureParameter("fitClearanceMm", 0, project.revision()));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    QCOMPARE(scene.furnitureParams().value("fitClearanceMm").toDouble(), 0.0);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    QCOMPARE(scene.furnitureKind(), "finger-joint-box"); QCOMPARE(scene.viewMode(), "whole");
+    QCOMPARE(scene.furnitureParams().value("widthMm").toDouble(), 320.0);
+    QCOMPARE(scene.furnitureParams().value("lid").toMap().value("kind").toString(), lid ? "removable" : "none");
 }
 
 void Scene3dTests::furnitureAuditTracksEditsHistoryAndReopen()

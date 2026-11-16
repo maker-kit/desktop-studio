@@ -159,7 +159,7 @@ private slots:
         call("mako__scene__view", {{"mode", "layout"}}); QTRY_COMPARE(results.size(), 7); QCOMPARE(app.scene3d()->viewMode(), "layout");
         call("mako__cam__generate", {{"kind", "table_router"}, {"scope", "whole_project"}});
         QTRY_COMPARE_WITH_TIMEOUT(results.size(), 8, 15000);
-        QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), qPrintable(app.process()->statusLabel()));
+        QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), QJsonDocument(results.last().at(1).toJsonObject()).toJson().constData());
         QCOMPARE(app.process()->state(), "ready"); QVERIFY(app.process()->jobPath().isEmpty()); QVERIFY(!app.process()->physicalMachine());
         call("mako__cam__edit", {{"action", "return_to_edit"}}); QTRY_COMPARE(results.size(), 9); QVERIFY(app.process()->stale());
         call("mako__furniture__generate", {{"scope", "whole_project"}, {"params", QJsonObject{{"tableLengthMm", 1260}}}});
@@ -183,9 +183,11 @@ private slots:
         QCOMPARE(app.project()->sceneObjects().size(), 5);
         const auto generated = app.project()->space3d();
         QCOMPARE(generated.value("definitions").toArray().size(), 5);
+        QCOMPARE(app.scene3d()->furnitureKind(), "finger-joint-box");
+        QVERIFY(app.scene3d()->furnitureParams().value("virtualLaserCut").canConvert<QVariantMap>());
         emit app.agent()->hostToolRequested("box-cam", "mako__cam__generate", {{"expected_revision", qint64(app.project()->revision())}, {"scope", "whole_project"}, {"kind", "box_virtual"}});
         QTRY_COMPARE_WITH_TIMEOUT(results.size(), 2, 15000);
-        QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), qPrintable(app.process()->statusLabel()));
+        QVERIFY2(results.last().at(1).toJsonObject().value("ok").toBool(), QJsonDocument(results.last().at(1).toJsonObject()).toJson().constData());
         QCOMPARE(app.process()->state(), "ready"); QVERIFY(QFile::exists(app.process()->jobPath()));
         QVERIFY(!app.process()->physicalMachine()); QCOMPARE(app.process()->validation(), "virtual-runtime-only");
         QVERIFY(app.process()->plan().contains("panelProcess"));

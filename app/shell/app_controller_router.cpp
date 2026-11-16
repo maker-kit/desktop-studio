@@ -33,7 +33,7 @@ bool AppController::generatePanelPreview()
 bool AppController::generateFurniturePreview(qreal toolDiameter, qreal stepDown)
 {
     auto &ctx = projectContext();
-    if (workflowBusy() || ctx.project.busy() || !ctx.scene3d.hasFurniture()
+    if (workflowBusy() || ctx.project.busy() || ctx.scene3d.furnitureKind() != "single-sheet-table"
         || ctx.scene3d.viewMode() != "layout" || ctx.scene3d.revision() != ctx.project.revision()
         || ctx.process.state() == "ready" || ctx.process.state() == "generating"
         || !qIsFinite(toolDiameter) || toolDiameter < 1 || toolDiameter > 8
@@ -60,7 +60,7 @@ void AppController::cancelFurniturePreview()
         emit ctx.project.camCancelRequested();
         return;
     }
-    if (ctx.process.plan().value("process") == "router2.5d") beginProcessEdit();
+    if (ctx.process.plan().value("process") == "router2.5d" || ctx.process.plan().contains("panelProcess")) beginProcessEdit();
 }
 
 bool AppController::exportFurniturePlan(const QString &destination, const QString &sourceRoot,

@@ -1134,8 +1134,9 @@ ApplicationWindow {
                                             app.scene3d.viewMode = modelData.mode
                                             window.inspectorTab = modelData.mode === "layout" ? "process" : "edit"
                                             if (modelData.mode === "layout" && !app.scene3d.selectedLayoutObjectId) {
-                                                const top = app.project.sceneObjects.find(function(object) { return object.extensions?.derivedFrom === "furniture-part" && object.extensions?.furnitureRole === "top" })
-                                                if (top) app.scene3d.selectLayoutObject(top.id)
+                                                const role = app.scene3d.furnitureKind === "finger-joint-box" ? "bottom" : "top"
+                                                const part = app.project.sceneObjects.find(function(object) { return object.extensions?.derivedFrom === "furniture-part" && object.extensions?.furnitureRole === role })
+                                                if (part) app.scene3d.selectLayoutObject(part.id)
                                             }
                                             sceneViewport.fit()
                                         }
@@ -1160,8 +1161,8 @@ ApplicationWindow {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottomMargin: 24
                                 ActionButton { text: "上一步装配"; iconName: "chevron-down"; iconRotation: 90; iconOnly: true; enabled: app.scene3d.assemblyStep > 0; onClicked: --app.scene3d.assemblyStep }
-                                Text { text: (app.scene3d.assemblyStep + 1) + " / 3 · " + ["立起侧腿板", "横梁榫片插入腿板", "桌板套入顶部榫头"][app.scene3d.assemblyStep]; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12 }
-                                ActionButton { text: "下一步装配"; iconName: "chevron-down"; iconRotation: -90; iconOnly: true; enabled: app.scene3d.assemblyStep < 2; onClicked: ++app.scene3d.assemblyStep }
+                                Text { text: (app.scene3d.assemblyStep + 1) + " / " + app.scene3d.assemblySteps.length + " · " + app.scene3d.assemblySteps[app.scene3d.assemblyStep]; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12 }
+                                ActionButton { text: "下一步装配"; iconName: "chevron-down"; iconRotation: -90; iconOnly: true; enabled: app.scene3d.assemblyStep < app.scene3d.assemblySteps.length - 1; onClicked: ++app.scene3d.assemblyStep }
                             }
                             RowLayout {
                                 visible: window.has3dScene && app.scene3d.previewState === "ready"

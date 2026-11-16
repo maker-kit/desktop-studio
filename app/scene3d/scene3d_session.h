@@ -50,11 +50,13 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(bool canSampleMesh READ canSampleMesh NOTIFY previewChanged)
     Q_PROPERTY(qreal targetSpacing READ targetSpacing WRITE setTargetSpacing NOTIFY previewChanged)
     Q_PROPERTY(bool hasFurniture READ hasFurniture NOTIFY sceneChanged)
+    Q_PROPERTY(QString furnitureKind READ furnitureKind NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureParams READ furnitureParams NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap furnitureLayoutAudit READ furnitureLayoutAudit NOTIFY sceneChanged)
     Q_PROPERTY(QString viewMode READ viewMode WRITE setViewMode NOTIFY viewChanged)
     Q_PROPERTY(qreal explosion READ explosion WRITE setExplosion NOTIFY viewChanged)
     Q_PROPERTY(int assemblyStep READ assemblyStep WRITE setAssemblyStep NOTIFY viewChanged)
+    Q_PROPERTY(QStringList assemblySteps READ assemblySteps NOTIFY sceneChanged)
     Q_PROPERTY(QString selectedLayoutObjectId READ selectedLayoutObjectId NOTIFY selectionChanged)
     Q_PROPERTY(bool surfaceEditing READ surfaceEditing NOTIFY surfaceChanged)
     Q_PROPERTY(bool canEditSurface READ canEditSurface NOTIFY selectionChanged)
@@ -99,6 +101,7 @@ public:
     qreal targetSpacing() const { return m_targetSpacing; }
     void setTargetSpacing(qreal value);
     bool hasFurniture() const { return !furnitureParams().isEmpty(); }
+    QString furnitureKind() const;
     QVariantMap furnitureParams() const;
     QVariantMap furnitureLayoutAudit() const;
     QString viewMode() const { return m_viewMode; }
@@ -106,6 +109,7 @@ public:
     qreal explosion() const { return m_explosion; }
     void setExplosion(qreal value);
     int assemblyStep() const { return m_assemblyStep; }
+    QStringList assemblySteps() const;
     void setAssemblyStep(int value);
     QString selectedLayoutObjectId() const;
     Q_INVOKABLE void selectLayoutObject(const QString &id);

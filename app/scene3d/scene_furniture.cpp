@@ -6,6 +6,24 @@
 #include <limits>
 
 namespace cavo::scene3d {
+namespace {
+QJsonObject furnitureGenerator(const project::ProjectSession *project)
+{
+    if (!project) return {};
+    for (const auto &value : project->space3d().value("definitions").toArray()) {
+        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
+        const auto id = generator.value("id").toString();
+        if ((id == "single-sheet-table" || id == "finger-joint-box") && generator.value("version") == "1")
+            return generator;
+    }
+    return {};
+}
+}
+
+QString Scene3dSession::furnitureKind() const
+{
+    return furnitureGenerator(m_project).value("id").toString();
+}
 
 QVariantMap Scene3dSession::furnitureLayoutAudit() const
 {
@@ -25,22 +43,23 @@ QVariantMap Scene3dSession::furnitureLayoutAudit() const
 
 QVariantMap Scene3dSession::furnitureParams() const
 {
-    if (!m_project) return {};
-    for (const auto &value : m_project->space3d().value("definitions").toArray()) {
-        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
-        if (generator.value("id").toString() == "single-sheet-table" && generator.value("version").toString() == "1")
-            return generator.value("params").toObject().toVariantMap();
-    }
-    return {};
+    return furnitureGenerator(m_project).value("params").toObject().toVariantMap();
 }
 
 bool Scene3dSession::setFurnitureParameter(const QString &key, qreal value, qulonglong sourceRevision)
 {
     auto params = furnitureParams();
-    if (!m_project || m_project->busy() || sourceRevision != m_revision || !params.contains(key)
-        || !qIsFinite(value) || value <= 0) return false;
+    const bool allowZero = key == "fitClearanceMm" || key == "layoutGapMm";
+    if (!m_project || m_project->busy() || previewLocked() || surfaceEditing()
+        || sourceRevision != m_revision || m_revision != m_project->revision()
+        || !QJsonValue::fromVariant(params.value(key)).isDouble()
+        || !qIsFinite(value) || (allowZero ? value < 0 : value <= 0)) return false;
     if (params.value(key).toDouble() == value) return true;
     params.insert(key, value);
+    if (furnitureKind() == "finger-joint-box") {
+        params.insert("kind", "fingerJointBox");
+        return m_project->generateFurnitureDesign(sourceRevision, QJsonObject::fromVariantMap(params));
+    }
     return m_project->generateFurniture(sourceRevision, QJsonObject::fromVariantMap(params));
 }
 
@@ -62,9 +81,19 @@ void Scene3dSession::setExplosion(qreal value)
 
 void Scene3dSession::setAssemblyStep(int value)
 {
-    value = std::clamp(value, 0, 2);
+    value = std::clamp(value, 0, std::max(0, int(assemblySteps().size()) - 1));
     if (m_assemblyStep == value) return;
     m_assemblyStep = value; emit viewChanged();
+}
+
+QStringList Scene3dSession::assemblySteps() const
+{
+    if (furnitureKind() != "finger-joint-box")
+        return {QStringLiteral("立起侧腿板"), QStringLiteral("横梁榫片插入腿板"), QStringLiteral("桌板套入顶部榫头")};
+    QStringList steps{QStringLiteral("放置底板"), QStringLiteral("装入左右侧板"), QStringLiteral("装入前后板")};
+    if (furnitureParams().value("lid").toMap().value("kind").toString() != "none")
+        steps.append(QStringLiteral("装入盒盖"));
+    return steps;
 }
 
 QVector<SceneNode> Scene3dSession::renderNodes() const
@@ -74,6 +103,12 @@ QVector<SceneNode> Scene3dSession::renderNodes() const
     if (!hasFurniture() || m_viewMode == "whole" || m_viewMode == "layout") return result;
     if (m_viewMode == "assembly") {
         result.removeIf([this](const SceneNode &node) {
+            if (furnitureKind() == "finger-joint-box") {
+                const auto &role = node.furnitureRole;
+                return (m_assemblyStep < 1 && (role == "left" || role == "right"))
+                    || (m_assemblyStep < 2 && (role == "front" || role == "back"))
+                    || (m_assemblyStep < 3 && role == "lid");
+            }
             return (m_assemblyStep < 2 && node.furnitureRole == "top")
                 || (m_assemblyStep < 1 && node.furnitureRole.startsWith("rail-"));
         });

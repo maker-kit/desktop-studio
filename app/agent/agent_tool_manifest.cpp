@@ -86,7 +86,7 @@ QJsonObject studioToolManifest()
     add("mako__scene__view", "Switch furniture view; no geometry change.",
         {{"mode", choice({"whole", "explode", "layout", "assembly"})},
          {"explosion", QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
-         {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}, {"maximum", 2}}}}, {"mode"});
+         {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}, {"maximum", 3}}}}, {"mode"});
     add("mako__cam__status", "Read CAM state and virtual validation.", {}, {}, true);
     add("mako__cam__generate", "Wait for actual CAM. Table router is preview-only. Nameplate needs confirmed layout; "
         "surface needs active surface; box needs explicit virtualLaserCut. No device start.",

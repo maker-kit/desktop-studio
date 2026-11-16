@@ -156,7 +156,8 @@ void Scene3dSession::synchronize()
         node.pointCount = definition.value("pointCount").toInteger();
         node.bounds = definition.value("boundsMm").toObject();
         const auto generator = definition.value("extensions").toObject().value("generator").toObject();
-        if (generator.value("id").toString() == "single-sheet-table") node.furnitureRole = generator.value("role").toString();
+        if ((generator.value("id") == "single-sheet-table" || generator.value("id") == "finger-joint-box")
+            && generator.value("version") == "1") node.furnitureRole = generator.value("role").toString();
         valid = valid && !node.id.isEmpty() && !m_nodeIndex.contains(node.id)
             && (node.definitionId.isEmpty() || definitions.contains(node.definitionId))
             && readMatrix(object.value("localTransform").toArray(), node.local);
@@ -217,6 +218,7 @@ void Scene3dSession::synchronize()
     synchronizePointSetup();
     synchronizeSurface();
     rebuildSurfaceArtworks();
+    setAssemblyStep(m_assemblyStep);
     emit sceneChanged();
     emit selectedTransformChanged();
     emit geometryChanged();

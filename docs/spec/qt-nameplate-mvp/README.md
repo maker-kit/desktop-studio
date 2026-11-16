@@ -150,6 +150,8 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 2026-11-16 助手布局：编辑/加工与 AI 标题栏统一为含底边界 44px，中心对齐。助手与左侧工作区之间的竖向分界提供 7px 命中区，Qt MouseArea 以场景坐标实时调整宽度，不加宽度动画；默认 320、最小 280、最大 560px，并按窗口可用空间缩紧上限，保留画布至少 320px、检查器固定 236px。方向键每次 16px、Home/End 到边界，双击复位；Escape/取消恢复拖动前宽度，释放才提交偏好。宽度通过本应用 QSettings 的 `layout/assistantWidth` 保存，不写工程或 `mako.config.json`，关闭重开及下次启动恢复，窄窗口只约束实际显示宽度。实际 Main 隐藏探针覆盖标题几何、鼠标/键盘/取消/复位、1080px 窗口边界、检查器固定及独立临时布局设置持久化，26 checks / 0 failures / 0 QML warnings。
 
+2026-11-16 规则盒视图与参数增量：从 SDK `finger-joint-box` v1 元数据识别盒工程及 bottom/front/back/left/right/可选 lid 稳定角色，复用同一 Scene3dSession 的整体、爆炸、装配和二维排版。盒子装配按底板、左右板、前后板、可选盒盖推进，不复用桌子角色；查看模式不修改工程。属性按盒子宽/深/高/板厚/指接宽/间隙读取真实参数，经 `generateFurnitureDesign` 重生成并保留其他设计参数、稳定选择与 SDK 历史；允许间隙为零，拒绝过期修订及非数值字段。加工面板区分桌子铣刀预览与盒子显式虚拟激光作业，排版件数从 SDK 审核结果读取，盒子不再显示桌子铣刀参数。新检查覆盖无盖/活动盖真实 SDK 生成、板件角色、非破坏视图、参数联动、undo/redo、保存重开，以及隐藏 Main 的盒子字段、视图入口、二维选择和加工入口；候选方案隔离仍在后续增量。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

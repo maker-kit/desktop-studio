@@ -31,9 +31,12 @@ ColumnLayout {
                 t[1] * layoutGeometry.localX + t[3] * layoutGeometry.localY + t[5]]
     }
     readonly property bool ready: session.previewState === "ready"
+    readonly property bool box: session.furnitureKind === "finger-joint-box"
+    readonly property bool panelReady: box && controller.process.state === "ready" && !!controller.process.plan.panelProcess
     readonly property bool routerReady: session.hasFurniture && controller.process.state === "ready" && controller.process.plan.process === "router2.5d"
-    readonly property bool routerGenerating: session.hasFurniture && controller.process.state === "generating"
-    readonly property bool generating: session.previewState === "generating" || routerGenerating
+    readonly property bool routerGenerating: session.furnitureKind === "single-sheet-table" && controller.process.state === "generating"
+    readonly property bool panelGenerating: box && controller.process.state === "generating"
+    readonly property bool generating: session.previewState === "generating" || routerGenerating || panelGenerating
     property bool routerAttempted: false
     property real routerTool: 6
     property real routerStep: 3
@@ -56,14 +59,14 @@ ColumnLayout {
             RowLayout {
                 StudioIcon { name: "box"; color: Theme.accent; width: 24; height: 24 }
                 ColumnLayout {
-                    Text { text: root.session.hasPoints ? "玻璃内雕" : root.session.hasFurniture ? "单板榫卯桌" : "三维模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
+                    Text { text: root.session.hasPoints ? "玻璃内雕" : root.box ? "指接板式盒" : root.session.hasFurniture ? "单板榫卯桌" : "三维模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
                     Text { text: "预览模式 · 未连接设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 }
             }
             Text { visible: root.session.hasPoints || root.session.canSampleMesh; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
             Text { visible: root.session.hasPoints || root.session.canSampleMesh; Layout.fillWidth: true; text: root.session.canSampleMesh ? "材料参数为采样草稿，生成候选点后随工程保存。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
-            Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: "孔槽 → 零件外轮廓 · 先内部，后外部。整板刀路仅供软件几何预览。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: root.box ? "孔槽 → 板件外轮廓 · 虚拟激光切割，不下发实体设备。" : "孔槽 → 零件外轮廓 · 先内部，后外部。整板刀路仅供软件几何预览。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             ColumnLayout {
                 visible: root.session.hasFurniture && root.session.viewMode === "layout"
                 Layout.fillWidth: true
@@ -111,7 +114,7 @@ ColumnLayout {
                 }
                 Text { Layout.fillWidth: true; text: "板材左上角原点 · mm。可点选并拖动板件。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
                 ColumnLayout {
-                    visible: root.session.hasFurniture && root.session.viewMode === "layout"
+                    visible: root.session.furnitureKind === "single-sheet-table" && root.session.viewMode === "layout"
                     Layout.fillWidth: true
                     spacing: 10
                     Text { text: "加工参数"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
@@ -170,7 +173,7 @@ ColumnLayout {
                         text: root.controller.project.busy ? "正在更新排版检查…"
                             : !root.layoutAudit.schemaVersion ? "重新生成板件后可检查排版。"
                             : root.layoutIssues.length ? root.layoutIssues.map(root.layoutIssueText).join("\n")
-                            : "5 件均在板材内，未重叠且留有加工间距"
+                            : (root.layoutAudit.parts || []).length + " 件均在板材内，未重叠且留有加工间距"
                         color: root.layoutIssues.length ? Theme.danger : root.layoutAudit.schemaVersion ? Theme.success : Theme.textMuted
                         font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
                         Accessible.role: Accessible.StaticText
@@ -299,8 +302,8 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "routerReturnEdit"
-            visible: root.session.hasFurniture && (root.routerReady || root.routerGenerating)
-            text: root.routerGenerating ? "取消生成" : "返回编辑"
+            visible: root.session.hasFurniture && (root.routerReady || root.routerGenerating || root.panelReady || root.panelGenerating)
+            text: root.routerGenerating || root.panelGenerating ? "取消生成" : "返回编辑"
             iconName: "arrow-left"
             Layout.fillWidth: true
             onClicked: root.controller.cancelFurniturePreview()
@@ -318,13 +321,31 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "generateRouterPreview"
-            visible: root.session.hasFurniture && root.session.viewMode === "layout" && !root.routerReady && !root.routerGenerating
+            visible: root.session.furnitureKind === "single-sheet-table" && root.session.viewMode === "layout" && !root.routerReady && !root.routerGenerating
             text: "生成切割预览"
             iconName: "scan-line"
             accent: true
             Layout.fillWidth: true
             enabled: root.editable && !!root.layoutAudit.schemaVersion && root.layoutIssues.length === 0
             onClicked: { root.routerAttempted = true; root.controller.generateFurniturePreview(root.routerTool, root.routerStep) }
+        }
+        Text {
+            objectName: "panelJobStatus"
+            visible: root.box && (root.panelReady || root.panelGenerating || root.controller.process.stale)
+            Layout.fillWidth: true
+            text: root.panelReady ? "虚拟切割作业已生成" : root.controller.process.statusLabel
+            color: root.panelReady ? Theme.success : Theme.textMuted
+            font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
+        }
+        ActionButton {
+            objectName: "generatePanelJob"
+            visible: root.box && root.session.viewMode === "layout" && !root.panelReady && !root.panelGenerating
+            text: "生成虚拟切割作业"
+            iconName: "scan-line"
+            accent: true
+            Layout.fillWidth: true
+            enabled: root.editable && !!root.session.furnitureParams.virtualLaserCut && !!root.layoutAudit.schemaVersion && root.layoutIssues.length === 0
+            onClicked: root.controller.generatePanelPreview()
         }
         BusyIndicator { visible: root.generating; running: visible; Layout.alignment: Qt.AlignHCenter; implicitWidth: 28; implicitHeight: 28 }
     }

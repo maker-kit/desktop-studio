@@ -70,15 +70,11 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
     // Unselected IDs are available through the scene tool, not repeated on every turn.
     context.insert("object_count", source->project.sceneObjects().size());
     context.insert("node_count", source->project.space3d().value("nodes").toArray().size());
-    const auto params = QJsonObject::fromVariantMap(source->scene3d.furnitureParams());
-    if (!params.isEmpty()) context.insert("furniture_params", params);
-    for (const auto &value : source->project.space3d().value("definitions").toArray()) {
-        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
-        if (generator.value("id") == "finger-joint-box") {
-            auto design = generator.value("params").toObject(); design.insert("kind", "fingerJointBox");
-            context.insert("panel_design", design); break;
-        }
-    }
+    auto params = QJsonObject::fromVariantMap(source->scene3d.furnitureParams());
+    if (source->scene3d.furnitureKind() == "finger-joint-box") {
+        params.insert("kind", "fingerJointBox");
+        context.insert("panel_design", params);
+    } else if (!params.isEmpty()) context.insert("furniture_params", params);
     const auto plan = QJsonObject::fromVariantMap(source->process.plan());
     if (!plan.isEmpty()) {
         auto cam = context.value("cam").toObject();
