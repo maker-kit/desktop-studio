@@ -158,6 +158,16 @@ bool ProjectSession::importGltf(const QString &path)
 
 bool ProjectSession::generateFurniture(quint64 sourceRevision, const QJsonObject &params)
 {
+    return generateFurnitureRequest(sourceRevision, {{"params", params}});
+}
+
+bool ProjectSession::generateFurnitureDesign(quint64 sourceRevision, const QJsonObject &design)
+{
+    return generateFurnitureRequest(sourceRevision, {{"design", design}});
+}
+
+bool ProjectSession::generateFurnitureRequest(quint64 sourceRevision, const QJsonObject &request)
+{
     if (!m_sdkAvailable || !m_revision || sourceRevision != m_revision || busy()) return false;
     if (m_scene3dCapabilities.value("parametricFurniture").toObject().isEmpty()) {
         emit commandFailed("unsupported", QStringLiteral("当前 SDK 不支持家具参数生成"));
@@ -165,7 +175,7 @@ bool ProjectSession::generateFurniture(quint64 sourceRevision, const QJsonObject
     }
     const auto requestId = beginOperation("furniture");
     setStatusMessage(QStringLiteral("正在通过 maker-sdk 重新生成板件"));
-    emit furnitureRequested(requestId, sourceRevision, params);
+    emit furnitureRequested(requestId, sourceRevision, request);
     return true;
 }
 

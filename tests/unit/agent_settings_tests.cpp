@@ -213,6 +213,44 @@ private slots:
         QVERIFY(reopened.configured());
         QCOMPARE(gateway.requests.size(), 1);
     }
+    void startupCatalogOnceAndChatModelPersistence() {
+        ModelGateway gateway;
+        QVERIFY(gateway.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir;
+        const auto path = dir.filePath("mako.config.json");
+        AgentSettings saved(path);
+        QVERIFY(saved.save(gateway.endpoint(), "manual-model", "fake-startup-key", true));
+        AgentSettings settings(path);
+        settings.startModelDiscovery(); settings.startModelDiscovery();
+        QTRY_COMPARE(gateway.requests.size(), 1);
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.model(), "manual-model");
+        QCOMPARE(settings.models(), (QStringList{"alpha", "beta"}));
+        settings.cancelModelDiscovery();
+        QCOMPARE(settings.models(), (QStringList{"alpha", "beta"}));
+        QVERIFY(settings.selectModel("beta"));
+        QVERIFY(settings.imageSupport());
+        AgentSettings reopened(path);
+        QCOMPARE(reopened.model(), "beta");
+        QVERIFY(reopened.imageSupport());
+        settings.startModelDiscovery();
+        QTest::qWait(20);
+        QCOMPARE(gateway.requests.size(), 1);
+        gateway.status = 500;
+        settings.fetchModels(settings.baseUrl(), settings.apiKey());
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models(), (QStringList{"alpha", "beta"}));
+        QCOMPARE(settings.model(), "beta");
+        QVERIFY(QFile::rename(path, dir.filePath("previous.json")));
+        QVERIFY(QFile::link(dir.filePath("previous.json"), path));
+        QVERIFY(!settings.selectModel("alpha"));
+        QCOMPARE(settings.model(), "beta");
+        QCOMPARE(AgentSettings(path).model(), QString{});
+        AgentSettings empty(dir.filePath("missing.json"));
+        empty.startModelDiscovery();
+        QTest::qWait(20);
+        QCOMPARE(gateway.requests.size(), 2);
+    }
     void staleModelRepliesAndErrorsPreserveConfiguration() {
         ModelGateway oldGateway, newGateway;
         QVERIFY(oldGateway.listen(QHostAddress::LocalHost));

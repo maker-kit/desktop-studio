@@ -16,6 +16,7 @@ ProjectContext *AppController::makeContext()
 
 void AppController::bindContext(ProjectContext *ctx)
 {
+    ctx->agent.setContextProvider([this, ctx] { return agentContext(ctx); });
     connect(ctx, &ProjectContext::selectionChanged, this, [this, ctx] {
         if (ctx == m_current) emit selectedObjectChanged();
     });

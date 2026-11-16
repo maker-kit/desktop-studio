@@ -74,8 +74,17 @@ AgentSettings::AgentSettings(QString path, QObject *parent)
 
 AgentSettings *AgentSettings::instance()
 {
-    static auto *settings = new AgentSettings({}, QCoreApplication::instance());
+    static auto *settings = [] {
+        auto *value = new AgentSettings({}, QCoreApplication::instance());
+        value->startModelDiscovery();
+        return value;
+    }();
     return settings;
+}
+
+bool AgentSettings::selectModel(const QString &model)
+{
+    return save(baseUrl(), model, apiKey(), imageSupport());
 }
 
 bool AgentSettings::report(const QString &status, bool success)

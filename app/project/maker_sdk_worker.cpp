@@ -15,9 +15,11 @@ void MakerSdkWorker::importGltf(quint64 requestId, quint64 revision, const QStri
     finish(requestId, QStringLiteral("gltf"), m_port->importGltf(revision, path));
 }
 
-void MakerSdkWorker::generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &params)
+void MakerSdkWorker::generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &request)
 {
-    finish(requestId, QStringLiteral("furniture"), m_port->generateFurniture(revision, params));
+    finish(requestId, QStringLiteral("furniture"), request.contains("params")
+        ? m_port->generateFurniture(revision, request.value("params").toObject())
+        : m_port->generateFurnitureDesign(revision, request.value("design").toObject()));
 }
 
 void MakerSdkWorker::storeInkDrawing(quint64 requestId, quint64 revision, const QJsonObject &request,

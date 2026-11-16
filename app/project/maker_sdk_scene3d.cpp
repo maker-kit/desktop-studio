@@ -53,11 +53,22 @@ PortResult MakerSdkAdapter::cancelSampleMeshPoints()
 
 PortResult MakerSdkAdapter::generateFurniture(std::uint64_t revision, const QJsonObject &params)
 {
+    return generateFurnitureRequest(revision, {{"params", params}});
+}
+
+PortResult MakerSdkAdapter::generateFurnitureDesign(std::uint64_t revision, const QJsonObject &design)
+{
+    return generateFurnitureRequest(revision, {{"design", design}});
+}
+
+PortResult MakerSdkAdapter::generateFurnitureRequest(std::uint64_t revision, QJsonObject request)
+{
     if (!m_project || !m_generateFurniture || m_capabilities.value("scene3d").toObject().value("parametricFurniture").toObject().isEmpty())
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持家具参数生成"));
     if (m_task) return PortResult::failure("busy", QStringLiteral("已有 SDK 后台任务正在运行"));
-    auto result = projectRequest(m_generateFurniture, {{"schemaVersion", 1},
-        {"expectedRevision", static_cast<qint64>(revision)}, {"params", params}});
+    request.insert("schemaVersion", 1);
+    request.insert("expectedRevision", static_cast<qint64>(revision));
+    auto result = projectRequest(m_generateFurniture, request);
     if (result.ok) {
         if (recordCheckpoint(result, "generateFurniture")) return result;
         m_undo.clear(); m_redo.clear();

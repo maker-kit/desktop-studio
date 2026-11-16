@@ -1,5 +1,6 @@
 #include "app/agent/agent_session.h"
 #include "app/agent/mako_worker.h"
+#include "app/agent/agent_tool_manifest.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -35,7 +36,8 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         if (!m_inFlight && m_configured) {
             m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
             m_statusLabel = configured() ? QStringLiteral("新配置将在下次发送时生效，会话历史保留")
-                                         : QStringLiteral("请在设置 → AI 模型中完成配置");
+                                         : m_settings->connectionConfigured() ? QStringLiteral("连接已保存，请在设置 → AI 模型中选择模型")
+                                         : QStringLiteral("请在设置 → AI 模型中完成连接配置");
             emit stateChanged();
         }
     });
@@ -47,71 +49,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     if (taskDirectory.isEmpty())
         taskDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
             + QStringLiteral("/agent-task");
-    QJsonArray tools{
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__studio__status")},
-                    {QStringLiteral("description"), QStringLiteral("Read the current Cavo Studio project and workflow status")},
-                    {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
-                    {QStringLiteral("effect"), QStringLiteral("read_only")},
-                    {QStringLiteral("timeout_ms"), 5000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__device__status")},
-                    {QStringLiteral("description"), QStringLiteral("Read the connected device and job state")},
-                    {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
-                    {QStringLiteral("effect"), QStringLiteral("read_only")},
-                    {QStringLiteral("timeout_ms"), 5000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__community__status")},
-                    {QStringLiteral("description"), QStringLiteral("Read Cavo Cloud community availability and loaded work count")},
-                    {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
-                    {QStringLiteral("effect"), QStringLiteral("read_only")},
-                    {QStringLiteral("timeout_ms"), 5000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__scene")},
-                    {QStringLiteral("description"), QStringLiteral("Read the authoritative scene and revision from the currently open maker-sdk project")},
-                    {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
-                    {QStringLiteral("effect"), QStringLiteral("read_only")},
-                    {QStringLiteral("timeout_ms"), 10000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__apply")},
-                    {QStringLiteral("description"), QStringLiteral("Atomically apply structured edits to the currently open maker-sdk project at an expected revision")},
-                    {QStringLiteral("input_schema"), QJsonObject{
-                        {QStringLiteral("type"), QStringLiteral("object")},
-                        {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision"), QStringLiteral("edits")}},
-                        {QStringLiteral("properties"), QJsonObject{
-                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                                                              {QStringLiteral("minimum"), 1}}},
-                            {QStringLiteral("edits"), QJsonObject{{QStringLiteral("type"), QStringLiteral("array")},
-                                                                  {QStringLiteral("minItems"), 1},
-                                                                  {QStringLiteral("items"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}}}}}}}},
-                    {QStringLiteral("effect"), QStringLiteral("side_effect")},
-                    {QStringLiteral("timeout_ms"), 15000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__check")},
-                    {QStringLiteral("description"), QStringLiteral("Check whether the maker-sdk AI workspace differs from its checked-out base")},
-                    {QStringLiteral("input_schema"), QJsonObject{{QStringLiteral("type"), QStringLiteral("object")}}},
-                    {QStringLiteral("effect"), QStringLiteral("read_only")},
-                    {QStringLiteral("timeout_ms"), 10000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__checkout")},
-                    {QStringLiteral("description"), QStringLiteral("Materialize the current maker-sdk revision into the AI workspace")},
-                    {QStringLiteral("input_schema"), QJsonObject{
-                        {QStringLiteral("type"), QStringLiteral("object")},
-                        {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision")}},
-                        {QStringLiteral("properties"), QJsonObject{
-                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                                                              {QStringLiteral("minimum"), 1}}}}}}},
-                    {QStringLiteral("effect"), QStringLiteral("side_effect")},
-                    {QStringLiteral("timeout_ms"), 15000}},
-        QJsonObject{{QStringLiteral("name"), QStringLiteral("mako__project__refresh")},
-                    {QStringLiteral("description"), QStringLiteral("Refresh validated AI workspace changes into the same maker-sdk project as one undoable checkpoint")},
-                    {QStringLiteral("input_schema"), QJsonObject{
-                        {QStringLiteral("type"), QStringLiteral("object")},
-                        {QStringLiteral("required"), QJsonArray{QStringLiteral("expected_revision"), QStringLiteral("workspace_base_token")}},
-                        {QStringLiteral("properties"), QJsonObject{
-                            {QStringLiteral("expected_revision"), QJsonObject{{QStringLiteral("type"), QStringLiteral("integer")},
-                                                                              {QStringLiteral("minimum"), 1}}},
-                            {QStringLiteral("workspace_base_token"), QJsonObject{{QStringLiteral("type"), QStringLiteral("string")},
-                                                                                  {QStringLiteral("minLength"), 1}}}}}}},
-                    {QStringLiteral("effect"), QStringLiteral("side_effect")},
-                    {QStringLiteral("timeout_ms"), 15000}}};
-    MakoWorker::Config config{libraryPath, taskDirectory,
-                              QJsonObject{{QStringLiteral("schema_version"), 1},
-                                          {QStringLiteral("provider"), QStringLiteral("mako-tools")},
-                                          {QStringLiteral("tools"), tools}}};
+    MakoWorker::Config config{libraryPath, taskDirectory, studioToolManifest()};
     m_worker = new MakoWorker(std::move(config));
     m_worker->moveToThread(&m_workerThread);
     connect(&m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
@@ -145,13 +83,24 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         emit submissionStarted(m_submittedText);
         m_submittedText.clear();
     });
+    connect(m_worker, &MakoWorker::hostToolRequested, this,
+        [this](const QString &id, const QString &tool, const QJsonObject &arguments) {
+            m_toolSteps.append(QVariantMap{{"id", id}, {"tool", tool}, {"state", "running"},
+                {"revision", arguments.value("expected_revision").toInteger()}, {"message", QStringLiteral("正在执行 SDK 操作")}});
+            emit toolStepsChanged();
+        });
     connect(m_worker, &MakoWorker::hostToolRequested, this, &AgentSession::hostToolRequested);
+    connect(m_worker, &MakoWorker::hostToolCancelled, this, [this](const QString &id) {
+        finishToolSteps(QStringLiteral("cancelled"), QStringLiteral("操作已停止"), id);
+    });
+    connect(m_worker, &MakoWorker::hostToolCancelled, this, &AgentSession::hostToolCancelled);
     connect(m_worker, &MakoWorker::failed, this, [this](const QString &code, const QString &message) {
         m_inFlight = false;
         m_submittedImage.clear();
         m_submittedText.clear();
         m_state = QStringLiteral("error");
         m_statusLabel = message;
+        finishToolSteps(QStringLiteral("error"), message);
         emit stateChanged();
         emit submissionRejected(code, message);
     });
@@ -178,6 +127,8 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
             emit messagesChanged();
         } else if (type == QStringLiteral("done")) {
             m_inFlight = false;
+            finishToolSteps(m_cancelPending ? QStringLiteral("cancelled") : QStringLiteral("error"),
+                m_cancelPending ? QStringLiteral("操作已停止") : QStringLiteral("操作未返回执行结果"));
             const auto answer = event.value(QStringLiteral("answer")).toString();
             if (!m_messages.isEmpty() && m_messages.last().toMap().value(QStringLiteral("streaming")).toBool()) {
                 auto last = m_messages.last().toMap();
@@ -196,6 +147,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
             m_inFlight = false;
             m_state = QStringLiteral("error");
             m_statusLabel = event.value(QStringLiteral("message")).toString();
+            finishToolSteps(m_cancelPending ? QStringLiteral("cancelled") : QStringLiteral("error"), m_statusLabel);
             emit stateChanged();
         }
     });
@@ -273,6 +225,10 @@ bool AgentSession::submit(const QString &text)
         }
     }
     m_inFlight = true;
+    m_cancelPending = false;
+    m_lastPrompt = text;
+    m_toolSteps.clear();
+    emit toolStepsChanged();
     m_submittedText = text;
     m_submittedImage = m_imageAttachment;
     m_submittedRevision = ++m_inputRevision;
@@ -281,20 +237,45 @@ bool AgentSession::submit(const QString &text)
     emit attachmentChanged();
     emit stateChanged();
     emit submitRequested(text, m_imageBytes, m_imageAttachment.value(QStringLiteral("mime")).toString(),
-                          m_settings->configuration());
+                          m_settings->configuration(), m_contextProvider ? m_contextProvider() : QJsonObject{});
     return true;
 }
 
 void AgentSession::cancel()
 {
+    if (m_inFlight) m_cancelPending = true;
     ++m_inputRevision;
     emit attachmentChanged();
     if (m_worker)
         emit cancelRequested();
 }
 
+void AgentSession::finishToolSteps(const QString &state, const QString &message, const QString &requestId)
+{
+    bool changed = false;
+    for (auto &value : m_toolSteps) {
+        auto step = value.toMap();
+        if (step.value("state") != "running" || (!requestId.isEmpty() && step.value("id") != requestId)) continue;
+        step["state"] = state;
+        step["message"] = message;
+        value = step;
+        changed = true;
+    }
+    if (changed) emit toolStepsChanged();
+}
+
 void AgentSession::completeHostTool(const QString &requestId, const QJsonObject &result)
 {
+    for (auto &value : m_toolSteps) {
+        auto step = value.toMap();
+        if (step.value("id") != requestId) continue;
+        step["state"] = result.value("ok").toBool() ? "done" : "error";
+        step["message"] = result.value("ok").toBool() ? QStringLiteral("SDK 操作已完成")
+            : result.value("error").toObject().value("message").toString();
+        value = step;
+        emit toolStepsChanged();
+        break;
+    }
     if (m_worker)
         emit toolCompletionRequested(requestId, result);
 }

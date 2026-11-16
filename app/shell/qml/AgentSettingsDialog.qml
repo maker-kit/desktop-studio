@@ -9,6 +9,7 @@ Dialog {
     property bool keyVisible: false
     property string message: ""
     property var fieldErrors: ({})
+    signal saved()
     objectName: "agentSettingsDialog"
     modal: true
     anchors.centerIn: parent
@@ -17,7 +18,7 @@ Dialog {
     padding: 0
     closePolicy: Popup.CloseOnEscape
     standardButtons: Dialog.NoButton
-    onClosed: settings.invalidateModels()
+    onClosed: settings.cancelModelDiscovery()
     background: Rectangle { radius: 22; color: Theme.surface; border.color: Theme.border }
     Overlay.modal: Rectangle { color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.36) }
 
@@ -28,7 +29,7 @@ Dialog {
         capability.currentIndex = settings.imageSupport ? 1 : 0
         keyVisible = false
         fieldErrors = ({})
-        settings.invalidateModels()
+        settings.cancelModelDiscovery()
         modelSearch.text = ""
         message = settings.status
         open()
@@ -233,7 +234,7 @@ Dialog {
                 Layout.leftMargin: 28
                 Layout.rightMargin: 28
                 Layout.bottomMargin: 24
-                text: "可先保存 Base URL 和 Key，选择模型后再发送对话。读取模型只在点击时请求网关；保存不发送请求。下次发送使用新配置，已有对话保留；正在运行的回合继续使用原配置。"
+                text: "可先保存 Base URL 和 Key，选择模型后再发送对话。启动时自动读取一次模型，也可手动刷新；保存不发送请求。下次发送使用新配置，已有对话保留；正在运行的回合继续使用原配置。"
             }
         }
     }
@@ -251,8 +252,9 @@ Dialog {
                     root.message = "请检查标出的字段，输入尚未保存"
                     return
                 }
-                root.settings.save(baseUrl.text, modelId.text, apiKey.text, capability.currentIndex === 1)
+                const success = root.settings.save(baseUrl.text, modelId.text, apiKey.text, capability.currentIndex === 1)
                 root.message = root.settings.status
+                if (success) { root.saved(); root.close() }
             }
         }
     }

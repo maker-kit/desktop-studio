@@ -87,6 +87,7 @@ public:
                                  double widthMm, double heightMm, const QJsonObject &surface = {});
     Q_INVOKABLE bool importGltf(const QString &path);
     bool generateFurniture(quint64 sourceRevision, const QJsonObject &params);
+    bool generateFurnitureDesign(quint64 sourceRevision, const QJsonObject &design);
     quint64 requestMesh(const QString &hash);
     quint64 requestPoints(const QString &hash);
     quint64 requestPointPreview(const QJsonObject &context);
@@ -189,6 +190,7 @@ signals:
     void importRequested(quint64 requestId, const QString &archive, const QString &root);
 
 private:
+    bool generateFurnitureRequest(quint64 sourceRevision, const QJsonObject &request);
     void setStatusMessage(const QString &message);
     void requestSceneRefresh();
     void acceptMetadata(const QJsonObject &payload);

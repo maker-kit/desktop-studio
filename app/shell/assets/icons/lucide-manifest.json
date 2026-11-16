@@ -262,6 +262,20 @@
       "bytes": 294,
       "localPath": "info.svg",
       "localSha256": "7f7e3cf8a720dd6f0f712159c766ff0b66bd9380e05705604ae716d1e0549f32"
+    },
+    {
+      "path": "icons/refresh-cw.svg",
+      "sha256": "2e10dd403c85a24f163d59fc6151aa21147fe9402e1305dfc8979208caee8944",
+      "bytes": 392,
+      "localPath": "refresh-cw.svg",
+      "localSha256": "d96543870b78699a5441a3c6e12827bfeee3e64c997c10745be885d8a5ab5c72"
+    },
+    {
+      "path": "icons/loader-circle.svg",
+      "sha256": "043021bb903919668804bdb6fee0342072e4ffea5f03fbd857774c440179ad3b",
+      "bytes": 251,
+      "localPath": "loader-circle.svg",
+      "localSha256": "bd9ecddec0ef41e89f35f8a486f98f5da10a10cff249da887c59f1ac7106db74"
     }
   ]
 }

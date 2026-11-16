@@ -1,10 +1,34 @@
 #include "app/shell/app_controller.h"
 
 #include <QJsonDocument>
+#include <QDir>
 #include <QSaveFile>
+#include <QStandardPaths>
+#include <QUuid>
 #include <QtMath>
 
 namespace cavo::shell {
+
+bool AppController::generatePanelPreview()
+{
+    auto &ctx = projectContext();
+    if (workflowBusy() || ctx.project.busy() || ctx.project.sceneRevision() != ctx.project.revision()
+        || ctx.process.state() == "ready" || ctx.process.state() == "generating") return false;
+    bool supported = false;
+    for (const auto &value : ctx.project.space3d().value("definitions").toArray()) {
+        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
+        if (generator.value("id") == "finger-joint-box"
+            && generator.value("params").toObject().value("virtualLaserCut").isObject()) supported = true;
+    }
+    if (!supported) return false;
+    const auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/jobs";
+    if (!QDir().mkpath(root)) return false;
+    ctx.process.requestGenerate();
+    if (ctx.project.generateCam({{"profileId", "cavo-virtual-c-v1"}, {"profileVersion", "1"},
+        {"toleranceMm", .05}, {"jobOutputPath", root + "/job-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".gcode"}})) return true;
+    ctx.process.setUnavailable(QStringLiteral("无法启动板式盒虚拟加工"));
+    return false;
+}
 
 bool AppController::generateFurniturePreview(qreal toolDiameter, qreal stepDown)
 {

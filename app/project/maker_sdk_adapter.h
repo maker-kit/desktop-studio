@@ -45,6 +45,7 @@ public:
     PortResult readInkSource(std::uint64_t revision, const QString &id, QByteArray &source) override;
     PortResult importGltf(std::uint64_t revision, const QString &path) override;
     PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params) override;
+    PortResult generateFurnitureDesign(std::uint64_t revision, const QJsonObject &design) override;
     PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data) override;
     PortResult pollCam() override;
     PortResult cancelCam() override;
@@ -60,6 +61,7 @@ public:
     PortResult cancelArchive() override;
 
 private:
+    PortResult generateFurnitureRequest(std::uint64_t revision, QJsonObject request);
     struct HistoryEntry;
     using AbiVersionFn = uint32_t (*)();
     using SdkCreateFn = maker_status (*)(maker_bytes, maker_sdk **);

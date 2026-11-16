@@ -40,7 +40,7 @@ void MakoWorker::initializeRuntime()
 }
 
 void MakoWorker::submit(const QString &text, const QByteArray &image, const QString &mime,
-                        const AgentConfiguration &configuration)
+                        const AgentConfiguration &configuration, const QJsonObject &context)
 {
     if (text.trimmed().isEmpty())
         return;
@@ -67,7 +67,11 @@ void MakoWorker::submit(const QString &text, const QByteArray &image, const QStr
     if (!initialize() || !applyConfiguration(configuration))
         return;
 
-    const auto bytes = text.toUtf8();
+    auto bytes = text.toUtf8();
+    if (!context.isEmpty()) {
+        bytes += "\n\n<maker_context>\n" + QJsonDocument(context).toJson(QJsonDocument::Compact)
+            + "\n</maker_context>";
+    }
     MakoRun *run = nullptr;
     int32_t code;
     if (!image.isEmpty()) {
@@ -256,9 +260,9 @@ bool MakoWorker::createCandidate(const AgentConfiguration &configuration, const 
     config.insert(QStringLiteral("taskdir"), directory);
     config.insert(QStringLiteral("builtin_tools"), false);
     config.insert(QStringLiteral("system_prompt"), QStringLiteral(
-        "You are Maker's CAD/CAM assistant. Use the registered host tools to read and change the user's project. "
-        "Use exact IDs and expected revisions. Never widen selected-part requests to whole-project generation. "
-        "Report actual tool results and unsupported operations. Virtual previews do not prove physical manufacture; device start is a user action."));
+        "Maker CAD/CAM assistant. Use host tools and exact IDs/revisions; read scene for unprovided data. "
+        "Never widen selected-part edits to whole-project generation. Report actual results/unsupported operations. "
+        "Virtual CAM is not physical validation; device start is a user action."));
     config.insert(QStringLiteral("approval_mode"), QStringLiteral("full-access"));
     const auto configBytes = QJsonDocument(config).toJson(QJsonDocument::Compact);
     const auto *options = reinterpret_cast<const uint8_t *>(configBytes.constData());

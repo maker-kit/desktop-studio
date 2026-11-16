@@ -133,6 +133,12 @@ public:
         Q_UNUSED(params)
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持家具参数生成"));
     }
+    virtual PortResult generateFurnitureDesign(std::uint64_t revision, const QJsonObject &design)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(design)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持结构化板式设计"));
+    }
     virtual PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data)
     {
         Q_UNUSED(revision)

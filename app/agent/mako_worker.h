@@ -27,7 +27,7 @@ public:
 public slots:
     void initializeRuntime();
     void submit(const QString &text, const QByteArray &image = {}, const QString &mime = {},
-                const cavo::agent::AgentConfiguration &configuration = {});
+                const cavo::agent::AgentConfiguration &configuration = {}, const QJsonObject &context = {});
     void completeTool(const QString &requestId, const QJsonObject &result);
     void cancel();
     void close();

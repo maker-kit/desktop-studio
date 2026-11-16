@@ -74,6 +74,8 @@ endfunction()
 set(CAVO_APP_SOURCES
     app/shell/main.cpp
     app/shell/app_controller.cpp
+    app/shell/app_controller_agent.cpp
+    app/shell/app_controller_agent_domain.cpp
     app/shell/app_controller_examples.cpp
     app/shell/app_controller_projects.cpp
     app/shell/project_context.cpp
@@ -141,6 +143,8 @@ set(CAVO_APP_SOURCES
     app/device/iot_app_worker.cpp
     app/device/iot_app_worker.h
     app/agent/agent_session.cpp
+    app/agent/agent_tool_manifest.cpp
+    app/agent/agent_tool_manifest.h
     app/agent/agent_settings.cpp
     app/agent/agent_model_catalog.cpp
     app/agent/agent_settings.h
@@ -194,6 +198,8 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/arrow-up-right.svg
         app/shell/assets/icons/camera.svg
         app/shell/assets/icons/check.svg
+        app/shell/assets/icons/loader-circle.svg
+        app/shell/assets/icons/refresh-cw.svg
         app/shell/assets/icons/info.svg
         app/shell/assets/icons/box.svg
         app/shell/assets/icons/ellipsis-vertical.svg

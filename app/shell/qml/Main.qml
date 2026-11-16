@@ -30,6 +30,14 @@ ApplicationWindow {
     property bool exitConfirmed: false
     onClosing: function(event) { event.accepted = exitConfirmed || app.requestExit() }
 
+    function agentToolLabel(tool) {
+        const labels = {mako__furniture__generate: "生成板件", mako__project__history: "工程历史",
+            mako__scene__view: "切换视图", mako__cam__generate: "生成加工预览", mako__cam__edit: "编辑加工参数",
+            mako__project__apply: "修改工程", mako__project__scene: "读取工程", mako__studio__status: "读取当前状态",
+            mako__device__status: "读取设备状态", mako__cam__status: "读取加工状态"}
+        return labels[tool] || "处理工程"
+    }
+
     function rememberContext() {
         app.process.playing = false
         app.viewState = { secondaryPanel: secondaryPanel, inspectorTab: inspectorTab,
@@ -146,6 +154,10 @@ ApplicationWindow {
             return
         app.agent.submit(text)
     }
+    readonly property string agentSelectionName: {
+        const node = app.scene3d.nodes.find(function(value) { return value.id === app.scene3d.selectedNodeId })
+        return node ? node.name : window.selectedObject ? window.selectedObject.name || "选中对象" : "整个工程"
+    }
 
     function scheduleFloatingMenu(name, itemY) {
         pendingFloatingMenu = name
@@ -241,7 +253,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Meta+Alt+I", "Ctrl+Alt+I"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: imageDialog.open() }
     Shortcut { sequences: ["Meta+Alt+T", "Ctrl+Alt+T"]; context: Qt.ApplicationShortcut; enabled: editing2d && page === "workspace" && editingEnabled; onActivated: app.createText() }
 
-    AgentSettingsDialog { id: agentSettingsDialog; settings: app.agentSettings }
+    AgentSettingsDialog { id: agentSettingsDialog; settings: app.agentSettings; onSaved: app.showToast("AI 模型设置已保存") }
 
     Dialog {
         id: confirmationDialog
@@ -653,6 +665,15 @@ ApplicationWindow {
                           : enabled ? "发布真实工程归档与画布缩略图" : "需要工程、社区账号与对象存储配置"
                 onClicked: showPublishDialog()
             }
+            ActionButton {
+                objectName: "aiToolButton"
+                visible: window.page === "workspace"
+                text: "AI 助手"; iconName: "sparkles"; iconOnly: true
+                implicitWidth: 34; implicitHeight: 32
+                selected: secondaryPanel === "ai"
+                hoverTip: text + "   " + shortcutLabel("J", false)
+                onClicked: { closeFloatingMenu(); secondaryPanel = secondaryPanel === "ai" ? "" : "ai" }
+            }
         }
     }
 
@@ -760,19 +781,6 @@ ApplicationWindow {
                             onClicked: openFloatingMenu("text", y + 2)
                         }
                         Rectangle { Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 6; Layout.bottomMargin: 6; width: 26; height: 1; color: Theme.border }
-                        RailButton {
-                            id: aiRailButton
-                            objectName: "aiToolButton"
-                            Layout.alignment: Qt.AlignHCenter
-                            iconName: "sparkles"
-                            text: "AI 助手"
-                            shortcutText: shortcutLabel("J", false)
-                            active: secondaryPanel === "ai"
-                            onClicked: {
-                                closeFloatingMenu()
-                                secondaryPanel = secondaryPanel === "ai" ? "" : "ai"
-                            }
-                        }
                         Item { Layout.fillHeight: true }
                         RailButton {
                             Layout.alignment: Qt.AlignHCenter
@@ -785,12 +793,17 @@ ApplicationWindow {
                     }
                 }
 
+                Item {
+                    id: shapePanelSlot
+                    visible: secondaryPanel === "shape"
+                    Layout.preferredWidth: visible ? 244 : 0
+                    Layout.fillHeight: true
                 Rectangle {
                     id: secondaryPanelView
                     objectName: "secondaryPanelView"
                     visible: secondaryPanel === "ai" || secondaryPanel === "shape"
-                    Layout.preferredWidth: visible ? 244 : 0
-                    Layout.fillHeight: true
+                    parent: secondaryPanel === "ai" ? assistantHost : shapePanelSlot
+                    anchors.fill: parent
                     color: Theme.surface
                     border.color: Theme.border
                     clip: true
@@ -801,7 +814,7 @@ ApplicationWindow {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 57
+                            Layout.preferredHeight: secondaryPanel === "ai" ? 52 : 57
                             Layout.leftMargin: 14
                             Layout.rightMargin: 8
                             Text { text: secondaryPanel === "shape" ? "图形" : "AI 助手"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold }
@@ -909,27 +922,27 @@ ApplicationWindow {
                                     }
                                 }
 
-                                Rectangle {
-                                    width: parent.width
-                                    implicitHeight: workspaceControls.implicitHeight + 20
-                                    radius: 10
-                                    color: Theme.surfaceRaised
-                                    border.color: Theme.border
-                                    ColumnLayout {
-                                        id: workspaceControls
-                                        anchors.left: parent.left
-                                        anchors.right: parent.right
-                                        anchors.top: parent.top
-                                        anchors.margins: 10
+                                Repeater {
+                                    model: app.agent.toolSteps
+                                    delegate: RowLayout {
+                                        required property var modelData
+                                        width: parent.width
                                         spacing: 7
-                                        Text { text: "AI 工作区 · " + app.project.workspaceState; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
-                                        RowLayout {
+                                        StudioIcon { name: modelData.state === "done" ? "check" : modelData.state === "running" ? "loader-circle" : "info"; width: 14; height: 14; color: modelData.state === "error" ? Theme.danger : Theme.textMuted }
+                                        Text {
                                             Layout.fillWidth: true
-                                            ActionButton { text: "签出"; compact: true; enabled: app.project.revision > 0; onClicked: app.project.checkoutWorkspace() }
-                                            ActionButton { text: "检查"; compact: true; enabled: app.project.revision > 0; onClicked: app.project.checkWorkspace() }
-                                            ActionButton { text: "刷新"; compact: true; enabled: app.project.workspaceState === "changed"; onClicked: app.project.refreshWorkspace() }
+                                            text: window.agentToolLabel(modelData.tool) + " · " + (modelData.state === "running" ? "处理中" : modelData.state === "done" ? "已完成" : modelData.state === "cancelled" ? "已停止" : modelData.message || "未完成")
+                                            wrapMode: Text.WordWrap; color: modelData.state === "error" ? Theme.danger : Theme.textMuted
+                                            font.family: Theme.fontFamily; font.pixelSize: 11; lineHeight: 1.5
                                         }
                                     }
+                                }
+                                ActionButton {
+                                    objectName: "agentRetry"
+                                    visible: app.agent.state === "error" && app.agent.lastPrompt.length > 0
+                                    text: "按当前版本重试"; compact: true
+                                    enabled: window.editingEnabled
+                                    onClicked: { agentPrompt.text = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
                                 }
                             }
                         }
@@ -938,8 +951,38 @@ ApplicationWindow {
                         ColumnLayout {
                             visible: secondaryPanel === "ai"
                             Layout.fillWidth: true
-                            Layout.margins: 12
+                            Layout.margins: 16
                             spacing: 8
+                            Rectangle {
+                                objectName: "agentScope"
+                                Layout.fillWidth: true
+                                implicitHeight: 34
+                                radius: 6; color: Theme.accentSoft
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 9; anchors.rightMargin: 7
+                                    Text { Layout.fillWidth: true; text: "修改范围 · " + window.agentSelectionName; elide: Text.ElideRight; color: Theme.accent; font.family: Theme.fontFamily; font.pixelSize: 11; font.weight: Font.Medium }
+                                    ActionButton { visible: app.scene3d.selectedNodeId.length > 0 || app.selectedObjectId.length > 0; text: "清除选择"; iconName: "x"; iconOnly: true; flat: true; implicitWidth: 24; implicitHeight: 24; onClicked: { app.scene3d.selectNode(""); app.selectSceneObject("") } }
+                                }
+                            }
+                            Text { text: "发送时固定选区 · r" + app.project.revision; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                            Item {
+                                Layout.fillWidth: true
+                                implicitHeight: agentPresets.implicitHeight
+                                Flow {
+                                    id: agentPresets; width: parent.width; spacing: 4
+                                    Repeater {
+                                        model: [{label: "生成桌子", prompt: "生成一张 1200 × 700 × 740 mm 的桌子"},
+                                            {label: "整桌加长", prompt: "把整桌加长到 1400 mm"},
+                                            {label: "板面文字", prompt: "在选中的板面加文字‘MAKE ROOM’"},
+                                            {label: "板式盒", prompt: "生成一个 180 × 180 × 90 mm 的板式盒"}]
+                                        ActionButton {
+                                            required property var modelData
+                                            text: modelData.label; compact: true; implicitHeight: 28
+                                            onClicked: { agentPrompt.text = modelData.prompt; agentPrompt.forceActiveFocus() }
+                                        }
+                                    }
+                                }
+                            }
                             ActionButton {
                                 visible: !app.agentSettings.configured
                                 text: app.agentSettings.connectionConfigured ? "选择 AI 模型" : "先设置 AI 模型"; iconName: "settings-2"; flat: true
@@ -998,7 +1041,8 @@ ApplicationWindow {
                                 color: Theme.text
                                 placeholderTextColor: Theme.textMuted
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 11
+                                font.pixelSize: 12
+                                padding: 10
                                 Keys.priority: Keys.BeforeItem
                                 Keys.onPressed: function(event) {
                                     if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter) return
@@ -1010,6 +1054,12 @@ ApplicationWindow {
                                 }
                                 background: Rectangle { radius: 10; color: Theme.background; border.color: agentPrompt.activeFocus ? Theme.accent : Theme.border }
                             }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: text.length > 0
+                                text: app.agentSettings.modelsStatus
+                                wrapMode: Text.WordWrap; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11
+                            }
                             RowLayout {
                                 Layout.fillWidth: true
                                 ActionButton {
@@ -1019,7 +1069,33 @@ ApplicationWindow {
                                     hoverTip: "添加图片，填写要求后发送"
                                     onClicked: agentImageDialog.begin()
                                 }
-                                Item { Layout.fillWidth: true }
+                                StudioComboBox {
+                                    id: chatModel
+                                    objectName: "agentChatModel"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 50
+                                    implicitHeight: 30
+                                    font.pixelSize: 11
+                                    model: {
+                                        const available = app.agentSettings.models.slice()
+                                        const selected = app.agentSettings.model
+                                        if (selected && available.indexOf(selected) < 0) available.unshift(selected)
+                                        return available
+                                    }
+                                    currentIndex: model.indexOf(app.agentSettings.model)
+                                    displayText: currentIndex < 0 ? "选择模型" : currentText
+                                    Accessible.name: "当前 AI 模型"
+                                    onActivated: {
+                                        if (!app.agentSettings.selectModel(currentText)) app.showToast(app.agentSettings.status)
+                                        currentIndex = Qt.binding(function() { return chatModel.model.indexOf(app.agentSettings.model) })
+                                    }
+                                }
+                                ActionButton {
+                                    objectName: "agentChatRefreshModels"
+                                    text: "刷新模型"; iconName: "refresh-cw"; iconOnly: true; flat: true; implicitWidth: 28; implicitHeight: 28
+                                    enabled: app.agentSettings.connectionConfigured && !app.agentSettings.modelsLoading
+                                    onClicked: app.agentSettings.fetchModels(app.agentSettings.baseUrl, app.agentSettings.apiKey)
+                                }
                                 ActionButton {
                                     objectName: "agentSend"
                                     text: app.agent.state === "running" ? "停止" : "发送"
@@ -1033,6 +1109,8 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+
                 }
 
                 Rectangle {
@@ -1443,6 +1521,13 @@ ApplicationWindow {
                             onExportPlanRequested: engravePlanDialog.open()
                         }
                     }
+                }
+                Item {
+                    id: assistantHost
+                    objectName: "assistantHost"
+                    visible: secondaryPanel === "ai"
+                    Layout.preferredWidth: visible ? 320 : 0
+                    Layout.fillHeight: true
                 }
             }
 

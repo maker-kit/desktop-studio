@@ -13,6 +13,8 @@ set_tests_properties(cavo-ink-tests PROPERTIES ENVIRONMENT
 qt_add_executable(cavo-unit-tests
     unit/session_tests.cpp
     ../app/shell/app_controller.cpp
+    ../app/shell/app_controller_agent.cpp
+    ../app/shell/app_controller_agent_domain.cpp
     ../app/shell/app_controller_examples.cpp
     ../app/shell/app_controller_projects.cpp
     ../app/shell/project_context.cpp
@@ -24,6 +26,8 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_tool_manifest.cpp
+    ../app/agent/agent_tool_manifest.h
     ../app/agent/agent_settings.cpp
     ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_settings.h
@@ -133,6 +137,18 @@ add_test(NAME cavo-community-import-tests COMMAND cavo-community-import-tests)
 set_tests_properties(cavo-community-import-tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
 
+qt_add_executable(cavo-agent-project-tests unit/agent_project_tests.cpp ${cavo_tabs_sources})
+target_include_directories(cavo-agent-project-tests PRIVATE
+    ${CMAKE_SOURCE_DIR} ${CAVO_IOT_SDK_ROOT}/app-ffi/include
+    ${CAVO_MAKO_CORE_ROOT}/include ${CAVO_MAKER_SDK_ROOT}/include)
+target_compile_definitions(cavo-agent-project-tests PRIVATE ${cavo_tabs_definitions}
+    CAVO_REAL_MAKO_LIBRARY="${CAVO_MAKO_CORE_LIBRARY}")
+target_link_libraries(cavo-agent-project-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Quick Qt6::Test Qt6::Sql)
+cavo_add_runtime_configuration(cavo-agent-project-tests)
+add_test(NAME cavo-agent-project-tests COMMAND cavo-agent-project-tests)
+set_tests_properties(cavo-agent-project-tests PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
+
 qt_add_executable(cavo-scene3d-tests
     unit/scene3d_tests.cpp
     ../app/scene3d/scene_camera.cpp
@@ -211,6 +227,7 @@ qt_add_executable(cavo-agent-settings-tests
     ../app/agent/agent_settings.cpp
     ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_tool_manifest.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp
 )
@@ -229,6 +246,7 @@ qt_add_executable(cavo-agent-image-tests
     ../app/agent/agent_settings.cpp
     ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_session.cpp
+    ../app/agent/agent_tool_manifest.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp
 )

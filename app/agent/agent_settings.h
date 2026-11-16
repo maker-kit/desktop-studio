@@ -52,6 +52,9 @@ public:
     Q_INVOKABLE bool reload();
     Q_INVOKABLE void fetchModels(const QString &baseUrl, const QString &apiKey);
     Q_INVOKABLE void invalidateModels();
+    Q_INVOKABLE void cancelModelDiscovery();
+    Q_INVOKABLE void startModelDiscovery();
+    Q_INVOKABLE bool selectModel(const QString &model);
     Q_INVOKABLE QVariantMap validate(const QString &baseUrl, const QString &model, const QString &apiKey) const;
     Q_INVOKABLE bool save(const QString &baseUrl, const QString &model,
                           const QString &apiKey, bool imageSupport);
@@ -71,6 +74,7 @@ private:
     QStringList m_models;
     QString m_modelsStatus;
     bool m_modelsLoading = false;
+    bool m_startupDiscoveryStarted = false;
 };
 }
 

@@ -10,6 +10,41 @@
 #include <QUrl>
 
 namespace cavo::agent {
+namespace {
+QByteArray connectionId(const QString &baseUrl, const QString &apiKey)
+{
+    QUrl url(baseUrl.trimmed());
+    auto path = url.path();
+    while (path.endsWith('/')) path.chop(1);
+    if (path.endsWith(QStringLiteral("/chat/completions"))) path.chop(17);
+    url.setPath(path + QStringLiteral("/models"));
+    return QCryptographicHash::hash(url.toEncoded() + '\0' + apiKey.toUtf8(), QCryptographicHash::Sha256);
+}
+}
+
+void AgentSettings::startModelDiscovery()
+{
+    if (m_startupDiscoveryStarted) return;
+    m_startupDiscoveryStarted = true;
+    if (!connectionConfigured()) return;
+    QTimer::singleShot(0, this, [this] {
+        if (connectionConfigured()) fetchModels(baseUrl(), apiKey());
+    });
+}
+
+void AgentSettings::cancelModelDiscovery()
+{
+    if (m_modelsConnection != connectionId(baseUrl(), apiKey())) {
+        invalidateModels();
+        return;
+    }
+    ++m_modelsGeneration;
+    if (m_modelsReply) m_modelsReply->abort();
+    m_modelsReply = nullptr;
+    m_modelsLoading = false;
+    if (m_modelsStatus == QStringLiteral("正在读取可用模型…")) m_modelsStatus.clear();
+    emit modelsChanged();
+}
 
 void AgentSettings::invalidateModels()
 {
@@ -36,8 +71,7 @@ void AgentSettings::fetchModels(const QString &baseUrl, const QString &apiKey)
     while (path.endsWith('/')) path.chop(1);
     if (path.endsWith(QStringLiteral("/chat/completions"))) path.chop(17);
     url.setPath(path + QStringLiteral("/models"));
-    const auto connection = QCryptographicHash::hash(url.toEncoded() + '\0' + apiKey.toUtf8(),
-                                                    QCryptographicHash::Sha256);
+    const auto connection = connectionId(baseUrl, apiKey);
     if (connection != m_modelsConnection) {
         invalidateModels();
         m_modelsConnection = connection;

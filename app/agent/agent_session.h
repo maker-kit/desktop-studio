@@ -7,6 +7,7 @@
 #include <QVariantList>
 #include <QUrl>
 #include <memory>
+#include <functional>
 #include "app/agent/agent_settings.h"
 
 class QTemporaryDir;
@@ -25,6 +26,8 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QVariantMap imageAttachment READ imageAttachment NOTIFY attachmentChanged)
     Q_PROPERTY(quint64 inputRevision READ inputRevision NOTIFY attachmentChanged)
     Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
+    Q_PROPERTY(QVariantList toolSteps READ toolSteps NOTIFY toolStepsChanged)
+    Q_PROPERTY(QString lastPrompt READ lastPrompt NOTIFY toolStepsChanged)
 
 public:
     explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {}, AgentSettings *settings = nullptr);
@@ -42,11 +45,14 @@ public:
     Q_INVOKABLE void clearImage();
     Q_INVOKABLE void invalidateImagePicker();
     QString draft() const { return m_draft; }
+    QVariantList toolSteps() const { return m_toolSteps; }
+    QString lastPrompt() const { return m_lastPrompt; }
     void setDraft(const QString &text);
     Q_INVOKABLE bool submit(const QString &text);
     Q_INVOKABLE void cancel();
     void completeHostTool(const QString &requestId, const QJsonObject &result);
     void setUnavailable(QString reason);
+    void setContextProvider(std::function<QJsonObject()> provider) { m_contextProvider = std::move(provider); }
 
 signals:
     void stateChanged();
@@ -54,31 +60,38 @@ signals:
     void messagesChanged();
     void attachmentChanged();
     void draftChanged();
+    void toolStepsChanged();
     void submissionStarted(const QString &text);
     void submissionRejected(const QString &code, const QString &message);
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
+    void hostToolCancelled(const QString &requestId);
 
     void submitRequested(const QString &text, const QByteArray &image, const QString &mime,
-                          const cavo::agent::AgentConfiguration &configuration);
+                          const cavo::agent::AgentConfiguration &configuration, const QJsonObject &context);
     void cancelRequested();
     void closeRequested();
     void toolCompletionRequested(const QString &requestId, const QJsonObject &result);
 
 private:
+    void finishToolSteps(const QString &state, const QString &message, const QString &requestId = {});
     QString m_state = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("mako-core 运行库尚未连接");
     QVariantList m_messages;
     QThread m_workerThread;
     MakoWorker *m_worker = nullptr;
     AgentSettings *m_settings;
+    std::function<QJsonObject()> m_contextProvider;
     bool m_configured = false;
     bool m_inFlight = false;
+    bool m_cancelPending = false;
     QVariantMap m_imageAttachment;
     QByteArray m_imageBytes;
     quint64 m_inputRevision = 0;
     quint64 m_submittedRevision = 0;
     QString m_submittedText;
     QString m_draft;
+    QString m_lastPrompt;
+    QVariantList m_toolSteps;
     QVariantMap m_submittedImage;
     std::unique_ptr<QTemporaryDir> m_imageDirectory;
 };

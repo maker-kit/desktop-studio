@@ -84,6 +84,7 @@ public:
     Q_INVOKABLE void dismissToast();
     Q_INVOKABLE void generateCam();
     Q_INVOKABLE bool generateFurniturePreview(qreal toolDiameter, qreal stepDown);
+    Q_INVOKABLE bool generatePanelPreview();
     Q_INVOKABLE void cancelFurniturePreview();
     Q_INVOKABLE bool exportFurniturePlan(const QString &destination, const QString &sourceRoot,
                                          qulonglong revision, const QString &planHash);
@@ -186,6 +187,8 @@ private:
     void verifyPublishedWork();
     void clearWorkflowFiles();
     void executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
+    QJsonObject agentContext(ProjectContext *source) const;
+    bool executeDomainTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     [[nodiscard]] QJsonObject selectedSceneObject() const;
     [[nodiscard]] QJsonObject sceneObject(const QString &id) const;
     bool replaceSelectedTransform(qreal scale, qreal degrees);
