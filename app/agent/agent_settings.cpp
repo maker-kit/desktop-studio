@@ -49,7 +49,12 @@ bool validKey(const QByteArray &key)
 
 bool AgentConfiguration::complete() const
 {
-    return validEndpoint(baseUrl) && validModel(model) && validKey(apiKey);
+    return connectionComplete() && validModel(model);
+}
+
+bool AgentConfiguration::connectionComplete() const
+{
+    return validEndpoint(baseUrl) && validKey(apiKey) && (model.isEmpty() || validModel(model));
 }
 
 QJsonObject AgentConfiguration::coreOptions() const
@@ -97,19 +102,22 @@ bool AgentSettings::reload()
         object.value(QStringLiteral("api_key")).toString().toUtf8(),
         object.value(QStringLiteral("image_support")).toBool()};
     if (file.error() != QFileDevice::NoError || error.error != QJsonParseError::NoError
-        || object.value(QStringLiteral("schema_version")).toInt() != 1 || !candidate.complete())
+        || object.value(QStringLiteral("schema_version")).toInt() != 1 || !candidate.connectionComplete())
         return report(QStringLiteral("AI 模型设置格式无效，原配置保留"));
+    if (candidate.baseUrl != m_configuration.baseUrl || candidate.apiKey != m_configuration.apiKey)
+        invalidateModels();
     m_configuration = std::move(candidate);
     emit changed();
-    return report(QStringLiteral("已读取此设备保存的 AI 模型设置"), true);
+    return report(configured() ? QStringLiteral("已读取此设备保存的 AI 模型设置")
+                               : QStringLiteral("连接配置已读取，请选择模型后发送对话"), true);
 }
 
 bool AgentSettings::save(const QString &baseUrl, const QString &model,
                          const QString &apiKey, bool imageSupport)
 {
     AgentConfiguration candidate{baseUrl.trimmed(), model.trimmed(), apiKey.toUtf8(), imageSupport};
-    if (!candidate.complete())
-        return report(QStringLiteral("请填写有效的 Base URL、模型 ID 和 API Key；公网地址须使用 HTTPS"));
+    if (!candidate.connectionComplete())
+        return report(QStringLiteral("请填写有效的 Base URL 和 API Key；公网地址须使用 HTTPS"));
     const QFileInfo info(m_filePath);
     if (info.isSymLink() || QFileInfo(info.absolutePath()).isSymLink()
         || !QDir().mkpath(info.absolutePath(), directoryPermissions)
@@ -124,9 +132,12 @@ bool AgentSettings::save(const QString &baseUrl, const QString &model,
     if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(filePermissions)
         || file.write(bytes) != bytes.size() || !file.commit())
         return report(QStringLiteral("保存失败；原配置和输入保留"));
+    if (candidate.baseUrl != m_configuration.baseUrl || candidate.apiKey != m_configuration.apiKey)
+        invalidateModels();
     m_configuration = std::move(candidate);
     emit changed();
-    return report(QStringLiteral("已保存，下次发送生效；正在运行的回合继续使用原配置"), true);
+    return report(configured() ? QStringLiteral("已保存，下次发送生效；正在运行的回合继续使用原配置")
+                               : QStringLiteral("连接已保存，请读取并选择模型后发送对话"), true);
 }
 
 QVariantMap AgentSettings::validate(const QString &baseUrl, const QString &model, const QString &apiKey) const
@@ -134,7 +145,7 @@ QVariantMap AgentSettings::validate(const QString &baseUrl, const QString &model
     QVariantMap errors;
     if (!validEndpoint(baseUrl.trimmed()))
         errors.insert(QStringLiteral("url"), QStringLiteral("填写 HTTPS 地址；本机或内网调试可用 HTTP，不含账号、查询参数或片段。"));
-    if (!validModel(model.trimmed()))
+    if (!model.trimmed().isEmpty() && !validModel(model.trimmed()))
         errors.insert(QStringLiteral("model"), QStringLiteral("填写有效的模型 ID，最多 256 字符。"));
     if (!validKey(apiKey.toUtf8()))
         errors.insert(QStringLiteral("key"), QStringLiteral("填写有效的 API Key，不含换行。"));

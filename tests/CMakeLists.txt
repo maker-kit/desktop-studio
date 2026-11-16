@@ -25,6 +25,7 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller.h
     ../app/agent/agent_session.cpp
     ../app/agent/agent_settings.cpp
+    ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_settings.h
     ../app/agent/agent_images.cpp
     ../app/agent/agent_session.h
@@ -208,6 +209,7 @@ target_compile_definitions(cavo-mako-old-credential-fixture PRIVATE CAVO_FIXTURE
 qt_add_executable(cavo-agent-settings-tests
     unit/agent_settings_tests.cpp
     ../app/agent/agent_settings.cpp
+    ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_session.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp
@@ -225,6 +227,7 @@ add_test(NAME cavo-agent-settings-tests COMMAND cavo-agent-settings-tests)
 qt_add_executable(cavo-agent-image-tests
     unit/agent_image_tests.cpp
     ../app/agent/agent_settings.cpp
+    ../app/agent/agent_model_catalog.cpp
     ../app/agent/agent_session.cpp
     ../app/agent/agent_images.cpp
     ../app/agent/mako_worker.cpp
@@ -235,7 +238,7 @@ target_compile_definitions(cavo-agent-image-tests PRIVATE
     CAVO_LEGACY_FIXTURE="$<TARGET_FILE:cavo-mako-legacy-fixture>"
     CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
 )
-target_link_libraries(cavo-agent-image-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+target_link_libraries(cavo-agent-image-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Test)
 add_dependencies(cavo-agent-image-tests cavo-mako-image-fixture cavo-mako-legacy-fixture)
 add_test(NAME cavo-agent-image-tests COMMAND cavo-agent-image-tests)
 set_tests_properties(cavo-agent-image-tests PROPERTIES

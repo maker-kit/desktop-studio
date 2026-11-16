@@ -947,7 +947,7 @@ ApplicationWindow {
                             spacing: 8
                             ActionButton {
                                 visible: !app.agentSettings.configured
-                                text: "先设置 AI 模型"; iconName: "settings-2"; flat: true
+                                text: app.agentSettings.connectionConfigured ? "选择 AI 模型" : "先设置 AI 模型"; iconName: "settings-2"; flat: true
                                 Layout.fillWidth: true
                                 onClicked: { window.settingsOpen = true; agentSettingsDialog.begin() }
                             }
@@ -1564,7 +1564,7 @@ ApplicationWindow {
                         spacing: 12
                         Text { text: "AI 模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13 }
                         Item { Layout.fillWidth: true }
-                        Text { text: app.agentSettings.configured ? "已配置" : "未配置"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12 }
+                        Text { text: app.agentSettings.configured ? "已配置" : app.agentSettings.connectionConfigured ? "待选模型" : "未配置"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 12 }
                         StudioIcon { name: "chevron-right"; width: 16; height: 16; color: Theme.textMuted }
                     }
                     background: Rectangle { radius: 12; color: modelSettingsEntry.hovered ? Theme.surfaceHover : Theme.surfaceRaised }

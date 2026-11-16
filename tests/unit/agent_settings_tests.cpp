@@ -66,6 +66,40 @@ public:
     }
     QString endpoint() const { return QStringLiteral("http://127.0.0.1:%1/v1").arg(serverPort()); }
 };
+
+class ModelGateway : public QTcpServer {
+public:
+    QList<QByteArray> requests;
+    QList<QPointer<QTcpSocket>> pending;
+    bool hold = false;
+    int status = 200;
+    QByteArray body = R"({"data":[{"id":"beta"},{"id":"alpha"},{"id":"beta"}]})";
+    ModelGateway() {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (hasPendingConnections()) {
+                auto *socket = nextPendingConnection();
+                auto bytes = std::make_shared<QByteArray>();
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket, bytes] {
+                    bytes->append(socket->readAll());
+                    if (!bytes->contains("\r\n\r\n") || socket->property("handled").toBool()) return;
+                    socket->setProperty("handled", true);
+                    requests.append(*bytes);
+                    if (hold) pending.append(socket);
+                    else respond(socket);
+                });
+            }
+        });
+    }
+    void respond(QTcpSocket *socket) {
+        if (!socket || socket->state() != QAbstractSocket::ConnectedState) return;
+        socket->write("HTTP/1.1 " + QByteArray::number(status)
+            + " Response\r\nContent-Type: application/json\r\nContent-Length: "
+            + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+        socket->disconnectFromHost();
+    }
+    QString endpoint() const { return QStringLiteral("http://127.0.0.1:%1/v1").arg(serverPort()); }
+};
 }
 
 class AgentSettingsTests : public QObject {
@@ -137,6 +171,99 @@ private slots:
         QCOMPARE(readFile(path), original);
         QCOMPARE(settings.model(), "old-model");
         QVERIFY(!settings.status().contains("fake-new-key"));
+    }
+    void connectionCanPersistBeforeModelSelection() {
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.validate("https://gateway.example/v1", "", "fake-connection-key").isEmpty());
+        QVERIFY(settings.save("https://gateway.example/v1", "", "fake-connection-key", false));
+        QVERIFY(settings.connectionConfigured());
+        QVERIFY(!settings.configured());
+        AgentSettings reopened(settings.filePath());
+        QVERIFY(reopened.connectionConfigured());
+        QVERIFY(!reopened.configured());
+        QCOMPARE(reopened.model(), "");
+        AgentSession session(nullptr, dir.filePath("task"), &reopened);
+        session.setDraft("keep pending selection");
+        QVERIFY(!session.submit(session.draft()));
+        QCOMPARE(session.draft(), "keep pending selection");
+        QCOMPARE(record().value("engineCount").toInt(), 0);
+    }
+    void explicitModelDiscoveryAndSelection() {
+        ModelGateway gateway;
+        QVERIFY2(gateway.listen(QHostAddress::LocalHost), qPrintable(gateway.errorString()));
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save(gateway.endpoint(), "", "fake-catalog-key", false));
+        const auto persisted = readFile(settings.filePath());
+        QTest::qWait(20);
+        QCOMPARE(gateway.requests.size(), 0);
+        settings.fetchModels(gateway.endpoint(), "fake-catalog-key");
+        QVERIFY(settings.modelsLoading());
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(gateway.requests.size(), 1);
+        QVERIFY(gateway.requests.first().startsWith("GET /v1/models "));
+        QVERIFY(gateway.requests.first().toLower().contains("authorization: bearer fake-catalog-key"));
+        QCOMPARE(settings.models(), (QStringList{"alpha", "beta"}));
+        QVERIFY(!settings.imageSupport());
+        QCOMPARE(readFile(settings.filePath()), persisted);
+        QVERIFY(settings.save(gateway.endpoint(), "beta", "fake-catalog-key", false));
+        AgentSettings reopened(settings.filePath());
+        QCOMPARE(reopened.model(), "beta");
+        QVERIFY(reopened.configured());
+        QCOMPARE(gateway.requests.size(), 1);
+    }
+    void staleModelRepliesAndErrorsPreserveConfiguration() {
+        ModelGateway oldGateway, newGateway;
+        QVERIFY(oldGateway.listen(QHostAddress::LocalHost));
+        QVERIFY(newGateway.listen(QHostAddress::LocalHost));
+        oldGateway.hold = true;
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save(oldGateway.endpoint(), "existing", "fake-catalog-key", true));
+        const auto original = readFile(settings.filePath());
+        settings.fetchModels(oldGateway.endpoint(), "fake-old-catalog-key");
+        QTRY_COMPARE(oldGateway.pending.size(), 1);
+        settings.invalidateModels();
+        QVERIFY(!settings.modelsLoading());
+        QVERIFY(settings.models().isEmpty());
+        newGateway.body = R"({"data":[{"id":"fresh"}]})";
+        settings.fetchModels(newGateway.endpoint(), "fake-new-catalog-key");
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models(), (QStringList{"fresh"}));
+        oldGateway.respond(oldGateway.pending.first());
+        QTest::qWait(20);
+        QCOMPARE(settings.models(), (QStringList{"fresh"}));
+        for (const int status : {401, 404, 500}) {
+            newGateway.status = status;
+            newGateway.body = "arbitrary server text fake-new-catalog-key";
+            settings.fetchModels(newGateway.endpoint(), "fake-new-catalog-key");
+            QCOMPARE(settings.models(), (QStringList{"fresh"}));
+            QTRY_VERIFY(!settings.modelsLoading());
+            QCOMPARE(settings.models(), (QStringList{"fresh"}));
+            QVERIFY(!settings.modelsStatus().contains("fake-new-catalog-key"));
+            QVERIFY(!settings.modelsStatus().contains("arbitrary server text"));
+            QCOMPARE(readFile(settings.filePath()), original);
+            QCOMPARE(settings.model(), "existing");
+        }
+        newGateway.status = 200; newGateway.body = "not json fake-new-catalog-key";
+        settings.fetchModels(newGateway.endpoint(), "fake-new-catalog-key");
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models(), (QStringList{"fresh"}));
+        QVERIFY(!settings.modelsStatus().contains("fake-new-catalog-key"));
+        newGateway.body = R"({"data":[]})";
+        settings.fetchModels(newGateway.endpoint(), "fake-new-catalog-key");
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models(), (QStringList{"fresh"}));
+        QVERIFY(settings.modelsStatus().contains(QStringLiteral("未返回")));
+        newGateway.body = R"({"data":[{"id":"replacement"}]})";
+        settings.fetchModels(newGateway.endpoint(), "fake-new-catalog-key");
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models(), (QStringList{"replacement"}));
+        settings.fetchModels(newGateway.endpoint(), "fake-different-catalog-key");
+        QVERIFY(settings.models().isEmpty());
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models(), (QStringList{"replacement"}));
     }
     void malformedReloadRetainsConfiguration() {
         QTemporaryDir dir;

@@ -201,7 +201,8 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     });
     m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
     m_statusLabel = configured() ? QStringLiteral("AI 模型已配置，首次发送时启动")
-                                 : QStringLiteral("请在设置 → AI 模型中填写 Base URL、模型 ID 和 API Key");
+                                 : m_settings->connectionConfigured() ? QStringLiteral("连接已保存，请在设置 → AI 模型中选择模型")
+                                 : QStringLiteral("请在设置 → AI 模型中填写 Base URL 和 API Key");
     m_workerThread.start();
 }
 

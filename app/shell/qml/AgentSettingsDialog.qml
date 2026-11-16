@@ -17,6 +17,7 @@ Dialog {
     padding: 0
     closePolicy: Popup.CloseOnEscape
     standardButtons: Dialog.NoButton
+    onClosed: settings.invalidateModels()
     background: Rectangle { radius: 22; color: Theme.surface; border.color: Theme.border }
     Overlay.modal: Rectangle { color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.36) }
 
@@ -27,6 +28,8 @@ Dialog {
         capability.currentIndex = settings.imageSupport ? 1 : 0
         keyVisible = false
         fieldErrors = ({})
+        settings.invalidateModels()
+        modelSearch.text = ""
         message = settings.status
         open()
     }
@@ -85,7 +88,7 @@ Dialog {
             implicitHeight: 32
             radius: 10
             color: Theme.accentSoft
-            Text { id: configuredLabel; anchors.centerIn: parent; text: root.settings.configured ? "已配置" : "未配置"; color: Theme.accent; font.family: Theme.fontFamily; font.pixelSize: 12 }
+            Text { id: configuredLabel; anchors.centerIn: parent; text: root.settings.configured ? "已配置" : root.settings.connectionConfigured ? "待选模型" : "未配置"; color: Theme.accent; font.family: Theme.fontFamily; font.pixelSize: 12 }
         }
         DialogAction { text: "返回设置"; iconName: "x"; iconOnly: true; implicitWidth: 44; implicitHeight: 44; iconSize: 22; Layout.rightMargin: 28; onClicked: root.close() }
     }
@@ -101,27 +104,12 @@ Dialog {
                 Layout.rightMargin: 28
                 spacing: 8
                 FieldLabel { text: "Base URL" }
-                ModelField { id: baseUrl; objectName: "agentBaseUrl"; Layout.fillWidth: true; placeholderText: "https://gateway.example/v1"; Accessible.name: "Base URL" }
-                FieldError { objectName: "agentBaseUrlError"; text: root.fieldErrors.url || "" }
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 28
-                Layout.rightMargin: 28
-                spacing: 8
-                FieldLabel { text: "模型 ID" }
                 ModelField {
-                    id: modelId
-                    objectName: "agentModelId"
-                    Layout.fillWidth: true
-                    placeholderText: "输入网关提供的模型 ID"
-                    Accessible.name: "模型 ID"
-                    onTextEdited: {
-                        capability.currentIndex = 0
-                        root.message = "模型已更换，请按模型文档重新确认图像输入能力"
-                    }
+                    id: baseUrl; objectName: "agentBaseUrl"; Layout.fillWidth: true
+                    placeholderText: "https://gateway.example/v1"; Accessible.name: "Base URL"
+                    onTextEdited: { root.settings.invalidateModels(); modelId.text = ""; capability.currentIndex = 0 }
                 }
-                FieldError { text: root.fieldErrors.model || "" }
+                FieldError { objectName: "agentBaseUrlError"; text: root.fieldErrors.url || "" }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -141,6 +129,7 @@ Dialog {
                         placeholderText: "输入 API Key"
                         Accessible.name: "API Key"
                         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
+                        onTextEdited: { root.settings.invalidateModels(); modelId.text = ""; capability.currentIndex = 0 }
                     }
                     ActionButton {
                         objectName: "agentKeyVisibility"
@@ -154,6 +143,56 @@ Dialog {
                     }
                 }
                 FieldError { text: root.fieldErrors.key || "" }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 28
+                Layout.rightMargin: 28
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    FieldLabel { text: "模型" }
+                    Item { Layout.fillWidth: true }
+                    ActionButton {
+                        objectName: "agentFetchModels"
+                        text: root.settings.modelsLoading ? "读取中…" : root.settings.models.length ? "刷新模型" : "读取可用模型"
+                        compact: true; flat: true
+                        enabled: !root.settings.modelsLoading
+                        onClicked: root.settings.fetchModels(baseUrl.text, apiKey.text)
+                    }
+                }
+                ModelField {
+                    id: modelSearch; objectName: "agentModelSearch"
+                    visible: root.settings.models.length > 0
+                    Layout.fillWidth: true
+                    placeholderText: "搜索可用模型"
+                    Accessible.name: "搜索模型"
+                }
+                StudioComboBox {
+                    id: modelChoices; objectName: "agentModelChoices"
+                    visible: root.settings.models.length > 0
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    model: root.settings.models.filter(function(id) { return id.toLowerCase().indexOf(modelSearch.text.toLowerCase()) >= 0 })
+                    displayText: currentIndex >= 0 ? currentText : "选择模型"
+                    currentIndex: -1
+                    onActivated: { modelId.text = currentText; capability.currentIndex = 0 }
+                    popup.height: Math.min(240, popup.implicitHeight)
+                    Accessible.name: "可用模型"
+                }
+                Hint { Layout.fillWidth: true; visible: text.length > 0; text: root.settings.modelsStatus }
+                ModelField {
+                    id: modelId
+                    objectName: "agentModelId"
+                    Layout.fillWidth: true
+                    placeholderText: "也可手填模型 ID，或稍后选择"
+                    Accessible.name: "模型 ID"
+                    onTextEdited: {
+                        capability.currentIndex = 0
+                        root.message = "模型已更换，请按模型文档重新确认图像输入能力"
+                    }
+                }
+                FieldError { text: root.fieldErrors.model || "" }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -194,7 +233,7 @@ Dialog {
                 Layout.leftMargin: 28
                 Layout.rightMargin: 28
                 Layout.bottomMargin: 24
-                text: "保存不发送模型请求。下次发送使用新配置，已有对话保留；正在运行的回合继续使用原配置。"
+                text: "可先保存 Base URL 和 Key，选择模型后再发送对话。读取模型只在点击时请求网关；保存不发送请求。下次发送使用新配置，已有对话保留；正在运行的回合继续使用原配置。"
             }
         }
     }
