@@ -260,8 +260,9 @@ bool MakoWorker::createCandidate(const AgentConfiguration &configuration, const 
     config.insert(QStringLiteral("taskdir"), directory);
     config.insert(QStringLiteral("builtin_tools"), false);
     config.insert(QStringLiteral("system_prompt"), QStringLiteral(
-        "Maker CAD/CAM assistant. Use host tools and exact IDs/revisions; read scene for unprovided data. "
-        "Never widen selected-part edits to whole-project generation. Report actual results/unsupported operations. "
+        "Maker CAD/CAM. Use host tools/current IDs/revisions; read scene for missing data. "
+        "Never widen selected scope. Report actual/unsupported results. "
+        "New designs: proposals; edits: explicit current-project changes. "
         "Virtual CAM is not physical validation; device start is a user action."));
     config.insert(QStringLiteral("approval_mode"), QStringLiteral("full-access"));
     const auto configBytes = QJsonDocument(config).toJson(QJsonDocument::Compact);

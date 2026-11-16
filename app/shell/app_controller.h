@@ -16,6 +16,7 @@
 #include <QtQml/qqmlregistration.h>
 
 namespace cavo::shell {
+class FurnitureProposal;
 
 class AppController : public QObject {
     Q_OBJECT
@@ -31,6 +32,7 @@ class AppController : public QObject {
     Q_PROPERTY(cavo::agent::AgentSession *agent READ agent NOTIFY activeContextChanged)
     Q_PROPERTY(cavo::agent::AgentSettings *agentSettings READ agentSettings CONSTANT)
     Q_PROPERTY(QVariantList projectTabs READ projectTabs NOTIFY projectTabsChanged)
+    Q_PROPERTY(QVariantList furnitureProposals READ furnitureProposals NOTIFY furnitureProposalsChanged)
     Q_PROPERTY(bool projectOpening READ projectOpening NOTIFY projectTabsChanged)
     Q_PROPERTY(QString activeContextId READ activeContextId NOTIFY activeContextChanged)
     Q_PROPERTY(quint64 activationGeneration READ activationGeneration NOTIFY activeContextChanged)
@@ -73,6 +75,9 @@ public:
     Q_INVOKABLE QString localPath(const QUrl &url) const;
 
     QVariantList projectTabs() const;
+    QVariantList furnitureProposals() const;
+    Q_INVOKABLE bool openFurnitureProposal(const QString &id, const QString &parentDirectory = {});
+    Q_INVOKABLE void discardFurnitureProposal(const QString &id);
     bool projectOpening() const { return !m_opening.isNull(); }
     QString activeContextId() const { return projectContext().id; }
     quint64 activationGeneration() const { return m_activationGeneration; }
@@ -131,6 +136,7 @@ signals:
     void activeContextChanging();
     void activeContextChanged();
     void projectTabsChanged();
+    void furnitureProposalsChanged();
     void closeRequestChanged();
     void projectCloseRequested();
     void projectCloseCompleted();
@@ -193,6 +199,8 @@ private:
     void executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     QJsonObject agentContext(ProjectContext *source) const;
     bool executeDomainTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
+    void startFurnitureProposal(ProjectContext *source, const QString &requestId, const QJsonObject &arguments);
+    FurnitureProposal *findFurnitureProposal(const QString &id) const;
     [[nodiscard]] QJsonObject selectedSceneObject() const;
     [[nodiscard]] QJsonObject sceneObject(const QString &id) const;
     bool replaceSelectedTransform(qreal scale, qreal degrees);
@@ -219,6 +227,8 @@ private:
     QPointer<ProjectContext> m_opening;
     QPointer<ProjectContext> m_workflowOwner;
     QList<ProjectContext *> m_contexts;
+    QList<FurnitureProposal *> m_furnitureProposals;
+    QString m_openingProposalId;
     QString m_sdkLibraryPath;
     quint64 m_activationGeneration = 0;
     bool m_activationCancelled = false;

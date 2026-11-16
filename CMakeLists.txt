@@ -78,6 +78,9 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller.cpp
     app/shell/app_controller_agent.cpp
     app/shell/app_controller_agent_domain.cpp
+    app/shell/app_controller_proposals.cpp
+    app/shell/furniture_proposal.cpp
+    app/shell/furniture_proposal.h
     app/shell/app_controller_examples.cpp
     app/shell/app_controller_projects.cpp
     app/shell/project_context.cpp
@@ -169,6 +172,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/ProjectTabs.qml
         app/shell/qml/AgentSettingsDialog.qml
         app/shell/qml/ChatMessage.qml
+        app/shell/qml/FurnitureProposalCard.qml
         app/shell/qml/AssistantDivider.qml
         app/shell/qml/HomePage.qml
         app/shell/qml/RecentProjectCard.qml

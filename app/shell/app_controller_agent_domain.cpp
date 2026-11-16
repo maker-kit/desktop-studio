@@ -126,7 +126,8 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         complete(source, id, agentContext(source).value("cam").toObject());
         return true;
     }
-    if (source->process.state() == "ready" && !(history && args.value("action") == "save"))
+    const bool proposal = generate && args.value("action").toString("proposal") == "proposal";
+    if (source->process.state() == "ready" && !proposal && !(history && args.value("action") == "save"))
         return fail("process_read_only", QStringLiteral("请先返回参数编辑态再修改工程"));
     const auto result = [this, source] {
         const auto context = agentContext(source);
@@ -143,6 +144,8 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             return fail("unsupported_scope", QStringLiteral("SDK 仅支持整工程板件重生成，不支持只改选中板件的几何"));
         if (args.contains("params") == args.contains("design"))
             return fail("invalid_argument", QStringLiteral("params 与 design 必须且只能提供一个"));
+        if (proposal) { startFurnitureProposal(source, id, args); return true; }
+        if (args.value("action") != "edit") return fail("invalid_argument", QStringLiteral("未知板件生成操作"));
         runProjectTool(source, id, [source, args] {
             return args.contains("design")
                 ? source->project.generateFurnitureDesign(source->project.revision(), args.value("design").toObject())

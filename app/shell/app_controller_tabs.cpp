@@ -60,6 +60,7 @@ bool AppController::activateContext(ProjectContext *ctx)
     m_current = ctx;
     ++m_activationGeneration;
     emit activeContextChanged();
+    emit furnitureProposalsChanged();
     emit selectedObjectChanged();
     emit projectTabsChanged();
     emit projectViewRequested();

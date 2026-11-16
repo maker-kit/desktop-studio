@@ -1,4 +1,5 @@
 #include "app/shell/app_controller.h"
+#include "app/shell/furniture_proposal.h"
 #include <utility>
 #include <QFileInfo>
 
@@ -78,13 +79,22 @@ bool AppController::executeProjectSwitch()
     if (m_pendingProjectSwitch.isEmpty() || projectContext().project.busy() || workflowBusy() || m_opening) return false;
     const auto kind = std::exchange(m_pendingProjectSwitch, {});
     const auto arguments = std::exchange(m_pendingProjectArguments, {});
+    if (kind == "proposal") {
+        auto *proposal = findFurnitureProposal(arguments.value("proposalId").toString());
+        if (!proposal || !proposal->sourceSettled() || proposal->sourceId != activeContextId() || proposal->state() != "opening") {
+            if (proposal) proposal->openFailed();
+            emit projectSwitchCancelled();
+            return false;
+        }
+        m_openingProposalId = proposal->id;
+    }
     auto *candidate = makeContext();
     m_opening = candidate;
     emit projectTabsChanged();
     bool accepted = true;
     if (kind == QStringLiteral("create"))
         accepted = candidate->project.createNewProject(arguments.value("parent").toString(), arguments.value("name").toString());
-    else if (kind == QStringLiteral("open")) {
+    else if (kind == QStringLiteral("open") || kind == "proposal") {
         candidate->relocatedId = arguments.value("relocatedId").toString();
         accepted = candidate->project.openProject(arguments.value("path").toString());
     } else if (kind == QStringLiteral("import")) importProjectArchiveNow(arguments.value("url").toUrl());

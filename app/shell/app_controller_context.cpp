@@ -1,4 +1,5 @@
 #include "app/shell/app_controller.h"
+#include "app/shell/furniture_proposal.h"
 #include <QFileInfo>
 #include <QTimer>
 #include <utility>
@@ -104,6 +105,14 @@ void AppController::bindContext(ProjectContext *ctx)
 
 void AppController::contextOpened(ProjectContext *ctx)
 {
+    if (ctx == m_opening && !m_openingProposalId.isEmpty()) {
+        auto *proposal = findFurnitureProposal(m_openingProposalId);
+        if (!proposal || !proposal->sourceSettled() || proposal->state() != "opening") {
+            discardOpening(ctx); return;
+        }
+        proposal->markOpened(ctx->id);
+        m_openingProposalId.clear();
+    }
     if (ctx == m_workflowOwner && m_workflow == Workflow::CommunityModelCreating) {
         m_communityModelCreated = true;
         return;
@@ -123,6 +132,7 @@ void AppController::contextOpened(ProjectContext *ctx)
 void AppController::discardOpening(ProjectContext *ctx)
 {
     if (!ctx || m_opening != ctx) return;
+    if (auto *proposal = findFurnitureProposal(std::exchange(m_openingProposalId, {}))) proposal->openFailed();
     m_opening.clear();
     if (ctx != m_current) { m_contexts.removeAll(ctx); ctx->deleteLater(); }
     emit projectTabsChanged();

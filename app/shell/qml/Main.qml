@@ -901,6 +901,15 @@ ApplicationWindow {
                                     retryEnabled: window.editingEnabled
                                     onRetryRequested: { app.agent.draft = app.agent.lastPrompt; window.submitAgent(agentPrompt) }
                                 }
+                                Repeater {
+                                    model: app.furnitureProposals
+                                    delegate: FurnitureProposalCard {
+                                        required property var modelData
+                                        width: parent.width
+                                        controller: app
+                                        proposal: modelData
+                                    }
+                                }
                             }
                         }
 

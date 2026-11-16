@@ -15,6 +15,9 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller.cpp
     ../app/shell/app_controller_agent.cpp
     ../app/shell/app_controller_agent_domain.cpp
+    ../app/shell/app_controller_proposals.cpp
+    ../app/shell/furniture_proposal.cpp
+    ../app/shell/furniture_proposal.h
     ../app/shell/app_controller_examples.cpp
     ../app/shell/app_controller_projects.cpp
     ../app/shell/project_context.cpp
