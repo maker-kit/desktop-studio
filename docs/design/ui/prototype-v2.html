@@ -659,6 +659,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design #cv-ai-messages{display:flex;flex-direction:column;gap:8px;padding:6px 0 4px;user-select:text;-webkit-user-select:text}
     #cavo-design .cv-chat-turn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;width:94%;flex-shrink:0}
     #cavo-design .cv-chat-turn[data-chat-role=user]{align-items:flex-end;align-self:flex-end;width:auto;max-width:88%}
+    #cavo-design .cv-chat-content{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:fit-content;max-width:100%;min-width:0}
     #cavo-design .cv-chat-role{padding:0 3px;font-size:10px;line-height:1.4;color:var(--cv-muted)}
     #cavo-design .cv-chat-footer{display:flex;align-items:center;gap:6px;width:100%;min-height:24px;user-select:none;-webkit-user-select:none}
     #cavo-design .cv-chat-actions{display:flex;justify-content:flex-end;align-items:center;gap:0;margin-left:auto;white-space:normal;user-select:none;-webkit-user-select:none}
@@ -666,12 +667,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-chat-actions button{display:grid;place-items:center;width:24px;min-width:24px;height:24px;min-height:24px;padding:5px;border:0;border-radius:5px;color:var(--cv-muted);background:transparent}
     #cavo-design .cv-chat-actions button:hover{background:var(--cv-panel);color:var(--cv-ink)}
     #cavo-design .cv-chat-actions svg{width:14px;height:14px}
-    #cavo-design .cv-chat-pending{display:inline-flex;align-items:center;min-width:0;height:24px;color:var(--cv-muted)}
+    #cavo-design .cv-chat-pending{display:inline-flex;align-items:center;align-self:center;min-width:0;height:10px;color:var(--cv-muted)}
     #cavo-design .cv-thinking-dots{display:inline-flex;gap:4px;align-items:center}
     #cavo-design .cv-thinking-dots span{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:0;animation:cv-thinking-dot 1500ms ease-in-out infinite}
-    #cavo-design .cv-thinking-dots span:nth-child(2){animation-delay:220ms}
-    #cavo-design .cv-thinking-dots span:nth-child(3){animation-delay:440ms}
-    @keyframes cv-thinking-dot{0%,65%,100%{opacity:0}30%{opacity:1}}
+    #cavo-design .cv-thinking-dots span:nth-child(2){animation-delay:225ms}
+    #cavo-design .cv-thinking-dots span:nth-child(3){animation-delay:450ms}
+    @keyframes cv-thinking-dot{0%,65%,100%{opacity:0}15%{opacity:.5}30%{opacity:1}}
     @media(prefers-reduced-motion:reduce){#cavo-design .cv-thinking-dots span{animation:none;opacity:.7}}
     #cavo-design .cv-quote-preview{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:8px 10px;background:var(--cv-soft);border:0;border-radius:10px;font-size:11px;line-height:1.5;flex-shrink:0}
     #cavo-design .cv-quote-preview>div{flex:1;min-width:0;display:grid;gap:3px}
@@ -684,7 +685,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 
     #cavo-design .cv-assistant .cv-chat-bubble{box-sizing:border-box;min-width:0;max-width:100%;margin:0;padding:6px 8px;border:0;border-radius:12px;background:var(--cv-soft);color:var(--cv-ink);font-size:12px;line-height:1.45;overflow-wrap:anywhere;text-align:left}
     #cavo-design .cv-chat-turn[data-chat-role=user] .cv-chat-bubble{background:var(--cv-blue-soft);white-space:pre-wrap;border-top-right-radius:4px}
-    #cavo-design .cv-chat-turn[data-chat-role=agent] .cv-chat-bubble{width:fit-content;border-top-left-radius:4px;white-space:normal}
+    #cavo-design .cv-chat-turn[data-chat-role=agent] .cv-chat-bubble{width:100%;border-top-left-radius:4px;white-space:normal}
     #cavo-design .cv-chat-bubble .cad-message{margin:0;font-size:inherit;line-height:inherit}
     #cavo-design .cv-chat-bubble .cad-message p{margin:4px 0}
     #cavo-design .cv-chat-bubble .cad-message li{padding:2px 0}
@@ -1642,15 +1643,16 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         const actions=document.createElement('div');actions.className='cv-chat-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','消息操作');
         actions.append(chatAction('复制消息','copy',()=>copyChatText(source)),chatAction('引用并回复','reply',()=>{const session=assistantSession(assistantScope());session.quote={role,text:source};syncAssistant();$('#cv-prompt').focus();}));
         if(role==='agent'){const label=document.createElement('span');label.className='cv-chat-role';label.textContent='Cavo';turn.append(label);}
+        const content=document.createElement('div');content.className='cv-chat-content';content.append(bubble);
         const footer=document.createElement('div');footer.className='cv-chat-footer';
         const pending=role==='agent'&&(message.pending||(message.cad?.status==='running'?'tools':null));
         if(pending){
           const status=document.createElement('span');status.className='cv-chat-pending';status.setAttribute('role','status');
           status.setAttribute('aria-label','Agent 正在处理');
           const dots=document.createElement('span');dots.className='cv-thinking-dots';dots.setAttribute('aria-hidden','true');for(let i=0;i<3;i++)dots.append(document.createElement('span'));
-          status.append(dots);footer.append(status);
+          status.append(dots);content.append(status);
         }
-        footer.append(actions);turn.append(bubble,footer);return turn;
+        footer.append(actions);content.append(footer);turn.append(content);return turn;
       }
       function syncAssistant(){
         const scope=assistantScope(),input=$('#cv-prompt'),changed=scope!==activeAiScope;
