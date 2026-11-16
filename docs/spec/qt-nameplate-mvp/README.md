@@ -172,6 +172,10 @@ mako-tools 的注册/结果回传 ABI、effect 分类和子进程环境清理由
 
 正式新 Core 的隐藏实际 Main + release SDK + localhost 假服务回归：真实盒工程执行 check/scene → 两次 Core detail_get → 当前工程 edit → 最终回复，共 4 次模型 HTTP fixture 请求；两页实际 1024/768 bytes 均成功，盒宽真实更新到 320mm，另一个真实工程修订不变，15 个声明（14 宿主 + Core detail_get）保留。19827-byte 实际场景完整保留在 DetailBook，字节长度及 SHA-256 与原 DetailRef 一致，无预算终态错误；24 checks/0 failures/0 QML warnings。新 Core 整轮生命周期、首字前/工具后等待、SSE、HTTP401/fallback、取消及停止按钮/工程隔离回归 36 checks/0 failures/0 QML warnings。未连接真实模型或设备、未重启用户应用；该本地确定性链路不等同所有真实模型任务均已验收。
 
+2026-11-16 显式几何模式导入：本地 GLB/glTF 与社区模型共用 SDK 的 `strict / geometryOnly` 请求；每次默认严格模式，用户明确选择“仅导入几何”后才提交该模式，不在失败后自动重试或在宿主解析/去材质。按 SDK capability 提供选项，首页尚未打开工程时也能取得同一能力；本地对话框冻结工程/root/修订/选区/activation generation，社区选择冻结详情，实际下载仍沿已校验的 artifact 与独立工程副本流程。SDK 的结构化 warnings 原样保留在对应 ProjectSession，编辑面板列出省略的材质/纹理/图片/法线/UV/图元分组和实际外观扩展；下次导入或重开工程清除上次会话提示。原始模型 CAS、节点/实例/层级/变换与原生撤销保存由 SDK 维护，未知或 required 扩展仍拒绝，不新增物理加工许可。
+
+本次正式消费 SDK `862c973a8e31eee4b639cd7203f33ad86246e26e`，checkout `f043da3` 仅文档更新；arm64 release 4,105,632 bytes，SHA-256 `9c74f1b5702c0090fbe4fdc2547862a54d5081c546daff576648f643f0454e21`，runtime manifest 与 bundle 一致。本地真实 SDK 检查覆盖显式模式、严格拒绝/无自动降级、原始字节不变、warning、重复导入、撤销重做/源文件移除/保存重开和 required 扩展拒绝；既有严格导入历史用例也通过。社区 localhost 假服务回归 11 passed/0 failed，覆盖两模式成功、artifact 冻结、摘要/大小/票据/SDK 拒绝、无自动降级、required 扩展失败保留源工程及旧 ZIP。隐藏实际 Main 20 checks/0 failures/0 QML warnings，覆盖首页 capability、默认/显式模式、实际导入/warning、工程切换/详情失效与会话隔离。应用构建成功，无真实 Cloud/模型/设备请求或可见窗口；不把这些检查称为社区所有外部模型或最终视觉均已验收。
+
 ### 3.3 DevicePort
 
 DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面：生命周期、通用 `send(method, params)`、事件接收和关闭。相机、job、jog、device 都是 method + params 数据，不为每个动作增加 SDK 方法。

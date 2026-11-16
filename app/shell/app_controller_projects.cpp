@@ -99,8 +99,10 @@ bool AppController::executeProjectSwitch()
         accepted = candidate->project.openProject(arguments.value("path").toString());
     } else if (kind == QStringLiteral("import")) importProjectArchiveNow(arguments.value("url").toUrl());
     else if (kind == QStringLiteral("example")) openLocalExampleNow(arguments.value("id").toString());
-    else if (kind == QStringLiteral("community"))
+    else if (kind == QStringLiteral("community")) {
+        m_communityModelImportMode = arguments.value("modelImportMode", QStringLiteral("strict")).toString();
         openSelectedCommunityWorkNow(arguments.value("artifact").toMap(), arguments.value("parent").toString());
+    }
     if (!accepted || (!candidate->project.busy() && !workflowBusy())) {
         discardOpening(candidate);
         emit projectSwitchCancelled();
@@ -144,14 +146,20 @@ void AppController::openLocalExample(const QString &workId)
     requestProjectSwitch(QStringLiteral("example"), {{"id", workId}});
 }
 
-void AppController::openSelectedCommunityWork(const QString &parentDirectory)
+void AppController::openSelectedCommunityWork(const QString &parentDirectory, const QString &modelImportMode)
 {
+    if (modelImportMode != "strict" && (modelImportMode != "geometryOnly"
+        || !project()->scene3dCapabilities().value("gltfImportModes").toStringList().contains(modelImportMode))) {
+        showToast(QStringLiteral("当前 SDK 不支持所选模型导入模式"));
+        return;
+    }
     const auto artifact = m_community.workDetailImportArtifact();
     if (artifact.isEmpty()) {
         showToast(QStringLiteral("所选社区作品没有可用的工程归档或模型"));
         return;
     }
-    requestProjectSwitch(QStringLiteral("community"), {{"parent", parentDirectory}, {"artifact", artifact}});
+    requestProjectSwitch(QStringLiteral("community"), {{"parent", parentDirectory}, {"artifact", artifact},
+        {"modelImportMode", modelImportMode}});
 }
 
 } // namespace cavo::shell

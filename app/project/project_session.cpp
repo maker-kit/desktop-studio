@@ -16,6 +16,7 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     : QObject(parent)
 {
     m_sdkAvailable = port && port->available();
+    m_scene3dCapabilities = port ? port->scene3dCapabilities() : QJsonObject{};
     m_providerName = port ? port->providerName() : QStringLiteral("maker-sdk 未配置");
     m_statusMessage = m_sdkAvailable ? QStringLiteral("maker-sdk 已连接") : m_providerName;
     m_worker = new MakerSdkWorker(std::move(port));
@@ -143,16 +144,23 @@ QVariantMap ProjectSession::sceneCanvas() const
 
 bool ProjectSession::busy() const { return !m_pendingKinds.isEmpty(); }
 
-bool ProjectSession::importGltf(const QString &path)
+bool ProjectSession::importGltf(const QString &path, const QString &mode)
 {
     if (!m_sdkAvailable || !m_revision || busy() || path.isEmpty()) return false;
     if (!m_scene3dCapabilities.value("gltfImport").toBool()) {
         emit commandFailed(QStringLiteral("unsupported"), QStringLiteral("当前 SDK 不支持 GLB/glTF 导入"));
         return false;
     }
+    if (mode != "strict" && (mode != "geometryOnly" || !m_scene3dCapabilities
+            .value("gltfImportModes").toArray().contains(mode))) {
+        emit commandFailed(QStringLiteral("unsupported"), QStringLiteral("当前 SDK 不支持所选模型导入模式"));
+        return false;
+    }
+    m_gltfImportWarnings = {};
+    emit gltfImportWarningsChanged();
     const auto requestId = beginOperation(QStringLiteral("gltf"));
     setStatusMessage(QStringLiteral("正在通过 maker-sdk 导入三维模型"));
-    emit gltfRequested(requestId, m_revision, path);
+    emit gltfRequested(requestId, m_revision, path, mode);
     return true;
 }
 
@@ -711,6 +719,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
     if (operation == QStringLiteral("create") || operation == QStringLiteral("createNew")
         || operation == QStringLiteral("open")) {
         m_furnitureDiagnostics.clear(); emit furnitureDiagnosticsChanged();
+        m_gltfImportWarnings = {}; emit gltfImportWarningsChanged();
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);
@@ -746,6 +755,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);
     } else if (operation == QStringLiteral("apply") || operation == QStringLiteral("gltf") || operation == QStringLiteral("furniture") || operation == "sampleMeshPoints" || operation == "ink") {
+        if (operation == "gltf") {
+            m_gltfImportWarnings = payload.value("warnings").toArray();
+            emit gltfImportWarningsChanged();
+        }
         if (payload.contains("historyRecorded") && !payload.value("historyRecorded").toBool()
             && payload.value("revision").toInteger() == static_cast<qint64>(m_revision)) {
             setStatusMessage(QStringLiteral("当前工程没有新修改"));
@@ -897,6 +910,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         setStatusMessage(QStringLiteral("工程归档已导出并计算摘要"));
     } else if (operation == QStringLiteral("import")) {
         m_furnitureDiagnostics.clear(); emit furnitureDiagnosticsChanged();
+        m_gltfImportWarnings = {}; emit gltfImportWarningsChanged();
         const auto previousTitle = m_title;
         const auto previousRoot = m_projectRoot;
         m_projectRoot = payload.value(QStringLiteral("root")).toString(pending);

@@ -125,7 +125,8 @@ public:
     Q_INVOKABLE void deleteSelectedObject();
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();
-    Q_INVOKABLE void openSelectedCommunityWork(const QString &parentDirectory = QString());
+    Q_INVOKABLE void openSelectedCommunityWork(const QString &parentDirectory = QString(),
+                                              const QString &modelImportMode = QStringLiteral("strict"));
     Q_INVOKABLE void refreshCommunity();
     Q_INVOKABLE void openLocalExample(const QString &workId);
     Q_INVOKABLE QString preparePublishThumbnail();
@@ -254,6 +255,7 @@ private:
     QString m_communityImportRoot;
     QVariantMap m_communityImportArtifact;
     bool m_communityModelCreated = false;
+    QString m_communityModelImportMode = QStringLiteral("strict");
     QString m_localImportRoot;
     QString m_preparedThumbnailPath;
     QString m_publishArchivePath;

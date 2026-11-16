@@ -77,12 +77,15 @@ PortResult MakerSdkAdapter::generateFurnitureRequest(std::uint64_t revision, QJs
     return result;
 }
 
-PortResult MakerSdkAdapter::importGltf(std::uint64_t revision, const QString &path)
+PortResult MakerSdkAdapter::importGltf(std::uint64_t revision, const QString &path, const QString &mode)
 {
     if (!m_project || !m_startImportGltf || !m_capabilities.value("scene3d").toObject().value("gltfImport").toBool())
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持 GLB/glTF 导入"));
     if (m_task)
         return PortResult::failure("busy", QStringLiteral("已有 SDK 后台任务正在运行"));
+    if (mode != "strict" && (mode != "geometryOnly" || !m_capabilities.value("scene3d").toObject()
+            .value("gltfImportModes").toArray().contains(mode)))
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持所选模型导入模式"));
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > 64LL * 1024 * 1024)
         return PortResult::failure("gltf_read", QStringLiteral("模型文件不可读、为空或超过 64 MiB"));
@@ -90,7 +93,7 @@ PortResult MakerSdkAdapter::importGltf(std::uint64_t revision, const QString &pa
     if (data.size() != file.size())
         return PortResult::failure("gltf_read", QStringLiteral("模型文件读取不完整"));
     const auto request = QJsonDocument(QJsonObject{{"schemaVersion", 1},
-        {"expectedRevision", static_cast<qint64>(revision)}, {"name", QFileInfo(path).fileName()}})
+        {"expectedRevision", static_cast<qint64>(revision)}, {"name", QFileInfo(path).fileName()}, {"mode", mode}})
         .toJson(QJsonDocument::Compact);
     const auto status = m_startImportGltf(m_project, bytes(request), bytes(data), &m_task);
     if (status != MAKER_STATUS_OK) return failure(status);

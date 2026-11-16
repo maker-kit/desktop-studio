@@ -132,13 +132,20 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, c
     m_redo.clear();
     m_checkpointRedo.clear();
     result.payload.insert("supportedBorderStyles", m_capabilities.value("geometry").toObject().value("objectBorders"));
-    auto scene3d = m_capabilities.value("scene3d").toObject();
-    scene3d.insert("gltfImport", scene3d.value("gltfImport").toBool() && m_startImportGltf && m_openAssetReader);
-    if (!m_generateFurniture) scene3d.remove("parametricFurniture");
-    if (!m_startSampleMeshPoints || !m_taskTakeJsonResult) scene3d.remove("meshSurfaceSampling");
-    result.payload.insert("scene3dCapabilities", scene3d);
+    result.payload.insert("scene3dCapabilities", scene3dCapabilities());
     cacheCover(result.payload);
     return result;
+}
+
+QJsonObject MakerSdkAdapter::scene3dCapabilities()
+{
+    if (!ensureSdk()) return {};
+    auto scene3d = m_capabilities.value("scene3d").toObject();
+    scene3d.insert("gltfImport", scene3d.value("gltfImport").toBool() && m_startImportGltf && m_openAssetReader);
+    if (!scene3d.value("gltfImport").toBool()) scene3d.remove("gltfImportModes");
+    if (!m_generateFurniture) scene3d.remove("parametricFurniture");
+    if (!m_startSampleMeshPoints || !m_taskTakeJsonResult) scene3d.remove("meshSurfaceSampling");
+    return scene3d;
 }
 
 PortResult MakerSdkAdapter::applyRaw(std::uint64_t expectedRevision, const QJsonObject &batch)

@@ -17,6 +17,7 @@ public:
     [[nodiscard]] bool available() const override;
     [[nodiscard]] QString providerName() const override;
     [[nodiscard]] std::uint32_t abiVersion() const override;
+    QJsonObject scene3dCapabilities() override;
     PortResult createProject(const QString &directory) override;
     PortResult createNamedProject(const QString &directory, const QString &title) override;
     PortResult openProject(const QString &directory) override;
@@ -43,7 +44,8 @@ public:
     PortResult storeInkDrawing(std::uint64_t revision, const QJsonObject &request,
                                const QByteArray &source, const QByteArray &png) override;
     PortResult readInkSource(std::uint64_t revision, const QString &id, QByteArray &source) override;
-    PortResult importGltf(std::uint64_t revision, const QString &path) override;
+    PortResult importGltf(std::uint64_t revision, const QString &path,
+                          const QString &mode = QStringLiteral("strict")) override;
     PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params) override;
     PortResult generateFurnitureDesign(std::uint64_t revision, const QJsonObject &design) override;
     PortResult readAsset(std::uint64_t revision, const QString &hash, QByteArray &data) override;

@@ -10,9 +10,9 @@
 
 namespace cavo::project {
 
-void MakerSdkWorker::importGltf(quint64 requestId, quint64 revision, const QString &path)
+void MakerSdkWorker::importGltf(quint64 requestId, quint64 revision, const QString &path, const QString &mode)
 {
-    finish(requestId, QStringLiteral("gltf"), m_port->importGltf(revision, path));
+    finish(requestId, QStringLiteral("gltf"), m_port->importGltf(revision, path, mode));
 }
 
 void MakerSdkWorker::generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &request)

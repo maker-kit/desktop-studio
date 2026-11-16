@@ -8,6 +8,7 @@
 #include "app/scene3d/scene_geometry.h"
 
 #include <QDataStream>
+#include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QCborArray>
 #include <QCborMap>
@@ -26,7 +27,7 @@ using cavo::scene3d::Scene3dSession;
 
 namespace {
 
-QByteArray triangleGlb()
+QByteArray triangleGlb(const QJsonObject &extra = {})
 {
     QByteArray binary;
     QDataStream data(&binary, QIODevice::WriteOnly);
@@ -35,6 +36,11 @@ QByteArray triangleGlb()
     for (const float value : {0.f, 0.f, 0.f, .01f, 0.f, 0.f, 0.f, .02f, .03f}) data << value;
     data << quint16(0) << quint16(1) << quint16(2) << quint16(0);
     QByteArray json = R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":44}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36,"target":34962},{"buffer":0,"byteOffset":36,"byteLength":6,"target":34963}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"name":"Triangle","primitives":[{"attributes":{"POSITION":0},"indices":1,"mode":4}]}],"nodes":[{"name":"Assembly","children":[1,2],"translation":[0.001,0.002,0.003]},{"name":"Mirrored","mesh":0,"scale":[-1,1,1]},{"name":"Second instance","mesh":0,"translation":[0.03,0,0]}],"scenes":[{"nodes":[0]}],"scene":0})";
+    if (!extra.isEmpty()) {
+        auto document = QJsonDocument::fromJson(json).object();
+        for (auto it = extra.begin(); it != extra.end(); ++it) document.insert(it.key(), it.value());
+        json = QJsonDocument(document).toJson(QJsonDocument::Compact);
+    }
     while (json.size() % 4) json.append(' ');
     QByteArray result;
     QDataStream stream(&result, QIODevice::WriteOnly);
@@ -116,6 +122,7 @@ private slots:
     void pickingResolvesNearestMirroredInstance();
     void cameraFitsBothViewportOrientations();
     void realImportHistoryAndPersistence();
+    void geometryOnlyImportRequiresChoiceAndPreservesSource();
     void meshSamplingDraftPreviewHistoryAndReopen();
     void mixedTransactionHistoryAndBranching();
     void subtreeDeletionRestoresSharedDefinitionsAndRejectsArtwork();
@@ -1500,6 +1507,74 @@ void Scene3dTests::meshSamplingDraftPreviewHistoryAndReopen()
         project.undo(); QTRY_VERIFY(settled());
     }
     QCOMPARE(project.space3d(), beforeFailure);
+}
+
+void Scene3dTests::geometryOnlyImportRequiresChoiceAndPreservesSource()
+{
+    QTemporaryDir directory;
+    const auto root = directory.filePath("project");
+    const auto model = directory.filePath("appearance.glb");
+    QJsonObject appearance{{"extensionsUsed", QJsonArray{"KHR_materials_sheen"}},
+        {"materials", QJsonArray{QJsonObject{{"extensions", QJsonObject{{"KHR_materials_sheen", QJsonObject{}}}}}}}};
+    const auto source = triangleGlb(appearance);
+    QVERIFY(writeFile(model, source));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    auto settled = [&] { return !project.busy() && project.sceneRevision() == project.revision() && !scene.loading(); };
+    QVERIFY(project.scene3dCapabilities().value("gltfImportModes").toStringList().contains("geometryOnly"));
+    QVERIFY(project.createProject(root)); QTRY_VERIFY(settled());
+    QVERIFY(project.scene3dCapabilities().value("gltfImportModes").toStringList().contains("geometryOnly"));
+    const auto before = project.revision();
+    const auto empty = project.space3d();
+    QSignalSpy failures(&project, &ProjectSession::commandFailed);
+    QVERIFY(project.importGltf(model)); QTRY_VERIFY(settled());
+    QCOMPARE(failures.size(), 1);
+    QCOMPARE(project.revision(), before);
+    QCOMPARE(project.space3d(), empty);
+    QVERIFY(project.gltfImportWarnings().isEmpty());
+    QVERIFY(!project.importGltf(model, "unknown"));
+    QCOMPARE(project.revision(), before);
+
+    QVERIFY(project.importGltf(model, "geometryOnly")); QTRY_VERIFY(settled());
+    QVERIFY(project.revision() > before);
+    const auto imported = project.space3d();
+    QCOMPARE(imported.value("nodes").toArray().size(), 3);
+    const auto definition = imported.value("definitions").toArray().first().toObject();
+    QCOMPARE(definition.value("extensions").toObject().value("importer").toObject().value("mode").toString(), QString("geometryOnly"));
+    const auto warnings = project.gltfImportWarnings();
+    QVERIFY(!warnings.isEmpty());
+    bool extensionWarning = false;
+    for (const auto &value : warnings) {
+        const auto warning = value.toMap();
+        if (warning.value("code") == "gltf-appearance-extensions-omitted") {
+            extensionWarning = true;
+            QCOMPARE(warning.value("extensionIds").toStringList(), QStringList{"KHR_materials_sheen"});
+        }
+    }
+    QVERIFY(extensionWarning);
+    const auto importedRevision = project.revision();
+    QVERIFY(project.importGltf(model, "geometryOnly")); QTRY_VERIFY(settled());
+    QCOMPARE(project.revision(), importedRevision);
+    QCOMPARE(project.gltfImportWarnings(), warnings);
+    QVERIFY(QFile::remove(model));
+    project.undo(); QTRY_VERIFY(settled()); QCOMPARE(project.space3d(), empty);
+    project.redo(); QTRY_VERIFY(settled()); QCOMPARE(project.space3d(), imported);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(settled());
+    const auto sourceHash = QCryptographicHash::hash(source, QCryptographicHash::Sha256).toHex();
+    QFile stored(root + "/assets/" + sourceHash);
+    QVERIFY(stored.open(QIODevice::ReadOnly)); QCOMPARE(stored.readAll(), source);
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(settled());
+    QCOMPARE(project.space3d(), imported);
+    QVERIFY(project.gltfImportWarnings().isEmpty());
+
+    appearance.insert("extensionsRequired", QJsonArray{"KHR_materials_sheen"});
+    QVERIFY(writeFile(model, triangleGlb(appearance)));
+    const auto reopenedRevision = project.revision();
+    const auto failureCount = failures.size();
+    QVERIFY(project.importGltf(model, "geometryOnly")); QTRY_VERIFY(settled());
+    QCOMPARE(failures.size(), failureCount + 1);
+    QCOMPARE(project.revision(), reopenedRevision);
+    QCOMPARE(project.space3d(), imported);
 }
 
 void Scene3dTests::realImportHistoryAndPersistence()

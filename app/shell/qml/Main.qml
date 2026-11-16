@@ -333,11 +333,35 @@ ApplicationWindow {
         property string editRoot: ""
         property double editGeneration: -1
         property string editSurface: ""
+        property double editRevision: -1
+        readonly property bool targetValid: window.editingEnabled && editGeneration === app.activationGeneration
+            && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId
+            && editRevision === app.project.revision
         title: "导入三维模型"
         fileMode: FileDialog.OpenFile
         nameFilters: ["glTF 模型 (*.glb *.gltf)"]
-        onVisibleChanged: if (visible) { editGeneration = app.activationGeneration; editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId }
-        onAccepted: if (window.editingEnabled && editGeneration === app.activationGeneration && editRoot === app.project.projectRoot && editSurface === app.scene3d.surfaceTargetId) app.project.importGltf(app.localPath(selectedFile))
+        onVisibleChanged: if (visible) { editGeneration = app.activationGeneration; editRoot = app.project.projectRoot; editSurface = app.scene3d.surfaceTargetId; editRevision = app.project.revision }
+        onAccepted: if (targetValid) { modelImportOptions.communitySource = false; modelImportOptions.open() }
+    }
+    ModelImportOptions {
+        id: modelImportOptions
+        objectName: "modelImportOptions"
+        property bool communitySource: false
+        property var communityDetail: ({})
+        targetInvalidMessage: communitySource ? "作品信息已变化，请重新打开作品详情。" : "工程或选区已变化，请重新选择模型。"
+        targetValid: communitySource
+                     ? !app.workflowBusy && !app.projectOpening && app.community.workDetailOpenable
+                       && JSON.stringify(communityDetail) === JSON.stringify(app.community.workDetail)
+                     : modelDialog.targetValid
+        geometryOnlyAvailable: !!app.project.scene3dCapabilities.gltfImportModes?.includes("geometryOnly")
+        onImportRequested: function(mode) {
+            if (!targetValid) return
+            if (communitySource) {
+                window.pendingHomePrompt = ""
+                window.awaitingProjectOpen = true
+                app.openSelectedCommunityWork("", mode)
+            } else app.project.importGltf(app.localPath(modelDialog.selectedFile), mode)
+        }
     }
     FileDialog {
         id: imageDialog
@@ -706,7 +730,17 @@ ApplicationWindow {
                     window.awaitingProjectOpen = false
                 }
             }
-            onOpenCloudProjectRequested: { window.pendingHomePrompt = ""; window.awaitingProjectOpen = true; app.openSelectedCommunityWork() }
+            onOpenCloudProjectRequested: {
+                if (app.community.workDetail.support === "asset") {
+                    modelImportOptions.communitySource = true
+                    modelImportOptions.communityDetail = app.community.workDetail
+                    modelImportOptions.open()
+                } else {
+                    window.pendingHomePrompt = ""
+                    window.awaitingProjectOpen = true
+                    app.openSelectedCommunityWork()
+                }
+            }
             onEnterWorkspaceRequested: window.enterWorkspace()
             onSettingsRequested: window.settingsOpen = !window.settingsOpen
         }

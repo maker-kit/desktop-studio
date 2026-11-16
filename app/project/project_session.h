@@ -36,6 +36,7 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(QVariantMap sceneCanvas READ sceneCanvas NOTIFY sceneChanged)
     Q_PROPERTY(QVariantMap scene3dCapabilities READ scene3dCapabilities NOTIFY capabilitiesChanged)
     Q_PROPERTY(QStringList furnitureDiagnostics READ furnitureDiagnostics NOTIFY furnitureDiagnosticsChanged)
+    Q_PROPERTY(QVariantList gltfImportWarnings READ gltfImportWarnings NOTIFY gltfImportWarningsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
@@ -58,6 +59,7 @@ public:
     [[nodiscard]] QVariantMap sceneCanvas() const;
     QVariantMap scene3dCapabilities() const { return m_scene3dCapabilities.toVariantMap(); }
     QStringList furnitureDiagnostics() const { return m_furnitureDiagnostics; }
+    QVariantList gltfImportWarnings() const { return m_gltfImportWarnings.toVariantList(); }
     QJsonObject space3d() const { return m_scene.value("space3d").toObject(); }
     QJsonArray sceneLayers() const { return m_scene.value("layers").toArray(); }
     quint64 sceneRevision() const { return m_sceneRevision; }
@@ -85,7 +87,7 @@ public:
                              const QString &postscriptName, const QJsonObject &surface = {});
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm, const QJsonObject &surface = {});
-    Q_INVOKABLE bool importGltf(const QString &path);
+    Q_INVOKABLE bool importGltf(const QString &path, const QString &mode = QStringLiteral("strict"));
     bool generateFurniture(quint64 sourceRevision, const QJsonObject &params);
     bool generateFurnitureDesign(quint64 sourceRevision, const QJsonObject &design);
     quint64 requestMesh(const QString &hash);
@@ -122,6 +124,7 @@ signals:
     void sdkAvailableChanged();
     void capabilitiesChanged();
     void furnitureDiagnosticsChanged();
+    void gltfImportWarningsChanged();
     void busyChanged();
     void objectAdded(const QString &id);
     void titleChanged();
@@ -180,7 +183,7 @@ signals:
                              const QString &content);
     void imageRequested(quint64 requestId, quint64 expectedRevision, const QString &path,
                         const QString &mimeType, double widthMm, double heightMm, const QJsonObject &surface);
-    void gltfRequested(quint64 requestId, quint64 revision, const QString &path);
+    void gltfRequested(quint64 requestId, quint64 revision, const QString &path, const QString &mode);
     void furnitureRequested(quint64 requestId, quint64 revision, const QJsonObject &params);
     void meshRequested(quint64 requestId, quint64 revision, const QString &hash);
     void pointsRequested(quint64 requestId, quint64 revision, const QString &hash);
@@ -209,6 +212,7 @@ private:
     QString m_projectRoot;
     QStringList m_supportedBorderStyles;
     QStringList m_furnitureDiagnostics;
+    QJsonArray m_gltfImportWarnings;
     QString m_savedHeadToken, m_coverRoot, m_coverToken;
     quint64 m_coverCaptureId = 0, m_coverRevision = 0;
     QHash<quint64, QString> m_coverOutputs;

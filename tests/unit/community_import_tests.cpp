@@ -10,16 +10,18 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QSignalSpy>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUuid>
 
 using cavo::shell::AppController;
 
 namespace {
-QByteArray triangleGlb()
+QByteArray triangleGlb(const QJsonObject &extra = {})
 {
     QByteArray binary;
     QDataStream data(&binary, QIODevice::WriteOnly);
@@ -28,6 +30,11 @@ QByteArray triangleGlb()
     for (float v : {0.f, 0.f, 0.f, .01f, 0.f, 0.f, 0.f, .02f, .03f}) data << v;
     data << quint16(0) << quint16(1) << quint16(2) << quint16(0);
     QByteArray json = R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":44}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0})";
+    if (!extra.isEmpty()) {
+        auto document = QJsonDocument::fromJson(json).object();
+        for (auto it = extra.begin(); it != extra.end(); ++it) document.insert(it.key(), it.value());
+        json = QJsonDocument(document).toJson(QJsonDocument::Compact);
+    }
     while (json.size() % 4) json.append(' ');
     QByteArray glb;
     QDataStream stream(&glb, QIODevice::WriteOnly);
@@ -122,15 +129,26 @@ bool settled(AppController &app) { return !app.projectOpening() && !app.workflow
 class CommunityImportTests : public QObject {
     Q_OBJECT
 private slots:
+    void modelDownloadImportSaveAndReopen_data();
     void modelDownloadImportSaveAndReopen();
     void failuresPreserveSource_data();
     void failuresPreserveSource();
     void archiveStillOpens();
 };
 
+void CommunityImportTests::modelDownloadImportSaveAndReopen_data()
+{
+    QTest::addColumn<bool>("geometryOnly");
+    QTest::newRow("strict") << false;
+    QTest::newRow("geometryOnly") << true;
+}
+
 void CommunityImportTests::modelDownloadImportSaveAndReopen()
 {
+    QFETCH(bool, geometryOnly);
     QTemporaryDir dir; ModelServer server; AppController app;
+    if (geometryOnly) server.bytes = triangleGlb({{"extensionsUsed", QJsonArray{"KHR_materials_sheen"}},
+        {"materials", QJsonArray{QJsonObject{{"extensions", QJsonObject{{"KHR_materials_sheen", QJsonObject{}}}}}}}});
     QVERIFY(server.server.isListening());
     QVERIFY(app.createProject("Original", dir.path())); QTRY_VERIFY(settled(app));
     auto *source = app.project(); app.addRectangle(); QTRY_VERIFY(!source->busy());
@@ -139,7 +157,7 @@ void CommunityImportTests::modelDownloadImportSaveAndReopen()
     app.community()->setEndpoint(server.url("/mcp")); app.assets()->setConfiguration(server.url(), "fixture");
     app.community()->getWork("model"); QTRY_VERIFY(app.community()->workDetailOpenable());
     QSignalSpy downloaded(app.assets(), &cavo::community::AssetService::artifactDownloaded);
-    app.openSelectedCommunityWork(dir.filePath("imports"));
+    app.openSelectedCommunityWork(dir.filePath("imports"), geometryOnly ? "geometryOnly" : "strict");
     QTRY_VERIFY(!server.held.isNull());
     QVERIFY(app.workflowBusy()); QVERIFY(app.projectOpening()); QCOMPARE(app.project(), source);
     QCOMPARE(app.projectTabs().size(), 1); QVERIFY(!app.createProject("Blocked", dir.path()));
@@ -152,6 +170,7 @@ void CommunityImportTests::modelDownloadImportSaveAndReopen()
     QVERIFY(!QFile::exists(downloaded[0][0].toString()));
     QVERIFY(!app.project()->dirty()); QVERIFY(app.project()->canUndo());
     const auto space = app.project()->space3d(); QVERIFY(!space.value("nodes").toArray().isEmpty());
+    QCOMPARE(app.project()->gltfImportWarnings().isEmpty(), !geometryOnly);
     const auto root = app.project()->projectRoot();
     cavo::project::MakerSdkAdapter reopened(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));
     auto result = reopened.openProject(root); QVERIFY2(result.ok, qPrintable(result.message));
@@ -165,7 +184,7 @@ void CommunityImportTests::modelDownloadImportSaveAndReopen()
 void CommunityImportTests::failuresPreserveSource_data()
 {
     QTest::addColumn<QString>("failure");
-    for (const auto *name : {"digest", "size", "ticket", "sdk"}) QTest::newRow(name) << QString(name);
+    for (const auto *name : {"digest", "size", "ticket", "sdk", "appearance", "required"}) QTest::newRow(name) << QString(name);
 }
 
 void CommunityImportTests::failuresPreserveSource()
@@ -176,6 +195,12 @@ void CommunityImportTests::failuresPreserveSource()
     auto *source = app.project(); app.addRectangle(); QTRY_VERIFY(!source->busy());
     const auto original = source->sceneObjects(); const auto revision = source->revision();
     if (failure == "sdk") server.bytes = "not a GLB";
+    if (failure == "appearance" || failure == "required") {
+        QJsonObject appearance{{"extensionsUsed", QJsonArray{"KHR_materials_sheen"}},
+            {"materials", QJsonArray{QJsonObject{{"extensions", QJsonObject{{"KHR_materials_sheen", QJsonObject{}}}}}}}};
+        if (failure == "required") appearance.insert("extensionsRequired", QJsonArray{"KHR_materials_sheen"});
+        server.bytes = triangleGlb(appearance);
+    }
     auto model = server.artifact();
     if (failure == "digest") server.delivered = QByteArray(server.bytes.size(), 'x');
     if (failure == "size") model.insert("size_bytes", server.bytes.size() + 1);
@@ -183,7 +208,7 @@ void CommunityImportTests::failuresPreserveSource()
     server.detail = modelWork(model);
     app.community()->setEndpoint(server.url("/mcp")); app.assets()->setConfiguration(server.url(), "fixture");
     app.community()->getWork("model"); QTRY_VERIFY(app.community()->workDetailOpenable());
-    app.openSelectedCommunityWork(dir.filePath("imports"));
+    app.openSelectedCommunityWork(dir.filePath("imports"), failure == "required" ? "geometryOnly" : "strict");
     QTRY_VERIFY_WITH_TIMEOUT(settled(app), 10000);
     QCOMPARE(app.project(), source); QCOMPARE(app.projectTabs().size(), 1);
     QCOMPARE(source->revision(), revision); QCOMPARE(source->sceneObjects(), original); QVERIFY(source->dirty());
@@ -219,7 +244,11 @@ void CommunityImportTests::archiveStillOpens()
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv); QStandardPaths::setTestModeEnabled(true);
-    QCoreApplication::setApplicationName("Cavo Community Import Tests");
+    QCoreApplication::setOrganizationName("CavoTest");
+    QCoreApplication::setApplicationName("community-import-" + QUuid::createUuid().toString(QUuid::WithoutBraces));
+    QTemporaryDir settings;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     qputenv("CAVO_MAKER_SDK_LIBRARY", CAVO_TEST_MAKER_LIBRARY);
     CommunityImportTests tests; return QTest::qExec(&tests, argc, argv);
 }

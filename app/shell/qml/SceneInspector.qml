@@ -179,6 +179,27 @@ StudioScrollView {
         BoxPanelInspector { visible: root.session.furnitureKind === "finger-joint-box" && root.session.selectedPanelRole === "front"; Layout.fillWidth: true; controller: root.controller; editable: root.editable }
         ActionButton { objectName: "editTopSurface"; visible: root.modelTargetShown && root.session.canEditSurface; text: root.session.furnitureKind === "finger-joint-box" ? "编辑前板外表面" : "编辑上表面"; iconName: "shapes"; compact: true; Layout.fillWidth: true; enabled: root.editable; onClicked: root.session.beginSurfaceEdit() }
         ActionButton { objectName: "importSceneModel"; text: "导入模型"; iconName: "plus"; compact: true; Layout.fillWidth: true; enabled: root.editable && !!root.controller.project.scene3dCapabilities.gltfImport; onClicked: root.importModelRequested() }
+        Text {
+            objectName: "modelImportWarnings"
+            Layout.fillWidth: true
+            visible: root.controller.project.gltfImportWarnings.length > 0
+            text: "上次模型导入省略了部分外观信息：\n" + root.controller.project.gltfImportWarnings.map(function(warning) {
+                const labels = {
+                    "gltf-materials-omitted": "材质", "gltf-textures-omitted": "纹理",
+                    "gltf-images-omitted": "图片", "gltf-normals-omitted": "原始法线",
+                    "gltf-texture-coordinates-omitted": "纹理坐标",
+                    "gltf-primitive-partitions-omitted": "图元分组",
+                    "gltf-appearance-extensions-omitted": "外观扩展"
+                }
+                return (labels[warning.code] || "其他外观信息")
+                    + (warning.count ? "（" + warning.count + "）" : "")
+                    + (warning.extensionIds?.length ? "：" + warning.extensionIds.join("、") : "")
+            }).join("\n")
+            color: Theme.warning
+            font.family: Theme.fontFamily
+            font.pixelSize: 11
+            wrapMode: Text.WrapAnywhere
+        }
         ActionButton {
             objectName: "deleteSceneNode"
             text: "删除所选模型"

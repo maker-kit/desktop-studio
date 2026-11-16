@@ -67,7 +67,8 @@ void AppController::continueCommunityModelImport()
     if (!ctx || ctx != m_opening || ctx->project.busy()) return;
     if (m_workflow == Workflow::CommunityModelCreating && m_communityModelCreated) {
         setWorkflow(Workflow::CommunityModelImporting, QStringLiteral("正在由 SDK 检查并导入社区模型"));
-        if (!ctx->project.importGltf(m_communityArchivePath) && m_workflow == Workflow::CommunityModelImporting)
+        if (!ctx->project.importGltf(m_communityArchivePath, m_communityModelImportMode)
+            && m_workflow == Workflow::CommunityModelImporting)
             failWorkflow(QStringLiteral("无法启动 SDK 模型导入"));
     } else if (m_workflow == Workflow::CommunityModelImporting) {
         if (ctx->project.sceneRevision() != ctx->project.revision()

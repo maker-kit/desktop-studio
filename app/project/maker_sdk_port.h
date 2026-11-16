@@ -33,6 +33,7 @@ public:
     [[nodiscard]] virtual bool available() const = 0;
     [[nodiscard]] virtual QString providerName() const = 0;
     [[nodiscard]] virtual std::uint32_t abiVersion() const = 0;
+    virtual QJsonObject scene3dCapabilities() { return {}; }
     virtual PortResult createProject(const QString &directory) = 0;
     virtual PortResult createNamedProject(const QString &directory, const QString &title)
     {
@@ -121,10 +122,12 @@ public:
         if (surface.isEmpty()) return importImage(revision, path, mime, width, height);
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 适配器不支持表面图片"));
     }
-    virtual PortResult importGltf(std::uint64_t revision, const QString &path)
+    virtual PortResult importGltf(std::uint64_t revision, const QString &path,
+                                  const QString &mode = QStringLiteral("strict"))
     {
         Q_UNUSED(revision)
         Q_UNUSED(path)
+        Q_UNUSED(mode)
         return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持 GLB/glTF 导入"));
     }
     virtual PortResult generateFurniture(std::uint64_t revision, const QJsonObject &params)

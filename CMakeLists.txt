@@ -180,6 +180,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/RecentProjectCard.qml
         app/shell/qml/ProjectCoverRenderer.qml
         app/shell/qml/NewProjectDialog.qml
+        app/shell/qml/ModelImportOptions.qml
         app/shell/qml/CanvasToolbar.qml
         app/shell/qml/ArtworkPicker.qml
         app/shell/qml/ExampleCard.qml

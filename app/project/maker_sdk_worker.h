@@ -35,7 +35,7 @@ public slots:
     void shapeText(quint64 requestId, const QJsonObject &request);
     void importImage(quint64 requestId, quint64 expectedRevision, const QString &path,
                      const QString &mimeType, double widthMm, double heightMm, const QJsonObject &surface);
-    void importGltf(quint64 requestId, quint64 revision, const QString &path);
+    void importGltf(quint64 requestId, quint64 revision, const QString &path, const QString &mode);
     void generateFurniture(quint64 requestId, quint64 revision, const QJsonObject &params);
     void storeInkDrawing(quint64 requestId, quint64 revision, const QJsonObject &request,
                           const QByteArray &source, const QByteArray &png);
