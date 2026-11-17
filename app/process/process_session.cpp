@@ -43,7 +43,7 @@ void ProcessSession::requestGenerate()
 
 void ProcessSession::markReady(QString planId, QString artifactHash, bool physicalMachine,
                                QString validation, QString jobPath, QString jobMime,
-                               qint64 jobSizeBytes, QJsonObject preview, QJsonObject plan)
+                               qint64 jobSizeBytes, QJsonObject preview, QJsonObject plan, QString jobSha256)
 {
     clearRouterPlayback();
     if (!m_jobPath.isEmpty() && m_jobPath != jobPath)
@@ -53,6 +53,7 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
                                     : QStringLiteral("CAM 与 G-code 已就绪，仅允许下发明确标记的模拟设备");
     m_planId = std::move(planId);
     m_artifactHash = std::move(artifactHash);
+    m_jobSha256 = std::move(jobSha256);
     m_physicalMachine = physicalMachine;
     m_validation = std::move(validation);
     m_jobPath = std::move(jobPath);
@@ -100,6 +101,7 @@ void ProcessSession::setUnavailable(const QString &reason)
     m_statusLabel = reason;
     m_planId.clear();
     m_artifactHash.clear();
+    m_jobSha256.clear();
     m_physicalMachine = false;
     m_validation.clear();
     if (!m_jobPath.isEmpty())

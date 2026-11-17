@@ -85,7 +85,7 @@ bool LayoutSession::calibrationValid() const { return m_calibrationValid; }
 bool LayoutSession::locked() const { return m_locked; }
 bool LayoutSession::canLock() const
 {
-    return m_photoAvailable && m_calibrationValid && !m_materials.items().isEmpty() && !m_locked;
+    return (!m_photoAvailable || m_calibrationValid) && !m_materials.items().isEmpty() && !m_locked;
 }
 
 void LayoutSession::addMaterial()

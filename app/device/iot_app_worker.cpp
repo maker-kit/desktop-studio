@@ -34,22 +34,23 @@ void IotAppWorker::connectHandles()
 {
     if (m_app) {
         emit connected();
+        if (m_cameraHandle) emit cameraConnected();
         return;
     }
     if (!loadLibrary() || !createApp())
         return;
-    if (!connectOne(m_config.mainTarget, m_mainHandle)
-        || !connectOne(m_config.cameraTarget, m_cameraHandle)) {
+    if (!connectOne(m_config.mainTarget, m_mainHandle)) {
         closeHandle(m_cameraHandle);
         closeHandle(m_mainHandle);
         destroyApp();
         return;
     }
+    if (!m_config.cameraTarget.isEmpty()) connectOne(m_config.cameraTarget, m_cameraHandle, true);
+    else emit cameraUnavailable();
 
     m_pollTimer->start();
     emit connected();
-    send(m_mainHandle, QStringLiteral("main"), QStringLiteral("device.device.get_status"), {});
-    send(m_cameraHandle, QStringLiteral("camera"), QStringLiteral("device.camera.get_status"), {});
+    if (m_cameraHandle) emit cameraConnected();
 }
 
 void IotAppWorker::close()
@@ -109,11 +110,12 @@ bool IotAppWorker::createApp()
     return true;
 }
 
-bool IotAppWorker::connectOne(const QByteArray &target, std::uint64_t &handle)
+bool IotAppWorker::connectOne(const QByteArray &target, std::uint64_t &handle, bool optional)
 {
     iot_app_error error{};
     if (!m_connect(m_app, target.constData(), &handle, &error)) {
-        emit failed(QStringLiteral("iot_connect"), takeError(error));
+        const auto message = takeError(error);
+        if (optional) emit cameraUnavailable(); else emit failed(QStringLiteral("iot_connect"), message);
         handle = 0;
         return false;
     }
@@ -125,6 +127,7 @@ bool IotAppWorker::send(std::uint64_t handle, const QString &channel, const QStr
                         const QJsonObject &params)
 {
     if (!m_app || handle == 0) {
+        if (channel == "camera") { emit cameraUnavailable(); return false; }
         emit failed(QStringLiteral("iot_not_connected"), QStringLiteral("IoT handle 尚未连接"));
         return false;
     }
@@ -135,7 +138,9 @@ bool IotAppWorker::send(std::uint64_t handle, const QString &channel, const QStr
     if (!m_send(m_app, handle, methodBytes.constData(),
                 reinterpret_cast<const std::uint8_t *>(paramsBytes.constData()), paramsBytes.size(),
                 &requestId, &error)) {
-        emit failed(QStringLiteral("iot_send"), takeError(error));
+        const auto message = takeError(error);
+        if (channel == "camera") { closeHandle(m_cameraHandle); emit cameraUnavailable(); }
+        else emit failed(QStringLiteral("iot_send"), message);
         return false;
     }
     releaseError(error);
@@ -152,8 +157,11 @@ void IotAppWorker::pollHandle(const QString &channel, std::uint64_t handle)
         iot_app_error error{};
         const auto hasMessage = m_recv(m_app, handle, &output, &error);
         if (!hasMessage) {
-            if (error.code != IOT_APP_STATUS_OK)
-                emit failed(QStringLiteral("iot_receive"), takeError(error));
+            if (error.code != IOT_APP_STATUS_OK) {
+                const auto message = takeError(error);
+                if (channel == "camera") { closeHandle(m_cameraHandle); emit cameraUnavailable(); }
+                else emit failed(QStringLiteral("iot_receive"), message);
+            }
             else
                 releaseError(error);
             return;
@@ -173,8 +181,11 @@ void IotAppWorker::pollHandle(const QString &channel, std::uint64_t handle)
                     message.insert(QStringLiteral("_request_method"), method);
             }
             emit messageReceived(channel, message);
-        } else
-            emit failed(QStringLiteral("iot_invalid_message"), QStringLiteral("IoT SDK 返回了无效 JSON"));
+        } else {
+            if (channel == "camera") { closeHandle(m_cameraHandle); emit cameraUnavailable(); }
+            else emit failed(QStringLiteral("iot_invalid_message"), QStringLiteral("IoT SDK 返回了无效 JSON"));
+            return;
+        }
     }
 }
 

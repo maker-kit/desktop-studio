@@ -1,0 +1,247 @@
+#include "app/device/device_session.h"
+#include <QSignalSpy>
+#include <QTest>
+
+using cavo::device::DeviceSession;
+
+namespace {
+bool deliverEvent(DeviceSession &device, const QString &method, QJsonObject params, const QString &channel = "main")
+{
+    return QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+        Q_ARG(QString, channel), Q_ARG(QJsonObject, QJsonObject({{"type", "event"}, {"method", method}, {"params", params}})));
+}
+bool response(DeviceSession &device, const QString &method, QJsonObject payload, bool failed = false)
+{
+    return QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+        Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, QJsonObject({{"type", "response"},
+            {"_request_method", method}, {"response", QJsonObject{{failed ? "err" : "ok", payload}}}})));
+}
+bool job(DeviceSession &device, qint64 seq, const QString &phase, const QString &id = "job-1", const QString &runtime = "boot-1", int percent = -1)
+{
+    return deliverEvent(device, "device.job.state", {{"runtime_id", runtime}, {"device_seq", seq}, {"job_id", id},
+        {"phase", phase}, {"simulated", true}, {"progress", QJsonObject{{"mode", percent < 0 ? "indeterminate" : "determinate"}, {"percent", percent}}}});
+}
+bool position(DeviceSession &device, qint64 seq, const QString &homing, const QString &runtime = "boot-1", const QString &reason = {})
+{
+    return deliverEvent(device, "device.jog.position", {{"runtime_id", runtime}, {"device_seq", seq},
+        {"x", 0}, {"y", 0}, {"z", 0}, {"homing", homing}, {"reason", reason}, {"simulated", true}});
+}
+void ready(DeviceSession &device)
+{
+    QVERIFY(job(device, 1, "empty", "")); QVERIFY(position(device, 1, "unknown"));
+    QCOMPARE(device.connectionState(), "connected");
+}
+void download(DeviceSession &device)
+{
+    device.startJob({{"file_url", "http://127.0.0.1/isolated-fixture.gcode"}});
+    QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "job-1"}}));
+    QVERIFY(job(device, 2, "downloaded"));
+}
+void home(DeviceSession &device)
+{
+    download(device); QVERIFY(job(device, 3, "loaded"));
+    QCOMPARE(device.dispatchStage(), "awaiting_homed");
+}
+}
+
+class DeviceDispatchTests : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase()
+    {
+        qunsetenv("CAVO_IOT_APP_CONFIG");
+    }
+    void recoveryRequiresBothIndependentProjections()
+    {
+        DeviceSession device;
+        QVERIFY(deliverEvent(device, "device.camera.state", {{"available", true}}, "camera"));
+        QVERIFY(device.connectionState() != "connected");
+        QVERIFY(job(device, 10, "empty", "")); QCOMPARE(device.connectionState(), "recovering");
+        QVERIFY(position(device, 10, "unknown")); QCOMPARE(device.connectionState(), "connected");
+        QVERIFY(position(device, 20, "homed"));
+        QVERIFY(job(device, 11, "downloaded", "foreign")); QCOMPARE(device.jobPhase(), "downloaded");
+        QVERIFY(job(device, 11, "finished", "foreign")); QCOMPARE(device.jobPhase(), "downloaded");
+        QVERIFY(job(device, 1, "empty", "", "boot-2")); QCOMPARE(device.connectionState(), "recovering");
+        QVERIFY(position(device, 100, "homed", "boot-1")); QCOMPARE(device.connectionState(), "recovering");
+        QVERIFY(position(device, 1, "unknown", "boot-2")); QCOMPARE(device.connectionState(), "connected");
+    }
+    void guardedCommandsAreOneShotAndHomeIsAuthoritative()
+    {
+        DeviceSession device; ready(device);
+        QSignalSpy outgoing(&device, &DeviceSession::mainRequest), accepted(&device, &DeviceSession::jobDispatchAccepted), confirmations(&device, &DeviceSession::startConfirmationRequested);
+        device.startJob({{"file_url", "http://127.0.0.1/isolated-fixture.gcode"}});
+        QCOMPARE(outgoing.size(), 1); QCOMPARE(device.dispatchStage(), "awaiting_download_acceptance");
+        QVERIFY(job(device, 2, "downloaded")); QCOMPARE(outgoing.size(), 1);
+        QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "job-1"}}));
+        QCOMPARE(outgoing.size(), 2); QCOMPARE(outgoing[1][0].toString(), "device.job.load");
+        QCOMPARE(outgoing[1][1].toJsonObject(), QJsonObject({{"job_id", "job-1"}}));
+        QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "stale-id"}}));
+        QCOMPARE(accepted.size(), 1);
+        QVERIFY(job(device, 2, "downloaded")); QVERIFY(job(device, 3, "downloaded")); QCOMPARE(outgoing.size(), 2);
+        QVERIFY(response(device, "device.job.load", {{"accepted", "load"}})); QCOMPARE(outgoing.size(), 2);
+        QVERIFY(job(device, 4, "loaded")); QCOMPARE(outgoing.size(), 3);
+        QCOMPARE(outgoing[2][0].toString(), "device.device.home"); QVERIFY(outgoing[2][1].toJsonObject().isEmpty());
+        QVERIFY(response(device, "device.device.home", {{"accepted", "home"}})); QCOMPARE(outgoing.size(), 3);
+        QVERIFY(position(device, 4, "homed")); QCOMPARE(outgoing.size(), 3);
+        QVERIFY(position(device, 5, "unknown")); QCOMPARE(outgoing.size(), 3);
+        QVERIFY(job(device, 5, "loaded")); QCOMPARE(outgoing.size(), 3);
+        QVERIFY(position(device, 6, "homed")); QCOMPARE(outgoing.size(), 3);
+        QCOMPARE(device.dispatchStage(), "awaiting_start_confirmation"); QCOMPARE(confirmations.size(), 1);
+        QVERIFY(!device.confirmStart("wrong-job")); QCOMPARE(outgoing.size(), 3);
+        QVERIFY(device.confirmStart("job-1")); QCOMPARE(outgoing.size(), 4);
+        QVERIFY(!device.confirmStart("job-1"));
+        QCOMPARE(outgoing[3][0].toString(), "device.job.start");
+        QCOMPARE(outgoing[3][1].toJsonObject(), QJsonObject({{"job_id", "job-1"}}));
+        QVERIFY(position(device, 6, "homed")); QVERIFY(position(device, 7, "homed"));
+        QVERIFY(job(device, 6, "loaded")); QCOMPARE(outgoing.size(), 4);
+        QVERIFY(response(device, "device.job.start", {{"accepted", "start"}}));
+        QCOMPARE(device.dispatchStage(), "awaiting_running");
+        QVERIFY(job(device, 7, "running", "job-1", "boot-1", 100));
+        QVERIFY(device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "running");
+        QVERIFY(job(device, 8, "finished", "job-1", "boot-1", 100));
+        QVERIFY(!device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "finished"); QCOMPARE(outgoing.size(), 4);
+    }
+    void homingFailureEndsAttemptWithoutStart()
+    {
+        DeviceSession device; ready(device); QSignalSpy outgoing(&device, &DeviceSession::mainRequest), errors(&device, &DeviceSession::operationRejected);
+        home(device); QVERIFY(position(device, 4, "failed", "boot-1", "fixture limit failure"));
+        QCOMPARE(outgoing.size(), 3); QCOMPARE(device.dispatchStage(), "failed"); QVERIFY(!device.jobDispatchPending());
+        QCOMPARE(errors.size(), 1); QCOMPARE(errors[0][0].toString(), "job_home_failed");
+        QVERIFY(device.statusLabel().contains("fixture limit failure"));
+        QVERIFY(position(device, 5, "homed")); QCOMPARE(outgoing.size(), 3);
+    }
+    void cameraFailureDoesNotInvalidateMainOrConfirmation()
+    {
+        DeviceSession device; ready(device); home(device);
+        QVERIFY(position(device, 4, "homed"));
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("camera")), Q_ARG(QJsonObject, QJsonObject({{"type", "failed"}, {"reason", "camera unavailable"}}))));
+        QCOMPARE(device.connectionState(), "connected"); QVERIFY(!device.cameraAvailable());
+        QVERIFY(device.confirmStart("job-1"));
+    }
+    void rejectedCancelKeepsOwnershipUntilTerminal()
+    {
+        DeviceSession device; ready(device); home(device);
+        device.cancelJob();
+        QVERIFY(response(device, "device.job.cancel", {{"message", "cancel rejected"}}, true));
+        QVERIFY(device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "terminal_unknown");
+        QVERIFY(job(device, 5, "cancelled")); QVERIFY(!device.jobDispatchPending());
+        QCOMPARE(device.dispatchStage(), "cancelled");
+    }
+    void failedCommandDoesNotRetry_data()
+    {
+        QTest::addColumn<QString>("method");
+        QTest::newRow("download") << QString("device.job.download");
+        QTest::newRow("load") << QString("device.job.load");
+        QTest::newRow("home") << QString("device.device.home");
+        QTest::newRow("start") << QString("device.job.start");
+    }
+    void failedCommandDoesNotRetry()
+    {
+        QFETCH(QString, method); DeviceSession device; ready(device); QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        if (method == "device.job.download") device.startJob({{"file_url", "http://127.0.0.1/fixture"}});
+        else if (method == "device.job.load") download(device);
+        else { home(device); if (method == "device.job.start") { QVERIFY(position(device, 4, "homed")); QVERIFY(device.confirmStart("job-1")); } }
+        const auto count = outgoing.size();
+        QVERIFY(response(device, method, {{"message", "fixture command rejected"}}, true));
+        QCOMPARE(device.dispatchStage(), "failed"); QVERIFY(!device.jobDispatchPending());
+        QVERIFY(job(device, 10, "loaded")); QVERIFY(position(device, 11, "homed")); QCOMPARE(outgoing.size(), count);
+    }
+    void disconnectPreservesOwnershipWithoutReplay_data()
+    {
+        QTest::addColumn<QString>("phase");
+        for (const auto *phase : {"download", "home", "start", "running"}) QTest::newRow(phase) << QString(phase);
+    }
+    void disconnectPreservesOwnershipWithoutReplay()
+    {
+        QFETCH(QString, phase); DeviceSession device; ready(device); QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        if (phase == "download") download(device);
+        else { home(device); if (phase != "home") { QVERIFY(position(device, 4, "homed")); QVERIFY(device.confirmStart("job-1")); }
+            if (phase == "running") QVERIFY(job(device, 5, "running")); }
+        const auto count = outgoing.size(); device.disconnectDevice();
+        QCOMPARE(device.jobPhase(), "terminal_unknown"); QCOMPARE(device.dispatchStage(), "terminal_unknown");
+        QVERIFY(device.jobDispatchPending()); QCOMPARE(outgoing.size(), count);
+        device.startJob({{"file_url", "http://127.0.0.1/other"}}); QCOMPARE(outgoing.size(), count);
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QCOMPARE(outgoing.size(), count + 1); QCOMPARE(outgoing.last()[0].toString(), "device.device.get_status");
+        QVERIFY(job(device, 6, phase == "running" ? "running" : "loaded"));
+        QCOMPARE(device.connectionState(), "recovering");
+        QVERIFY(position(device, 6, "homed")); QCOMPARE(device.connectionState(), "connected");
+        QCOMPARE(outgoing.size(), count + 1); QVERIFY(device.jobDispatchPending());
+        QVERIFY(job(device, 7, "running")); QCOMPARE(outgoing.size(), count + 1);
+        QVERIFY(job(device, 8, "finished")); QVERIFY(!device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "finished");
+    }
+    void conflictingRecoveryStaysUnknown_data()
+    {
+        QTest::addColumn<QString>("runtime"); QTest::addColumn<QString>("id");
+        QTest::newRow("reboot") << QString("boot-2") << QString("job-1");
+        QTest::newRow("missing-job") << QString("boot-1") << QString{};
+        QTest::newRow("different-job") << QString("boot-1") << QString("other-job");
+    }
+    void conflictingRecoveryStaysUnknown()
+    {
+        QFETCH(QString, runtime); QFETCH(QString, id); DeviceSession device; ready(device); home(device);
+        QSignalSpy outgoing(&device, &DeviceSession::mainRequest); device.disconnectDevice();
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QVERIFY(job(device, 10, "loaded", id, runtime)); QVERIFY(position(device, 10, "homed", runtime));
+        QCOMPARE(device.dispatchStage(), "terminal_unknown"); QVERIFY(device.jobDispatchPending()); QCOMPARE(outgoing.size(), 1);
+        QVERIFY(job(device, 11, "finished")); QVERIFY(device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "terminal_unknown");
+    }
+    void reconnectAcceptsEqualSnapshotButRejectsOlderState()
+    {
+        DeviceSession device; ready(device); home(device); QVERIFY(position(device, 4, "homing"));
+        device.disconnectDevice(); QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QVERIFY(job(device, 2, "finished")); QVERIFY(position(device, 3, "homed"));
+        QCOMPARE(device.connectionState(), "recovering"); QVERIFY(device.jobDispatchPending());
+        QVERIFY(job(device, 3, "loaded")); QCOMPARE(device.connectionState(), "recovering");
+        QVERIFY(position(device, 4, "homing")); QCOMPARE(device.connectionState(), "connected");
+        QVERIFY(device.jobDispatchPending());
+    }
+    void lostDownloadAcceptanceCannotAdoptSnapshotJob()
+    {
+        DeviceSession device; ready(device);
+        device.startJob({{"file_url", "http://127.0.0.1/fixture"}}); device.disconnectDevice();
+        QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QVERIFY(job(device, 3, "finished")); QVERIFY(position(device, 3, "homed"));
+        QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "job-1"}}));
+        QVERIFY(device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "terminal_unknown"); QCOMPARE(outgoing.size(), 1);
+    }
+    void cancelledConfirmationDoesNotRepromptOrStart()
+    {
+        DeviceSession device; ready(device); QSignalSpy outgoing(&device, &DeviceSession::mainRequest), prompts(&device, &DeviceSession::startConfirmationRequested);
+        home(device); QVERIFY(position(device, 4, "homed")); QCOMPARE(prompts.size(), 1);
+        device.cancelStartConfirmation(); QCOMPARE(device.dispatchStage(), "ready_to_start");
+        QVERIFY(position(device, 5, "homed")); QVERIFY(job(device, 5, "loaded"));
+        QCOMPARE(prompts.size(), 1); QCOMPARE(outgoing.size(), 3); QVERIFY(!device.confirmStart("job-1"));
+        QVERIFY(device.requestStartConfirmation()); QCOMPARE(prompts.size(), 2);
+        QVERIFY(device.confirmStart("job-1")); QCOMPARE(outgoing.size(), 4);
+    }
+    void confirmationRechecksAuthority_data()
+    {
+        QTest::addColumn<QString>("change");
+        for (const auto *change : {"disconnect", "runtime", "job", "not-homed", "not-loaded"}) QTest::newRow(change) << QString(change);
+    }
+    void confirmationRechecksAuthority()
+    {
+        QFETCH(QString, change); DeviceSession device; ready(device); home(device); QVERIFY(position(device, 4, "homed"));
+        QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        if (change == "disconnect") device.disconnectDevice();
+        else if (change == "runtime") QVERIFY(position(device, 1, "homed", "boot-2"));
+        else if (change == "job") QVERIFY(job(device, 5, "loaded", "other"));
+        else if (change == "not-homed") QVERIFY(position(device, 5, "homing"));
+        else QVERIFY(job(device, 5, "downloading"));
+        QVERIFY(!device.confirmStart("job-1")); QVERIFY(outgoing.isEmpty());
+    }
+    void cancellationIsGuardedAndAwaitsDeviceTerminal()
+    {
+        DeviceSession device; ready(device); home(device); QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        device.cancelJob(); device.cancelJob(); QCOMPARE(outgoing.size(), 1);
+        QCOMPARE(outgoing[0][0].toString(), "device.job.cancel"); QCOMPARE(outgoing[0][1].toJsonObject(), QJsonObject({{"job_id", "job-1"}}));
+        QVERIFY(response(device, "device.job.cancel", {{"accepted", "cancel"}})); QVERIFY(device.jobDispatchPending());
+        QVERIFY(position(device, 4, "homed")); QCOMPARE(outgoing.size(), 1);
+        QVERIFY(job(device, 5, "cancelled")); QVERIFY(!device.jobDispatchPending()); QCOMPARE(device.dispatchStage(), "cancelled");
+    }
+};
+QTEST_GUILESS_MAIN(DeviceDispatchTests)
+#include "device_dispatch_tests.moc"

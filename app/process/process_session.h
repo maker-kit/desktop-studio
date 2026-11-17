@@ -42,6 +42,7 @@ public:
     [[nodiscard]] QString jobMime() const;
     [[nodiscard]] qint64 jobSizeBytes() const;
     [[nodiscard]] QString artifactHash() const;
+    [[nodiscard]] QString jobSha256() const { return m_jobSha256; }
     [[nodiscard]] QVariantList previewSegments() const;
     [[nodiscard]] QVariantList previewRasterRows() const;
     QVariantMap plan() const { return m_plan.toVariantMap(); }
@@ -54,7 +55,7 @@ public:
     Q_INVOKABLE void requestGenerate();
     void markReady(QString planId, QString artifactHash, bool physicalMachine, QString validation,
                    QString jobPath = {}, QString jobMime = {}, qint64 jobSizeBytes = 0,
-                   QJsonObject preview = {}, QJsonObject plan = {});
+                   QJsonObject preview = {}, QJsonObject plan = {}, QString jobSha256 = {});
     void invalidate(const QString &reason);
     void setUnavailable(const QString &reason);
 
@@ -70,6 +71,7 @@ private:
     QString m_statusLabel = QStringLiteral("等待 maker-sdk 与锁定布局");
     QString m_planId;
     QString m_artifactHash;
+    QString m_jobSha256;
     QString m_validation;
     QString m_jobPath;
     QString m_jobMime;

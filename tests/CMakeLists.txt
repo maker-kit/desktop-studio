@@ -10,6 +10,17 @@ add_test(NAME cavo-ink-tests COMMAND cavo-ink-tests)
 set_tests_properties(cavo-ink-tests PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
 
+qt_add_executable(cavo-device-dispatch-tests
+    unit/device_dispatch_tests.cpp
+    ../app/device/device_session.cpp ../app/device/device_session.h
+    ../app/device/iot_app_worker.cpp ../app/device/iot_app_worker.h)
+target_include_directories(cavo-device-dispatch-tests PRIVATE
+    ${CMAKE_SOURCE_DIR} ${CAVO_IOT_SDK_ROOT}/app-ffi/include)
+target_compile_definitions(cavo-device-dispatch-tests PRIVATE
+    CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}")
+target_link_libraries(cavo-device-dispatch-tests PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME cavo-device-dispatch-tests COMMAND cavo-device-dispatch-tests)
+
 qt_add_executable(cavo-unit-tests
     unit/session_tests.cpp
     ../app/shell/app_controller.cpp
@@ -27,6 +38,7 @@ qt_add_executable(cavo-unit-tests
     ../app/shell/app_controller_context.cpp
     ../app/shell/app_controller_tabs.cpp
     ../app/shell/app_controller_workflows.cpp
+    ../app/shell/app_controller_job.cpp
     ../app/shell/app_controller_router.cpp
     ../app/shell/app_controller_artwork.cpp
     ../app/shell/app_controller.h

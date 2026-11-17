@@ -983,7 +983,7 @@ void SessionTests::layoutRequiresPhotoCalibrationAndMaterial()
     cavo::layout::LayoutSession layout;
     QVERIFY(!layout.canLock());
     layout.addMaterial();
-    QVERIFY(!layout.canLock());
+    QVERIFY(layout.canLock());
     layout.setPhoto(QStringLiteral("camera-a / workspace-a"), false);
     QVERIFY(!layout.canLock());
     layout.setPhoto(QStringLiteral("camera-a / workspace-a"), true);
@@ -1438,6 +1438,12 @@ void SessionTests::appControllerDownloadsVerifiedPhotoBackground()
 
     cavo::shell::AppController app;
     app.assets()->setConfiguration(server.baseUrl(), QStringLiteral("owner-photo"));
+    for (const auto *method : {"device.job.state", "device.jog.position"}) {
+        const QJsonObject snapshot{{"type", "event"}, {"method", method},
+            {"params", QJsonObject{{"runtime_id", "main-runtime"}, {"device_seq", 1}, {"phase", "empty"}, {"homing", "unknown"}}}};
+        QVERIFY(QMetaObject::invokeMethod(app.device(), "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, snapshot)));
+    }
     const QJsonObject cameraState{
         {QStringLiteral("type"), QStringLiteral("event")},
         {QStringLiteral("method"), QStringLiteral("device.camera.state")},
@@ -1683,6 +1689,7 @@ void SessionTests::deviceJobFlowFollowsAuthoritativeStates()
                      {QStringLiteral("phase"), QStringLiteral("empty")},
                      {QStringLiteral("progress"), QJsonObject{{QStringLiteral("mode"), QStringLiteral("indeterminate")}}},
                      {QStringLiteral("simulated"), true}}));
+    QVERIFY(deliver("main", "device.jog.position", {{"runtime_id", "boot-1"}, {"device_seq", 1}, {"homing", "unknown"}}));
     QCOMPARE(device.connectionState(), QStringLiteral("connected"));
     QVERIFY(device.simulated());
     device.startJob({{QStringLiteral("file_url"), QStringLiteral("http://127.0.0.1/job.gcode")}});
@@ -1691,8 +1698,8 @@ void SessionTests::deviceJobFlowFollowsAuthoritativeStates()
     const QJsonObject accepted{{QStringLiteral("type"), QStringLiteral("response")},
                                {QStringLiteral("_request_method"), QStringLiteral("device.job.download")},
                                {QStringLiteral("response"),
-                                QJsonObject{{QStringLiteral("accepted"), QStringLiteral("download")},
-                                            {QStringLiteral("job_id"), QStringLiteral("boot-1-job-1")}}}};
+                                QJsonObject{{QStringLiteral("ok"), QJsonObject{{QStringLiteral("accepted"), QStringLiteral("download")},
+                                            {QStringLiteral("job_id"), QStringLiteral("boot-1-job-1")}}}}}};
     const auto jobState = [&](qint64 sequence, const QString &phase, int percent = -1) {
         QJsonObject progress{{QStringLiteral("mode"), percent < 0
                                   ? QStringLiteral("indeterminate")
@@ -1718,12 +1725,18 @@ void SessionTests::deviceJobFlowFollowsAuthoritativeStates()
     QCOMPARE(requests.size(), 2);
     QVERIFY(jobState(3, QStringLiteral("loaded"), 100));
     QCOMPARE(requests.size(), 3);
-    QCOMPARE(requests.at(2).at(0).toString(), QStringLiteral("device.job.start"));
+    QCOMPARE(requests.at(2).at(0).toString(), QStringLiteral("device.device.home"));
+    QVERIFY(deliver("main", "device.jog.position", {{"runtime_id", "boot-1"}, {"device_seq", 4}, {"homing", "homed"}}));
+    QCOMPARE(requests.size(), 3);
+    QVERIFY(device.confirmStart("boot-1-job-1"));
+    QCOMPARE(requests.size(), 4);
+    QCOMPARE(requests.at(3).at(0).toString(), QStringLiteral("device.job.start"));
+    QCOMPARE(requests.at(3).at(1).toJsonObject(), QJsonObject({{"job_id", "boot-1-job-1"}}));
     QVERIFY(jobState(4, QStringLiteral("running"), 40));
     QCOMPARE(device.jobProgress(), 40);
     QVERIFY(jobState(5, QStringLiteral("finished"), 100));
     QCOMPARE(device.jobPhase(), QStringLiteral("finished"));
-    QCOMPARE(jobStates.size(), 5);
+    QCOMPARE(jobStates.size(), 6);
 
     const QJsonObject camera{{QStringLiteral("camera_id"), QStringLiteral("camera-A")},
                              {QStringLiteral("runtime_id"), QStringLiteral("camera-boot-1")},

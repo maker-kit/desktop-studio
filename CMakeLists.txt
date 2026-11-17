@@ -90,6 +90,7 @@ set(CAVO_APP_SOURCES
     app/shell/app_controller_context.cpp
     app/shell/app_controller_tabs.cpp
     app/shell/app_controller_workflows.cpp
+    app/shell/app_controller_job.cpp
     app/shell/app_controller_router.cpp
     app/shell/app_controller_artwork.cpp
     app/shell/app_controller.h

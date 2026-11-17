@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QThread>
+#include <QSet>
 
 #include <memory>
 
@@ -20,6 +21,9 @@ class DeviceSession final : public QObject {
     Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobChanged)
     Q_PROPERTY(bool simulated READ simulated NOTIFY jobChanged)
     Q_PROPERTY(bool configured READ configured CONSTANT)
+    Q_PROPERTY(QString dispatchStage READ dispatchStage NOTIFY jobChanged)
+    Q_PROPERTY(QString deviceId READ deviceId CONSTANT)
+    Q_PROPERTY(QString runtimeId READ runtimeId NOTIFY stateChanged)
 
 public:
     explicit DeviceSession(QObject *parent = nullptr);
@@ -33,6 +37,15 @@ public:
     [[nodiscard]] bool simulated() const;
     [[nodiscard]] bool configured() const;
     bool jobDispatchPending() const { return m_jobDispatchActive; }
+    QString dispatchStage() const;
+    QString deviceId() const { return m_deviceId; }
+    QString runtimeId() const { return m_jobRuntimeId; }
+    bool startReady() const { return startGuardValid()
+        && (m_dispatchStage == DispatchStage::ReadyToStart || m_dispatchStage == DispatchStage::AwaitingStartConfirmation); }
+    Q_INVOKABLE bool requestStartConfirmation();
+    bool confirmStart(const QString &jobId);
+    Q_INVOKABLE void cancelStartConfirmation();
+    Q_INVOKABLE void cancelJob();
 
     Q_INVOKABLE void connectDevice();
     Q_INVOKABLE void disconnectDevice();
@@ -47,6 +60,7 @@ signals:
     void cameraStateReceived(const QJsonObject &state);
     void jobStateReceived(const QJsonObject &state, bool activeDispatch);
     void jobDispatchAccepted(const QString &jobId);
+    void startConfirmationRequested(const QString &jobId);
 
     void connectRequested();
     void closeRequested();
@@ -55,8 +69,17 @@ signals:
 
 private:
     void rejectUnavailable(const QString &operation);
+    void beginRecovery();
+    void transportClosed();
+    void markDispatchUnknown();
+    bool acceptMainState(const QJsonObject &params, bool position);
+    void updateConnection();
+    void advanceDispatch();
+    void failDispatch(const QString &code, const QString &message);
+    bool startGuardValid() const;
 
 private slots:
+    void handleConnected();
     void handleMessage(const QString &channel, const QJsonObject &message);
 
 private:
@@ -70,14 +93,34 @@ private:
     QString m_cameraId;
     QString m_cameraRuntimeId;
     QString m_jobRuntimeId;
+    QString m_dispatchRuntimeId;
+    QString m_deviceId;
+    QString m_homing;
+    QString m_homingReason;
+    QJsonObject m_lastJobState;
+    QSet<QString> m_retiredRuntimes;
     QString m_activeJobId;
     QString m_currentJobId;
     qint64 m_cameraDeviceSeq = -1;
     qint64 m_jobDeviceSeq = -1;
+    qint64 m_positionDeviceSeq = -1;
+    qint64 m_homeAfterSeq = -1;
     int m_jobProgress = -1;
     bool m_cameraAvailable = false;
     bool m_simulated = false;
     bool m_jobDispatchActive = false;
+    bool m_haveJobSnapshot = false;
+    bool m_havePositionSnapshot = false;
+    bool m_observationOnly = false;
+    bool m_ownershipConflicted = false;
+    bool m_cancelRequested = false;
+    bool m_cancelSent = false;
+    enum class DispatchStage {
+        None, AwaitingAcceptance, AwaitingDownloaded, AwaitingLoaded, AwaitingHomed,
+        ReadyToStart, AwaitingStartConfirmation, AwaitingRunning, Running, AwaitingCancelled,
+        Finished, Failed, Cancelled, TerminalUnknown
+    };
+    DispatchStage m_dispatchStage = DispatchStage::None;
     bool m_configured = false;
 };
 

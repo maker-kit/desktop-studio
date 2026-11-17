@@ -44,6 +44,8 @@ class AppController : public QObject {
     Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
     Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
     Q_PROPERTY(QString workflowStatus READ workflowStatus NOTIFY workflowChanged)
+    Q_PROPERTY(QVariantMap jobStartConfirmation READ jobStartConfirmation NOTIFY jobExecutionChanged)
+    Q_PROPERTY(QVariantList jobPreparationSteps READ jobPreparationSteps NOTIFY jobExecutionChanged)
     Q_PROPERTY(QString selectedObjectId READ selectedObjectId NOTIFY selectedObjectChanged)
     Q_PROPERTY(QString defaultProjectDirectory READ defaultProjectDirectory CONSTANT)
     Q_PROPERTY(QVariantList patterns READ patterns CONSTANT)
@@ -127,6 +129,13 @@ public:
     Q_INVOKABLE void deleteSelectedObject();
     Q_INVOKABLE void capturePhoto();
     Q_INVOKABLE void startJob();
+    Q_INVOKABLE void prepareJob();
+    Q_INVOKABLE bool requestJobStartConfirmation();
+    Q_INVOKABLE bool confirmJobStart(const QString &jobId);
+    Q_INVOKABLE void cancelJobStartConfirmation();
+    Q_INVOKABLE void cancelJobPreparation();
+    QVariantMap jobStartConfirmation() const;
+    QVariantList jobPreparationSteps() const;
     Q_INVOKABLE void openSelectedCommunityWork(const QString &parentDirectory = QString(),
                                               const QString &modelImportMode = QStringLiteral("strict"));
     Q_INVOKABLE void refreshCommunity();
@@ -157,6 +166,8 @@ signals:
     void assistantWidthChanged();
     void toastChanged();
     void workflowChanged();
+    void jobExecutionChanged();
+    void jobStartConfirmationRequested();
     void selectedObjectChanged();
 
 private:
@@ -168,6 +179,7 @@ private:
         CameraCompleting,
         CameraDownloading,
         JobUpload,
+        JobGenerating,
         JobTicket,
         JobRunning,
         LocalImporting,
@@ -210,6 +222,9 @@ private:
     [[nodiscard]] QJsonObject sceneObject(const QString &id) const;
     bool replaceSelectedTransform(qreal scale, qreal degrees);
     void setupProjectLibrary();
+    void setupJobExecution();
+    void continueJobPreparation();
+    bool jobOwnershipValid() const;
     bool requestProjectSwitch(const QString &kind, const QVariantMap &arguments);
     bool executeProjectSwitch();
     void importProjectArchiveNow(const QUrl &source);
@@ -270,6 +285,7 @@ private:
     QVariantMap m_jobArtifact;
     QVariantMap m_jobOwnership;
     Workflow m_workflow = Workflow::Idle;
+    int m_jobPreparationIndex = 0;
     bool m_darkMode = false;
     qreal m_assistantWidth = 320;
 };

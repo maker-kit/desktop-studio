@@ -204,7 +204,15 @@ DevicePort 消费 iot-app SDK 的稳定 native 边界，保持 SDK 极简门面�
 
 照片二进制不塞进协议小消息；优先通过受授权的对象引用或流式数据面取得，控制面只传引用、hash、尺寸、时间和标定元数据。具体 method 与 payload 归 iot 协议/SDK 规格冻结，maker-desktop 不修改协议核。
 
-当前 camera 领域仍是蓝图/占位，Qt 可消费的 iot-app C ABI/IPC 也未冻结。缺少真实能力时 UI 显示“设备不支持/标定不可用/照片获取失败”，主线停止在该步；不得生成假照片、假标定或前端自增进度。
+Desktop 已消费 iot-app C ABI 的通用 send/recv；响应成功值读取 `response.ok`，协议错误读取 `response.err`，传输失败读取 `type:failed`。作业只要求主设备连接，相机为独立可选能力；无照片时可手动确认材料位置，使用照片时仍要求标定有效，不生成假照片、假标定或前端自增进度。
+
+加工页“准备加工”复用实际 SDK CAM 和对象存储：生成可执行激光 G-code → 上传 → 短期下载票据 → 设备下载 → guarded load → home。冻结 `{ownerContextId, projectRevision, planId, artifactHash, jobSha256, jobSizeBytes, deviceId, runtimeId, jobId}`；上传字节的摘要/大小必须与 SDK reader 原始结果一致。设备连接后请求 get_status，作业和位置分别按 `(runtime_id, device_seq)` 排序，两个投影齐全才连接就绪。下载受理冻结 jobId；load/start/cancel 均携带同一 ID，重复事件不重复副作用。
+
+只有匹配作业已 loaded 且收到 home 请求之后更新的权威 homed，才打开既有启动确认框，默认焦点为取消。等待确认期间没有 start；取消仅保留 ready_to_start，不自动重弹，用户可主动重开。显式确认时再次检查工程修订、计划、产物摘要、runtime/job 和当前回零状态，合法才发送一次 guarded start。准备可取消，设备端取消/停止等待真实终态；断线保持来源归属和 terminal_unknown，恢复只读快照，不隐式重放下载、回零或启动。进度来自实际上传字节与设备事件，load/home/确认只显示状态，设备加工百分比只有一条进度条。router、玻璃点计划和表面软件预览均不冒充可执行作业。
+
+2026-11-17 验证：27 项设备专项、9 项宿主归属/确认/取消/产物篡改检查、6 项相关单元检查通过。生产 Main offscreen 实际生成 15130 B 激光 G-code，经真实 Cloud/OSS（8080）和 MQTT（1883）到 C 虚拟设备，完成 download/load/home → 等待确认且零 start → 取消不启动不重弹 → 主动重开/显式确认 → 单次 start → 权威 running/finished100%；31 项检查通过、零 QML 警告。该结果是 simulated 虚拟设备证据，不是物理设备验收。
+
+本机体验使用仓库根 `run-device-demo.sh`，运行时私密加载 Cloud owner 提供的开发环境，进程内构造 App B 配置，只连接 main A，不配置 camera。脚本不保存或打印凭据。Desktop 登录、设备发现、claim/绑定和 owner/grant 管理仍未接入；预配置开发身份用于联调，不能当作真实登录/绑定已完成。
 
 ### 3.4 CommunityPort
 

@@ -35,6 +35,8 @@ signals:
     void closed();
     void failed(const QString &code, const QString &message);
     void messageReceived(const QString &channel, const QJsonObject &message);
+    void cameraUnavailable();
+    void cameraConnected();
 
 private slots:
     void poll();
@@ -51,7 +53,7 @@ private:
 
     bool loadLibrary();
     bool createApp();
-    bool connectOne(const QByteArray &target, std::uint64_t &handle);
+    bool connectOne(const QByteArray &target, std::uint64_t &handle, bool optional = false);
     bool send(std::uint64_t handle, const QString &channel, const QString &method,
               const QJsonObject &params);
     void pollHandle(const QString &channel, std::uint64_t handle);

@@ -82,6 +82,7 @@ AppController::AppController(QObject *parent)
     if (qIsFinite(savedWidth)) m_assistantWidth = qBound<qreal>(280, savedWidth, 560);
     setupProjectLibrary();
     m_current = makeContext();
+    setupJobExecution();
     configureCommunity();
 
     connect(&m_device, &device::DeviceSession::operationRejected, this,
@@ -606,44 +607,6 @@ void AppController::capturePhoto()
     m_assets.requestUploadTicket(QStringLiteral("camera.capture"), QStringLiteral("image/jpeg"));
 }
 
-void AppController::startJob()
-{
-    if (!projectContext().scene3d.nodes().isEmpty()) {
-        showToast(QStringLiteral("三维部件与表面尚未开放设备加工"));
-        return;
-    }
-    if (workflowBusy()) {
-        showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));
-        return;
-    }
-    if (!projectContext().process.canStart() || !QFileInfo::exists(projectContext().process.jobPath())) {
-        showToast(QStringLiteral("当前 CAM 没有可验证的 JobArtifact"));
-        return;
-    }
-    if (m_device.connectionState() != QStringLiteral("connected")) {
-        showToast(QStringLiteral("设备尚未连接，不能下发作业"));
-        return;
-    }
-    if (!projectContext().process.physicalMachine()
-        && (projectContext().process.validation() != QStringLiteral("virtual-runtime-only")
-            || !m_device.simulated())) {
-        showToast(QStringLiteral("虚拟 CAM 只允许下发到明确标记 simulated=true 的设备"));
-        return;
-    }
-    if (!m_assets.configured()) {
-        showToast(QStringLiteral("作业下发需要配置 IoT 对象存储服务"));
-        return;
-    }
-    m_jobArtifact.clear();
-    m_jobOwnership = {{"ownerContextId", projectContext().id},
-        {"projectRevision", projectContext().project.revision()},
-        {"planId", projectContext().process.planId()},
-        {"artifactHash", projectContext().process.artifactHash()},
-        {"deviceId", qEnvironmentVariable("CAVO_IOT_DEVICE_ID", QStringLiteral("A"))},
-        {"jobId", QString{}}};
-    setWorkflow(Workflow::JobUpload, QStringLiteral("正在上传 maker-sdk JobArtifact"));
-    m_assets.uploadFile(QStringLiteral("job"), projectContext().process.jobPath(), projectContext().process.jobMime());
-}
 
 void AppController::openSelectedCommunityWorkNow(const QVariantMap &artifact, const QString &parentDirectory)
 {
@@ -815,31 +778,16 @@ void AppController::handleUploadTicket(const QString &purpose, const QJsonObject
     m_device.capturePhoto(request);
 }
 
-void AppController::handleDownloadTicket(const QString &purpose, const QJsonObject &ticket)
-{
-    if (m_workflow != Workflow::JobTicket || purpose != QStringLiteral("job.download"))
-        return;
-    if (ticket.value(QStringLiteral("method")).toString() != QStringLiteral("GET")
-        || ticket.value(QStringLiteral("url")).toString().isEmpty()) {
-        failWorkflow(QStringLiteral("作业下载票据无效"));
-        return;
-    }
-    if (!m_workflowOwner || m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
-        || m_jobOwnership.value("projectRevision").toULongLong() != m_workflowOwner->project.revision()
-        || m_jobOwnership.value("planId").toString() != m_workflowOwner->process.planId()
-        || m_jobOwnership.value("artifactHash").toString() != m_workflowOwner->process.artifactHash()
-        || !m_workflowOwner->process.canStart() || m_device.connectionState() != QStringLiteral("connected")
-        || (!m_workflowOwner->process.physicalMachine() && !m_device.simulated())) {
-        failWorkflow(QStringLiteral("上传期间工程、加工计划或设备状态已变化，请重新生成后下发"));
-        return;
-    }
-    setWorkflow(Workflow::JobRunning, QStringLiteral("设备正在下载、装载并运行真实 G-code"));
-    m_device.startJob({{QStringLiteral("file_url"), ticket.value(QStringLiteral("url"))}});
-}
 
 void AppController::handleArtifactUploaded(const QString &purpose, const QVariantMap &artifact)
 {
     if (m_workflow == Workflow::JobUpload && purpose == QStringLiteral("job")) {
+        if (!jobOwnershipValid()
+            || artifact.value("sha256") != m_jobOwnership.value("jobSha256")
+            || artifact.value("size_bytes").toLongLong() != m_jobOwnership.value("jobSizeBytes").toLongLong()) {
+            failWorkflow(QStringLiteral("上传产物与 SDK 原始 G-code 或工程归属不一致，未下发设备"));
+            return;
+        }
         m_jobArtifact = artifact;
         setWorkflow(Workflow::JobTicket, QStringLiteral("正在为设备申请短期作业下载票据"));
         m_assets.requestDownloadTicket(QStringLiteral("job.download"),
@@ -864,35 +812,6 @@ void AppController::handleArtifactUploaded(const QString &purpose, const QVarian
     }
 }
 
-void AppController::handleJobState(const QJsonObject &state, bool activeDispatch)
-{
-    if (m_workflow != Workflow::JobRunning || !activeDispatch || !m_workflowOwner
-        || m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
-        || m_jobOwnership.value("jobId").toString().isEmpty()
-        || m_jobOwnership.value("jobId").toString() != state.value("job_id").toString()
-        || (!state.value("device_id").toString().isEmpty()
-            && m_jobOwnership.value("deviceId").toString() != state.value("device_id").toString()))
-        return;
-    const auto phase = state.value(QStringLiteral("phase")).toString();
-    if (phase == QStringLiteral("failed") || phase == QStringLiteral("cancelled")) {
-        const auto reason = state.value(QStringLiteral("reason"));
-        auto message = reason.toObject().value(QStringLiteral("message")).toString();
-        if (message.isEmpty())
-            message = reason.toString(phase == QStringLiteral("cancelled")
-                                          ? QStringLiteral("设备作业已取消")
-                                          : QStringLiteral("设备作业失败"));
-        failWorkflow(message);
-        return;
-    }
-    if (phase == QStringLiteral("finished")) {
-        m_jobArtifact.clear();
-        finishWorkflow(QStringLiteral("设备权威状态已确认作业完成"));
-        return;
-    }
-    if (!phase.isEmpty())
-        setWorkflow(Workflow::JobRunning,
-                    QStringLiteral("设备作业阶段：%1").arg(phase));
-}
 
 void AppController::handleArtifactDownloaded(const QString &path, const QVariantMap &artifact)
 {

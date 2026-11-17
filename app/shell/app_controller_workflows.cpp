@@ -6,6 +6,12 @@
 namespace cavo::shell {
 void AppController::bindProjectWorkflows(ProjectContext *ctx)
 {
+    const auto jobChanged = [this] {
+        emit jobExecutionChanged();
+        QTimer::singleShot(0, this, &AppController::continueJobPreparation);
+    };
+    connect(&ctx->project, &project::ProjectSession::busyChanged, this, jobChanged);
+    connect(&ctx->process, &process::ProcessSession::stateChanged, this, jobChanged);
     connect(&ctx->project, &project::ProjectSession::busyChanged, this, [this, ctx] {
         if (ctx != m_workflowOwner || ctx->project.busy()) return;
         QTimer::singleShot(0, this, &AppController::continueCommunityModelImport);

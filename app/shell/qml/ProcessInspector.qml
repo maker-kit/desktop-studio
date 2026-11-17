@@ -38,6 +38,7 @@ ColumnLayout {
         case "finished": return "加工完成"
         case "cancelled": return "加工已停止"
         case "failed": return "加工失败"
+        case "terminal_unknown": return "作业终态未知，请恢复连接"
         default: return "尚无设备作业"
         }
     }
@@ -103,7 +104,7 @@ ColumnLayout {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 0
-            Text { text: "设备 A"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+            Text { text: "设备 " + root.controller.device.deviceId; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
             Text { text: root.controller.device.statusLabel; color: root.controller.device.connectionState === "connected" ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
         }
         ActionButton { text: root.controller.device.connectionState === "connected" ? "断开" : "连接"; compact: true; onClicked: root.controller.device.connectionState === "connected" ? root.controller.device.disconnectDevice() : root.controller.device.connectDevice() }
@@ -261,17 +262,34 @@ ColumnLayout {
                     anchors.margins: 11
                     spacing: 7
                     Text { text: "当前作业"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    Repeater {
+                        model: root.controller.jobPreparationSteps
+                        delegate: RowLayout {
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            spacing: 6
+                            StudioIcon { name: modelData.state === "done" ? "check" : modelData.state === "failed" ? "x" : "chevron-right"; width: 12; height: 12; color: modelData.state === "current" ? Theme.accent : Theme.textMuted }
+                            Text { text: modelData.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                            Item { Layout.fillWidth: true }
+                            Text {
+                                text: modelData.detail || (modelData.state === "done" ? "完成" : modelData.state === "current" ? (index === 5 ? "等待确认" : "处理中") : modelData.state === "failed" ? "失败" : modelData.state === "unknown" ? "终态未知" : modelData.state === "cancelled" ? "已取消" : "等待")
+                                color: modelData.state === "failed" ? Theme.danger : Theme.textMuted
+                                font.family: Theme.fontFamily; font.pixelSize: 10
+                            }
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         Text { text: root.jobPhaseLabel; color: root.controller.device.jobPhase === "failed" ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                         Item { Layout.fillWidth: true }
-                        Text { text: root.controller.device.jobProgress >= 0 ? root.controller.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                        Text { text: root.controller.device.jobPhase === "running" && root.controller.device.jobProgress >= 0 ? root.controller.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                     }
                     ProgressBar {
                         id: jobProgress
                         Layout.fillWidth: true
                         implicitHeight: 6
-                        visible: root.hasDeviceJob
+                        visible: root.controller.device.jobPhase === "running" || root.controller.device.jobPhase === "finished"
                         from: 0
                         to: 1
                         value: root.authoritativeJobProgress
@@ -335,15 +353,30 @@ ColumnLayout {
             onClicked: root.controller.generateCam()
         }
         ActionButton {
-            text: "开始加工"
+            objectName: "prepareJobButton"
+            text: "准备加工"
             Layout.fillWidth: true
-            enabled: !root.surfaceMode && root.controller.process.canStart
+            enabled: !root.surfaceMode && root.controller.layout.locked && !root.controller.project.busy
+                     && root.controller.process.state !== "generating"
                      && root.controller.device.connectionState === "connected"
                      && (root.controller.process.physicalMachine || root.controller.device.simulated)
                      && root.controller.assets.configured
                      && !root.controller.workflowBusy
-            hoverTip: enabled ? "下发当前真实 CAM 产物" : "需要有效 CAM、已连接设备和对象存储"
-            onClicked: root.controller.startJob()
+            hoverTip: enabled ? "自动生成、上传、下载、装载并回零，启动前确认" : "需要确认材料摆放、已连接设备和对象存储"
+            onClicked: root.controller.prepareJob()
+        }
+        ActionButton {
+            visible: root.controller.device.dispatchStage === "ready_to_start"
+            text: "启动加工"; Layout.fillWidth: true
+            enabled: !!root.controller.jobStartConfirmation.jobId
+            onClicked: root.controller.requestJobStartConfirmation()
+        }
+        ActionButton {
+            visible: root.controller.workflowBusy && root.controller.jobPreparationSteps.length > 0
+            text: root.controller.device.dispatchStage === "running" ? "停止加工" : "取消准备"
+            Layout.fillWidth: true
+            enabled: !["terminal_unknown", "awaiting_cancelled"].includes(root.controller.device.dispatchStage)
+            onClicked: root.controller.cancelJobPreparation()
         }
     }
 }

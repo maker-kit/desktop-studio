@@ -67,6 +67,7 @@ ApplicationWindow {
     property bool settingsOpen: false
     property bool projectTabOpen: false
     property string pendingConfirmation: ""
+    property var pendingJobStart: ({})
     property var pendingBorderTarget: ({})
     property var pendingNodeTarget: ({})
     property var pendingRecentRecord: ({})
@@ -287,7 +288,9 @@ ApplicationWindow {
         onOpened: confirmationCancel.forceActiveFocus()
         function confirmAction() {
             if (editGeneration !== app.activationGeneration) { reject(); return }
-            if (pendingConfirmation === "deleteObject") {
+            if (pendingConfirmation === "startJob") {
+                if (!app.confirmJobStart(window.pendingJobStart.jobId || "")) { reject(); return }
+            } else if (pendingConfirmation === "deleteObject") {
                 if (window.editingEnabled)
                     app.deleteSelectedObject()
             } else if (pendingConfirmation === "removeBorder") {
@@ -309,11 +312,16 @@ ApplicationWindow {
             window.pendingNodeTarget = ({})
             confirmationDialog.accept()
         }
-        onRejected: { pendingConfirmation = ""; window.pendingBorderTarget = ({}); window.pendingNodeTarget = ({}) }
+        onRejected: {
+            if (pendingConfirmation === "startJob") app.cancelJobStartConfirmation()
+            pendingConfirmation = ""; window.pendingJobStart = ({})
+            window.pendingBorderTarget = ({}); window.pendingNodeTarget = ({})
+        }
         contentItem: ColumnLayout {
             spacing: 13
             Text {
-                text: pendingConfirmation === "removeRecent" ? "移除最近工程记录？"
+                text: pendingConfirmation === "startJob" ? "启动加工？"
+                      : pendingConfirmation === "removeRecent" ? "移除最近工程记录？"
                       : pendingConfirmation === "removeBorder" ? "移除边框？"
                       : pendingConfirmation === "delete3dNode" ? "删除所选模型？"
                       : pendingConfirmation === "deleteObject" ? "删除对象？" : "关闭工程视图？"
@@ -323,7 +331,12 @@ ApplicationWindow {
                 font.weight: Font.DemiBold
             }
             Text {
-                text: pendingConfirmation === "removeRecent"
+                text: pendingConfirmation === "startJob"
+                      ? (window.pendingJobStart.simulated ? "虚拟设备 · " : "设备 · ") + window.pendingJobStart.deviceId
+                        + "\n工程：" + window.pendingJobStart.projectTitle + "\n作业：" + window.pendingJobStart.jobId
+                        + "\n设备已装载文件并完成回零。确认后启动本次加工。"
+                        + (window.pendingJobStart.estimatedSeconds > 0 ? "\n预计 " + Math.ceil(window.pendingJobStart.estimatedSeconds) + " 秒" : "")
+                      : pendingConfirmation === "removeRecent"
                       ? "移除「" + window.pendingRecentRecord.title + "」的列表记录，磁盘工程文件会保留。"
                       : pendingConfirmation === "removeBorder"
                       ? "移除「" + window.pendingBorderTarget.name + "」的边框，保留对象内容，可通过撤销恢复。"
@@ -341,8 +354,8 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
-                ActionButton { id: confirmationCancel; text: "取消"; compact: true; onClicked: confirmationDialog.reject() }
-                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" || pendingConfirmation === "delete3dNode" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
+                ActionButton { id: confirmationCancel; objectName: "confirmationCancel"; text: pendingConfirmation === "startJob" ? "暂不启动" : "取消"; compact: true; onClicked: confirmationDialog.reject() }
+                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "startJob" ? "启动加工" : pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" || pendingConfirmation === "delete3dNode" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
             }
         }
     }
@@ -601,6 +614,15 @@ ApplicationWindow {
             window.awaitingProjectOpen = true
         }
         function onLocalExamplePreviewRequested(work) { homeView.showPreview(work) }
+        function onJobStartConfirmationRequested() {
+            window.pendingJobStart = app.jobStartConfirmation
+            window.pendingConfirmation = "startJob"
+            confirmationDialog.open()
+        }
+        function onJobExecutionChanged() {
+            if (confirmationDialog.visible && window.pendingConfirmation === "startJob"
+                && !app.jobStartConfirmation.jobId) confirmationDialog.reject()
+        }
         function onInlineTextEditRequested(id) { Qt.callLater(function() { inlineEditor.begin(id) }) }
         function onDarkModeChanged() { Theme.dark = app.darkMode }
         function onSelectedObjectChanged() {

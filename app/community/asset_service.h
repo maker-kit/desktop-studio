@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
+#include <QPointer>
 
 class QNetworkReply;
 
@@ -30,6 +31,9 @@ public:
                     const QString &contentType, int formatVersion = 0);
     void downloadArtifact(const QVariantMap &artifact, const QString &destinationPath);
     void completePhoto(const QJsonObject &metadata);
+    void cancelTransfer();
+    qint64 uploadedBytes() const { return m_uploadedBytes; }
+    qint64 uploadTotalBytes() const { return m_uploadTotalBytes; }
 
 signals:
     void configurationChanged();
@@ -40,6 +44,7 @@ signals:
     void artifactDownloaded(const QString &path, const QVariantMap &artifact);
     void photoCompleted(const QJsonObject &metadata);
     void failed(const QString &code, const QString &message);
+    void progressChanged();
 
 private:
     enum class Operation {
@@ -76,6 +81,10 @@ private:
     int m_formatVersion = 0;
     QByteArray m_uploadBytes;
     QVariantMap m_artifact;
+    QPointer<QNetworkReply> m_activeReply;
+    quint64 m_transferGeneration = 0;
+    qint64 m_uploadedBytes = 0;
+    qint64 m_uploadTotalBytes = 0;
 };
 
 } // namespace cavo::community

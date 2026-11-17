@@ -49,12 +49,23 @@ bool AssetService::configured() const
 QString AssetService::state() const { return m_state; }
 QString AssetService::statusLabel() const { return m_statusLabel; }
 
+void AssetService::cancelTransfer()
+{
+    ++m_transferGeneration;
+    if (m_activeReply) m_activeReply->abort();
+    m_activeReply.clear(); m_operation = Operation::None;
+    m_uploadBytes.clear(); m_uploadedBytes = m_uploadTotalBytes = 0;
+    setState(configured() ? "idle" : "unconfigured", QStringLiteral("传输已取消"));
+    emit progressChanged();
+}
+
 void AssetService::setConfiguration(const QString &baseUrl, const QString &ownerId)
 {
     const QUrl nextUrl(baseUrl.trimmed());
     const auto nextOwner = ownerId.trimmed();
     if (nextUrl == m_baseUrl && nextOwner == m_ownerId)
         return;
+    cancelTransfer();
     m_baseUrl = nextUrl;
     m_ownerId = nextOwner;
     m_operation = Operation::None;
@@ -129,6 +140,7 @@ void AssetService::uploadFile(const QString &purpose, const QString &path,
         return;
     }
     m_purpose = purpose;
+    m_uploadedBytes = 0; m_uploadTotalBytes = m_uploadBytes.size(); emit progressChanged();
     m_path = path;
     m_contentType = contentType;
     m_formatVersion = formatVersion;
@@ -199,8 +211,12 @@ void AssetService::postJson(const QString &path, const QJsonObject &body, Operat
     request.setRawHeader("X-Iot-Owner-Id", m_ownerId.toUtf8());
     m_operation = operation;
     auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
+    m_activeReply = reply;
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, operation] { handlePost(reply, operation); });
+            [this, reply, operation, generation = m_transferGeneration] {
+        if (generation != m_transferGeneration) { reply->deleteLater(); return; }
+        handlePost(reply, operation);
+    });
 }
 
 void AssetService::handlePost(QNetworkReply *reply, Operation operation)
@@ -278,7 +294,15 @@ void AssetService::putUpload(const QJsonObject &ticket)
     m_operation = Operation::UploadFilePut;
     setState(QStringLiteral("uploading"), QStringLiteral("正在上传真实产物字节"));
     auto *reply = m_network.put(request, m_uploadBytes);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] { handlePut(reply); });
+    m_activeReply = reply;
+    connect(reply, &QNetworkReply::uploadProgress, this, [this, generation = m_transferGeneration](qint64 sent, qint64 total) {
+        if (generation != m_transferGeneration) return;
+        m_uploadedBytes = sent; m_uploadTotalBytes = total; emit progressChanged();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_transferGeneration] {
+        if (generation != m_transferGeneration) { reply->deleteLater(); return; }
+        handlePut(reply);
+    });
 }
 
 void AssetService::handlePut(QNetworkReply *reply)
@@ -311,7 +335,11 @@ void AssetService::getDownload(const QJsonObject &ticket)
     m_operation = Operation::DownloadGet;
     setState(QStringLiteral("downloading"), QStringLiteral("正在下载社区工程产物"));
     auto *reply = m_network.get(QNetworkRequest(url));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] { handleGet(reply); });
+    m_activeReply = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_transferGeneration] {
+        if (generation != m_transferGeneration) { reply->deleteLater(); return; }
+        handleGet(reply);
+    });
 }
 
 void AssetService::handleGet(QNetworkReply *reply)
