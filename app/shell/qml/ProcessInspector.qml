@@ -107,7 +107,23 @@ ColumnLayout {
             Text { text: "设备 " + root.controller.device.deviceId; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
             Text { text: root.controller.device.statusLabel; color: root.controller.device.connectionState === "connected" ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
         }
-        ActionButton { text: root.controller.device.connectionState === "connected" ? "断开" : "连接"; compact: true; onClicked: root.controller.device.connectionState === "connected" ? root.controller.device.disconnectDevice() : root.controller.device.connectDevice() }
+        ActionButton { text: root.controller.device.connectionState === "connected" ? "断开" : root.controller.device.connectionState === "recovering" ? "重新同步" : "连接"; compact: true; onClicked: root.controller.device.connectionState === "connected" ? root.controller.device.disconnectDevice() : root.controller.device.connectDevice() }
+    }
+    Text {
+        visible: !root.surfaceMode && root.controller.device.connectionErrorCode.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.bottomMargin: 8
+        text: root.controller.device.statusLabel + "\n日志：" + root.controller.device.diagnosticLogPath
+        color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 10
+        wrapMode: Text.WrapAnywhere
+    }
+    Text {
+        visible: !root.surfaceMode && (!root.controller.assets.configured || root.controller.assets.state === "error")
+        Layout.fillWidth: true
+        Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.bottomMargin: 8
+        text: "对象存储：" + root.controller.assets.statusLabel
+        color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 10
+        wrapMode: Text.WordWrap
     }
     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 

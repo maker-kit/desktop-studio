@@ -1,6 +1,10 @@
 #include "app/device/device_session.h"
 #include <QSignalSpy>
 #include <QTest>
+#include <QFile>
+#include <QJsonDocument>
+#include <QTemporaryDir>
+#include <QScopeGuard>
 
 using cavo::device::DeviceSession;
 
@@ -46,10 +50,88 @@ void home(DeviceSession &device)
 
 class DeviceDispatchTests : public QObject {
     Q_OBJECT
+    QTemporaryDir m_logs;
 private slots:
     void initTestCase()
     {
         qunsetenv("CAVO_IOT_APP_CONFIG");
+        qputenv("CAVO_IOT_LOG_PATH", m_logs.filePath("iot.jsonl").toUtf8());
+    }
+    void missingAndMalformedConfigurationAreExplicit()
+    {
+        DeviceSession missing;
+        QCOMPARE(missing.connectionErrorCode(), "iot_unconfigured");
+        QVERIFY(missing.statusLabel().contains("run-device-demo.sh"));
+        QSignalSpy requests(&missing, &DeviceSession::connectRequested);
+        missing.connectDevice(); QCOMPARE(requests.size(), 0);
+        const auto reset = qScopeGuard([] {
+            qunsetenv("CAVO_IOT_APP_CONFIG"); qunsetenv("CAVO_IOT_APP_LIBRARY"); qunsetenv("CAVO_IOT_MAIN_TARGET");
+        });
+        qputenv("CAVO_IOT_APP_LIBRARY", QCoreApplication::applicationFilePath().toUtf8());
+        qputenv("CAVO_IOT_MAIN_TARGET", R"({"role":"device","id":"not-logged-target"})");
+        qputenv("CAVO_IOT_APP_CONFIG", "invalid-secret-config-marker");
+        DeviceSession invalid;
+        QCOMPARE(invalid.connectionErrorCode(), "iot_config_invalid"); QVERIFY(!invalid.configured());
+        QFile log(invalid.diagnosticLogPath()); QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto bytes = log.readAll();
+        QVERIFY(!bytes.contains("invalid-secret-config-marker")); QVERIFY(!bytes.contains("not-logged-target"));
+        QVERIFY(bytes.contains("app_config_present"));
+    }
+    void connectionFailureSurvivesCloseWithoutSecretDiagnostics()
+    {
+        DeviceSession device; ready(device);
+        QSignalSpy errors(&device, &DeviceSession::operationRejected);
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleFailure", Qt::DirectConnection,
+            Q_ARG(QString, QString("iot_connect")),
+            Q_ARG(QString, QString("MQTT NotAuthorized secret-error-marker https://example.invalid/?signature=private"))));
+        QCOMPARE(device.connectionErrorCode(), "mqtt_auth_failed");
+        const auto label = device.statusLabel(); QVERIFY(label.contains("鉴权"));
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, QJsonObject({{"type", "failed"}, {"reason", "secondary error"}}))));
+        QCOMPARE(device.statusLabel(), label);
+        device.disconnectDevice(); // Explicit disconnect clears the error; native cleanup must not.
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleFailure", Qt::DirectConnection,
+            Q_ARG(QString, QString("iot_connect")), Q_ARG(QString, QString("connection refused"))));
+        QCOMPARE(device.connectionErrorCode(), "mqtt_connect_failed");
+        const auto networkLabel = device.statusLabel();
+        QVERIFY(QMetaObject::invokeMethod(&device, "transportClosed", Qt::DirectConnection));
+        QCOMPARE(device.connectionState(), "error"); QCOMPARE(device.statusLabel(), networkLabel);
+        QFile log(device.diagnosticLogPath()); QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto bytes = log.readAll();
+        QVERIFY(!bytes.contains("secret-error-marker")); QVERIFY(!bytes.contains("signature"));
+        QVERIFY(bytes.contains("mqtt_auth_failed")); QVERIFY(bytes.contains("mqtt_connect_failed"));
+        QVERIFY(!errors[0][1].toString().contains("secret-error-marker"));
+    }
+    void snapshotTimeoutAndRecoveryDoNotReplayJob()
+    {
+        DeviceSession device; ready(device); home(device);
+        QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QCOMPARE(device.connectionState(), "recovering");
+        device.connectDevice(); // The same button must retry snapshots while recovering.
+        QCOMPARE(outgoing.size(), 2);
+        QVERIFY(QMetaObject::invokeMethod(&device, "snapshotTimedOut", Qt::DirectConnection));
+        QCOMPARE(device.connectionErrorCode(), "iot_snapshot_unavailable");
+        QCOMPARE(device.connectionState(), "error"); QVERIFY(device.statusLabel().contains("MQTT"));
+        QVERIFY(device.jobDispatchPending()); QVERIFY(!device.confirmStart("job-1"));
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QVERIFY(job(device, 3, "loaded")); QVERIFY(position(device, 5, "homed"));
+        QCOMPARE(device.connectionState(), "connected"); QVERIFY(device.connectionErrorCode().isEmpty());
+        QCOMPARE(outgoing.size(), 3);
+        for (const auto &args : outgoing) QCOMPARE(args[0].toString(), "device.device.get_status");
+        QVERIFY(!device.confirmStart("job-1"));
+    }
+    void diagnosticsRotateWithinPrivateBound()
+    {
+        const auto path = m_logs.filePath("rotation.jsonl");
+        qputenv("CAVO_IOT_LOG_PATH", path.toUtf8());
+        const auto reset = qScopeGuard([this] { qputenv("CAVO_IOT_LOG_PATH", m_logs.filePath("iot.jsonl").toUtf8()); });
+        QFile old(path); QVERIFY(old.open(QIODevice::WriteOnly)); old.write(QByteArray(256 * 1024, 'x')); old.close();
+        DeviceSession device;
+        QVERIFY(QFileInfo(path + ".1").exists()); QVERIFY(QFileInfo(path).size() < 2048);
+        QFile log(path); QVERIFY(log.open(QIODevice::ReadOnly));
+        QVERIFY(QJsonDocument::fromJson(log.readAll().trimmed()).isObject());
+        QVERIFY(!(log.permissions() & (QFileDevice::ReadOther | QFileDevice::WriteOther)));
     }
     void recoveryRequiresBothIndependentProjections()
     {

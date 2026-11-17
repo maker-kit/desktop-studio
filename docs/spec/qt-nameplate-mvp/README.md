@@ -214,6 +214,10 @@ Desktop 已消费 iot-app C ABI 的通用 send/recv；响应成功值读取 `res
 
 本机体验使用仓库根 `run-device-demo.sh`，运行时私密加载 Cloud owner 提供的开发环境，进程内构造 App B 配置，只连接 main A，不配置 camera。脚本不保存或打印凭据。Desktop 登录、设备发现、claim/绑定和 owner/grant 管理仍未接入；预配置开发身份用于联调，不能当作真实登录/绑定已完成。
 
+连接诊断区分启动未配置、SDK 加载/配置错误、MQTT 连接/鉴权失败，以及 MQTT 成功但主设备未返回快照。等待两份快照超过 10 秒或 get_status 失败后退出 recovering，关闭回调保留首个安全错误原因；recovering 期间可主动“重新同步”重发 get_status，设备恢复或更换 runtime 后重新同步独立的 job/position 水位，未知作业不重放任何加工副作用。Cloud/对象存储错误单独显示，不当成 MQTT 连接错误。
+
+IoT 诊断追加到应用私有 `logs/iot.jsonl`，每份上限约 256 KiB，仅保留当前文件及 `.1` 备份，权限为仅文件所有者读写；同一安全记录也写 stderr。配置只记录是否齐全的布尔字段，另记录 SDK 就绪、MQTT 成功、快照同步、请求 method/request_id、固定错误码、runtime 切换及终态；不记录配置值、原始 FFI 错误串、params、URL 或凭据。macOS 默认路径为 `/Users/qy/Library/Application Support/Cavo/Cavo Studio/logs/iot.jsonl`（一般形式由 QStandardPaths 按当前用户计算）；显式 `CAVO_IOT_LOG_PATH` 可覆盖路径。旧运行进程没有此持久日志，补丁不会热修改用户进程。
+
 ### 3.4 CommunityPort
 
 CommunityPort 通过 streamable HTTP MCP 使用 maker-cloud 社区能力，并复用现有 user JWT 与授权，不建立新账号系统。Qt UI 和 mako-tools 调用同一个 CommunityPort。

@@ -5,6 +5,11 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QDateTime>
+#include <QFile>
+#include <QMutex>
+#include <QRegularExpression>
+#include <QStandardPaths>
 
 namespace {
 
@@ -25,15 +30,32 @@ namespace cavo::device {
 
 DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
 {
+    m_snapshotTimer.setSingleShot(true);
+    m_snapshotTimer.setInterval(10000);
+    connect(&m_snapshotTimer, &QTimer::timeout, this, &DeviceSession::snapshotTimedOut);
     IotAppWorker::Config config{
         iotAppLibraryPath(),
         qEnvironmentVariable("CAVO_IOT_APP_CONFIG").toUtf8(),
         qEnvironmentVariable("CAVO_IOT_MAIN_TARGET").toUtf8(),
         qEnvironmentVariable("CAVO_IOT_CAMERA_TARGET").toUtf8()};
     m_deviceId = QJsonDocument::fromJson(config.mainTarget).object().value("id").toString();
-    m_configured = !config.libraryPath.isEmpty() && !config.appConfig.isEmpty() && !m_deviceId.isEmpty();
-    if (!m_configured)
+    m_hasLibrary = QFileInfo::exists(config.libraryPath);
+    m_hasAppConfig = !config.appConfig.isEmpty();
+    m_hasMainTarget = !m_deviceId.isEmpty();
+    m_configured = m_hasLibrary && m_hasAppConfig && m_hasMainTarget;
+    if (!m_configured) {
+        m_connectionErrorCode = "iot_unconfigured";
+        m_statusLabel = QStringLiteral("IoT 未配置：请用 run-device-demo.sh 启动；检查 SDK、App 配置和主设备目标");
+        recordDiagnostic("configuration", m_connectionErrorCode);
         return;
+    }
+    const auto configDocument = QJsonDocument::fromJson(config.appConfig);
+    if (!configDocument.isObject() || configDocument.object().value("app_id").toString().isEmpty()
+        || !configDocument.object().value("broker").isObject()) {
+        m_configured = false; m_connectionErrorCode = "iot_config_invalid";
+        m_statusLabel = QStringLiteral("IoT App 配置格式无效：需要 JSON app_id 与 broker");
+        recordDiagnostic("configuration", m_connectionErrorCode); return;
+    }
 
     m_worker = new IotAppWorker(std::move(config));
     m_worker->moveToThread(&m_workerThread);
@@ -46,6 +68,7 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
     connect(m_worker, &IotAppWorker::closed, this, &DeviceSession::transportClosed);
     connect(m_worker, &IotAppWorker::failed, this, &DeviceSession::handleFailure);
     connect(m_worker, &IotAppWorker::messageReceived, this, &DeviceSession::handleMessage);
+    connect(m_worker, &IotAppWorker::diagnostic, this, &DeviceSession::recordDiagnostic);
     connect(m_worker, &IotAppWorker::cameraUnavailable, this, [this] {
         m_cameraAvailable = false; emit stateChanged();
     });
@@ -54,6 +77,7 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
     });
     m_connectionState = QStringLiteral("disconnected");
     m_statusLabel = QStringLiteral("IoT App SDK 已配置，等待连接");
+    recordDiagnostic("configuration", "ready");
     m_workerThread.start();
 }
 
@@ -72,6 +96,44 @@ QString DeviceSession::jobPhase() const { return m_jobPhase; }
 int DeviceSession::jobProgress() const { return m_jobProgress; }
 bool DeviceSession::simulated() const { return m_simulated; }
 bool DeviceSession::configured() const { return m_configured; }
+
+QString DeviceSession::diagnosticLogPath() const
+{
+    const auto overridePath = qEnvironmentVariable("CAVO_IOT_LOG_PATH");
+    return overridePath.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+        + "/logs/iot.jsonl" : overridePath;
+}
+
+void DeviceSession::recordDiagnostic(const QString &event, const QString &code, const QString &method, qint64 requestId) const
+{
+    // Fixed metadata only: never serialize config, error messages, params or URLs.
+    QJsonObject record{{"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+        {"pid", QCoreApplication::applicationPid()}, {"event", event}, {"code", code},
+        {"connection", m_connectionState}, {"dispatch", dispatchStage()}, {"configured", m_configured},
+        {"sdk_present", m_hasLibrary}, {"app_config_present", m_hasAppConfig}, {"main_target_present", m_hasMainTarget},
+        {"job_snapshot", m_haveJobSnapshot}, {"position_snapshot", m_havePositionSnapshot}};
+    static const QRegularExpression identifier("^[A-Za-z0-9_.:-]{1,128}$");
+    if (identifier.match(m_jobRuntimeId).hasMatch()) record.insert("runtime_id", m_jobRuntimeId);
+    if (identifier.match(m_activeJobId).hasMatch()) record.insert("job_id", m_activeJobId);
+    static const QRegularExpression methodPattern("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}$");
+    if (methodPattern.match(method).hasMatch()) record.insert("method", method);
+    if (requestId >= 0) record.insert("request_id", requestId);
+    const auto bytes = QJsonDocument(record).toJson(QJsonDocument::Compact) + '\n';
+    static QMutex mutex;
+    const QMutexLocker locker(&mutex);
+    const auto path = diagnosticLogPath();
+    if (QDir().mkpath(QFileInfo(path).absolutePath())) {
+        if (QFileInfo(path).size() >= 256 * 1024) {
+            QFile::remove(path + ".1"); QFile::rename(path, path + ".1");
+        }
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Append)) {
+            file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+            file.write(bytes);
+        }
+    }
+    qInfo().noquote() << "cavo.iot" << bytes.trimmed();
+}
 QString DeviceSession::dispatchStage() const
 {
     switch (m_dispatchStage) {
@@ -115,26 +177,43 @@ void DeviceSession::beginRecovery()
 
 void DeviceSession::handleConnected()
 {
+    m_connectionErrorCode.clear();
     beginRecovery();
+    recordDiagnostic("mqtt_connected");
+    m_snapshotTimer.start();
     emit mainRequest(QStringLiteral("device.device.get_status"), {});
 }
 
 void DeviceSession::transportClosed()
 {
-    m_connectionState = QStringLiteral("disconnected");
-    m_statusLabel = m_jobDispatchActive ? QStringLiteral("设备作业终态未知，请恢复连接读取快照") : QStringLiteral("设备连接已关闭");
+    m_snapshotTimer.stop();
+    m_connectionState = m_connectionErrorCode.isEmpty() ? "disconnected" : "error";
+    if (m_connectionErrorCode.isEmpty())
+        m_statusLabel = m_jobDispatchActive ? QStringLiteral("设备作业终态未知，请恢复连接读取快照") : QStringLiteral("设备连接已关闭");
     m_cameraAvailable = false;
     m_cameraId.clear(); m_cameraRuntimeId.clear(); m_cameraDeviceSeq = -1;
     m_haveJobSnapshot = m_havePositionSnapshot = false;
     markDispatchUnknown();
     if (!m_jobDispatchActive) { m_jobPhase = "none"; m_jobProgress = -1; }
+    recordDiagnostic("transport_closed", m_connectionErrorCode);
     emit stateChanged(); emit jobChanged();
 }
 
 void DeviceSession::updateConnection()
 {
+    const auto previous = m_connectionState;
     m_connectionState = m_haveJobSnapshot && m_havePositionSnapshot ? "connected" : "recovering";
     m_statusLabel = m_connectionState == "connected" ? QStringLiteral("设备权威状态已同步") : QStringLiteral("正在读取作业与位置权威快照");
+    if (m_connectionState == "connected") {
+        m_snapshotTimer.stop(); m_connectionErrorCode.clear();
+        if (previous != "connected") recordDiagnostic("snapshots_ready");
+    } else if (!m_snapshotTimer.isActive()) m_snapshotTimer.start();
+}
+
+void DeviceSession::snapshotTimedOut()
+{
+    if (m_connectionState == "recovering")
+        handleFailure("iot_snapshot_unavailable", {});
 }
 
 bool DeviceSession::acceptMainState(const QJsonObject &params, bool position)
@@ -149,6 +228,7 @@ bool DeviceSession::acceptMainState(const QJsonObject &params, bool position)
         m_haveJobSnapshot = m_havePositionSnapshot = false;
         m_currentJobId.clear(); m_homing.clear(); m_lastJobState = {};
         if (m_jobDispatchActive && runtime != m_dispatchRuntimeId) markDispatchUnknown();
+        recordDiagnostic("runtime_changed");
     }
     auto &watermark = position ? m_positionDeviceSeq : m_jobDeviceSeq;
     const bool needsSnapshot = position ? !m_havePositionSnapshot : !m_haveJobSnapshot;
@@ -162,19 +242,30 @@ bool DeviceSession::acceptMainState(const QJsonObject &params, bool position)
 
 void DeviceSession::connectDevice()
 {
+    if (m_connectionState == "recovering") {
+        beginRecovery();
+        recordDiagnostic("snapshot_retry_requested");
+        m_snapshotTimer.start();
+        emit mainRequest(QStringLiteral("device.device.get_status"), {});
+        return;
+    }
     if (!m_configured) {
         rejectUnavailable(QStringLiteral("连接设备"));
         return;
     }
-    if (m_connectionState == "connecting" || m_connectionState == "recovering" || m_connectionState == "connected") return;
+    if (m_connectionState == "connecting" || m_connectionState == "connected") return;
     m_connectionState = QStringLiteral("connecting");
+    m_connectionErrorCode.clear();
     m_statusLabel = QStringLiteral("正在连接主设备");
+    recordDiagnostic("connect_requested");
     emit stateChanged();
     emit connectRequested();
 }
 
 void DeviceSession::disconnectDevice()
 {
+    m_connectionErrorCode.clear();
+    recordDiagnostic("disconnect_requested");
     if (m_worker)
         emit closeRequested();
     else transportClosed();
@@ -230,6 +321,7 @@ void DeviceSession::failDispatch(const QString &code, const QString &message)
     m_jobDispatchActive = false;
     m_dispatchStage = DispatchStage::Failed;
     m_statusLabel = message;
+    recordDiagnostic("dispatch_failed", code);
     emit stateChanged(); emit jobChanged(); emit operationRejected(code, message);
 }
 
@@ -335,6 +427,7 @@ void DeviceSession::setAdapterUnavailable(QString reason)
 void DeviceSession::rejectUnavailable(const QString &operation)
 {
     const auto message = QStringLiteral("%1未执行：%2").arg(operation, m_statusLabel);
+    recordDiagnostic("operation_unavailable", m_connectionErrorCode.isEmpty() ? "iot_unavailable" : m_connectionErrorCode);
     emit operationRejected(QStringLiteral("iot_unavailable"), message);
 }
 
@@ -350,6 +443,8 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
         if (channel == "camera") {
             m_cameraAvailable = false;
             emit stateChanged();
+        } else if (method == "device.device.get_status") {
+            handleFailure("iot_snapshot_unavailable", errorMessage);
         } else if (method.isEmpty()) {
             handleFailure("iot_request_failed", errorMessage);
         } else if (m_jobDispatchActive && method == "device.job.cancel") {
@@ -442,6 +537,8 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
         emit stateChanged();
         emit jobChanged();
         emit jobStateReceived(params, isActiveJob);
+        if (m_jobPhase == "finished" || m_jobPhase == "failed" || m_jobPhase == "cancelled")
+            recordDiagnostic("job_terminal", m_jobPhase);
     } else if (channel == "main" && method == "device.jog.position") {
         if (!acceptMainState(params, true)) return;
         m_homing = params.value("homing").toString();
@@ -454,15 +551,34 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
 
 void DeviceSession::handleFailure(const QString &code, const QString &message)
 {
+    m_snapshotTimer.stop();
     markDispatchUnknown();
     m_connectionState = QStringLiteral("error");
-    m_statusLabel = message;
+    if (m_connectionErrorCode.isEmpty()) {
+        m_connectionErrorCode = code;
+        if (code == "iot_snapshot_unavailable")
+            m_statusLabel = QStringLiteral("主设备未响应：MQTT 已连接成功，请检查设备在线状态与授权");
+        else if (code == "iot_connect") {
+            const auto lower = message.toLower();
+            const bool auth = lower.contains("notauthorized") || lower.contains("not authorized")
+                || lower.contains("badusernamepassword") || lower.contains("bad user name")
+                || lower.contains("rejected the receive topic subscription");
+            m_connectionErrorCode = auth ? "mqtt_auth_failed" : "mqtt_connect_failed";
+            m_statusLabel = auth ? QStringLiteral("MQTT 鉴权或订阅授权失败，请检查 App 身份与权限")
+                                : QStringLiteral("MQTT 连接失败，请检查 broker 服务、地址和网络");
+        } else if (code == "iot_library_load" || code == "iot_symbol_missing")
+            m_statusLabel = QStringLiteral("IoT SDK 加载失败或版本不兼容，请检查运行库");
+        else if (code == "iot_app_create")
+            m_statusLabel = QStringLiteral("IoT App 创建失败，请检查启动配置格式");
+        else m_statusLabel = QStringLiteral("IoT 连接失效，请检查 MQTT 与设备状态；详见诊断日志");
+    }
     m_cameraAvailable = false;
+    recordDiagnostic("connection_failed", m_connectionErrorCode);
     m_haveJobSnapshot = m_havePositionSnapshot = false;
     if (m_worker) emit closeRequested();
     emit stateChanged();
     emit jobChanged();
-    emit operationRejected(code, message);
+    emit operationRejected(m_connectionErrorCode, m_statusLabel);
 }
 
 } // namespace cavo::device

@@ -5,6 +5,7 @@
 #include <QString>
 #include <QThread>
 #include <QSet>
+#include <QTimer>
 
 #include <memory>
 
@@ -24,6 +25,8 @@ class DeviceSession final : public QObject {
     Q_PROPERTY(QString dispatchStage READ dispatchStage NOTIFY jobChanged)
     Q_PROPERTY(QString deviceId READ deviceId CONSTANT)
     Q_PROPERTY(QString runtimeId READ runtimeId NOTIFY stateChanged)
+    Q_PROPERTY(QString connectionErrorCode READ connectionErrorCode NOTIFY stateChanged)
+    Q_PROPERTY(QString diagnosticLogPath READ diagnosticLogPath CONSTANT)
 
 public:
     explicit DeviceSession(QObject *parent = nullptr);
@@ -40,6 +43,8 @@ public:
     QString dispatchStage() const;
     QString deviceId() const { return m_deviceId; }
     QString runtimeId() const { return m_jobRuntimeId; }
+    QString connectionErrorCode() const { return m_connectionErrorCode; }
+    QString diagnosticLogPath() const;
     bool startReady() const { return startGuardValid()
         && (m_dispatchStage == DispatchStage::ReadyToStart || m_dispatchStage == DispatchStage::AwaitingStartConfirmation); }
     Q_INVOKABLE bool requestStartConfirmation();
@@ -70,25 +75,31 @@ signals:
 private:
     void rejectUnavailable(const QString &operation);
     void beginRecovery();
-    void transportClosed();
     void markDispatchUnknown();
     bool acceptMainState(const QJsonObject &params, bool position);
     void updateConnection();
     void advanceDispatch();
     void failDispatch(const QString &code, const QString &message);
     bool startGuardValid() const;
+    void recordDiagnostic(const QString &event, const QString &code = {}, const QString &method = {}, qint64 requestId = -1) const;
 
 private slots:
     void handleConnected();
+    void transportClosed();
     void handleMessage(const QString &channel, const QJsonObject &message);
-
-private:
+    void snapshotTimedOut();
     void handleFailure(const QString &code, const QString &message);
 
+private:
     QThread m_workerThread;
     IotAppWorker *m_worker = nullptr;
     QString m_connectionState = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("IoT App SDK 原生边界尚未连接");
+    QString m_connectionErrorCode;
+    QTimer m_snapshotTimer;
+    bool m_hasLibrary = false;
+    bool m_hasAppConfig = false;
+    bool m_hasMainTarget = false;
     QString m_jobPhase = QStringLiteral("none");
     QString m_cameraId;
     QString m_cameraRuntimeId;

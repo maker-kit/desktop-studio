@@ -37,6 +37,7 @@ signals:
     void messageReceived(const QString &channel, const QJsonObject &message);
     void cameraUnavailable();
     void cameraConnected();
+    void diagnostic(const QString &event, const QString &code, const QString &method, qint64 requestId);
 
 private slots:
     void poll();

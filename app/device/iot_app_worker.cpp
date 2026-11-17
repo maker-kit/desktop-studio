@@ -37,8 +37,9 @@ void IotAppWorker::connectHandles()
         if (m_cameraHandle) emit cameraConnected();
         return;
     }
-    if (!loadLibrary() || !createApp())
-        return;
+    if (!loadLibrary()) return;
+    emit diagnostic("library_ready", {}, {}, -1);
+    if (!createApp()) return;
     if (!connectOne(m_config.mainTarget, m_mainHandle)) {
         closeHandle(m_cameraHandle);
         closeHandle(m_mainHandle);
@@ -145,6 +146,7 @@ bool IotAppWorker::send(std::uint64_t handle, const QString &channel, const QStr
     }
     releaseError(error);
     m_pendingRequests.insert(channel + QLatin1Char(':') + QString::number(requestId), method);
+    emit diagnostic("request_sent", channel == "camera" ? "camera" : "main", method, requestId);
     return true;
 }
 
@@ -179,6 +181,9 @@ void IotAppWorker::pollHandle(const QString &channel, std::uint64_t handle)
                 const auto method = m_pendingRequests.take(key);
                 if (!method.isEmpty())
                     message.insert(QStringLiteral("_request_method"), method);
+                emit diagnostic(type == "failed" ? "request_failed" : "response_received",
+                    type == "failed" ? "sdk_request_failed" : message.value("response").toObject().contains("err") ? "protocol_error" : "ok",
+                    method, requestId);
             }
             emit messageReceived(channel, message);
         } else {
