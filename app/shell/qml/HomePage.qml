@@ -80,7 +80,23 @@ Item {
         height: parent.height
         color: Theme.surface
         Rectangle { anchors.right: parent.right; height: parent.height; width: 1; color: Theme.border }
-        RailButton { anchors.top: parent.top; anchors.topMargin: 13; anchors.horizontalCenter: parent.horizontalCenter; iconName: "house"; text: "首页"; active: root.page === "home"; onClicked: root.navigateRequested("home") }
+        RailButton {
+            id: homeNavigation
+            objectName: "homeNavigationHome"
+            anchors.top: parent.top; anchors.topMargin: 13
+            anchors.horizontalCenter: parent.horizontalCenter
+            iconName: "house"; text: "首页"
+            active: root.page === "home"
+            onClicked: root.navigateRequested("home")
+        }
+        RailButton {
+            objectName: "homeNavigationCommunity"
+            anchors.top: homeNavigation.bottom; anchors.topMargin: 5
+            anchors.horizontalCenter: parent.horizontalCenter
+            iconName: "sparkles"; text: "社区灵感"
+            active: root.page === "community"
+            onClicked: root.navigateRequested("community")
+        }
         RailButton { anchors.bottom: parent.bottom; anchors.bottomMargin: 10; anchors.horizontalCenter: parent.horizontalCenter; iconName: "settings-2"; text: "设置"; onClicked: root.settingsRequested() }
     }
     StudioScrollView {
