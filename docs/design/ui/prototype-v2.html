@@ -276,8 +276,14 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .np-confirm input{accent-color:var(--cv-blue);margin-top:4px;flex-shrink:0}
     #cavo-design .np-meter{margin:18px 0}#cavo-design .np-meter-label{display:flex;justify-content:space-between;gap:7px;font-size:11px;margin-bottom:7px;color:var(--cv-muted)}
     #cavo-design .np-track{height:6px;border-radius:4px;background:var(--cv-soft);overflow:hidden}#cavo-design .np-fill{height:100%;background:var(--cv-blue);width:0;transition:width 140ms linear}
-    #cavo-design .np-job-stage{display:flex;align-items:center;gap:8px;padding:9px 0;font-size:11px;color:var(--cv-muted)}#cavo-design .np-job-stage[data-current=true]{color:var(--cv-blue)}
+    #cavo-design .np-job-stage{display:flex;align-items:center;gap:7px;padding:6px 0;font-size:11px;color:var(--cv-muted)}#cavo-design .np-job-stage[data-current=true]{color:var(--cv-blue)}
     #cavo-design .np-job-stage svg{width:14px;height:14px}
+    #cavo-design .np-job-stage small{margin-left:auto;font-size:10px;color:var(--cv-muted)}
+    #cavo-design .np-job-stage .np-stage-v{font-size:14px;line-height:1;width:14px;letter-spacing:0;padding:0;text-align:center;flex-shrink:0}
+    #cavo-design .np-job-context{font-size:10px;line-height:1.5;color:var(--cv-muted);overflow-wrap:anywhere;margin:5px 0}
+    #cavo-design #np-workflow-status{font-size:12px;font-weight:500;margin:10px 0 5px}
+    #cavo-design #cv-confirm-description{white-space:pre-line}
+    #cavo-design .np-path-action{font-size:11px;min-height:28px;padding:4px 7px}
     #cavo-design .np-presets{display:flex;flex-wrap:wrap;gap:5px;margin-top:14px}#cavo-design .np-presets button{min-height:29px;padding:5px 8px;background:var(--cv-soft);font-size:11px}
     #cavo-design .np-error{color:var(--cv-blue);font-size:11px;line-height:1.6;margin:10px 0}
     #cavo-design.np-mode .cv-pane{overflow-y:auto;min-height:0}#cavo-design.np-mode .cv-tabs{display:none}#cavo-design.np-mode .cv-canvas-source{display:none}
@@ -1172,19 +1178,19 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
           <div class="cv-material"><span class="cv-swatch"></span><div><strong>阳极氧化铝</strong><small>黑色 · 1.0 mm · 示例材料</small></div></div>
           <div class="cv-label">CAM · 手动设置</div>
           <div class="np-fields"><label>加工方式<select id="np-method"><option value="fill">填充雕刻</option><option value="line">描线雕刻</option></select></label><label>功率 · %<input id="np-power" type="number" min="1" max="100" value="25"></label></div>
-          <p class="np-help">参数与路径为交互示意。</p>
+          <div class="np-fields"><label>速度 · mm/s<input id="np-speed" type="number" min="1" max="1000" value="180"></label><label>线间距 · mm<input id="np-spacing" type="number" min="0.01" max="2" step="0.01" value="0.10"></label><label>加工次数<input id="np-passes" type="number" min="1" max="20" step="1" value="1"></label></div><p class="np-help">示例参数 · 不构成真实加工建议。</p>
           <div id="np-editor">
-            <div class="np-plan" id="np-preflight">内容不会自动避开材料孔位，请在预览中检查。</div>
+            <div class="np-plan" id="np-preflight">内容不会自动避开材料孔位，请在预览中检查。</div><button type="button" class="np-path-action" data-np="path-preview">查看路径预览</button>
           </div>
           <div id="np-preview-panel" hidden>
             <div class="np-selection-title">加工预览<button data-np="edit">返回编辑</button></div>
             <p class="np-help">蓝色显示加工内容，虚线显示空走；底板照片不参与加工。</p>
             <div class="np-plan" id="np-plan-summary"></div>
             <p class="np-help">路径、参数和耗时均为交互示意，不是实际 CAM 结果或加工建议。</p>
-            <label class="np-confirm"><input id="np-confirm" type="checkbox"><span>已对准铭牌，实物自拍照后没有移动</span></label>
+            <p class="np-help">准备完成并回零后，再确认启动；请保持材料位置不变。</p>
           </div>
-          <div class="np-plan"><strong>当前作业</strong><span id="np-job-name"> · 尚未下发</span></div>
-          <div id="np-job-panel" hidden>
+          <div class="np-plan"><strong>当前作业</strong><span id="np-job-name"> · 尚未准备</span></div><p class="np-job-context" id="np-job-context">目标设备 · Cavo Virtual A（虚拟）</p>
+          <div id="np-job-panel" hidden><h3 id="np-workflow-status" role="status"></h3>
             <div class="np-meter"><div class="np-meter-label"><span id="np-progress-label">下载进度</span><span id="np-progress-value">0%</span></div><div class="np-track" role="progressbar" aria-label="设备作业进度示意" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="np-job-progress"><div class="np-fill" id="np-progress-fill"></div></div></div>
             <div id="np-job-stages"></div><div class="np-actions"><button data-np="stop" id="np-stop">停止</button><button data-np="edit" id="np-job-edit" hidden>返回编辑</button></div>
           </div>
@@ -1411,10 +1417,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         });
       }
       const plates=[{x:54,y:84,w:220,h:90},{x:62,y:221,w:125,h:59},{x:226,y:216,w:117,h:67}];
-      const np={created:false,captured:false,visible:true,objects:[],selected:null,revision:0,previewRevision:null,phase:'edit',confirmed:false,transfer:0,progress:0,method:'fill',power:25,history:[],future:[],chat:null,error:''};
+      const np={created:false,captured:false,visible:true,objects:[],selected:null,revision:0,previewRevision:null,phase:'edit',confirmed:false,transfer:0,progress:0,method:'fill',power:25,speed:180,spacing:.10,passes:1,workflow:null,history:[],future:[],chat:null,error:''};
       let npTimer=null,npDrag=null,npCounter=0;
       const npActive=()=>state.project==='nameplate';
-      const npBusy=()=>['download','load','ready','running'].includes(np.phase);
+      const npPreparationPhases=['generate','upload','download','load','home'];
+      const npPreparing=()=>npPreparationPhases.includes(np.phase);
+      const npBusy=()=>npPreparing()||['ready','starting','running','stopping'].includes(np.phase);
       const npSelected=()=>np.objects.find(o=>o.id===np.selected);
       const npHeight=o=>o.kind==='sketch'?o.w*(o.aspect||2/3):o.kind==='shape'?o.w:o.kind==='logo'?o.w*.44:o.w/Math.max(1,Array.from(o.text).length)*1.25;
       function npBounds(o){
@@ -1425,17 +1433,17 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       const npOnPlate=o=>{const b=npBounds(o);return plates.some(p=>b.left>=p.x+6&&b.right<=p.x+p.w-6&&b.top>=p.y+6&&b.bottom<=p.y+p.h-6);};
       function npRemember(){
         if(!window.openai?.setWidgetState)return;
-        window.openai.setWidgetState({modelContent:{scenario:'空白铭牌',objects:np.objects.length,photo:np.captured,phase:np.phase,prototype:true},privateContent:{assembly:{...a3Snapshot(a3Projects.assembly),created:a3Projects.assembly.created,mode:a3Projects.assembly.mode,explode:a3Projects.assembly.explode,step:a3Projects.assembly.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+        window.openai.setWidgetState({modelContent:{scenario:'空白铭牌',objects:np.objects.length,photo:np.captured,phase:np.phase,prototype:true},privateContent:{assembly:{...a3Snapshot(a3Projects.assembly),created:a3Projects.assembly.created,mode:a3Projects.assembly.mode,explode:a3Projects.assembly.explode,step:a3Projects.assembly.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power,speed:np.speed,spacing:np.spacing,passes:np.passes}}}).catch(()=>{});
       }
       function npRestore(saved){
         const draft=saved?.privateContent?.nameplate;if(!draft||!Array.isArray(draft.objects))return;
         const objects=draft.objects.slice(0,12).filter(o=>['text','logo','shape'].includes(o.kind)&&typeof o.id==='string'&&typeof o.text==='string'&&[o.x,o.y,o.w,o.angle].every(Number.isFinite)&&o.w>=12&&o.w<=300&&Math.abs(o.x)<=400&&Math.abs(o.y)<=400&&Math.abs(o.angle)<=180&&(o.kind!=='shape'||artShapes.some(([key])=>key===o.shape))&&(!o.border||artBorders.some(([key])=>key===o.border)));
-        Object.assign(np,{created:!!draft.created,captured:!!draft.captured,visible:draft.visible!==false,objects,selected:objects.some(o=>o.id===draft.selected)?draft.selected:null,revision:Number.isSafeInteger(draft.revision)?draft.revision:0,method:draft.method==='line'?'line':'fill',power:Math.max(1,Math.min(100,Number(draft.power)||25))});
+        Object.assign(np,{created:!!draft.created,captured:!!draft.captured,visible:draft.visible!==false,objects,selected:objects.some(o=>o.id===draft.selected)?draft.selected:null,revision:Number.isSafeInteger(draft.revision)?draft.revision:0,method:draft.method==='line'?'line':'fill',power:Math.max(1,Math.min(100,Number(draft.power)||25)),speed:Math.max(1,Math.min(1000,Number(draft.speed)||180)),spacing:Math.max(.01,Math.min(2,Number(draft.spacing)||.10)),passes:Math.max(1,Math.min(20,Math.round(Number(draft.passes)||1)))});
       }
       npRestore(window.openai?.widgetState);
       window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState&&!npBusy()){npRestore(e.detail.globals.widgetState);render();}});
       function npSnapshot(){return JSON.stringify({objects:np.objects,selected:np.selected});}
-      function npInvalidate(){np.revision++;np.previewRevision=null;np.confirmed=false;np.phase='edit';np.error='';state.preview=false;}
+      function npInvalidate(){np.revision++;np.previewRevision=null;np.confirmed=false;np.phase='edit';np.workflow=null;np.error='';state.preview=false;}
       function npCommit(change){
         if(npBusy()){feedback('加工期间不能修改工程；请先停止。');return;}
         const before=npSnapshot();change();if(npSnapshot()!==before){np.history.push(before);np.history=np.history.slice(-30);np.future=[];npInvalidate();}render();npRemember();
@@ -1534,28 +1542,28 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         });
       }
       function npRender(){
-        root.cavoFeedback.loading($('#cv-bed'),npActive()&&np.phase==='load','正在装载 · 本地演示');
+        root.cavoFeedback.loading($('#cv-bed'),false);
         const active=npActive();root.classList.toggle('np-mode',active);$('#np-context').hidden=!active;$('#np-panel').hidden=!active;$('#np-object-editor').hidden=!(active&&state.menu==='layers'&&np.phase==='edit');$('#np-art').toggleAttribute('hidden',!active);$('#cv-original-art').toggleAttribute('hidden',active);$('#np-presets').hidden=!active;$('#np-cursor').hidden=!active;
         deviceStudy?.refreshJob();
         $('.cv-bed-caption').textContent=active?'工作区 400 × 400 mm':'400 × 400 mm';
         $('.cv-device strong').textContent=active?'模拟设备 A':'设备 A';
         if(!active){$('#cv-properties').hidden=true;$('#cv-process').hidden=false;$$('[data-action="photo"]').forEach(b=>{b.setAttribute('aria-label','显示或隐藏参考底图');b.setAttribute('data-tooltip','参考底图');b.disabled=false;});$('[data-action="preview"]').disabled=false;$('.cv-toolbar-state-label').textContent='已校准';$('.cv-toolbar-state .cv-dot').style.opacity='1';const dims=$$('.cv-inline-dimensions b');['40.0',state.moved?'28.0':'25.0','80.0','32.0','0°'].forEach((v,i)=>{if(dims[i])dims[i].textContent=v;});const compact=$$('.cv-size-compact b');['40.0 mm',(state.moved?'28.0':'25.0')+' mm','80.0 mm','32.0 mm','0°'].forEach((v,i)=>{if(compact[i])compact[i].textContent=v;});return;}
         $('#cv-properties').hidden=true;$('#cv-process').hidden=true;
-        const selected=npSelected(),job=['download','load','ready','running','done','stopped'].includes(np.phase),preview=np.phase==='preview';
+        const selected=npSelected(),job=!['edit','preview'].includes(np.phase),preview=np.phase==='preview';
         $('#np-editor').hidden=np.phase!=='edit';$('#np-preview-panel').hidden=!preview;$('#np-job-panel').hidden=!job;
         $('#np-photo').setAttribute('display',np.captured&&np.visible?'inline':'none');$('#np-photo').removeAttribute('hidden');
         $('#np-art').classList.toggle('np-busy',np.phase!=='edit');$('#np-art').style.transform='scale('+(state.zoom/100)+')';
-        $('#np-context-label').textContent=job?'空白铭牌 · '+(np.phase==='done'?'加工完成':np.phase==='stopped'?'加工已停止':'作业执行'):'空白铭牌 · '+(preview?'加工预览':'编辑');
+        $('#np-context-label').textContent=job?'空白铭牌 · '+(npPhaseNames[np.phase]||'作业执行'):'空白铭牌 · '+(preview?'加工预览':'编辑');
         $('#np-capture-label').textContent=np.captured?'重新拍照':'获取底板照片';$('[data-np="capture"]').disabled=npBusy();
         $('#np-selected-name').textContent=selected?selected.kind==='text'?'文字':selected.text:'放上你的内容';$('#np-delete').hidden=!selected;$('#np-empty-help').hidden=!!selected;$('#np-object-fields').hidden=!selected;
         if(selected){$('#np-text-label').hidden=selected.kind!=='text';$('#np-text').value=selected.text;$('#np-x').value=selected.x.toFixed(1);$('#np-y').value=selected.y.toFixed(1);$('#np-width').value=selected.w.toFixed(1);$('#np-angle').value=selected.angle;}
         const misplaced=np.objects.filter(o=>!npOnPlate(o)).length;
         $('#np-preflight').textContent=!np.captured?'拍照后可对照实物摆放；底板照片不会参与加工。':!np.objects.length?'添加文字或图案，直接放到照片里的铭牌上。':misplaced?misplaced+' 个内容未完全落在示例铭牌的可用区域内，请调整。':'内容位于示例铭牌内；预览前请检查孔位及实物位置。';
         $('#np-plan-summary').replaceChildren();const summary=document.createElement('strong');summary.textContent=np.objects.length+' 个加工内容 · '+(np.method==='fill'?'填充雕刻':'描线雕刻');$('#np-plan-summary').append(summary,document.createElement('br'),document.createTextNode('预览版本 r'+np.previewRevision+' · 不包含背景照片'));
-        $('#np-confirm').checked=np.confirmed;$('#np-method').value=np.method;$('#np-power').value=np.power;$('#np-method').disabled=np.phase!=='edit';$('#np-power').disabled=np.phase!=='edit';$('#np-job-name').textContent=job?' · 空白铭牌':' · 尚未下发';
+        $('#np-method').value=np.method;$('#np-power').value=np.power;$('#np-speed').value=np.speed;$('#np-spacing').value=np.spacing.toFixed(2);$('#np-passes').value=np.passes;['np-method','np-power','np-speed','np-spacing','np-passes'].forEach(id=>{$('#'+id).disabled=np.phase!=='edit';});
         $('#np-error').hidden=!np.error;$('#np-error').textContent=np.error;
-        const foot=$('[data-action="preview"]');foot.disabled=np.phase==='edit'?!np.objects.length:preview?!np.confirmed:!['ready','done','stopped'].includes(np.phase);
-        $('#cv-preview-label').textContent=np.phase==='edit'?'加工预览':preview?'下发作业':np.phase==='ready'?'开始加工':['done','stopped'].includes(np.phase)?'继续编辑':np.phase==='running'?'正在加工…':'正在下发…';
+        const foot=$('[data-action="preview"]');foot.disabled=['edit','preview'].includes(np.phase)?!np.objects.length:!['ready','done','stopped','cancelled','failed'].includes(np.phase);
+        $('#cv-preview-label').textContent=['edit','preview'].includes(np.phase)?'准备加工':np.phase==='ready'?'启动加工':['done','stopped','cancelled','failed'].includes(np.phase)?'返回编辑':npPhaseNames[np.phase]||'准备中';
         $('[data-action="undo"]').disabled=npBusy()||!np.history.length;$('[data-action="redo"]').disabled=npBusy()||!np.future.length;
         $$('[data-action="photo"]').forEach(b=>{b.setAttribute('aria-label',np.captured?'显示或隐藏参考底图':'获取底板照片');b.setAttribute('data-tooltip',np.captured?'参考底图':'获取底板照片');b.setAttribute('aria-pressed',String(np.captured&&np.visible));b.disabled=npBusy();});
         $('.cv-toolbar-state-label').textContent=np.captured?'示例已校准':'未拍照';$('.cv-toolbar-state').setAttribute('aria-label',np.captured?'示例照片定位已校准':'尚未取得底板照片');$('.cv-toolbar-state').setAttribute('data-tooltip',np.captured?'示例底板照片 · 定位示意':'尚未取得底板照片');$('.cv-toolbar-state .cv-dot').style.opacity=np.captured?'1':'.25';
@@ -1564,34 +1572,83 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         $('#cv-bed-tag').textContent=job?'模拟作业 · 无实际设备执行':preview?'路径示意 · 不是实际 CAM 产物':np.captured?(np.visible?'示例底板照片 · 锁定 · 不参与加工':'底图已隐藏 · 仍可编辑内容'):'空白工作区 · 可先编辑';
         $('#cv-mode').textContent=np.phase==='edit'?(selected?'已选择 '+(selected.kind==='text'?'文字':'图案'):'未选择内容'):preview?'加工路径示意':$('#np-context-label').textContent;
         $('#cv-ai-intro').textContent='可以先添加内容，再手动摆放。这里用本地规则演示 AI 与画布的交接。';$('#cv-user-message').textContent=np.chat?.user||'给这块铭牌加上「林间工作室」';$('#cv-ai-result').textContent=np.chat?.result||'试试下面的指令，或用左侧文字入口添加。未调用真实模型。';
-        const deviceProgress=['download','load','ready'].includes(np.phase)?np.transfer:np.progress;
-        $('#np-progress-label').textContent={download:'下载进度',load:'正在装载',ready:'文件已就绪',done:'加工完成',stopped:'加工已停止'}[np.phase]||'加工进度';
-        $('#np-progress-value').textContent=deviceProgress+'%';$('#np-progress-fill').style.width=deviceProgress+'%';
-        const track=$('#np-job-progress');track.setAttribute('aria-valuenow',deviceProgress);track.dataset.indeterminate=String(np.phase==='load');track.setAttribute('aria-busy',String(np.phase==='load'));
-        if(np.phase==='load'){track.removeAttribute('aria-valuenow');track.setAttribute('aria-valuetext','正在装载作业');$('#np-progress-value').textContent='装载中';}else track.removeAttribute('aria-valuetext');
-        $('#np-stop').hidden=!npBusy();$('#np-job-edit').hidden=!['done','stopped'].includes(np.phase);
-        const stages=['下载文件','装载作业','加工铭牌'];$('#np-job-stages').replaceChildren();stages.forEach((label,index)=>{const item=document.createElement('div');item.className='np-job-stage';const current=np.phase==='download'?0:np.phase==='load'?1:2;item.dataset.current=String(index===current);const i=document.createElement('i');i.dataset.lucide=index<current||np.phase==='done'?'check':'circle';i.setAttribute('aria-hidden','true');item.append(i,document.createTextNode(label));$('#np-job-stages').append(item);});
+        npRenderJob();
         npDraw();
       }
+      const npStageNames={generate:'生成 G-code',upload:'上传 OSS',download:'设备下载',load:'装载作业',home:'设备回零'};
+      const npPhaseNames={edit:'编辑',preview:'路径预览',generate:'正在生成 G-code',upload:'正在上传 OSS',download:'设备下载中',load:'装载作业中',home:'设备回零中',ready:'准备就绪 · 等待启动确认',starting:'等待设备启动',running:'正在加工',stopping:'等待设备停止',done:'加工完成',stopped:'加工已停止',cancelled:'准备已取消',failed:'准备失败'};
+      let npWorkflowSerial=0;
+      function npValidatePreparation(){
+        if(!np.objects.length)return '先添加一段文字或一个图案。';
+        if(np.objects.some(o=>!npOnPlate(o)))return '有内容超出了示例铭牌可用区域，请调整位置或尺寸。';
+        return '';
+      }
       function npPreview(){
-        if(npBusy())return;
-        if(!np.captured){np.error='先获取底板照片，对照空白铭牌检查位置。';render();return;}
-        if(!np.objects.length){np.error='先添加一段文字或一个图案。';render();return;}
-        if(np.objects.some(o=>!npOnPlate(o))){np.error='有内容超出了示例铭牌可用区域，请调整位置或尺寸。';render();return;}
-        state.inspectorTab='process';np.error='';np.previewRevision=np.revision;np.phase='preview';np.confirmed=false;render();feedback('加工路径示意 · 内容变化后需要重新预览');npRemember();
+        if(npBusy())return;np.error=npValidatePreparation();if(np.error){render();return;}
+        state.inspectorTab='process';np.previewRevision=np.revision;np.phase='preview';render();feedback('加工路径示意 · 可以继续准备加工');npRemember();
+      }
+      function npPrepare(){
+        if(npBusy())return;np.error=npValidatePreparation();if(np.error){render();return;}
+        clearInterval(npTimer);state.inspectorTab='process';np.previewRevision=np.revision;np.progress=0;np.transfer=0;
+        np.workflow={id:++npWorkflowSerial,owner:'nameplate',revision:np.revision,device:'Cavo Virtual A',runtime:'demo-runtime-a',jobId:null,phaseAt:performance.now(),completed:0,interrupted:null};
+        np.phase='generate';npTimer=setInterval(npJobTick,120);render();icons();feedback('开始本地准备流程 · 不上传 OSS 或发送真实指令');npRemember();
+      }
+      function npConfirmStart(){
+        const workflow=np.workflow;
+        if(!workflow||np.phase!=='ready'||state.view!=='studio'||state.project!==workflow.owner||np.revision!==workflow.revision)return;
+        if(!$('#cv-confirm-overlay').hidden)return;
+        const reviewed={runtime:workflow.runtime,jobId:workflow.jobId,device:workflow.device};
+        requestConfirmation('启动加工？',workflow.device+' · 虚拟设备 / 模拟加工\n空白铭牌.gcode · 工程 r'+workflow.revision+'\n设备已装载作业并模拟回零。请检查材料位置与固定情况。\n功率 '+np.power+'% · 速度 '+np.speed+' mm/s · '+np.passes+' 次\n点击启动后才发送启动指令；本稿仅演示交互。','启动加工',()=>{
+          if(np.workflow!==workflow||np.phase!=='ready'||state.project!==workflow.owner||state.view!=='studio'||np.revision!==workflow.revision||!reviewed.jobId||workflow.jobId!==reviewed.jobId||workflow.runtime!==reviewed.runtime||workflow.device!==reviewed.device){feedback('作业上下文已变化，请重新检查准备状态');return;}
+          np.phase='starting';workflow.phaseAt=performance.now();npTimer=setInterval(npJobTick,120);render();icons();feedback('启动请求已受理 · 等待设备运行状态（本地模拟）');
+        },$('[data-action="preview"]'));
+      }
+      function npStop(){
+        if(!np.workflow)return;
+        clearInterval(npTimer);npTimer=null;
+        if(np.phase==='running'){
+          np.phase='stopping';np.workflow.phaseAt=performance.now();npTimer=setInterval(npJobTick,120);
+          feedback('停止请求已受理 · 等待设备停止状态（本地模拟）');
+        }else if(npPreparing()||np.phase==='ready'){
+          np.workflow.interrupted=np.phase;np.phase='cancelled';np.error='已取消后续准备，未请求启动；已受理的设备动作以设备状态为准。';feedback('准备已取消 · 不继续下发后续指令');
+        }else return;
+        render();icons();npRemember();
       }
       function npJobTick(){
-        if(np.phase==='download'){np.transfer=Math.min(100,np.transfer+5);if(np.transfer===100){np.phase='load';clearInterval(npTimer);npTimer=setTimeout(()=>{if(np.phase!=='load')return;np.phase='ready';npTimer=null;if(npActive()){render();icons();feedback('作业已装载 · 可以开始模拟加工');}},900);}}
-        else if(np.phase==='running'){np.progress=Math.min(100,np.progress+2);if(np.progress===100){np.phase='done';clearInterval(npTimer);npTimer=null;if(npActive())feedback('模拟加工完成 · 100%');}}
-        if(npActive()){render();icons();}
+        const workflow=np.workflow;if(!workflow){clearInterval(npTimer);npTimer=null;return;}
+        // This clock is the existing offline preview source, never device evidence.
+        const previousPhase=np.phase,previousProgress=np.progress,elapsed=performance.now()-workflow.phaseAt,index=npPreparationPhases.indexOf(np.phase);
+        if(index>=0&&elapsed>=(np.phase==='download'?1900:1200)){
+          workflow.completed=index+1;workflow.phaseAt=performance.now();
+          if(index===4){np.phase='ready';clearInterval(npTimer);npTimer=null;}
+          else {np.phase=npPreparationPhases[index+1];if(np.phase==='download')workflow.jobId='demo-job-'+workflow.id;}
+        }else if(np.phase==='starting'&&elapsed>=850){np.phase='running';workflow.phaseAt=performance.now();np.progress=0;}
+        else if(np.phase==='running'){
+          np.progress=Math.min(100,Math.floor(elapsed/100));if(np.progress===100){np.phase='done';clearInterval(npTimer);npTimer=null;feedback('设备模拟状态：加工完成');}
+        }else if(np.phase==='stopping'&&elapsed>=650){np.phase='stopped';clearInterval(npTimer);npTimer=null;feedback('设备模拟状态：加工已停止');}
+        if(np.phase===previousPhase&&np.progress===previousProgress)return;
+        if(npActive()&&state.view==='studio'){render();icons();if(np.phase==='ready'&&!workflow.offered&&state.inspectorTab==='process') {workflow.offered=true;npConfirmStart();}}
+      }
+      function npRenderJob(){
+        const workflow=np.workflow,known=['running','stopping','done','stopped'].includes(np.phase),current=npPreparationPhases.indexOf(np.phase);
+        const meter=$('#np-job-progress').closest('.np-meter');meter.hidden=!known;
+        $('#np-progress-label').textContent=npPhaseNames[np.phase]||'加工进度';$('#np-progress-value').textContent=np.progress+'%';$('#np-progress-fill').style.width=np.progress+'%';
+        const track=$('#np-job-progress');track.dataset.indeterminate='false';track.setAttribute('aria-valuenow',np.progress);track.setAttribute('aria-label','设备加工进度 · 本地模拟');track.removeAttribute('aria-valuetext');track.setAttribute('aria-busy',String(np.phase==='running'||np.phase==='stopping'));
+        const stages=$('#np-job-stages');stages.replaceChildren();
+        for(const [index,phase] of npPreparationPhases.entries()){
+          const item=document.createElement('div');item.className='np-job-stage';const active=current===index,complete=index<(workflow?.completed||0);item.dataset.current=String(active);item.setAttribute('aria-busy',String(active));
+          const mark=document.createElement('span');if(active){mark.className='cavo-brand-v np-stage-v';mark.setAttribute('aria-hidden','true');mark.textContent='V';}else{mark.innerHTML='<i data-lucide="'+(complete?'check':'circle')+'" aria-hidden="true"></i>';}
+          const title=document.createElement('span');title.textContent=npStageNames[phase];const status=document.createElement('small');status.textContent=complete?'完成':active?'进行中':np.phase==='cancelled'&&workflow?.interrupted===phase?'衔接已取消':'待处理';item.append(mark,title,status);stages.append(item);
+        }
+        const status=npPhaseNames[np.phase]||'';if($('#np-workflow-status').textContent!==status)$('#np-workflow-status').textContent=status;$('#np-job-name').textContent=workflow?' · 空白铭牌.gcode · r'+workflow.revision:' · 尚未准备';
+        $('#np-job-context').textContent=workflow?workflow.device+' · 虚拟设备 · '+(workflow.jobId||'尚未分配设备作业'):'目标设备 · Cavo Virtual A（虚拟）';
+        $('#np-stop').hidden=!(npPreparing()||np.phase==='ready'||np.phase==='running');$('#np-stop').textContent=np.phase==='running'?'停止加工':'取消准备';
+        $('#np-job-edit').hidden=!['done','stopped','cancelled','failed'].includes(np.phase);
       }
       function npFoot(){
-        if(np.phase==='edit'){npPreview();return;}
-        if(np.phase==='preview'){
-          if(!np.confirmed||np.previewRevision!==np.revision)return;np.transfer=0;np.progress=0;np.phase='download';clearInterval(npTimer);npTimer=setInterval(npJobTick,100);feedback('正在下发示例作业 · 原型不会发送设备命令');
-        }else if(np.phase==='ready'){np.phase='running';np.progress=0;npTimer=setInterval(npJobTick,140);feedback('模拟加工已开始 · 可停止');}
-        else if(['done','stopped'].includes(np.phase)){np.phase='edit';np.previewRevision=null;np.confirmed=false;}
-        render();icons();npRemember();
+        if(['edit','preview'].includes(np.phase)){npPrepare();return;}
+        if(np.phase==='ready'){npConfirmStart();return;}
+        if(['done','stopped','cancelled','failed'].includes(np.phase)){np.phase='edit';np.previewRevision=null;np.workflow=null;np.error='';render();icons();npRemember();}
       }
       function npAI(){
         const prompt=$('#cv-prompt').value.trim();if(!prompt)return;let result='这条原型仅演示添加文字、加山形图案、修改文字和移动。试试下面的指令；未调用真实模型。';
@@ -1736,7 +1793,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         title.textContent=project?($('[data-project="'+state.project+'"] span')?.textContent||'当前项目'):'全局助手';
         if(project){
           let selected='未选择对象',phase=state.inspectorTab==='process'?'加工':'编辑';
-          if(npActive()){selected=npSelected()?.text||selected;phase=({edit:'编辑',preview:'加工预览',download:'下载中',load:'装载中',ready:'就绪',running:'加工中',done:'已完成',stopped:'已停止'})[np.phase]||phase;}
+          if(npActive()){selected=npSelected()?.text||selected;phase=npPhaseNames[np.phase]||phase;}
           else if(g3Active())selected=g3.selected==='model'?'立体小树':g3.selected==='glass'?'玻璃体':selected;
           else if(a3Active())selected=a3FlatParts().find(part=>part.id===a3.selected)?.name||selected;
           else selected=state.project==='door'?'WELCOME':'MAKE ROOM';
@@ -2054,11 +2111,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         switch(b.dataset.np){
           case'open':npOpen();break;
           case'capture':npCapture();break;
+          case'path-preview':npPreview();break;
           case'add-text':npAdd('text');break;
           case'add-logo':openMenu('shape');break;
           case'delete':canvasCommand('delete');break;
-          case'edit':if(!npBusy()){state.inspectorTab='edit';np.phase='edit';np.previewRevision=null;np.confirmed=false;np.error='';render();npRemember();}break;
-          case'stop':if(npBusy()){clearInterval(npTimer);clearTimeout(npTimer);npTimer=null;np.phase='stopped';np.previewRevision=null;np.confirmed=false;render();icons();feedback('模拟作业已停止 · 修改后需重新预览');npRemember();}break;
+          case'edit':if(!npBusy()){state.inspectorTab='edit';np.phase='edit';np.previewRevision=null;np.confirmed=false;np.workflow=null;np.error='';render();npRemember();}break;
+          case'stop':npStop();break;
         }
       }));
       $$('[data-np-prompt]').forEach(b=>b.addEventListener('click',()=>{$('#cv-prompt').value=b.dataset.npPrompt;sendAssistant();}));
@@ -2066,9 +2124,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       [['np-x','x'],['np-y','y'],['np-width','w'],['np-angle','angle']].forEach(([id,key])=>{
         $('#'+id).addEventListener('change',e=>{const o=npSelected(),raw=e.target.value,value=Number(raw);if(!o)return;if(!raw||!Number.isFinite(value)){render();return;}const min=key==='w'?12:key==='angle'?-180:0,max=key==='w'?300:key==='angle'?180:400;npCommit(()=>{o[key]=Math.max(min,Math.min(max,value));});});
       });
-      $('#np-confirm').addEventListener('change',e=>{np.confirmed=e.target.checked;render();npRemember();});
-      $('#np-method').addEventListener('change',e=>{np.method=e.target.value;np.confirmed=false;render();npRemember();feedback('雕刻方式已更新 · 路径仍为交互示意');});
-      $('#np-power').addEventListener('change',e=>{np.power=Math.max(1,Math.min(100,Number(e.target.value)||25));np.confirmed=false;render();npRemember();});
+      $('#np-method').addEventListener('change',e=>{if(np.phase!=='edit')return;np.method=e.target.value;npInvalidate();render();npRemember();});
+      [['np-power','power',25],['np-speed','speed',180],['np-spacing','spacing',.10],['np-passes','passes',1]].forEach(([id,key,fallback])=>{$('#'+id).addEventListener('change',event=>{if(np.phase!=='edit')return;const input=event.target;if(!input.checkValidity()||!input.value){input.value=np[key]??fallback;return;}np[key]=Number(input.value);npInvalidate();render();npRemember();});});
       function npPoint(event){const svg=$('#np-art'),point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;const matrix=svg.getScreenCTM();return matrix?point.matrixTransform(matrix.inverse()):{x:0,y:0};}
       $('#np-art').addEventListener('pointerdown',e=>{
         if(np.phase!=='edit'||e.button!==0)return;const id=e.target.closest('[data-np-object]')?.dataset.npObject;
@@ -2131,7 +2188,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       const g3Snapshot=()=>Object.fromEntries(g3Keys.map(k=>[k,g3[k]]));
       function g3Remember(){
         if(!window.openai?.setWidgetState)return;
-        window.openai.setWidgetState({modelContent:{scenario:'玻璃内雕',phase:g3.phase,model:g3.model?'立体小树':null,materialMm:[g3.w,g3.d,g3.h],prototype:true},privateContent:{assembly:{...a3Snapshot(a3Projects.assembly),created:a3Projects.assembly.created,mode:a3Projects.assembly.mode,explode:a3Projects.assembly.explode,step:a3Projects.assembly.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+        window.openai.setWidgetState({modelContent:{scenario:'玻璃内雕',phase:g3.phase,model:g3.model?'立体小树':null,materialMm:[g3.w,g3.d,g3.h],prototype:true},privateContent:{assembly:{...a3Snapshot(a3Projects.assembly),created:a3Projects.assembly.created,mode:a3Projects.assembly.mode,explode:a3Projects.assembly.explode,step:a3Projects.assembly.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power,speed:np.speed,spacing:np.spacing,passes:np.passes}}}).catch(()=>{});
       }
       function g3Restore(saved){
         const data=saved?.privateContent?.glass;if(!data)return;
@@ -2295,7 +2352,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       function a3Stop(){clearInterval(a3Timer);a3Timer=null;a3.playing=false;}
       function a3Remember(){
         if(!window.openai?.setWidgetState)return;
-        window.openai.setWidgetState({modelContent:{scenario:'桌子切割与装配',view:a3.mode,selected:a3.selected,dimensionsMm:[a3.length,a3.depth,a3.height],phase:a3.phase,prototype:true},privateContent:{assembly:{...a3Snapshot(a3Projects.assembly),created:a3Projects.assembly.created,mode:a3Projects.assembly.mode,explode:a3Projects.assembly.explode,step:a3Projects.assembly.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power}}}).catch(()=>{});
+        window.openai.setWidgetState({modelContent:{scenario:'桌子切割与装配',view:a3.mode,selected:a3.selected,dimensionsMm:[a3.length,a3.depth,a3.height],phase:a3.phase,prototype:true},privateContent:{assembly:{...a3Snapshot(a3Projects.assembly),created:a3Projects.assembly.created,mode:a3Projects.assembly.mode,explode:a3Projects.assembly.explode,step:a3Projects.assembly.step},glass:{...g3Snapshot(),created:g3.created},nameplate:{created:np.created,captured:np.captured,visible:np.visible,objects:np.objects,selected:np.selected,revision:np.revision,method:np.method,power:np.power,speed:np.speed,spacing:np.spacing,passes:np.passes}}}).catch(()=>{});
       }
       function a3Restore(saved){
         const data=saved?.privateContent?.assembly;if(data?.design!=='panel-table-v1')return;
@@ -2712,9 +2769,10 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       function sdRender(){const object=npSelected();sdEdit.hidden=!(npActive()&&object?.kind==='sketch');sdEdit.disabled=np.phase!=='edit';}
       root.addEventListener('cv-drawing-preview',()=>{if(!npActive())npOpen();sdOpen();});
       root.addEventListener('cv-open-community-project',event=>{const example=cxItems().find(item=>item.id===event.detail.id);if(example){cxOpenProject(example);return;}const title=event.detail.title;if(/玻璃/.test(title))g3Open();else if(/桌|榫卯/.test(title))a3Open();else openProject(/门牌/.test(title)?'door':'studio');icons();feedback('已进入对应的本地范例演示；未加载或加工真实云端工程。');});
+      root.addEventListener('cv-job-preview',()=>{if(npBusy())return;npOpen();if(!np.objects.length){np.captured=true;np.objects=[{id:'np-job-example',kind:'text',text:'林间工作室',x:102,y:126,w:120,angle:0}];np.selected='np-job-example';npInvalidate();}state.inspectorTab='process';render();icons();});
       deviceStudy=createDeviceExperience($('#cv-device-experience'),{wide:true,desktop:true,getJob:()=>{
-        const phase=npActive()?np.phase:'edit',labels={edit:'暂无作业',preview:'预览待确认',download:'正在下载',load:'正在装载',ready:'文件已就绪',running:'正在加工',done:'加工完成',stopped:'加工已停止'};
-        return {label:(labels[phase]||'暂无作业')+(phase==='running'?' · '+np.progress+'%':''),active:['download','load','ready','running'].includes(phase),progress:['download','load','ready'].includes(phase)?np.transfer:np.progress,indeterminate:phase==='load'};
+        const phase=npActive()?np.phase:'edit',labels={edit:'暂无作业',preview:'路径预览',...npPhaseNames};
+        return {label:(labels[phase]||'暂无作业')+(phase==='running'?' · '+np.progress+'%':''),active:!['edit','preview'].includes(phase),progress:np.progress,indeterminate:!['running','stopping','done','stopped'].includes(phase)};
       },openJob:()=>{closeDevices();if(!npActive())npOpen();inspector('process');},openPhoto:()=>{closeDevices();if(!npActive())npOpen();feedback('材料照片入口 · 本地示例，不调用真实设备');}});
       render();npOpen();openMenu('shape');icons();
       if(globalThis.ResizeObserver){const observer=new ResizeObserver(drawRulers);observer.observe($('#cv-bed'));}else window.addEventListener('resize',drawRulers);
@@ -3015,7 +3073,7 @@ SOFTWARE.
   document.getElementById('preview-sketch-invalid').addEventListener('change',e=>{frame.contentDocument.querySelector('#cavo-design').dataset.sketchSourceInvalid=String(e.target.checked);});
   document.getElementById('preview-cad').addEventListener('click',()=>frame.contentDocument.querySelector('#cavo-design').dispatchEvent(new CustomEvent('cv-cad-demo')));
   document.getElementById('preview-cad-failure').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.cadToolFailure=String(event.target.checked);});
-  frame.addEventListener('load',()=>{const demo=new URLSearchParams(location.search).get('demo'),event={cad:'cv-cad-demo',examples:'cv-examples-preview',drawing:'cv-drawing-preview'}[demo];if(event)frame.contentDocument.querySelector('#cavo-design').dispatchEvent(new CustomEvent(event));});
+  frame.addEventListener('load',()=>{const demo=new URLSearchParams(location.search).get('demo'),event={cad:'cv-cad-demo',examples:'cv-examples-preview',drawing:'cv-drawing-preview',job:'cv-job-preview'}[demo];if(event)frame.contentDocument.querySelector('#cavo-design').dispatchEvent(new CustomEvent(event));});
   document.getElementById('preview-loading').addEventListener('click',()=>frame.contentDocument.querySelector('#cavo-design')?.cavoFeedback?.preview());
 
   document.getElementById('preview-model-failure').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.modelWriteFailure=String(event.target.checked);});
