@@ -892,7 +892,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       <div class="cv-assistant-content" id="cv-assistant-content"></div>
     </aside>
     <section class="cv-home" id="cv-home" aria-label="Cavo 首页">
-      <nav class="cv-home-rail" aria-label="首页导航"><button class="cursor-interaction" data-action="home" aria-label="首页" aria-keyshortcuts="Meta+Shift+H" data-rail-hint="首页   ⇧⌘H"><i data-lucide="house" aria-hidden="true"></i></button><button type="button" data-action="device" aria-label="设备" data-rail-hint="设备" aria-haspopup="dialog" aria-controls="cv-device-dialog" aria-expanded="false"><i data-lucide="printer" aria-hidden="true"></i></button></nav>
+      <nav class="cv-home-rail" aria-label="首页导航"><button class="cursor-interaction" data-action="home" aria-label="首页" aria-keyshortcuts="Meta+Shift+H" data-rail-hint="首页   ⇧⌘H"><i data-lucide="house" aria-hidden="true"></i></button><button type="button" data-action="community" aria-label="社区灵感" data-rail-hint="社区灵感" aria-controls="cv-community-page"><i data-lucide="cloud" aria-hidden="true"></i></button><button type="button" data-action="device" aria-label="设备" data-rail-hint="设备" aria-haspopup="dialog" aria-controls="cv-device-dialog" aria-expanded="false"><i data-lucide="printer" aria-hidden="true"></i></button></nav>
       <main class="cv-home-content">
         <div class="cv-home-top-actions"><div class="cv-home-actions"><button class="cursor-interaction" data-action="new-project"><i data-lucide="plus" aria-hidden="true"></i>新建作品</button><button class="cursor-interaction" data-action="import-project"><i data-lucide="folder-open" aria-hidden="true"></i>打开工程</button></div></div>
         <div class="cv-home-hero"><h1 class="cv-greeting" aria-label="hi cavor"><span class="cv-greeting-hi" aria-hidden="true">hi </span><span class="cv-greeting-c" aria-hidden="true">c</span><span class="cv-greeting-a" aria-hidden="true">a</span><span class="cv-greeting-v" aria-hidden="true">v</span><span class="cv-greeting-o" aria-hidden="true">o</span><span class="cv-greeting-r" aria-hidden="true">r</span></h1><p class="cv-home-question">今天想做点儿什么？</p></div>
@@ -917,7 +917,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       </main>
     </section>
     <section class="cv-home" id="cv-community-page" aria-label="Cavo 社区" hidden>
-      <nav class="cv-home-rail" aria-label="社区导航"><button class="cursor-interaction" data-action="home" aria-label="返回首页"><i data-lucide="house" aria-hidden="true"></i></button></nav>
+      <nav class="cv-home-rail" aria-label="社区导航"><button class="cursor-interaction" data-action="home" aria-label="首页" data-rail-hint="首页"><i data-lucide="house" aria-hidden="true"></i></button><button type="button" data-action="community" aria-label="社区灵感" data-rail-hint="社区灵感" aria-controls="cv-community-page"><i data-lucide="cloud" aria-hidden="true"></i></button><button type="button" data-action="device" aria-label="设备" data-rail-hint="设备" aria-haspopup="dialog" aria-controls="cv-device-dialog" aria-expanded="false"><i data-lucide="printer" aria-hidden="true"></i></button></nav>
       <main class="cv-home-content cv-v2-community"><button class="cv-community-back cursor-interaction" data-action="home"><i data-lucide="arrow-left" aria-hidden="true"></i>返回首页</button>
         <div id="community-study" data-theme="light" aria-label="社区，Cloud只读快照与本地交互">
           <section id="cs-shell"><div class="cs-content" id="cs-content"></div></section>
@@ -1752,7 +1752,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         if(!session.messages.length)aiMessages.append(chatTurn('agent',{result:$('#cv-ai-intro').textContent}));
         session.messages.forEach(message=>aiMessages.append(chatTurn('user',message),chatTurn('agent',message)));
         syncQuotePreview(session);icons();cadRenderContext();cxQuick();
-        $$('.cv-home-rail [data-action="home"]').forEach(button=>{if(state.view==='home'&&button.closest('#cv-home'))button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
+        $$('.cv-home-rail [data-action="home"],.cv-home-rail [data-action="community"]').forEach(button=>{if(button.dataset.action===state.view&&!button.closest('.cv-home').hidden)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});
         history.scrollTop=changed||atEnd?history.scrollHeight:scrollTop;fitAssistantInput();
       }
       let chatPreview=null;
