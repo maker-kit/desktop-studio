@@ -27,6 +27,9 @@ class DeviceSession final : public QObject {
     Q_PROPERTY(QString runtimeId READ runtimeId NOTIFY stateChanged)
     Q_PROPERTY(QString connectionErrorCode READ connectionErrorCode NOTIFY stateChanged)
     Q_PROPERTY(QString diagnosticLogPath READ diagnosticLogPath CONSTANT)
+    Q_PROPERTY(QString dispatchStatusLabel READ dispatchStatusLabel NOTIFY jobChanged)
+    Q_PROPERTY(qint64 downloadReceived READ downloadReceived NOTIFY jobChanged)
+    Q_PROPERTY(qint64 downloadTotal READ downloadTotal NOTIFY jobChanged)
 
 public:
     explicit DeviceSession(QObject *parent = nullptr);
@@ -40,11 +43,18 @@ public:
     [[nodiscard]] bool simulated() const;
     [[nodiscard]] bool configured() const;
     bool jobDispatchPending() const { return m_jobDispatchActive; }
+    bool preparationNotStarted() const { return m_jobDispatchActive && !m_startSent; }
     QString dispatchStage() const;
     QString deviceId() const { return m_deviceId; }
     QString runtimeId() const { return m_jobRuntimeId; }
     QString connectionErrorCode() const { return m_connectionErrorCode; }
     QString diagnosticLogPath() const;
+    QString dispatchStatusLabel() const;
+    qint64 downloadReceived() const { return m_downloadReceived; }
+    qint64 downloadTotal() const { return m_downloadTotal; }
+    bool canAbandonPreparation() const;
+    bool abandonPreparation();
+    void logJobDiagnostic(const QString &event, const QJsonObject &metadata = {}) const;
     bool startReady() const { return startGuardValid()
         && (m_dispatchStage == DispatchStage::ReadyToStart || m_dispatchStage == DispatchStage::AwaitingStartConfirmation); }
     Q_INVOKABLE bool requestStartConfirmation();
@@ -53,6 +63,7 @@ public:
     Q_INVOKABLE void cancelJob();
 
     Q_INVOKABLE void connectDevice();
+    Q_INVOKABLE bool synchronizeState();
     Q_INVOKABLE void disconnectDevice();
     Q_INVOKABLE void capturePhoto(const QJsonObject &captureRequest = {});
     Q_INVOKABLE void startJob(const QJsonObject &jobRequest = {});
@@ -75,19 +86,21 @@ signals:
 private:
     void rejectUnavailable(const QString &operation);
     void beginRecovery();
-    void markDispatchUnknown();
+    void markDispatchUnknown(const QString &reason = "transport_lost");
     bool acceptMainState(const QJsonObject &params, bool position);
     void updateConnection();
     void advanceDispatch();
     void failDispatch(const QString &code, const QString &message);
     bool startGuardValid() const;
-    void recordDiagnostic(const QString &event, const QString &code = {}, const QString &method = {}, qint64 requestId = -1) const;
+    void recordDiagnostic(const QString &event, const QString &code = {}, const QString &method = {}, qint64 requestId = -1,
+                          const QJsonObject &metadata = {}) const;
 
 private slots:
     void handleConnected();
     void transportClosed();
     void handleMessage(const QString &channel, const QJsonObject &message);
     void snapshotTimedOut();
+    void dispatchTimedOut();
     void handleFailure(const QString &code, const QString &message);
 
 private:
@@ -96,7 +109,12 @@ private:
     QString m_connectionState = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("IoT App SDK 原生边界尚未连接");
     QString m_connectionErrorCode;
+    QString m_dispatchReason;
+    qint64 m_downloadReceived = -1;
+    qint64 m_downloadTotal = -1;
+    bool m_startSent = false;
     QTimer m_snapshotTimer;
+    QTimer m_dispatchTimer;
     bool m_hasLibrary = false;
     bool m_hasAppConfig = false;
     bool m_hasMainTarget = false;

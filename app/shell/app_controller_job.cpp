@@ -1,13 +1,14 @@
 #include "app/shell/app_controller.h"
 #include <QFileInfo>
 #include <QTimer>
+#include <utility>
 
 namespace cavo::shell {
 void AppController::setupJobExecution()
 {
     const auto changed = [this] {
         if (m_workflow == Workflow::JobGenerating) m_jobPreparationIndex = 0;
-        else if (m_workflow == Workflow::JobUpload || m_workflow == Workflow::JobTicket) m_jobPreparationIndex = 1;
+        else if (m_workflow == Workflow::JobUpload || m_workflow == Workflow::JobTicket || m_workflow == Workflow::JobSynchronizing) m_jobPreparationIndex = 1;
         else {
             const auto stage = m_device.dispatchStage();
             if (stage == "awaiting_download_acceptance" || stage == "awaiting_downloaded") m_jobPreparationIndex = 2;
@@ -23,14 +24,47 @@ void AppController::setupJobExecution()
     connect(this, &AppController::activeContextChanged, this, changed);
     connect(&m_device, &device::DeviceSession::jobChanged, this, changed);
     connect(&m_device, &device::DeviceSession::stateChanged, this, changed);
+    connect(&m_device, &device::DeviceSession::stateChanged, this, [this] {
+        if (m_workflow == Workflow::JobSynchronizing) QTimer::singleShot(0, this, &AppController::continueJobPreparation);
+    });
     connect(&m_assets, &community::AssetService::progressChanged, this, changed);
+    connect(&m_assets, &community::AssetService::progressChanged, this, [this] {
+        if (m_workflow != Workflow::JobUpload) return;
+        auto metadata = jobDiagnosticMetadata();
+        metadata.insert("uploaded_bytes", m_assets.uploadedBytes());
+        metadata.insert("upload_total_bytes", m_assets.uploadTotalBytes());
+        m_device.logJobDiagnostic("artifact_upload_progress", metadata);
+    });
+    connect(&m_assets, &community::AssetService::artifactUploaded, this, [this](const QString &purpose, const QVariantMap &artifact) {
+        if (m_workflow != Workflow::JobUpload || purpose != "job") return;
+        auto metadata = jobDiagnosticMetadata();
+        metadata.insert("artifact_sha256", artifact.value("sha256").toString());
+        metadata.insert("artifact_bytes", artifact.value("size_bytes").toLongLong());
+        metadata.insert("ticket_valid", jobOwnershipValid() && artifact.value("sha256") == m_jobOwnership.value("jobSha256")
+            && artifact.value("size_bytes").toLongLong() == m_jobOwnership.value("jobSizeBytes").toLongLong());
+        m_device.logJobDiagnostic("artifact_uploaded", metadata);
+    });
+    connect(&m_assets, &community::AssetService::failed, this, [this](const QString &code, const QString &) {
+        if (m_workflow != Workflow::JobUpload && m_workflow != Workflow::JobTicket) return;
+        auto metadata = jobDiagnosticMetadata(); metadata.insert("failure_code", code);
+        m_device.logJobDiagnostic("artifact_transfer_failed", metadata);
+    });
     connect(&m_device, &device::DeviceSession::startConfirmationRequested, this, [this](const QString &) {
         if (!jobStartConfirmation().isEmpty()) emit jobStartConfirmationRequested();
         else { m_device.cancelStartConfirmation(); showToast(QStringLiteral("工程、加工计划或设备状态已变化，未启动作业")); }
     });
 }
 
-bool AppController::jobOwnershipValid() const
+QJsonObject AppController::jobDiagnosticMetadata() const
+{
+    return {{"owner_context_id", m_jobOwnership.value("ownerContextId").toString()},
+        {"source_revision", qint64(m_jobOwnership.value("projectRevision").toULongLong())},
+        {"plan_id", m_jobOwnership.value("planId").toString()},
+        {"artifact_sha256", m_jobOwnership.value("jobSha256").toString()},
+        {"artifact_bytes", m_jobOwnership.value("jobSizeBytes").toLongLong()}};
+}
+
+bool AppController::jobOwnershipValid(bool includeRuntime) const
 {
     return m_workflowOwner && m_workflowOwner == m_current
         && m_jobOwnership.value("ownerContextId") == m_workflowOwner->id
@@ -39,10 +73,30 @@ bool AppController::jobOwnershipValid() const
         && m_jobOwnership.value("artifactHash").toString() == m_workflowOwner->process.artifactHash()
         && m_jobOwnership.value("jobSha256").toString() == m_workflowOwner->process.jobSha256()
         && m_jobOwnership.value("jobSizeBytes").toLongLong() == m_workflowOwner->process.jobSizeBytes()
-        && m_jobOwnership.value("runtimeId").toString() == m_device.runtimeId()
+        && (!includeRuntime || m_jobOwnership.value("runtimeId").toString() == m_device.runtimeId())
         && m_jobOwnership.value("deviceId").toString() == m_device.deviceId()
         && m_workflowOwner->process.canStart() && m_device.connectionState() == "connected"
         && (m_workflowOwner->process.physicalMachine() || m_device.simulated());
+}
+
+bool AppController::canRestartJobPreparation() const
+{
+    return m_workflow == Workflow::JobRunning && jobOwnershipValid(false)
+        && !m_workflowOwner->process.physicalMachine() && !m_workflowOwner->project.busy()
+        && m_assets.configured() && m_device.canAbandonPreparation();
+}
+
+bool AppController::restartJobPreparation()
+{
+    if (!canRestartJobPreparation()) {
+        m_device.logJobDiagnostic("preparation_restart_rejected", jobDiagnosticMetadata());
+        showToast(QStringLiteral("工程、产物或设备状态已变化，不能放弃旧准备并重新准备")); return false;
+    }
+    m_device.logJobDiagnostic("preparation_restart_confirmed", jobDiagnosticMetadata());
+    if (!m_device.abandonPreparation()) return false;
+    finishWorkflow(QStringLiteral("已放弃本地旧准备，正在重新准备"));
+    prepareJob();
+    return workflowBusy();
 }
 
 QVariantMap AppController::jobStartConfirmation() const
@@ -76,6 +130,7 @@ void AppController::prepareJob()
     }
     if (projectContext().process.canStart()) { startJob(); return; }
     m_jobOwnership = {{"ownerContextId", projectContext().id}, {"projectRevision", projectContext().project.revision()}};
+    m_device.logJobDiagnostic("preparation_generation_started", jobDiagnosticMetadata());
     generateCam();
     if (projectContext().process.state() == "generating") setWorkflow(Workflow::JobGenerating, QStringLiteral("正在生成真实 G-code"));
     else { m_jobOwnership.clear(); showToast(projectContext().process.statusLabel()); }
@@ -83,21 +138,45 @@ void AppController::prepareJob()
 
 void AppController::continueJobPreparation()
 {
+    if (m_workflow == Workflow::JobSynchronizing) {
+        if (m_device.connectionState() == "recovering") return;
+        const auto ticket = std::exchange(m_jobDownloadTicket, {});
+        if (!jobOwnershipValid(false) || ticket.isEmpty()) {
+            m_device.logJobDiagnostic("download_snapshot_guard_rejected", jobDiagnosticMetadata());
+            failWorkflow(QStringLiteral("下发前状态同步失败，或工程、计划、产物已变化；未发送下载命令")); return;
+        }
+        m_jobOwnership.insert("runtimeId", m_device.runtimeId());
+        m_device.logJobDiagnostic("download_snapshot_guard_ready", jobDiagnosticMetadata());
+        setWorkflow(Workflow::JobRunning, QStringLiteral("设备正在下载、装载并回零，启动前需要确认"));
+        m_device.startJob({{"file_url", ticket.value("url")}});
+        return;
+    }
     if (m_workflow != Workflow::JobGenerating || !m_workflowOwner || m_workflowOwner->project.busy()) return;
     if (m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
         || m_jobOwnership.value("projectRevision").toULongLong() != m_workflowOwner->project.revision()) {
         failWorkflow(QStringLiteral("生成期间工程已变化，请重新准备加工")); return;
     }
     if (m_workflowOwner->process.state() == "ready") {
+        auto metadata = jobDiagnosticMetadata();
+        metadata.insert("plan_id", m_workflowOwner->process.planId());
+        metadata.insert("artifact_sha256", m_workflowOwner->process.jobSha256());
+        metadata.insert("artifact_bytes", m_workflowOwner->process.jobSizeBytes());
+        m_device.logJobDiagnostic("preparation_generation_ready", metadata);
         if (m_device.connectionState() != "connected" || !m_assets.configured()) failWorkflow(QStringLiteral("生成期间连接状态已变化，请重新准备加工"));
         else startJob();
     }
-    else if (m_workflowOwner->process.state() != "generating") failWorkflow(m_workflowOwner->process.statusLabel());
+    else if (m_workflowOwner->process.state() != "generating") {
+        auto metadata = jobDiagnosticMetadata(); metadata.insert("process_state", m_workflowOwner->process.state());
+        m_device.logJobDiagnostic("preparation_generation_failed", metadata);
+        failWorkflow(m_workflowOwner->process.statusLabel());
+    }
 }
 
 void AppController::cancelJobPreparation()
 {
-    if (m_workflow == Workflow::JobGenerating) {
+    if (m_workflow == Workflow::JobSynchronizing) {
+        m_jobDownloadTicket = {}; finishWorkflow(QStringLiteral("已取消准备加工"));
+    } else if (m_workflow == Workflow::JobGenerating) {
         emit m_workflowOwner->project.camCancelRequested(); finishWorkflow(QStringLiteral("已取消准备加工"));
     } else if (m_workflow == Workflow::JobUpload || m_workflow == Workflow::JobTicket) {
         m_assets.cancelTransfer(); finishWorkflow(QStringLiteral("已取消准备加工"));
@@ -115,9 +194,12 @@ QVariantList AppController::jobPreparationSteps() const
         QString detail;
         if (i == 1 && state == "current" && m_assets.uploadTotalBytes() > 0)
             detail = QStringLiteral("%1 / %2 B").arg(m_assets.uploadedBytes()).arg(m_assets.uploadTotalBytes());
-        if (i == 2 && state == "current" && m_device.jobPhase() == "downloading" && m_device.jobProgress() >= 0)
-            detail = QString::number(m_device.jobProgress()) + "%";
-        if (state == "current" && m_device.dispatchStage() == "terminal_unknown") state = "unknown";
+        if (i == 1 && state == "current" && m_workflow == Workflow::JobSynchronizing) detail = QStringLiteral("下发前同步设备");
+        if (i == 2 && state == "current" && m_device.jobPhase() == "downloading" && m_device.downloadReceived() >= 0)
+            detail = m_device.downloadTotal() > 0
+                ? QStringLiteral("%1 / %2 B").arg(m_device.downloadReceived()).arg(m_device.downloadTotal())
+                : QStringLiteral("已接收 %1 B").arg(m_device.downloadReceived());
+        if (state == "current" && m_device.dispatchStage() == "terminal_unknown") { state = "unknown"; detail.clear(); }
         else if (state == "current" && m_device.dispatchStage() == "failed") state = "failed";
         else if (state == "current" && m_device.dispatchStage() == "cancelled") state = "cancelled";
         steps.append(QVariantMap{{"label", labels[i]}, {"state", state}, {"detail", detail}});
@@ -169,6 +251,7 @@ void AppController::startJob()
         {"jobSizeBytes", projectContext().process.jobSizeBytes()},
         {"deviceId", m_device.deviceId()}, {"runtimeId", m_device.runtimeId()},
         {"jobId", QString{}}};
+    m_device.logJobDiagnostic("preparation_upload_started", jobDiagnosticMetadata());
     setWorkflow(Workflow::JobUpload, QStringLiteral("正在上传 maker-sdk JobArtifact"));
     m_assets.uploadFile(QStringLiteral("job"), projectContext().process.jobPath(), projectContext().process.jobMime());
 }
@@ -178,17 +261,25 @@ void AppController::handleDownloadTicket(const QString &purpose, const QJsonObje
 {
     if (m_workflow != Workflow::JobTicket || purpose != QStringLiteral("job.download"))
         return;
+    auto metadata = jobDiagnosticMetadata();
+    metadata.insert("ticket_purpose", purpose);
+    metadata.insert("ticket_valid", ticket.value("method").toString() == "GET" && !ticket.value("url").toString().isEmpty());
+    m_device.logJobDiagnostic("download_ticket_received", metadata);
     if (ticket.value(QStringLiteral("method")).toString() != QStringLiteral("GET")
         || ticket.value(QStringLiteral("url")).toString().isEmpty()) {
         failWorkflow(QStringLiteral("作业下载票据无效"));
         return;
     }
     if (!jobOwnershipValid()) {
+        m_device.logJobDiagnostic("download_ownership_rejected", jobDiagnosticMetadata());
         failWorkflow(QStringLiteral("上传期间工程、加工计划或设备状态已变化，请重新生成后下发"));
         return;
     }
-    setWorkflow(Workflow::JobRunning, QStringLiteral("设备正在下载、装载并回零，启动前需要确认"));
-    m_device.startJob({{QStringLiteral("file_url"), ticket.value(QStringLiteral("url"))}});
+    m_jobDownloadTicket = ticket;
+    setWorkflow(Workflow::JobSynchronizing, QStringLiteral("下发前正在同步设备作业与位置快照"));
+    if (!m_device.synchronizeState()) {
+        m_jobDownloadTicket = {}; failWorkflow(QStringLiteral("下发前无法同步设备状态，未发送下载命令"));
+    }
 }
 
 

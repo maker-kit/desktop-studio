@@ -10,6 +10,7 @@
 #include <QMutex>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QScopeGuard>
 
 namespace {
 
@@ -33,6 +34,9 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
     m_snapshotTimer.setSingleShot(true);
     m_snapshotTimer.setInterval(10000);
     connect(&m_snapshotTimer, &QTimer::timeout, this, &DeviceSession::snapshotTimedOut);
+    m_dispatchTimer.setSingleShot(true);
+    m_dispatchTimer.setInterval(15000);
+    connect(&m_dispatchTimer, &QTimer::timeout, this, &DeviceSession::dispatchTimedOut);
     IotAppWorker::Config config{
         iotAppLibraryPath(),
         qEnvironmentVariable("CAVO_IOT_APP_CONFIG").toUtf8(),
@@ -68,7 +72,10 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
     connect(m_worker, &IotAppWorker::closed, this, &DeviceSession::transportClosed);
     connect(m_worker, &IotAppWorker::failed, this, &DeviceSession::handleFailure);
     connect(m_worker, &IotAppWorker::messageReceived, this, &DeviceSession::handleMessage);
-    connect(m_worker, &IotAppWorker::diagnostic, this, &DeviceSession::recordDiagnostic);
+    connect(m_worker, &IotAppWorker::diagnostic, this,
+        [this](const QString &event, const QString &code, const QString &method, qint64 requestId) {
+            recordDiagnostic(event, code, method, requestId);
+        });
     connect(m_worker, &IotAppWorker::cameraUnavailable, this, [this] {
         m_cameraAvailable = false; emit stateChanged();
     });
@@ -104,17 +111,43 @@ QString DeviceSession::diagnosticLogPath() const
         + "/logs/iot.jsonl" : overridePath;
 }
 
-void DeviceSession::recordDiagnostic(const QString &event, const QString &code, const QString &method, qint64 requestId) const
+void DeviceSession::logJobDiagnostic(const QString &event, const QJsonObject &metadata) const
+{
+    recordDiagnostic(event, {}, {}, -1, metadata);
+}
+
+void DeviceSession::recordDiagnostic(const QString &event, const QString &code, const QString &method, qint64 requestId,
+                                    const QJsonObject &metadata) const
 {
     // Fixed metadata only: never serialize config, error messages, params or URLs.
     QJsonObject record{{"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"pid", QCoreApplication::applicationPid()}, {"event", event}, {"code", code},
         {"connection", m_connectionState}, {"dispatch", dispatchStage()}, {"configured", m_configured},
         {"sdk_present", m_hasLibrary}, {"app_config_present", m_hasAppConfig}, {"main_target_present", m_hasMainTarget},
-        {"job_snapshot", m_haveJobSnapshot}, {"position_snapshot", m_havePositionSnapshot}};
+        {"job_snapshot", m_haveJobSnapshot}, {"position_snapshot", m_havePositionSnapshot},
+        {"job_watermark", m_jobDeviceSeq}, {"position_watermark", m_positionDeviceSeq},
+        {"observation_only", m_observationOnly}, {"ownership_conflicted", m_ownershipConflicted}, {"start_sent", m_startSent}};
     static const QRegularExpression identifier("^[A-Za-z0-9_.:-]{1,128}$");
     if (identifier.match(m_jobRuntimeId).hasMatch()) record.insert("runtime_id", m_jobRuntimeId);
     if (identifier.match(m_activeJobId).hasMatch()) record.insert("job_id", m_activeJobId);
+    if (identifier.match(m_dispatchRuntimeId).hasMatch()) record.insert("frozen_runtime_id", m_dispatchRuntimeId);
+    if (identifier.match(m_jobPhase).hasMatch()) record.insert("phase", m_jobPhase);
+    if (identifier.match(m_dispatchReason).hasMatch()) record.insert("dispatch_reason", m_dispatchReason);
+    for (const auto *key : {"owner_context_id", "plan_id", "artifact_sha256", "phase", "homing", "previous_dispatch",
+                           "observed_runtime_id", "observed_job_id", "ticket_purpose", "process_state"}) {
+        const auto value = metadata.value(key).toString();
+        if (identifier.match(value).hasMatch()) record.insert(key, value);
+    }
+    static const QSet<QString> assetFailureCodes{"asset_unconfigured", "asset_busy", "asset_reference_invalid",
+        "asset_file_invalid", "asset_file_read", "asset_http", "asset_response_invalid", "upload_ticket_invalid",
+        "download_ticket_invalid", "asset_upload_failed", "asset_download_failed", "asset_integrity_failed", "asset_write_failed"};
+    const auto failureCode = metadata.value("failure_code").toString();
+    if (assetFailureCodes.contains(failureCode)) record.insert("failure_code", failureCode);
+    for (const auto *key : {"device_seq", "source_revision", "artifact_bytes", "uploaded_bytes", "upload_total_bytes",
+                           "bytes_received", "bytes_total", "percent", "http_status"})
+        if (metadata.value(key).isDouble()) record.insert(key, metadata.value(key));
+    for (const auto *key : {"active_dispatch", "ticket_valid"})
+        if (metadata.value(key).isBool()) record.insert(key, metadata.value(key));
     static const QRegularExpression methodPattern("^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){2}$");
     if (methodPattern.match(method).hasMatch()) record.insert("method", method);
     if (requestId >= 0) record.insert("request_id", requestId);
@@ -155,13 +188,46 @@ QString DeviceSession::dispatchStage() const
     return "none";
 }
 
-void DeviceSession::markDispatchUnknown()
+QString DeviceSession::dispatchStatusLabel() const
+{
+    if (m_dispatchStage != DispatchStage::TerminalUnknown) return {};
+    if (m_dispatchReason == "runtime_changed")
+        return QStringLiteral("设备运行实例已变化，旧准备归属失效；请重新同步，确认后重新准备");
+    if (m_dispatchReason == "ownership_conflict")
+        return QStringLiteral("设备当前作业与旧准备不一致，旧作业终态未知，未继续装载或启动");
+    if (m_dispatchReason == "state_timeout")
+        return m_startSent ? QStringLiteral("15 秒未收到启动后的设备权威状态，作业结果未知；请重新同步，未重发启动命令")
+            : QStringLiteral("15 秒未收到准备阶段的设备权威状态，无法确认下载、装载或回零结果；请重新同步，未重发加工命令");
+    return QStringLiteral("旧作业终态未知，请重新同步设备状态；未重放加工命令");
+}
+
+bool DeviceSession::canAbandonPreparation() const
+{
+    return m_jobDispatchActive && m_dispatchStage == DispatchStage::TerminalUnknown
+        && m_simulated && !m_startSent && m_connectionState == "connected"
+        && m_haveJobSnapshot && m_havePositionSnapshot && !m_dispatchRuntimeId.isEmpty()
+        && !m_jobRuntimeId.isEmpty() && m_jobRuntimeId != m_dispatchRuntimeId && m_homing != "homing"
+        && QStringList{"empty", "downloaded", "loaded", "finished", "failed", "cancelled"}.contains(m_lastJobState.value("phase").toString());
+}
+
+bool DeviceSession::abandonPreparation()
+{
+    if (!canAbandonPreparation()) return false;
+    recordDiagnostic("preparation_abandoned", "explicit_new_attempt");
+    m_jobDispatchActive = false; m_dispatchStage = DispatchStage::None;
+    emit jobChanged(); return true;
+}
+
+void DeviceSession::markDispatchUnknown(const QString &reason)
 {
     if (!m_jobDispatchActive) return;
+    m_dispatchTimer.stop();
+    if (m_dispatchReason.isEmpty() || reason == "runtime_changed") m_dispatchReason = reason;
     m_observationOnly = true;
     m_dispatchStage = DispatchStage::TerminalUnknown;
     m_jobPhase = QStringLiteral("terminal_unknown");
     m_jobProgress = -1;
+    recordDiagnostic("dispatch_unknown", m_dispatchReason);
 }
 
 void DeviceSession::beginRecovery()
@@ -216,24 +282,49 @@ void DeviceSession::snapshotTimedOut()
         handleFailure("iot_snapshot_unavailable", {});
 }
 
+bool DeviceSession::synchronizeState()
+{
+    if (m_connectionState != "connected" && m_connectionState != "recovering") return false;
+    beginRecovery();
+    recordDiagnostic("snapshot_sync_requested");
+    m_snapshotTimer.start();
+    emit mainRequest("device.device.get_status", {});
+    return true;
+}
+
+void DeviceSession::dispatchTimedOut()
+{
+    if (!m_jobDispatchActive || m_observationOnly) return;
+    markDispatchUnknown("state_timeout");
+    emit stateChanged(); emit jobChanged();
+}
+
 bool DeviceSession::acceptMainState(const QJsonObject &params, bool position)
 {
     const auto runtime = params.value("runtime_id").toString();
     const auto sequence = params.value("device_seq").toInteger(-1);
-    if (runtime.isEmpty() || sequence < 0 || m_retiredRuntimes.contains(runtime)) return false;
+    const QJsonObject observed{{"observed_runtime_id", runtime}, {"observed_job_id", params.value("job_id")},
+        {"device_seq", sequence}, {"phase", params.value("phase")}, {"homing", params.value("homing")}};
+    const QString method = position ? "device.jog.position" : "device.job.state";
+    if (runtime.isEmpty() || sequence < 0 || m_retiredRuntimes.contains(runtime)) {
+        recordDiagnostic("state_rejected", m_retiredRuntimes.contains(runtime) ? "retired_runtime" : "invalid_authority", method, -1, observed);
+        return false;
+    }
     if (runtime != m_jobRuntimeId) {
         if (!m_jobRuntimeId.isEmpty()) m_retiredRuntimes.insert(m_jobRuntimeId);
         m_jobRuntimeId = runtime;
         m_jobDeviceSeq = m_positionDeviceSeq = -1;
         m_haveJobSnapshot = m_havePositionSnapshot = false;
         m_currentJobId.clear(); m_homing.clear(); m_lastJobState = {};
-        if (m_jobDispatchActive && runtime != m_dispatchRuntimeId) markDispatchUnknown();
+        if (m_jobDispatchActive && runtime != m_dispatchRuntimeId) markDispatchUnknown("runtime_changed");
         recordDiagnostic("runtime_changed");
     }
     auto &watermark = position ? m_positionDeviceSeq : m_jobDeviceSeq;
     const bool needsSnapshot = position ? !m_havePositionSnapshot : !m_haveJobSnapshot;
     // Reconnecting may return the same committed snapshot, never an older one.
-    if (sequence < watermark || (sequence == watermark && !needsSnapshot)) return false;
+    if (sequence < watermark || (sequence == watermark && !needsSnapshot)) {
+        recordDiagnostic("state_rejected", "stale_sequence", method, -1, observed); return false;
+    }
     watermark = sequence;
     if (position) m_havePositionSnapshot = true; else m_haveJobSnapshot = true;
     updateConnection();
@@ -309,15 +400,21 @@ void DeviceSession::startJob(const QJsonObject &jobRequest)
     m_observationOnly = false;
     m_ownershipConflicted = false;
     m_cancelRequested = m_cancelSent = false;
+    m_startSent = false; m_dispatchReason.clear();
+    m_downloadReceived = m_downloadTotal = -1;
+    m_jobPhase = "unknown"; m_jobProgress = -1;
     m_dispatchStage = DispatchStage::AwaitingAcceptance;
     m_dispatchRuntimeId = m_jobRuntimeId;
     m_activeJobId.clear();
+    m_dispatchTimer.start();
+    recordDiagnostic("dispatch_started");
     emit jobChanged();
     emit mainRequest(QStringLiteral("device.job.download"), jobRequest);
 }
 
 void DeviceSession::failDispatch(const QString &code, const QString &message)
 {
+    m_dispatchTimer.stop();
     m_jobDispatchActive = false;
     m_dispatchStage = DispatchStage::Failed;
     m_statusLabel = message;
@@ -327,6 +424,15 @@ void DeviceSession::failDispatch(const QString &code, const QString &message)
 
 void DeviceSession::advanceDispatch()
 {
+    const auto previous = dispatchStage();
+    const auto changed = qScopeGuard([this, previous] {
+        if (previous == dispatchStage()) return;
+        if (m_dispatchStage == DispatchStage::AwaitingLoaded || m_dispatchStage == DispatchStage::AwaitingHomed
+            || m_dispatchStage == DispatchStage::AwaitingRunning || m_dispatchStage == DispatchStage::AwaitingCancelled)
+            m_dispatchTimer.start();
+        else m_dispatchTimer.stop();
+        recordDiagnostic("dispatch_transition", {}, {}, -1, {{"previous_dispatch", previous}});
+    });
     if (!m_jobDispatchActive || m_ownershipConflicted || m_activeJobId.isEmpty() || m_dispatchRuntimeId != m_jobRuntimeId) return;
     const auto phase = m_lastJobState.value("phase").toString();
     if (m_currentJobId == m_activeJobId && (phase == "finished" || phase == "failed" || phase == "cancelled")) {
@@ -393,6 +499,9 @@ bool DeviceSession::confirmStart(const QString &jobId)
 {
     if (m_dispatchStage != DispatchStage::AwaitingStartConfirmation || jobId != m_activeJobId || !startGuardValid()) return false;
     m_dispatchStage = DispatchStage::AwaitingRunning;
+    m_startSent = true;
+    m_dispatchTimer.start();
+    recordDiagnostic("start_confirmed");
     emit jobChanged(); emit mainRequest("device.job.start", {{"job_id", m_activeJobId}});
     return true;
 }
@@ -484,12 +593,14 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
             }
             m_activeJobId = response.value(QStringLiteral("job_id")).toString();
             m_dispatchStage = DispatchStage::AwaitingDownloaded;
+            m_dispatchTimer.start();
+            recordDiagnostic("download_accepted", {}, requestMethod, message.value("request_id").toInteger(-1));
             emit jobDispatchAccepted(m_activeJobId);
             const bool matches = m_currentJobId == m_activeJobId && m_jobRuntimeId == m_dispatchRuntimeId;
             advanceDispatch();
             emit jobChanged();
             if (matches) emit jobStateReceived(m_lastJobState, true);
-        }
+        } else recordDiagnostic("response_not_advancing", m_observationOnly ? "observation_only" : "not_awaiting_acceptance", requestMethod);
         return;
     }
     if (type != QStringLiteral("event"))
@@ -524,15 +635,27 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
         m_jobProgress = progress.value(QStringLiteral("mode")).toString()
                 == QStringLiteral("determinate")
             ? progress.value(QStringLiteral("percent")).toInt(-1) : -1;
+        m_downloadReceived = progress.value("bytes_received").toInteger(-1);
+        m_downloadTotal = progress.value("bytes_total").toInteger(-1);
+        if (m_downloadTotal <= 0 || m_downloadReceived < 0 || m_downloadReceived > m_downloadTotal)
+            m_downloadTotal = -1;
         m_simulated = params.value(QStringLiteral("simulated")).toBool(false);
         const auto currentJobId = params.value(QStringLiteral("job_id")).toString();
         m_currentJobId = currentJobId;
         const auto isActiveJob = m_jobDispatchActive && !m_ownershipConflicted && !m_activeJobId.isEmpty()
             && currentJobId == m_activeJobId && m_dispatchRuntimeId == m_jobRuntimeId;
+        if (isActiveJob && m_dispatchTimer.isActive()) m_dispatchTimer.start();
         if (m_jobDispatchActive && !m_activeJobId.isEmpty() && !isActiveJob) {
             m_ownershipConflicted = true;
-            markDispatchUnknown();
+            markDispatchUnknown("ownership_conflict");
         }
+        // Ownership failure blocks commands, but must not hide current device telemetry.
+        m_jobPhase = params.value("phase").toString("unknown");
+        m_jobProgress = progress.value("mode") == "determinate" ? progress.value("percent").toInt(-1) : -1;
+        recordDiagnostic("state_accepted", {}, "device.job.state", -1,
+            {{"observed_job_id", currentJobId}, {"device_seq", params.value("device_seq")},
+             {"phase", params.value("phase")}, {"active_dispatch", isActiveJob}, {"percent", m_jobProgress},
+             {"bytes_received", m_downloadReceived}, {"bytes_total", m_downloadTotal}});
         advanceDispatch();
         emit stateChanged();
         emit jobChanged();
@@ -542,6 +665,9 @@ void DeviceSession::handleMessage(const QString &channel, const QJsonObject &mes
     } else if (channel == "main" && method == "device.jog.position") {
         if (!acceptMainState(params, true)) return;
         m_homing = params.value("homing").toString();
+        if (m_dispatchStage == DispatchStage::AwaitingHomed && m_dispatchTimer.isActive()) m_dispatchTimer.start();
+        recordDiagnostic("state_accepted", {}, "device.jog.position", -1,
+            {{"device_seq", params.value("device_seq")}, {"homing", m_homing}});
         const auto reason = params.value("reason");
         m_homingReason = reason.isObject() ? reason.toObject().value("message").toString() : reason.toString();
         advanceDispatch();

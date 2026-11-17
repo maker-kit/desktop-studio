@@ -13,6 +13,7 @@ ColumnLayout {
     required property var selectedObject
     required property bool editable
     signal editRequested()
+    signal restartPreparationRequested()
     property bool borderSelected: false
     property var pendingMethod: null
     readonly property var selectedBorder: selectedObject && selectedObject.border ? selectedObject.border : null
@@ -27,13 +28,21 @@ ColumnLayout {
     readonly property bool methodEditable: controller.project.revision > 0 && !jobActive
         && !controller.workflowBusy && !["ready", "generating"].includes(controller.process.state)
     readonly property bool hasDeviceJob: !["none", "empty", "unknown"].includes(controller.device.jobPhase)
-    readonly property real authoritativeJobProgress: controller.device.jobProgress >= 0
+    readonly property bool downloading: controller.device.jobPhase === "downloading"
+    readonly property real authoritativeJobProgress: downloading
+        ? (controller.device.downloadTotal > 0 ? controller.device.downloadReceived / controller.device.downloadTotal : 0)
+        : controller.device.jobProgress >= 0
         ? controller.device.jobProgress / 100 : controller.device.jobPhase === "finished" ? 1 : 0
     readonly property string jobPhaseLabel: {
+        if (controller.device.dispatchStage === "awaiting_download_acceptance") return "等待设备受理下载"
+        if (controller.device.dispatchStage === "awaiting_downloaded" && controller.device.jobPhase === "unknown") return "等待设备下载状态"
+        if (controller.device.dispatchStage === "terminal_unknown" && controller.device.jobPhase !== "running")
+            return "旧准备已失效 · 当前设备：" + ({empty: "空闲", downloaded: "已下载", loaded: "已装载",
+                finished: "已完成", failed: "失败", cancelled: "已取消", downloading: "正在下载"}[controller.device.jobPhase] || "状态待确认")
         switch (controller.device.jobPhase) {
         case "downloading": return "下载进度"
-        case "downloaded": return "正在装载"
-        case "loaded": return "文件已就绪"
+        case "downloaded": return controller.device.dispatchStage === "awaiting_loaded" ? "正在装载" : "设备已下载"
+        case "loaded": return controller.device.dispatchStage === "awaiting_homed" ? "正在回零" : "文件已就绪"
         case "running": return "加工进度"
         case "finished": return "加工完成"
         case "cancelled": return "加工已停止"
@@ -297,22 +306,41 @@ ColumnLayout {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { text: root.jobPhaseLabel; color: root.controller.device.jobPhase === "failed" ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                        Text { text: root.jobPhaseLabel; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: root.controller.device.jobPhase === "failed" ? Theme.danger : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                         Item { Layout.fillWidth: true }
-                        Text { text: root.controller.device.jobPhase === "running" && root.controller.device.jobProgress >= 0 ? root.controller.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                        Text { text: root.downloading && root.controller.device.downloadTotal > 0
+                                ? Math.floor(root.authoritativeJobProgress * 100) + "%"
+                                : root.controller.device.jobPhase === "running" && root.controller.device.jobProgress >= 0 ? root.controller.device.jobProgress + "%" : ""; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
+                    }
+                    Text {
+                        objectName: "dispatchStatusReason"
+                        visible: text.length > 0
+                        text: root.controller.device.dispatchStatusLabel
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 11
+                    }
+                    ActionButton {
+                        visible: root.controller.device.dispatchStage === "terminal_unknown"
+                            && root.controller.device.connectionState === "connected"
+                        text: "重新同步设备状态"; compact: true
+                        onClicked: root.controller.device.synchronizeState()
+                    }
+                    Text {
+                        visible: root.downloading && root.controller.device.downloadReceived >= 0
+                        text: root.controller.device.downloadReceived + (root.controller.device.downloadTotal > 0 ? " / " + root.controller.device.downloadTotal : "") + " B"
+                        color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10
                     }
                     ProgressBar {
                         id: jobProgress
+                        objectName: "deviceJobProgress"
                         Layout.fillWidth: true
                         implicitHeight: 6
-                        visible: root.controller.device.jobPhase === "running" || root.controller.device.jobPhase === "finished"
+                        visible: root.downloading || root.controller.device.jobPhase === "running" || root.controller.device.jobPhase === "finished"
                         from: 0
                         to: 1
                         value: root.authoritativeJobProgress
-                        indeterminate: root.controller.device.jobProgress < 0
-                                       && root.controller.device.jobPhase !== "finished"
-                                       && root.controller.device.jobPhase !== "failed"
-                                       && root.controller.device.jobPhase !== "cancelled"
+                        indeterminate: root.downloading ? root.controller.device.downloadTotal <= 0
+                            : root.controller.device.jobProgress < 0 && root.controller.device.jobPhase !== "finished"
                         Accessible.name: "设备权威作业进度"
                         background: Rectangle {
                             implicitHeight: 4
@@ -322,14 +350,22 @@ ColumnLayout {
                         contentItem: Item {
                             implicitHeight: 4
                             Rectangle {
+                                id: progressFill
+                                objectName: "deviceJobProgressFill"
                                 width: jobProgress.indeterminate
                                        ? Math.max(24, parent.width * 0.28)
                                        : parent.width * jobProgress.visualPosition
                                 height: 4
                                 radius: 2
                                 color: Theme.accent
-                                x: jobProgress.indeterminate
-                                   ? (parent.width - width) * 0.5 : 0
+                                x: 0
+                                SequentialAnimation on x {
+                                    running: jobProgress.visible && jobProgress.indeterminate
+                                    loops: Animation.Infinite
+                                    NumberAnimation { from: 0; to: Math.max(0, progressFill.parent.width - progressFill.width); duration: 900 }
+                                    NumberAnimation { to: 0; duration: 900 }
+                                    onStopped: progressFill.x = 0
+                                }
                             }
                         }
                     }
@@ -380,6 +416,14 @@ ColumnLayout {
                      && !root.controller.workflowBusy
             hoverTip: enabled ? "自动生成、上传、下载、装载并回零，启动前确认" : "需要确认材料摆放、已连接设备和对象存储"
             onClicked: root.controller.prepareJob()
+        }
+        ActionButton {
+            objectName: "restartPreparationButton"
+            visible: root.controller.device.dispatchStage === "terminal_unknown"
+            text: "放弃旧准备并重新准备"
+            Layout.fillWidth: true
+            enabled: root.controller.canRestartJobPreparation
+            onClicked: root.restartPreparationRequested()
         }
         ActionButton {
             visible: root.controller.device.dispatchStage === "ready_to_start"

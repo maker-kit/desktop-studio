@@ -23,21 +23,36 @@ void AppController::setupProjectLibrary()
     const auto invalidatePlans = [this] {
         for (auto *ctx : m_contexts) ctx->process.invalidate(QStringLiteral("设备连接、能力或标定已变化"));
     };
+    const auto preserveVirtualPreparation = [this] {
+        return m_workflowOwner && m_workflowOwner == m_current && !m_workflowOwner->process.physicalMachine()
+            && m_device.simulated() && (m_workflow == Workflow::JobSynchronizing
+                || (m_workflow == Workflow::JobRunning && m_device.preparationNotStarted()));
+    };
     connect(&m_device, &device::DeviceSession::stateChanged, this,
-            [this, invalidatePlans, connection = m_device.connectionState(),
+            [this, invalidatePlans, preserveVirtualPreparation, connection = m_device.connectionState(),
              camera = m_device.cameraAvailable(), simulated = m_device.simulated()]() mutable {
-        if (connection == m_device.connectionState() && camera == m_device.cameraAvailable()
+        auto nextConnection = m_device.connectionState();
+        // A one-shot snapshot refresh is not a transport disconnect.
+        if (nextConnection == "recovering" && (m_workflow == Workflow::JobSynchronizing || preserveVirtualPreparation()))
+            nextConnection = "connected";
+        if (connection == nextConnection && camera == m_device.cameraAvailable()
             && simulated == m_device.simulated()) return;
-        connection = m_device.connectionState(); camera = m_device.cameraAvailable(); simulated = m_device.simulated();
+        connection = nextConnection; camera = m_device.cameraAvailable(); simulated = m_device.simulated();
         invalidatePlans();
     });
-    auto contextChanged = [invalidatePlans, previous = QJsonObject{}](const QJsonObject &state) mutable {
+    auto contextChanged = [invalidatePlans, preserveVirtualPreparation, previous = QJsonObject{}](const QJsonObject &state) mutable {
         auto next = previous;
         for (const auto *key : {"device_id", "runtime_id", "capability_revision", "workspace_id",
                                 "calibration_id", "calibration_revision", "calibration"})
             if (state.contains(key)) next.insert(key, state.value(key));
         if (next == previous) return;
-        previous = next; invalidatePlans();
+        auto oldInputs = previous, newInputs = next;
+        oldInputs.remove("runtime_id"); newInputs.remove("runtime_id");
+        const bool runtimeOnly = oldInputs == newInputs;
+        previous = next;
+        // Keep the frozen virtual artifact for the explicit abandon/reprepare gate.
+        if (runtimeOnly && preserveVirtualPreparation()) return;
+        invalidatePlans();
     };
     connect(&m_device, &device::DeviceSession::cameraStateReceived, this, contextChanged);
     connect(&m_device, &device::DeviceSession::jobStateReceived, this,

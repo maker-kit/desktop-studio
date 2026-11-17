@@ -46,6 +46,7 @@ class AppController : public QObject {
     Q_PROPERTY(QString workflowStatus READ workflowStatus NOTIFY workflowChanged)
     Q_PROPERTY(QVariantMap jobStartConfirmation READ jobStartConfirmation NOTIFY jobExecutionChanged)
     Q_PROPERTY(QVariantList jobPreparationSteps READ jobPreparationSteps NOTIFY jobExecutionChanged)
+    Q_PROPERTY(bool canRestartJobPreparation READ canRestartJobPreparation NOTIFY jobExecutionChanged)
     Q_PROPERTY(QString selectedObjectId READ selectedObjectId NOTIFY selectedObjectChanged)
     Q_PROPERTY(QString defaultProjectDirectory READ defaultProjectDirectory CONSTANT)
     Q_PROPERTY(QVariantList patterns READ patterns CONSTANT)
@@ -134,6 +135,8 @@ public:
     Q_INVOKABLE bool confirmJobStart(const QString &jobId);
     Q_INVOKABLE void cancelJobStartConfirmation();
     Q_INVOKABLE void cancelJobPreparation();
+    bool canRestartJobPreparation() const;
+    Q_INVOKABLE bool restartJobPreparation();
     QVariantMap jobStartConfirmation() const;
     QVariantList jobPreparationSteps() const;
     Q_INVOKABLE void openSelectedCommunityWork(const QString &parentDirectory = QString(),
@@ -180,6 +183,7 @@ private:
         CameraDownloading,
         JobUpload,
         JobGenerating,
+        JobSynchronizing,
         JobTicket,
         JobRunning,
         LocalImporting,
@@ -224,7 +228,8 @@ private:
     void setupProjectLibrary();
     void setupJobExecution();
     void continueJobPreparation();
-    bool jobOwnershipValid() const;
+    bool jobOwnershipValid(bool includeRuntime = true) const;
+    QJsonObject jobDiagnosticMetadata() const;
     bool requestProjectSwitch(const QString &kind, const QVariantMap &arguments);
     bool executeProjectSwitch();
     void importProjectArchiveNow(const QUrl &source);
@@ -284,6 +289,7 @@ private:
     QVariantMap m_publishThumbnailArtifact;
     QVariantMap m_jobArtifact;
     QVariantMap m_jobOwnership;
+    QJsonObject m_jobDownloadTicket;
     Workflow m_workflow = Workflow::Idle;
     int m_jobPreparationIndex = 0;
     bool m_darkMode = false;

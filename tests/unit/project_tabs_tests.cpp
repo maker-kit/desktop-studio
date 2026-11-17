@@ -92,6 +92,8 @@ private slots:
     void camAndDeviceOwnership();
     void jobPreparationAndConfirmationGuards_data();
     void jobPreparationAndConfirmationGuards();
+    void jobRestartRechecksOwnerAndArtifact_data();
+    void jobRestartRechecksOwnerAndArtifact();
     void cancelledPreparationIgnoresLateTransfer();
     void publishPreparationKeepsSource();
 };
@@ -425,10 +427,19 @@ void ProjectTabsTests::camAndDeviceOwnership()
         }
     });
     app.assets()->setConfiguration(base, "tabs-fixture");
-    QSignalSpy requests(device, &cavo::device::DeviceSession::mainRequest);
+    QList<QVariantList> requests;
+    int syncs = 0;
+    connect(device, &cavo::device::DeviceSession::mainRequest, this, [&](const QString &method, const QJsonObject &params) {
+        if (method != "device.device.get_status") { requests.append({method, params}); return; }
+        ++syncs;
+        QVERIFY(state(1, "empty", ""));
+        QVERIFY(deliver({{"type", "event"}, {"method", "device.jog.position"},
+            {"params", QJsonObject{{"runtime_id", "tabs-fixture"}, {"device_seq", 1}, {"homing", "unknown"}}}}));
+    });
     app.startJob(); QVERIFY(app.workflowBusy());
     QVERIFY(!app.activateProject(idB)); QVERIFY(!app.requestExit());
     QTRY_COMPARE(requests.size(), 1);
+    QCOMPARE(syncs, 1);
     QCOMPARE(requests[0][0].toString(), QString("device.job.download"));
     QVERIFY(!uploaded.isEmpty()); QCOMPARE(uploaded.size(), processA->jobSizeBytes());
     QVERIFY(deliver({{"type", "response"}, {"_request_method", "device.job.download"},
@@ -489,9 +500,16 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards()
         return event("device.jog.position", {{"runtime_id", "host-boot"}, {"device_seq", seq}, {"homing", homing}});
     };
     QVERIFY(state(1, "empty", "")); QVERIFY(position(1, "unknown"));
-    QSignalSpy requests(device, &cavo::device::DeviceSession::mainRequest), prompts(&app, &AppController::jobStartConfirmationRequested);
+    QList<QVariantList> requests;
+    int syncs = 0;
+    connect(device, &cavo::device::DeviceSession::mainRequest, this, [&](const QString &method, const QJsonObject &params) {
+        if (method != "device.device.get_status") { requests.append({method, params}); return; }
+        ++syncs; QVERIFY(state(1, "empty", "")); QVERIFY(position(1, "unknown"));
+    });
+    QSignalSpy prompts(&app, &AppController::jobStartConfirmationRequested);
     app.prepareJob(); QVERIFY(app.workflowBusy());
     QTRY_COMPARE_WITH_TIMEOUT(requests.size(), 1, 10000);
+    QCOMPARE(syncs, 1);
     QCOMPARE(requests[0][0].toString(), "device.job.download");
     QCOMPARE(server.uploaded.size(), app.process()->jobSizeBytes());
     QVERIFY(!app.process()->jobSha256().isEmpty());
@@ -522,6 +540,70 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards()
         QVERIFY(app.jobStartConfirmation().isEmpty()); QVERIFY(!app.confirmJobStart("owned-job"));
         QCOMPARE(requests.size(), 3); QVERIFY(device->jobDispatchPending());
         QVERIFY(state(6, "cancelled")); QVERIFY(!app.workflowBusy());
+    }
+}
+
+void ProjectTabsTests::jobRestartRechecksOwnerAndArtifact_data()
+{
+    QTest::addColumn<QString>("change");
+    for (const auto *change : {"restart", "revision", "plan", "artifact", "physical", "snapshot-timeout"})
+        QTest::newRow(change) << QString(change);
+}
+
+void ProjectTabsTests::jobRestartRechecksOwnerAndArtifact()
+{
+    QFETCH(QString, change);
+    QTemporaryDir dir; AppController app; JobAssetServer server;
+    QVERIFY(server.server.isListening()); app.assets()->setConfiguration(server.base(), "fixture");
+    QVERIFY(app.createProject("Restart owner", dir.path())); QTRY_VERIFY(settled(app));
+    app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
+    app.addRectangle(); QTRY_VERIFY(!app.project()->busy()); app.layout()->confirmPlacement();
+    auto *device = app.device();
+    const auto event = [&](const QString &method, const QJsonObject &params) {
+        return QMetaObject::invokeMethod(device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "event"}, {"method", method}, {"params", params}})));
+    };
+    const auto snapshot = [&](const QString &runtime, bool simulated = true) {
+        QVERIFY(event("device.job.state", {{"runtime_id", runtime}, {"device_seq", 1}, {"phase", "downloaded"}, {"job_id", "observed"}, {"simulated", simulated}}));
+        QVERIFY(event("device.jog.position", {{"runtime_id", runtime}, {"device_seq", 1}, {"homing", "unknown"}}));
+    };
+    snapshot("before-preflight");
+    QSignalSpy requests(device, &cavo::device::DeviceSession::mainRequest);
+    app.prepareJob(); QTRY_COMPARE_WITH_TIMEOUT(requests.size(), 1, 10000);
+    QCOMPARE(requests[0][0].toString(), "device.device.get_status");
+    QCOMPARE(device->connectionState(), "recovering"); QVERIFY(!device->jobDispatchPending());
+    if (change == "snapshot-timeout") {
+        QVERIFY(QMetaObject::invokeMethod(device, "snapshotTimedOut", Qt::DirectConnection));
+        QTRY_VERIFY(!app.workflowBusy()); QCOMPARE(requests.size(), 1); return;
+    }
+    // The runtime changes before the one-shot preflight completes: freeze the new snapshot, not the cached connection.
+    snapshot("preflight-runtime"); QTRY_COMPARE(requests.size(), 2);
+    QCOMPARE(requests[1][0].toString(), "device.job.download");
+    QVERIFY(QMetaObject::invokeMethod(device, "handleMessage", Qt::DirectConnection,
+        Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "response"}, {"_request_method", "device.job.download"},
+            {"response", QJsonObject{{"ok", QJsonObject{{"accepted", "download"}, {"job_id", "owned-job"}}}}}}))));
+    snapshot("restarted-runtime", change != "physical");
+    QCOMPARE(device->dispatchStage(), "terminal_unknown");
+    QCOMPARE(app.canRestartJobPreparation(), change != "physical");
+    if (change == "revision") {
+        QVERIFY(app.project()->renameProject("Changed restart owner")); QTRY_VERIFY(!app.project()->busy());
+    } else if (change == "plan" || change == "artifact") {
+        auto *process = app.process();
+        process->markReady(change == "plan" ? "changed-plan" : process->planId(), process->artifactHash(),
+            process->physicalMachine(), process->validation(), process->jobPath(), process->jobMime(), process->jobSizeBytes(), {}, {},
+            change == "artifact" ? QString(64, 'a') : process->jobSha256());
+    }
+    if (change == "restart") {
+        QVERIFY(app.restartJobPreparation());
+        QTRY_COMPARE(requests.size(), 3); QCOMPARE(requests[2][0].toString(), "device.device.get_status");
+        QCOMPARE(server.downloadTickets, 2);
+        snapshot("restarted-runtime"); QTRY_COMPARE(requests.size(), 4);
+        QCOMPARE(requests[3][0].toString(), "device.job.download");
+        QCOMPARE(device->dispatchStage(), "awaiting_download_acceptance");
+        QVERIFY(app.jobStartConfirmation().isEmpty());
+    } else {
+        QVERIFY(!app.canRestartJobPreparation()); QVERIFY(!app.restartJobPreparation());
+        QCOMPARE(requests.size(), 2); QVERIFY(app.workflowBusy()); QVERIFY(device->jobDispatchPending());
     }
 }
 

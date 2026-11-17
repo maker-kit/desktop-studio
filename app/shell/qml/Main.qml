@@ -67,6 +67,7 @@ ApplicationWindow {
     property bool settingsOpen: false
     property bool projectTabOpen: false
     property string pendingConfirmation: ""
+    property string pendingRecoveryRuntime: ""
     property var pendingJobStart: ({})
     property var pendingBorderTarget: ({})
     property var pendingNodeTarget: ({})
@@ -290,6 +291,8 @@ ApplicationWindow {
             if (editGeneration !== app.activationGeneration) { reject(); return }
             if (pendingConfirmation === "startJob") {
                 if (!app.confirmJobStart(window.pendingJobStart.jobId || "")) { reject(); return }
+            } else if (pendingConfirmation === "restartPreparation") {
+                if (window.pendingRecoveryRuntime !== app.device.runtimeId || !app.restartJobPreparation()) { reject(); return }
             } else if (pendingConfirmation === "deleteObject") {
                 if (window.editingEnabled)
                     app.deleteSelectedObject()
@@ -321,6 +324,7 @@ ApplicationWindow {
             spacing: 13
             Text {
                 text: pendingConfirmation === "startJob" ? "启动加工？"
+                      : pendingConfirmation === "restartPreparation" ? "放弃旧准备并重新准备？"
                       : pendingConfirmation === "removeRecent" ? "移除最近工程记录？"
                       : pendingConfirmation === "removeBorder" ? "移除边框？"
                       : pendingConfirmation === "delete3dNode" ? "删除所选模型？"
@@ -336,6 +340,8 @@ ApplicationWindow {
                         + "\n工程：" + window.pendingJobStart.projectTitle + "\n作业：" + window.pendingJobStart.jobId
                         + "\n设备已装载文件并完成回零。确认后启动本次加工。"
                         + (window.pendingJobStart.estimatedSeconds > 0 ? "\n预计 " + Math.ceil(window.pendingJobStart.estimatedSeconds) + " 秒" : "")
+                      : pendingConfirmation === "restartPreparation"
+                      ? "模拟设备的运行实例已变化。确认后放弃本地旧准备，重新上传、下载、装载并回零；启动加工仍需再次确认。\n当前设备作业不会被标记为已取消，也不会被接管。"
                       : pendingConfirmation === "removeRecent"
                       ? "移除「" + window.pendingRecentRecord.title + "」的列表记录，磁盘工程文件会保留。"
                       : pendingConfirmation === "removeBorder"
@@ -355,7 +361,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Item { Layout.fillWidth: true }
                 ActionButton { id: confirmationCancel; objectName: "confirmationCancel"; text: pendingConfirmation === "startJob" ? "暂不启动" : "取消"; compact: true; onClicked: confirmationDialog.reject() }
-                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "startJob" ? "启动加工" : pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" || pendingConfirmation === "delete3dNode" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
+                ActionButton { objectName: "confirmRemoval"; text: pendingConfirmation === "startJob" ? "启动加工" : pendingConfirmation === "restartPreparation" ? "重新准备" : pendingConfirmation === "removeRecent" ? "移除记录" : pendingConfirmation === "removeBorder" ? "移除边框" : pendingConfirmation === "deleteObject" || pendingConfirmation === "delete3dNode" ? "删除" : "关闭"; compact: true; accent: true; onClicked: confirmationDialog.confirmAction() }
             }
         }
     }
@@ -622,6 +628,8 @@ ApplicationWindow {
         function onJobExecutionChanged() {
             if (confirmationDialog.visible && window.pendingConfirmation === "startJob"
                 && !app.jobStartConfirmation.jobId) confirmationDialog.reject()
+            if (confirmationDialog.visible && window.pendingConfirmation === "restartPreparation"
+                && (!app.canRestartJobPreparation || window.pendingRecoveryRuntime !== app.device.runtimeId)) confirmationDialog.reject()
         }
         function onInlineTextEditRequested(id) { Qt.callLater(function() { inlineEditor.begin(id) }) }
         function onDarkModeChanged() { Theme.dark = app.darkMode }
@@ -1309,6 +1317,11 @@ ApplicationWindow {
                             selectedObject: window.selectedObject
                             editable: window.editingEnabled
                             onEditRequested: window.inspectorTab = "edit"
+                            onRestartPreparationRequested: {
+                                window.pendingRecoveryRuntime = app.device.runtimeId
+                                window.pendingConfirmation = "restartPreparation"
+                                confirmationDialog.open()
+                            }
                         }
                         SceneInspector {
                             id: sceneInspector

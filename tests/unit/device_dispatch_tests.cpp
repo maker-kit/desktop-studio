@@ -133,6 +133,96 @@ private slots:
         QVERIFY(QJsonDocument::fromJson(log.readAll().trimmed()).isObject());
         QVERIFY(!(log.permissions() & (QFileDevice::ReadOther | QFileDevice::WriteOther)));
     }
+    void runtimeChangeRequiresExplicitNewAttempt_data()
+    {
+        QTest::addColumn<bool>("ackFirst");
+        QTest::newRow("ack-before-new-runtime") << true;
+        QTest::newRow("new-runtime-before-late-ack") << false;
+    }
+    void runtimeChangeRequiresExplicitNewAttempt()
+    {
+        QFETCH(bool, ackFirst); DeviceSession device; ready(device);
+        QSignalSpy requests(&device, &DeviceSession::mainRequest);
+        device.startJob({{"file_url", "http://127.0.0.1/fixture"}});
+        if (ackFirst) QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "old-job"}}));
+        QVERIFY(job(device, 1, "downloaded", "new-job", "boot-2"));
+        QVERIFY(!device.canAbandonPreparation());
+        QVERIFY(position(device, 1, "unknown", "boot-2"));
+        if (!ackFirst) QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "old-job"}}));
+        QCOMPARE(device.dispatchStage(), "terminal_unknown");
+        QVERIFY(device.dispatchStatusLabel().contains("运行实例"));
+        QCOMPARE(device.jobPhase(), "downloaded"); QCOMPARE(requests.size(), 1);
+        QVERIFY(device.canAbandonPreparation()); QVERIFY(!device.confirmStart("new-job"));
+        QVERIFY(device.abandonPreparation()); QVERIFY(!device.abandonPreparation());
+        QCOMPARE(device.jobPhase(), "downloaded"); QCOMPARE(requests.size(), 1);
+        device.startJob({{"file_url", "http://127.0.0.1/new-attempt"}});
+        QCOMPARE(device.jobPhase(), "unknown"); QCOMPARE(device.jobProgress(), -1);
+        QCOMPARE(requests.size(), 2); QCOMPARE(requests.last()[0].toString(), "device.job.download");
+        QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "fresh-job"}}));
+        QVERIFY(job(device, 2, "downloaded", "fresh-job", "boot-2"));
+        QVERIFY(job(device, 3, "loaded", "fresh-job", "boot-2"));
+        QVERIFY(position(device, 4, "homed", "boot-2"));
+        QCOMPARE(requests.size(), 4); QCOMPARE(device.dispatchStage(), "awaiting_start_confirmation");
+        QVERIFY(device.confirmStart("fresh-job")); QCOMPARE(requests.size(), 5);
+    }
+    void abandonRejectsUnsafeDeviceState_data()
+    {
+        QTest::addColumn<QString>("change");
+        for (const auto *change : {"physical", "started", "same-runtime", "downloading", "loading", "running", "unknown", "homing", "disconnected"})
+            QTest::newRow(change) << QString(change);
+    }
+    void abandonRejectsUnsafeDeviceState()
+    {
+        QFETCH(QString, change); DeviceSession device; ready(device); home(device);
+        if (change == "started") { QVERIFY(position(device, 4, "homed")); QVERIFY(device.confirmStart("job-1")); }
+        const auto runtime = change == "same-runtime" ? "boot-1" : "boot-2";
+        const auto phase = QStringList{"downloading", "loading", "running", "unknown"}.contains(change) ? change : "downloaded";
+        QVERIFY(deliverEvent(device, "device.job.state", {{"runtime_id", runtime}, {"device_seq", 10},
+            {"job_id", "other-job"}, {"phase", phase}, {"simulated", change != "physical"}}));
+        QVERIFY(position(device, 10, change == "homing" ? "homing" : "unknown", runtime));
+        if (change == "disconnected") device.disconnectDevice();
+        QSignalSpy requests(&device, &DeviceSession::mainRequest);
+        QVERIFY(!device.canAbandonPreparation()); QVERIFY(!device.abandonPreparation());
+        QVERIFY(device.jobDispatchPending()); QVERIFY(requests.isEmpty());
+        if (change == "running") { QCOMPARE(device.jobPhase(), "running"); }
+    }
+    void missingStateTimesOutWithoutReplay()
+    {
+        DeviceSession device; ready(device); QSignalSpy requests(&device, &DeviceSession::mainRequest);
+        device.startJob({{"file_url", "http://127.0.0.1/fixture"}});
+        QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "job-1"}}));
+        QVERIFY(QMetaObject::invokeMethod(&device, "dispatchTimedOut", Qt::DirectConnection));
+        QCOMPARE(device.dispatchStage(), "terminal_unknown"); QVERIFY(device.dispatchStatusLabel().contains("15 秒"));
+        QVERIFY(device.jobDispatchPending()); QVERIFY(!device.canAbandonPreparation()); QCOMPARE(requests.size(), 1);
+        QVERIFY(device.synchronizeState()); QCOMPARE(requests.size(), 2);
+        QCOMPARE(requests.last()[0].toString(), "device.device.get_status");
+        QVERIFY(job(device, 2, "loaded")); QVERIFY(position(device, 3, "homed"));
+        QCOMPARE(requests.size(), 2); QVERIFY(!device.confirmStart("job-1"));
+    }
+    void byteProgressAndDiagnosticsKeepOnlyAllowedMetadata()
+    {
+        const auto path = m_logs.filePath("progress.jsonl"); qputenv("CAVO_IOT_LOG_PATH", path.toUtf8());
+        const auto reset = qScopeGuard([this] { qputenv("CAVO_IOT_LOG_PATH", m_logs.filePath("iot.jsonl").toUtf8()); });
+        DeviceSession device; ready(device);
+        const auto progress = [&](int seq, const QJsonObject &value) {
+            return deliverEvent(device, "device.job.state", {{"runtime_id", "boot-1"}, {"device_seq", seq},
+                {"job_id", "observed"}, {"phase", "downloading"}, {"simulated", true}, {"progress", value}});
+        };
+        QVERIFY(progress(2, {{"mode", "indeterminate"}, {"bytes_received", 50}}));
+        QCOMPARE(device.downloadReceived(), 50); QCOMPARE(device.downloadTotal(), -1);
+        QVERIFY(progress(3, {{"mode", "determinate"}, {"bytes_received", 50}, {"bytes_total", 100}, {"percent", 50}}));
+        QCOMPARE(device.downloadTotal(), 100);
+        QVERIFY(progress(2, {{"mode", "determinate"}, {"bytes_received", 10}, {"bytes_total", 100}}));
+        QCOMPARE(device.downloadReceived(), 50);
+        device.logJobDiagnostic("host_fixture", {{"artifact_sha256", QString(64, 'a')}, {"artifact_bytes", 100},
+            {"url", "https://secret.invalid/?signature=private"}, {"params", QJsonObject{{"secret", "private"}}},
+            {"plan_id", "https://secret.invalid/"}, {"failure_code", "asset_upload_failed"}});
+        device.logJobDiagnostic("rejected_failure_code", {{"failure_code", "secret-raw-error-marker"}});
+        QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly)); const auto log = file.readAll();
+        QVERIFY(log.contains("stale_sequence")); QVERIFY(log.contains("bytes_total")); QVERIFY(log.contains("artifact_sha256"));
+        QVERIFY(log.contains("asset_upload_failed")); QVERIFY(!log.contains("secret.invalid")); QVERIFY(!log.contains("private"));
+        QVERIFY(!log.contains("secret-raw-error-marker"));
+    }
     void recoveryRequiresBothIndependentProjections()
     {
         DeviceSession device;
