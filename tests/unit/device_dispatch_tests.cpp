@@ -77,6 +77,28 @@ private slots:
         QVERIFY(!bytes.contains("invalid-secret-config-marker")); QVERIFY(!bytes.contains("not-logged-target"));
         QVERIFY(bytes.contains("app_config_present"));
     }
+    void deviceSelectionCannotDiscardAnObservedOrOwnedJob()
+    {
+        DeviceSession device;
+        ready(device);
+        QVERIFY(job(device, 2, "running"));
+        QVERIFY(device.switchingBlocked());
+        const QJsonObject config{{"app_id", "isolated-app"}, {"broker", QJsonObject{{"host", "127.0.0.1"}, {"port", 1}}}};
+        QSignalSpy requests(&device, &DeviceSession::mainRequest);
+        QVERIFY(!device.configureAccount(config, "other-device"));
+        QVERIFY(!device.clearConfiguration());
+        QVERIFY(QMetaObject::invokeMethod(&device, "transportClosed", Qt::DirectConnection));
+        QVERIFY(device.switchingBlocked());
+        QVERIFY(!device.configureAccount(config, "other-device"));
+        QVERIFY(job(device, 3, "finished")); QVERIFY(position(device, 3, "homed"));
+        QVERIFY(!device.switchingBlocked());
+        QVERIFY(job(device, 4, "unknown")); QVERIFY(device.switchingBlocked());
+        QVERIFY(job(device, 5, "empty", "")); QVERIFY(!device.switchingBlocked());
+        QCOMPARE(requests.size(), 0);
+        QVERIFY(device.clearConfiguration());
+        QVERIFY(device.deviceId().isEmpty());
+        QVERIFY(!device.configured());
+    }
     void connectionFailureSurvivesCloseWithoutSecretDiagnostics()
     {
         DeviceSession device; ready(device);

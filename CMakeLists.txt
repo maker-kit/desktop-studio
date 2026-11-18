@@ -163,7 +163,17 @@ set(CAVO_APP_SOURCES
     app/agent/mako_worker.h
 )
 
+add_library(cavo-account-access STATIC
+    app/account/device_access.cpp app/account/device_access.h
+    app/account/credential_store.cpp app/account/credential_store.h)
+target_include_directories(cavo-account-access PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(cavo-account-access PUBLIC Qt6::Core Qt6::Network)
+if(APPLE)
+    target_link_libraries(cavo-account-access PRIVATE "-framework Security")
+endif()
+
 qt_add_executable(cavo-studio ${CAVO_APP_SOURCES})
+target_link_libraries(cavo-studio PRIVATE cavo-account-access)
 cavo_link_filament(cavo-studio)
 
 set_source_files_properties(app/shell/qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -175,6 +185,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/Main.qml
         app/shell/qml/ProjectTabs.qml
         app/shell/qml/AgentSettingsDialog.qml
+        app/shell/qml/AccountDeviceDialog.qml
         app/shell/qml/ChatMessage.qml
         app/shell/qml/ChatTurnActivity.qml
         app/shell/qml/BrandActivity.qml

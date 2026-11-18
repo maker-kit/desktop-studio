@@ -315,3 +315,17 @@ target_link_libraries(cavo-chat-markdown-tests PRIVATE Qt6::Gui Qt6::Quick Qt6::
 add_test(NAME cavo-chat-markdown-tests COMMAND cavo-chat-markdown-tests)
 set_tests_properties(cavo-chat-markdown-tests PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
+
+foreach(account_host IN ITEMS cavo-unit-tests cavo-project-tabs-tests cavo-community-import-tests cavo-agent-project-tests cavo-agent-scenario-tests)
+    target_link_libraries(${account_host} PRIVATE cavo-account-access)
+endforeach()
+
+qt_add_executable(cavo-device-access-tests
+    unit/device_access_tests.cpp
+    ../app/device/device_session.cpp ../app/device/device_session.h
+    ../app/device/iot_app_worker.cpp ../app/device/iot_app_worker.h
+    ../app/community/asset_service.cpp ../app/community/asset_service.h)
+target_include_directories(cavo-device-access-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_IOT_SDK_ROOT}/app-ffi/include)
+target_compile_definitions(cavo-device-access-tests PRIVATE CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}")
+target_link_libraries(cavo-device-access-tests PRIVATE cavo-account-access Qt6::Test)
+add_test(NAME cavo-device-access-tests COMMAND cavo-device-access-tests)

@@ -23,6 +23,7 @@ Item {
     signal openCloudProjectRequested()
     signal enterWorkspaceRequested()
     signal settingsRequested()
+    signal devicesRequested()
     property var previewWork: ({})
     property string pendingCloudWorkId: ""
     property int suggestionIndex: 0
@@ -90,12 +91,20 @@ Item {
             onClicked: root.navigateRequested("home")
         }
         RailButton {
+            id: communityNavigation
             objectName: "homeNavigationCommunity"
             anchors.top: homeNavigation.bottom; anchors.topMargin: 5
             anchors.horizontalCenter: parent.horizontalCenter
             iconName: "sparkles"; text: "社区灵感"
             active: root.page === "community"
             onClicked: root.navigateRequested("community")
+        }
+        RailButton {
+            objectName: "homeNavigationDevices"
+            anchors.top: communityNavigation.bottom; anchors.topMargin: 5
+            anchors.horizontalCenter: parent.horizontalCenter
+            iconName: "printer"; text: "设备"
+            onClicked: root.devicesRequested()
         }
         RailButton { anchors.bottom: parent.bottom; anchors.bottomMargin: 10; anchors.horizontalCenter: parent.horizontalCenter; iconName: "settings-2"; text: "设置"; onClicked: root.settingsRequested() }
     }

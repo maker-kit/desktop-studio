@@ -212,7 +212,7 @@ Desktop 已消费 iot-app C ABI 的通用 send/recv；响应成功值读取 `res
 
 2026-11-17 验证：27 项设备专项、9 项宿主归属/确认/取消/产物篡改检查、6 项相关单元检查通过。生产 Main offscreen 实际生成 15130 B 激光 G-code，经真实 Cloud/OSS（8080）和 MQTT（1883）到 C 虚拟设备，完成 download/load/home → 等待确认且零 start → 取消不启动不重弹 → 主动重开/显式确认 → 单次 start → 权威 running/finished100%；31 项检查通过、零 QML 警告。该结果是 simulated 虚拟设备证据，不是物理设备验收。
 
-本机体验使用仓库根 `run-device-demo.sh`，运行时私密加载 Cloud owner 提供的开发环境，进程内构造 App B 配置，只连接 main A，不配置 camera。脚本不保存或打印凭据。Desktop 登录、设备发现、claim/绑定和 owner/grant 管理仍未接入；预配置开发身份用于联调，不能当作真实登录/绑定已完成。
+本机体验使用仓库根 `run-device-demo.sh`，运行时私密加载 Cloud owner 提供的开发环境，进程内构造 App B 配置，只连接 main A，不配置 camera。脚本不保存或打印凭据。该预配置开发身份仅用于联调，不当作真实登录/绑定；账户登录、认领与设备选择使用下述独立入口。
 
 连接诊断区分启动未配置、SDK 加载/配置错误、MQTT 连接/鉴权失败，以及 MQTT 成功但主设备未返回快照。等待两份快照超过 10 秒或 get_status 失败后退出 recovering，关闭回调保留首个安全错误原因；recovering 期间可主动“重新同步”重发 get_status，设备恢复或更换 runtime 后重新同步独立的 job/position 水位，未知作业不重放任何加工副作用。Cloud/对象存储错误单独显示，不当成 MQTT 连接错误。
 
@@ -221,6 +221,34 @@ IoT 诊断追加到应用私有 `logs/iot.jsonl`，每份上限约 256 KiB，仅
 2026-11-17 下载等待修正：下载票据到达后，先单次 `get_status` 同步当前 job/position 双快照，再冻结本次 runtime 下发；不轮询。主动读取快照不视为传输断连。准备阶段 15 秒没有收到设备权威事件时保留 workflow/旧作业归属，明确显示结果未知和重新同步入口，不自动重发 download/load/home/start。下载与加工共用一条设备进度：下载有可信 received/total 时显示实际字节比例，无总长时为不定状态并显示已收字节；load/home 只显示步骤。旧准备归属失效时显示具体原因，当前权威 running 进度仍保留。
 
 同一 owner/当前工程、revision、plan、SHA/大小及主设备均匹配，且 simulated、从未发送 start、连接与双快照就绪、runtime 确实变化、权威 phase 为 empty/downloaded/loaded/finished/failed/cancelled 且非 homing 时，既有确认框提供“放弃旧准备并重新准备”。确认时重查全部条件，仅放弃本地旧准备，重新上传/申请票据/同步/下载/装载/回零，最终启动仍需另行确认；不伪造设备 cancelled，不接管新 runtime 的现有 job。仅此未启动模拟准备的 runtime-only 变化保留冻结产物供恢复校验；真实断连、设备能力/标定/工程变化及物理设备仍按原规则使 CAM 失效。日志补充 SDK 生成、上传字节/摘要核验、票据是否有效、download ACK、独立水位/事件接受或丢弃原因、冻结与观测 runtime/job、派发状态转换和未知原因；上传失败仅记录 AssetService 固定错误码白名单，所有字段仍经安全白名单过滤。
+
+#### 3.3.1 Desktop 账户与设备接入首版（2026-11-18）
+
+总架构已 review 并授权实现。权威接口沿用 `maker-cloud/services/user` 的 `mvp-account` 与 `internal/facade`、`maker-cloud/services/iot/docs/spec/device-onboarding-mvp.md` 与 `internal/deviceclaim`。设备侧参照 `iot-kit/sdk/docs/spec/device-claim-mvp/README.md`，信道边界遵守 D15，不另建账号、认领或加工协议。
+
+账户与设备入口位于首页左侧“设备”和工程顶栏“设备”。面板复用现有主题、字体、控件与内部滚动，支持最小窗口。云首版实现：
+
+1. User Streamable HTTP MCP `initialize → notifications/initialized → account.login {name,password}`，支持 JSON/SSE 响应。密码不保存，JWT 仅会话内使用，核对返回 `sub/user_id/exp` 后管理本地过期；签名和授权仍由服务端执行。退出/过期取消旧请求代次，JWT 不落盘、不进入 QML model。
+2. `POST /v1/device-list {token}` 返回“我的设备”，分别显示 Cloud presence、绑定状态、本机连接/双快照状态。空列表、请求失败、未登录分别显示；不将 Cloud online 当作 Desktop 已连接，不用列表 runtime 快照伪造本机加工进度。
+3. 输入设备 ID 和八位 PIN（保留前导零），显式确认后发送既有 `device-claims` DTO。PIN/claim token 二选一；错误 PIN 不自动登出，不循环重试。过期、次数耗尽、归属冲突保留稳定错误类别。认领成功仅刷新列表，不自动连接或启动。
+4. 每个 Cloud origin/账户持有本机稳定随机 App ID 和 32 字节随机 base64url secret，首次认领前写入 macOS Keychain。Keychain 同时保存该客户端已获得的 broker 元数据与选中设备；读取/写入失败不发送认领或连接，不生成替代身份覆盖旧凭据。不同账户隔离，不保存密码/JWT/PIN/claim token，不共享手机或 App B 的 secret。
+5. 从真实账户列表选择设备。已有本机认领/授权记录时复用对应凭据；另一客户端首次使用调用 `POST /v1/device-app-enrollments {token,device_id,app_id,app_secret}`。校验返回设备、App username/topics、broker endpoint，生产要求 MQTT TLS，开发只放行 loopback 明文。重启后必须重新登录、读取账户列表并显式选择连接，不自动恢复作业。
+6. 复用一个活动 `DeviceSession` 和既有 job/position 投影。空闲切换时在原 worker 线程关闭旧句柄/owner，再重配；旧 worker 回调有代次校验。准备、运行、等待启动确认、终态未知、正在同步时阻止设备/账户切换及退出；观察到外部运行作业后断线也保持切换阻断，直到新权威快照证明可切换。JWT 过期保留活动作业的监视/停止能力，禁止新文件授权，空闲后释放过期连接。切换、重连、重启不重放 download/load/home/start。
+7. 账户文件票据使用既有 `/v1/files/uploads`、`/v1/files/downloads` 加 `Authorization: Bearer <JWT>`，不同时发送开发 owner header。账户请求绑定已配置 IoT origin，不将 JWT 交给二维码地址或任意社区资源主机。开发 App B→A 与既有社区开发 profile 保留；进入账户路径后不静默降级为 demo-owner，只有显式切换开发连接才恢复预配身份。
+
+连接码严格消费 Cloud 冻结格式：
+
+```text
+cavo://device-claim/v1?cloud=<encoded-origin>&device_id=<encoded-ID>&claim_token=<encoded-short-token>&expires_at=<encoded-RFC3339>
+```
+
+当前提供粘贴、解析、预填与显式认领；校验字段唯一、版本、可信 origin、短 token、时区与有效期。来源是设备屏幕/本机控制台的真实短期码。未实现二维码图片/摄像头解码，不展示假扫码按钮。macOS 图片解码候选为系统 Vision framework；摄像头与相关插件另行 review，不新增第三方依赖后再报备。
+
+“附近设备”与“我的设备”分开，前者不要求 Cloud 登录。当前仅保留手输地址核对入口，并明确尚未连接；SDK 发现/配对/Transport 契约未交付前，不自定义 mDNS 服务或把 8787 调试面板当 LAN 控制，不将云 QR 当作离线配对凭据。完整 LAN 要求脱离 Cloud/OSS 的真实文件传输和加工，复用同一设备身份/Frame/状态，不以发现或 jog 代替整链验收。设备注册和 presence 仍由设备 host 实现，Desktop 不持有 device secret；注册设备 camera 身份仍属上游契约范围。
+
+非敏感 runtime profile 增加 `deviceAccess.userMcpUrl` 与 `deviceAccess.iotOrigin`；可用 `CAVO_USER_MCP_URL`、`CAVO_DEVICE_API_ORIGIN` 显式覆盖。云接入复用 Qt Network/既有 iot-app ABI，安全存储使用 macOS Security.framework，无新增第三方包。账户接口用回环 HTTP/SSE 夹具测试，设备安全沿用真实投影专项检查；Keychain 的系统交互及已部署 Cloud 的真实账号全链由联调验收确认，不把夹具结果当作部署通过。
+
+本轮构建通过；账户接入 11、设备安全 45、运行配置 12、宿主加工归属/确认/取消 15 项通过，V2 静态契约通过；隐藏实际 Main 检查 171 项通过、零 QML 警告。均未启动第二个 App B、未重放用户作业、未操作运行中的用户窗口。
 
 ### 3.4 CommunityPort
 

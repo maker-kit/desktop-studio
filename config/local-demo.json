@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "profile": "local-demo",
+  "deviceAccess": {
+    "userMcpUrl": "http://127.0.0.1:8081",
+    "iotOrigin": "http://127.0.0.1:8080"
+  },
   "community": {
     "mcpUrl": "http://127.0.0.1:8082",
     "assetHttpUrl": "http://127.0.0.1:8080",

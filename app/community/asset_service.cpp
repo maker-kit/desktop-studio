@@ -44,7 +44,8 @@ AssetService::AssetService(QObject *parent) : QObject(parent) {}
 
 bool AssetService::configured() const
 {
-    return m_baseUrl.isValid() && !m_baseUrl.isEmpty() && !m_ownerId.isEmpty();
+    return m_baseUrl.isValid() && !m_baseUrl.isEmpty()
+        && (m_accountMode ? !m_accountToken.isEmpty() : !m_ownerId.isEmpty());
 }
 QString AssetService::state() const { return m_state; }
 QString AssetService::statusLabel() const { return m_statusLabel; }
@@ -63,16 +64,30 @@ void AssetService::setConfiguration(const QString &baseUrl, const QString &owner
 {
     const QUrl nextUrl(baseUrl.trimmed());
     const auto nextOwner = ownerId.trimmed();
-    if (nextUrl == m_baseUrl && nextOwner == m_ownerId)
+    if (!m_accountMode && nextUrl == m_baseUrl && nextOwner == m_ownerId)
         return;
     cancelTransfer();
     m_baseUrl = nextUrl;
     m_ownerId = nextOwner;
+    m_accountMode = false; m_accountToken.clear();
     m_operation = Operation::None;
     setState(configured() ? QStringLiteral("idle") : QStringLiteral("unconfigured"),
              configured() ? QStringLiteral("对象存储服务已配置")
                           : QStringLiteral("设置 CAVO_IOT_HTTP_URL 与 CAVO_IOT_OWNER_ID"));
     emit configurationChanged();
+}
+
+void AssetService::setAccountConfiguration(const QString &baseUrl, const QString &token)
+{
+    const QUrl url(baseUrl.trimmed());
+    if (m_accountMode && url == m_baseUrl && token == m_accountToken) return;
+    const bool active = m_operation != Operation::None;
+    cancelTransfer();
+    m_accountMode = true; m_ownerId.clear(); m_accountToken = token; m_baseUrl = url;
+    setState(configured() ? "idle" : "unconfigured", configured()
+        ? QStringLiteral("账户对象存储服务已配置") : QStringLiteral("登录后可申请账户文件票据"));
+    emit configurationChanged();
+    if (active) emit failed("asset_auth_changed", QStringLiteral("账户授权已变化，请重新准备传输"));
 }
 
 void AssetService::requestUploadTicket(const QString &purpose, const QString &contentType)
@@ -208,7 +223,10 @@ void AssetService::postJson(const QString &path, const QJsonObject &body, Operat
     QNetworkRequest request(endpoint(path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     request.setRawHeader("Accept", "application/json");
-    request.setRawHeader("X-Iot-Owner-Id", m_ownerId.toUtf8());
+    if (m_accountMode) request.setRawHeader("Authorization", "Bearer " + m_accountToken.toUtf8());
+    else request.setRawHeader("X-Iot-Owner-Id", m_ownerId.toUtf8());
+    request.setTransferTimeout(15000);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     m_operation = operation;
     auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     m_activeReply = reply;
@@ -223,11 +241,13 @@ void AssetService::handlePost(QNetworkReply *reply, Operation operation)
 {
     const auto bytes = reply->readAll();
     const auto networkError = reply->error();
+    const auto httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const auto fallback = reply->errorString();
     reply->deleteLater();
     if (networkError != QNetworkReply::NoError) {
         m_operation = Operation::None;
-        fail(QStringLiteral("asset_http"), responseError(bytes, fallback));
+        if (m_accountMode && httpStatus == 401) emit accountAuthenticationExpired();
+        fail(QStringLiteral("asset_http"), m_accountMode ? QStringLiteral("账户文件票据请求失败，请检查登录与授权") : responseError(bytes, fallback));
         return;
     }
     const auto document = QJsonDocument::fromJson(bytes);

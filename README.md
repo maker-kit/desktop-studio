@@ -37,10 +37,18 @@ ctest --test-dir build --output-on-failure
 官方包解压目录（含 `include`、`lib/arm64` 和 `bin/matc`）。构建会校验固定哈希，
 不会自动下载依赖；不配置时仍可构建二维应用，三维视口明确提示渲染不可用。
 
-本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。真实 IoT 连接需要同时提供 `CAVO_IOT_APP_LIBRARY`、`CAVO_IOT_APP_CONFIG`、`CAVO_IOT_MAIN_TARGET` 和 `CAVO_IOT_CAMERA_TARGET`；真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。
+本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。IoT 原生库优先使用 `CAVO_IOT_APP_LIBRARY`，否则读取 bundle 中的动态库。开发预配连接使用 `run-device-demo.sh`，只配置主设备 App B → A；相机独立可选。账户设备沿下述真实登录入口配置，不要求手填 App 凭据环境变量。真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。
 
 上述本机开发命令显式选择 `config/local-demo.json`，将非敏感配置打入应用资源：社区 MCP 为 `http://127.0.0.1:8082`，对象 HTTP 为 `http://127.0.0.1:8080`，共享资产空间为 `demo-owner`。构建后直接运行二进制即可使用该配置，不依赖启动目录或 shell export。它依赖现有服务或转发已可达，不会启动或重启服务。其他构建默认选择 `config/unconfigured.json`，发布时应显式选择部署配置，不将本机转发地址作为生产默认。
 
 运行时可用 `CAVO_RUNTIME_CONFIG=/absolute/path/runtime.json` 选择同格式配置文件；`CAVO_COMMUNITY_MCP_URL`、`CAVO_IOT_HTTP_URL`、`CAVO_IOT_OWNER_ID` 分别覆盖对应字段，显式空值可禁用。社区封面与工程下载使用同一份对象配置。配置错误和连接失败显示真实错误并提供重试；重试和重新进入社区会重读配置。发布令牌仍仅通过既有 `CAVO_COMMUNITY_ACCESS_TOKEN` 环境凭证传入，不从配置文件读取。
 
 进入社区后自动分页加载公开作品，封面通过下载票据、大小、SHA-256 和 PNG/JPEG 解码检查后缓存到本机。无封面保持缺失，图片作品可以浏览，仅有一个有效工程归档的作品才提供本地打开入口。本机演示的 `demo-owner` 不代表社区账号身份已绑定。密钥和短期 URL 不写入工程或仓库。
+
+## 账户设备体验（macOS）
+
+直接运行已构建应用，首页左侧“设备”或工程顶栏“设备”打开账户设备面板：登录已有 User 账号 → “我的设备” → 输入设备 ID 和设备端显示的八位 PIN → 确认认领 → 列表中“选择连接”。已由其他客户端认领的账户设备通过 `device.enroll_app` 授予本机独立客户端访问；该接口需由 Cloud 部署当前 onboarding 版本。Cloud 在线与 Desktop 已连接分别显示，设备作业/位置两份权威快照齐全后才就绪。
+
+`local-demo` profile 的 User MCP 使用本机转发 `8081`，IoT 管理面使用 `8080`；可通过 `CAVO_USER_MCP_URL` 与 `CAVO_DEVICE_API_ORIGIN` 覆盖。账户文件票据使用真实 JWT Bearer，不用开发 owner header 代替登录。App ID/secret 与本机已获授权信息保存到系统钥匙串；密码/JWT 不保存，重启后重新登录并显式选择连接，不自动恢复加工。
+
+粘贴真实 `cavo://device-claim/v1` 连接码可校验可信 Cloud 并预填认领；当前不提供二维码图片/摄像头解码。局域网地址入口明确尚未连接，完整 mDNS/LAN 直连仍待 IoT SDK 契约；开发预配设备可单独切换，不混入账户设备列表。进入二维工程后，右侧“加工”添加材料、确认位置并准备加工，下载/装载/回零后仍需显式确认启动。

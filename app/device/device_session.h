@@ -21,9 +21,9 @@ class DeviceSession final : public QObject {
     Q_PROPERTY(QString jobPhase READ jobPhase NOTIFY jobChanged)
     Q_PROPERTY(int jobProgress READ jobProgress NOTIFY jobChanged)
     Q_PROPERTY(bool simulated READ simulated NOTIFY jobChanged)
-    Q_PROPERTY(bool configured READ configured CONSTANT)
+    Q_PROPERTY(bool configured READ configured NOTIFY stateChanged)
     Q_PROPERTY(QString dispatchStage READ dispatchStage NOTIFY jobChanged)
-    Q_PROPERTY(QString deviceId READ deviceId CONSTANT)
+    Q_PROPERTY(QString deviceId READ deviceId NOTIFY stateChanged)
     Q_PROPERTY(QString runtimeId READ runtimeId NOTIFY stateChanged)
     Q_PROPERTY(QString connectionErrorCode READ connectionErrorCode NOTIFY stateChanged)
     Q_PROPERTY(QString diagnosticLogPath READ diagnosticLogPath CONSTANT)
@@ -42,6 +42,10 @@ public:
     [[nodiscard]] int jobProgress() const;
     [[nodiscard]] bool simulated() const;
     [[nodiscard]] bool configured() const;
+    bool switchingBlocked() const;
+    bool configureAccount(const QJsonObject &config, const QString &deviceId);
+    bool configureDemo();
+    bool clearConfiguration();
     bool jobDispatchPending() const { return m_jobDispatchActive; }
     bool preparationNotStarted() const { return m_jobDispatchActive && !m_startSent; }
     QString dispatchStage() const;
@@ -84,6 +88,8 @@ signals:
     void cameraRequest(const QString &method, const QJsonObject &params);
 
 private:
+    void applyConfiguration(const QByteArray &app, const QByteArray &main, const QByteArray &camera);
+    void stopWorker();
     void rejectUnavailable(const QString &operation);
     void beginRecovery();
     void markDispatchUnknown(const QString &reason = "transport_lost");
@@ -106,6 +112,8 @@ private slots:
 private:
     QThread m_workerThread;
     IotAppWorker *m_worker = nullptr;
+    quint64 m_workerGeneration = 0;
+    QByteArray m_demoApp, m_demoMain, m_demoCamera;
     QString m_connectionState = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("IoT App SDK 原生边界尚未连接");
     QString m_connectionErrorCode;

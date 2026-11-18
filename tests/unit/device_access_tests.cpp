@@ -1,0 +1,274 @@
+#include "app/account/device_access.h"
+#include "app/community/asset_service.h"
+#include "app/device/device_session.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrlQuery>
+
+using namespace cavo::account;
+
+class MemoryStore final : public CredentialStore {
+public:
+    QHash<QString, QByteArray> entries;
+    bool writable = true;
+    Result read(const QString &key, QByteArray &value) override {
+        if (!entries.contains(key)) return Result::Missing;
+        value = entries.value(key); return Result::Ready;
+    }
+    bool write(const QString &key, const QByteArray &value) override {
+        if (!writable) return false;
+        entries.insert(key, value); return true;
+    }
+};
+
+class FixtureServer final : public QTcpServer {
+public:
+    struct Request { QString path; QJsonObject body; QByteArray headers; };
+    QList<Request> requests;
+    QList<QTcpSocket *> delayed;
+    QJsonArray devices;
+    QString appId, secret;
+    int claimStatus = 200;
+    bool holdList = false, malformedBroker = false, sse = false;
+    qint64 expiry = QDateTime::currentSecsSinceEpoch() + 3600;
+    explicit FixtureServer(QObject *parent = nullptr) : QTcpServer(parent) {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (auto *socket = nextPendingConnection()) {
+                connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+                    auto bytes = socket->property("requestBytes").toByteArray() + socket->readAll();
+                    socket->setProperty("requestBytes", bytes);
+                    const auto end = bytes.indexOf("\r\n\r\n");
+                    if (end < 0 || socket->property("handled").toBool()) return;
+                    const auto headers = bytes.left(end);
+                    int length = 0;
+                    for (auto line : headers.split('\n')) if (line.trimmed().toLower().startsWith("content-length:")) length = line.mid(line.indexOf(':') + 1).trimmed().toInt();
+                    if (bytes.size() < end + 4 + length) return;
+                    socket->setProperty("handled", true);
+                    const auto path = QString::fromLatin1(headers.split(' ').value(1));
+                    const auto body = QJsonDocument::fromJson(bytes.mid(end + 4, length)).object();
+                    requests.append({path, body, headers});
+                    if (body.value("method") == "initialize") {
+                        send(socket, {{"jsonrpc", "2.0"}, {"id", 1}, {"result", QJsonObject{{"protocolVersion", "2025-11-25"}, {"capabilities", QJsonObject{}}, {"serverInfo", QJsonObject{{"name", "fixture"}, {"version", "1"}}}}}});
+                    } else if (body.value("method") == "notifications/initialized") {
+                        socket->write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); socket->disconnectFromHost();
+                    } else if (body.value("method") == "tools/call") {
+                        const auto token = QString::fromLatin1(QJsonDocument(QJsonObject{{"alg", "EdDSA"}}).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)) + "."
+                            + QString::fromLatin1(QJsonDocument(QJsonObject{{"sub", "fixture-user"}, {"exp", expiry}}).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)) + ".fixture-signature";
+                        send(socket, {{"jsonrpc", "2.0"}, {"id", 2}, {"result", QJsonObject{{"structuredContent", QJsonObject{{"user_id", "fixture-user"}, {"token", token}}}}}});
+                    } else if (path == "/v1/device-list") {
+                        if (holdList) delayed.append(socket);
+                        else send(socket, {{"devices", devices}});
+                    } else if (path == "/v1/device-claims" || path == "/v1/device-app-enrollments") {
+                        appId = body.value("app_id").toString(); secret = body.value("app_secret").toString();
+                        if (claimStatus != 200) send(socket, {{"code", "unauthenticated"}}, claimStatus);
+                        else send(socket, {{"device_id", body.value("device_id")}, {"device_name", "Fixture laser"}, {"claim_state", "ready"},
+                            {"broker", QJsonObject{{"endpoint", "mqtt://127.0.0.1:1883"}, {"username", "app:" + appId},
+                                {"publish_topic", malformedBroker ? "wrong/topic" : "app/" + appId + "/send"}, {"subscribe_topic", "app/" + appId + "/recv"}}}});
+                    } else send(socket, {{"method", "PUT"}, {"object_key", "fixture-object"}, {"url", origin().toString() + "/fixture-put"}});
+                });
+            }
+        });
+        if (!listen(QHostAddress::LocalHost, 0)) qFatal("Fixture loopback listener unavailable");
+    }
+    QUrl origin() const { return QUrl(QString("http://127.0.0.1:%1").arg(serverPort())); }
+    void send(QTcpSocket *socket, const QJsonObject &value, int status = 200) {
+        auto data = QJsonDocument(value).toJson(QJsonDocument::Compact);
+        const bool event = sse && value.contains("jsonrpc");
+        if (event) data = "event: message\ndata: " + data + "\n\n";
+        socket->write("HTTP/1.1 " + QByteArray::number(status) + " Result\r\nContent-Type: "
+            + (event ? "text/event-stream" : "application/json") + "\r\nContent-Length: " + QByteArray::number(data.size()) + "\r\nConnection: close\r\n\r\n" + data);
+        socket->disconnectFromHost();
+    }
+};
+
+class DeviceAccessTests : public QObject {
+    Q_OBJECT
+    QTemporaryDir m_logs;
+private slots:
+    void initTestCase() {
+        qunsetenv("CAVO_IOT_APP_CONFIG"); qunsetenv("CAVO_IOT_MAIN_TARGET");
+        qputenv("CAVO_IOT_LOG_PATH", m_logs.filePath("iot.jsonl").toUtf8());
+    }
+    void loginListPinAndRestartReuseIdentity() {
+        FixtureServer server;
+        auto store = std::make_shared<MemoryStore>();
+        QString firstId, firstSecret;
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            cavo::device::DeviceSession device;
+            cavo::community::AssetService assets;
+            DeviceAccess access(&device, &assets, nullptr, store);
+            access.setConfiguration(server.origin(), server.origin());
+            access.login("fixture", "fixture-password");
+            QTRY_VERIFY(!access.busy());
+            QVERIFY(access.authenticated()); QCOMPARE(access.listState(), "empty");
+            access.claim("fixture-device", "01234567");
+            QTRY_VERIFY(!access.busy());
+            QVERIFY(access.errorCode().isEmpty());
+            QVERIFY(server.appId.startsWith("desktop-"));
+            QCOMPARE(QByteArray::fromBase64(server.secret.toLatin1(), QByteArray::Base64UrlEncoding).size(), 32);
+            if (attempt == 0) { firstId = server.appId; firstSecret = server.secret; }
+            else { QCOMPARE(server.appId, firstId); QCOMPARE(server.secret, firstSecret); }
+            QVERIFY(!device.configured()); // Claim success is not a transport connection.
+            bool sawPin = false;
+            for (const auto &request : server.requests) if (request.path == "/v1/device-claims") {
+                QCOMPARE(request.body.value("pin"), "01234567");
+                QVERIFY(!request.body.contains("claim_token")); QVERIFY(!request.body.contains("owner"));
+                QVERIFY(!request.headers.contains("X-Iot-Owner-Id")); sawPin = true;
+            }
+            QVERIFY(sawPin);
+            access.logout(); QVERIFY(!access.authenticated());
+        }
+        QCOMPARE(store->entries.size(), 1);
+    }
+    void secureStorageFailurePreventsClaim() {
+        FixtureServer server;
+        auto store = std::make_shared<MemoryStore>(); store->writable = false;
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_VERIFY(!access.busy()); QCOMPARE(access.errorCode(), "secure_store");
+        access.claim("fixture-device", "01234567");
+        QCOMPARE(access.errorCode(), "secure_store");
+        for (const auto &request : server.requests) QVERIFY(request.path != "/v1/device-claims");
+    }
+    void badPinDoesNotLogoutAndMalformedAccessDoesNotConnect() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_VERIFY(!access.busy());
+        server.claimStatus = 401;
+        access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
+        QCOMPARE(access.errorCode(), "unauthenticated"); QVERIFY(access.authenticated());
+        server.claimStatus = 200; server.malformedBroker = true;
+        access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
+        QCOMPARE(access.errorCode(), "invalid_response"); QVERIFY(!device.configured());
+    }
+    void qrOriginExpiryDuplicatesAndExplicitTokenClaim() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin());
+        QUrl link("cavo://device-claim/v1");
+        QUrlQuery query;
+        query.addQueryItem("cloud", server.origin().toString()); query.addQueryItem("device_id", "fixture-device");
+        query.addQueryItem("claim_token", QString(22, 'a'));
+        query.addQueryItem("expires_at", QDateTime::currentDateTimeUtc().addSecs(300).toString(Qt::ISODate));
+        link.setQuery(query);
+        QVERIFY(access.parseClaimLink(link.toString(QUrl::FullyEncoded)));
+        QCOMPARE(access.claimDeviceId(), "fixture-device");
+        QCOMPARE(server.requests.size(), 0);
+        auto bad = query; bad.addQueryItem("device_id", "other-device"); link.setQuery(bad);
+        QVERIFY(!access.parseClaimLink(link.toString(QUrl::FullyEncoded))); QVERIFY(!access.hasClaimToken());
+        bad = query; bad.removeAllQueryItems("cloud"); bad.addQueryItem("cloud", "https://untrusted.invalid"); link.setQuery(bad);
+        QVERIFY(!access.parseClaimLink(link.toString(QUrl::FullyEncoded))); QCOMPARE(access.errorCode(), "untrusted_origin");
+        bad = query; bad.removeAllQueryItems("expires_at"); bad.addQueryItem("expires_at", QDateTime::currentDateTimeUtc().addSecs(-1).toString(Qt::ISODate)); link.setQuery(bad);
+        QVERIFY(!access.parseClaimLink(link.toString(QUrl::FullyEncoded))); QCOMPARE(access.errorCode(), "expired");
+        access.login("fixture", "fixture-password"); QTRY_VERIFY(!access.busy());
+        link.setQuery(query); QVERIFY(access.parseClaimLink(link.toString(QUrl::FullyEncoded)));
+        access.claim(access.claimDeviceId(), {}); QTRY_VERIFY(!access.busy());
+        QVERIFY(access.errorCode().isEmpty()); QVERIFY(!access.hasClaimToken());
+        bool sawToken = false;
+        for (const auto &request : server.requests) if (request.path == "/v1/device-claims") {
+            QVERIFY(request.body.contains("claim_token")); QVERIFY(!request.body.contains("pin")); sawToken = true;
+        }
+        QVERIFY(sawToken);
+    }
+    void expiredJwtAndStaleListCannotRestoreSession() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_COMPARE(access.listState(), "empty");
+        server.holdList = true; access.refresh(); QTRY_COMPARE(server.delayed.size(), 1);
+        // Closing the session cancels the old generation even if a response is already in flight.
+        access.setChangeGuard([] { return true; });
+        access.setConfiguration(server.origin(), server.origin());
+        access.logout();
+        if (server.delayed[0]->state() == QAbstractSocket::ConnectedState) server.send(server.delayed[0], {{"devices", QJsonArray{}}});
+        QTest::qWait(30); QVERIFY(!access.authenticated()); QVERIFY(access.devices().isEmpty());
+        server.holdList = false; server.expiry = QDateTime::currentSecsSinceEpoch() - 1;
+        access.login("fixture", "fixture-password"); QTRY_VERIFY(!access.busy());
+        QVERIFY(!access.authenticated()); QCOMPARE(access.errorCode(), "invalid_response");
+    }
+    void accountAssetsUseBearerOnlyAndGuardBlocksMutation() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin());
+        access.configureAssets(server.origin().toString(), "demo-owner");
+        access.login("fixture", "fixture-password"); QTRY_COMPARE(access.listState(), "empty");
+        QSignalSpy ticket(&assets, &cavo::community::AssetService::uploadTicketReady);
+        assets.requestUploadTicket("job", "text/plain"); QTRY_COMPARE(ticket.size(), 1);
+        const auto request = server.requests.last(); QCOMPARE(request.path, "/v1/files/uploads");
+        QVERIFY(request.headers.contains("Authorization: Bearer "));
+        QVERIFY(!request.headers.contains("X-Iot-Owner-Id")); QVERIFY(!request.body.contains("owner"));
+        access.setChangeGuard([] { return false; });
+        const auto count = server.requests.size();
+        access.logout(); QVERIFY(access.authenticated()); QCOMPARE(access.errorCode(), "busy");
+        access.claim("fixture-device", "01234567"); QCOMPARE(server.requests.size(), count);
+        access.selectDevice("fixture-device"); QCOMPARE(server.requests.size(), count);
+        access.setChangeGuard([] { return true; }); access.logout(); QVERIFY(!assets.configured());
+    }
+    void secondClientEnrollmentUsesOwnIdentityAndNoClaimCode() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        server.devices.append(QJsonObject{{"device_id", "already-claimed"}, {"device_name", "Fixture laser"},
+            {"lifecycle", "active"}, {"claim_state", "ready"}, {"provisioning_state", "ready"}, {"presence", "online"}});
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_COMPARE(access.listState(), "ready");
+        QCOMPARE(access.devices().size(), 1);
+        QVERIFY(device.connectionState() != "connected"); // Cloud presence cannot establish local readiness.
+        server.malformedBroker = true;
+        access.selectDevice("already-claimed"); QTRY_VERIFY(!access.busy());
+        QCOMPARE(access.errorCode(), "invalid_response"); QVERIFY(!device.configured());
+        const auto request = server.requests.last();
+        QCOMPARE(request.path, "/v1/device-app-enrollments");
+        QCOMPARE(request.body.value("device_id"), "already-claimed");
+        QCOMPARE(request.body.size(), 4);
+        QVERIFY(request.body.contains("token")); QVERIFY(request.body.contains("app_id")); QVERIFY(request.body.contains("app_secret"));
+        QVERIFY(!request.body.contains("pin")); QVERIFY(!request.body.contains("claim_token"));
+        QVERIFY(!QJsonDocument::fromVariant(access.devices()).toJson().contains(server.secret.toUtf8()));
+    }
+    void jwtExpiryClearsAssetAccessWithoutAutomaticReconnect() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        server.expiry = QDateTime::currentSecsSinceEpoch() + 3;
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        QSignalSpy connects(&device, &cavo::device::DeviceSession::connectRequested);
+        access.setConfiguration(server.origin(), server.origin());
+        access.configureAssets(server.origin().toString(), "demo-owner");
+        access.login("fixture", "fixture-password"); QTRY_COMPARE(access.listState(), "empty");
+        QVERIFY(access.authenticated()); QVERIFY(assets.configured());
+        QTRY_COMPARE_WITH_TIMEOUT(access.errorCode(), "login_required", 5000);
+        QVERIFY(!access.authenticated()); QVERIFY(!assets.configured()); QVERIFY(access.devices().isEmpty());
+        QCOMPARE(connects.size(), 0);
+    }
+    void deployedUserSseAndPreviouslyClaimedAccessRemainUsable() {
+        FixtureServer server; server.sse = true;
+        auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_COMPARE(access.listState(), "empty"); QVERIFY(access.authenticated());
+        access.claim("own-first-claim", "01234567"); QTRY_VERIFY(!access.busy()); QVERIFY(access.errorCode().isEmpty());
+        server.devices.append(QJsonObject{{"device_id", "own-first-claim"}, {"device_name", "Fixture laser"},
+            {"lifecycle", "active"}, {"claim_state", "ready"}, {"provisioning_state", "ready"}, {"presence", "offline"}});
+        access.refresh(); QTRY_COMPARE(access.listState(), "ready");
+        const auto count = server.requests.size();
+        access.selectDevice("own-first-claim");
+        // Missing fixture SDK prevents transport; this client's valid claim grant needs no second enrollment.
+        QCOMPARE(access.errorCode(), "unconfigured"); QCOMPARE(server.requests.size(), count);
+        QVERIFY(device.connectionState() != "connected");
+    }
+};
+
+QTEST_GUILESS_MAIN(DeviceAccessTests)
+#include "device_access_tests.moc"

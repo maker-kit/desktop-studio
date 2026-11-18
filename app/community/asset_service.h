@@ -24,6 +24,7 @@ public:
     [[nodiscard]] QString state() const;
     [[nodiscard]] QString statusLabel() const;
     void setConfiguration(const QString &baseUrl, const QString &ownerId);
+    void setAccountConfiguration(const QString &baseUrl, const QString &token);
 
     void requestUploadTicket(const QString &purpose, const QString &contentType);
     void requestDownloadTicket(const QString &purpose, const QString &stableUrl);
@@ -45,6 +46,7 @@ signals:
     void photoCompleted(const QJsonObject &metadata);
     void failed(const QString &code, const QString &message);
     void progressChanged();
+    void accountAuthenticationExpired();
 
 private:
     enum class Operation {
@@ -72,6 +74,8 @@ private:
     QNetworkAccessManager m_network;
     QUrl m_baseUrl;
     QString m_ownerId;
+    QString m_accountToken;
+    bool m_accountMode = false;
     QString m_state = QStringLiteral("unconfigured");
     QString m_statusLabel = QStringLiteral("对象存储服务未配置");
     Operation m_operation = Operation::None;

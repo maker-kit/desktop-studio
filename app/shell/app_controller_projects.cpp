@@ -30,14 +30,14 @@ void AppController::setupProjectLibrary()
     };
     connect(&m_device, &device::DeviceSession::stateChanged, this,
             [this, invalidatePlans, preserveVirtualPreparation, connection = m_device.connectionState(),
-             camera = m_device.cameraAvailable(), simulated = m_device.simulated()]() mutable {
+             camera = m_device.cameraAvailable(), simulated = m_device.simulated(), deviceId = m_device.deviceId()]() mutable {
         auto nextConnection = m_device.connectionState();
         // A one-shot snapshot refresh is not a transport disconnect.
         if (nextConnection == "recovering" && (m_workflow == Workflow::JobSynchronizing || preserveVirtualPreparation()))
             nextConnection = "connected";
         if (connection == nextConnection && camera == m_device.cameraAvailable()
-            && simulated == m_device.simulated()) return;
-        connection = nextConnection; camera = m_device.cameraAvailable(); simulated = m_device.simulated();
+            && simulated == m_device.simulated() && deviceId == m_device.deviceId()) return;
+        connection = nextConnection; camera = m_device.cameraAvailable(); simulated = m_device.simulated(); deviceId = m_device.deviceId();
         invalidatePlans();
     });
     auto contextChanged = [invalidatePlans, preserveVirtualPreparation, previous = QJsonObject{}](const QJsonObject &state) mutable {

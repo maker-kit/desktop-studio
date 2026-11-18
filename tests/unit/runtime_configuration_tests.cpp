@@ -30,6 +30,7 @@ private slots:
     void invalidConfiguration_data();
     void invalidConfiguration();
     void missingFileDoesNotFallBack();
+    void deviceAccessUsesExplicitEndpointsAndEmptyOverrides();
 };
 
 void RuntimeConfigurationTests::bundledConfigurationIgnoresWorkingDirectory()
@@ -113,6 +114,24 @@ void RuntimeConfigurationTests::missingFileDoesNotFallBack()
     const auto configuration = cavo::shell::loadCommunityRuntimeConfiguration(environment);
     QVERIFY(!configuration.error.isEmpty());
     QVERIFY(configuration.mcpUrl.isEmpty());
+}
+
+void RuntimeConfigurationTests::deviceAccessUsesExplicitEndpointsAndEmptyOverrides()
+{
+    QTemporaryDir directory;
+    const auto path = writeConfiguration(directory, R"({"schemaVersion":1,"deviceAccess":{"userMcpUrl":"https://account.example/mcp","iotOrigin":"https://iot.example"}})");
+    const auto configuration = cavo::shell::loadDeviceAccessConfiguration({}, path);
+    QCOMPARE(configuration.userMcp, QUrl("https://account.example/mcp"));
+    QCOMPARE(configuration.iotOrigin, QUrl("https://iot.example"));
+    QProcessEnvironment environment;
+    environment.insert("CAVO_RUNTIME_CONFIG", path);
+    environment.insert("CAVO_USER_MCP_URL", "");
+    environment.insert("CAVO_DEVICE_API_ORIGIN", "http://127.0.0.1:18080");
+    const auto overridden = cavo::shell::loadDeviceAccessConfiguration(environment);
+    QVERIFY(overridden.userMcp.isEmpty());
+    QCOMPARE(overridden.iotOrigin, QUrl("http://127.0.0.1:18080"));
+    environment.insert("CAVO_RUNTIME_CONFIG", directory.filePath("missing.json"));
+    QVERIFY(cavo::shell::loadDeviceAccessConfiguration(environment, path).iotOrigin.isEmpty());
 }
 
 QTEST_GUILESS_MAIN(RuntimeConfigurationTests)

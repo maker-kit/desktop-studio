@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "profile": "unconfigured",
+  "deviceAccess": {
+    "userMcpUrl": "",
+    "iotOrigin": ""
+  },
   "community": {
     "mcpUrl": "",
     "assetHttpUrl": "",

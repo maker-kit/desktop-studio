@@ -68,7 +68,7 @@ void AppController::configureCommunity()
     m_community.setEndpoint(configuration.mcpUrl);
     m_community.setAccessToken(qEnvironmentVariable("CAVO_COMMUNITY_ACCESS_TOKEN"));
     m_community.setCoverConfiguration(configuration.assetHttpUrl, configuration.assetOwnerId);
-    m_assets.setConfiguration(configuration.assetHttpUrl, configuration.assetOwnerId);
+    m_deviceAccess.configureAssets(configuration.assetHttpUrl, configuration.assetOwnerId);
     if (!configuration.error.isEmpty()) m_community.setConfigurationError(configuration.error);
 }
 
@@ -85,7 +85,8 @@ AppController::AppController(QObject *parent)
       m_projectLibrary({}, this),
       m_community(this),
       m_assets(this),
-      m_device(this)
+      m_device(this),
+      m_deviceAccess(&m_device, &m_assets, this)
 {
     const auto savedWidth = QSettings().value(QStringLiteral("layout/assistantWidth"), 320).toDouble();
     if (qIsFinite(savedWidth)) m_assistantWidth = qBound<qreal>(280, savedWidth, 560);
@@ -99,6 +100,11 @@ AppController::AppController(QObject *parent)
     m_current = makeContext();
     setupJobExecution();
     configureCommunity();
+
+    const auto accountConfiguration = loadDeviceAccessConfiguration(QProcessEnvironment::systemEnvironment());
+    m_deviceAccess.setConfiguration(accountConfiguration.userMcp, accountConfiguration.iotOrigin);
+    m_deviceAccess.setChangeGuard([this] { return !workflowBusy(); });
+    connect(this, &AppController::workflowChanged, &m_deviceAccess, &account::DeviceAccess::notifyGuardChanged);
 
     connect(&m_device, &device::DeviceSession::operationRejected, this,
             [this](const QString &, const QString &message) {

@@ -5,6 +5,7 @@
 #include "app/community/asset_service.h"
 #include "app/community/community_service.h"
 #include "app/device/device_session.h"
+#include "app/account/device_access.h"
 #include "app/layout/layout_session.h"
 #include "app/process/process_session.h"
 #include "app/project/project_session.h"
@@ -30,6 +31,7 @@ class AppController : public QObject {
     Q_PROPERTY(cavo::community::CommunityService *community READ community CONSTANT)
     Q_PROPERTY(cavo::community::AssetService *assets READ assets CONSTANT)
     Q_PROPERTY(cavo::device::DeviceSession *device READ device CONSTANT)
+    Q_PROPERTY(cavo::account::DeviceAccess *deviceAccess READ deviceAccess CONSTANT)
     Q_PROPERTY(cavo::agent::AgentSession *agent READ agent NOTIFY activeContextChanged)
     Q_PROPERTY(cavo::agent::AgentSettings *agentSettings READ agentSettings CONSTANT)
     Q_PROPERTY(QVariantList projectTabs READ projectTabs NOTIFY projectTabsChanged)
@@ -66,6 +68,7 @@ public:
     [[nodiscard]] community::CommunityService *community();
     [[nodiscard]] community::AssetService *assets();
     [[nodiscard]] device::DeviceSession *device();
+    account::DeviceAccess *deviceAccess() { return &m_deviceAccess; }
     [[nodiscard]] agent::AgentSession *agent();
     [[nodiscard]] bool darkMode() const;
     void setDarkMode(bool darkMode);
@@ -272,6 +275,7 @@ private:
     community::CommunityService m_community;
     community::AssetService m_assets;
     device::DeviceSession m_device;
+    account::DeviceAccess m_deviceAccess;
     QString m_toast;
     QString m_workflowStatus = QStringLiteral("就绪");
     QString m_pendingCaptureId;

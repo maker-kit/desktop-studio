@@ -37,30 +37,91 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
     m_dispatchTimer.setSingleShot(true);
     m_dispatchTimer.setInterval(15000);
     connect(&m_dispatchTimer, &QTimer::timeout, this, &DeviceSession::dispatchTimedOut);
-    IotAppWorker::Config config{
-        iotAppLibraryPath(),
-        qEnvironmentVariable("CAVO_IOT_APP_CONFIG").toUtf8(),
-        qEnvironmentVariable("CAVO_IOT_MAIN_TARGET").toUtf8(),
-        qEnvironmentVariable("CAVO_IOT_CAMERA_TARGET").toUtf8()};
-    m_deviceId = QJsonDocument::fromJson(config.mainTarget).object().value("id").toString();
+    m_demoApp = qEnvironmentVariable("CAVO_IOT_APP_CONFIG").toUtf8();
+    m_demoMain = qEnvironmentVariable("CAVO_IOT_MAIN_TARGET").toUtf8();
+    m_demoCamera = qEnvironmentVariable("CAVO_IOT_CAMERA_TARGET").toUtf8();
+    applyConfiguration(m_demoApp, m_demoMain, m_demoCamera);
+}
+
+DeviceSession::~DeviceSession() { stopWorker(); }
+
+void DeviceSession::stopWorker()
+{
+    ++m_workerGeneration;
+    m_snapshotTimer.stop(); m_dispatchTimer.stop();
+    if (!m_worker) return;
+    disconnect(this, nullptr, m_worker, nullptr);
+    disconnect(m_worker, nullptr, this, nullptr);
+    QMetaObject::invokeMethod(m_worker, &IotAppWorker::close, Qt::BlockingQueuedConnection);
+    m_workerThread.quit(); m_workerThread.wait(); m_worker = nullptr;
+}
+
+bool DeviceSession::switchingBlocked() const
+{
+    const auto last = m_lastJobState.value("phase").toString();
+    const auto active = [](const QString &phase) {
+        return phase == "downloading" || phase == "downloaded" || phase == "loaded" || phase == "running"
+            || phase == "unknown" || phase == "terminal_unknown";
+    };
+    return m_jobDispatchActive || m_dispatchStage == DispatchStage::TerminalUnknown
+        || active(m_jobPhase) || active(last) || m_connectionState == "recovering" || m_connectionState == "connecting";
+}
+
+bool DeviceSession::configureAccount(const QJsonObject &config, const QString &deviceId)
+{
+    static const QRegularExpression id("^[A-Za-z0-9._:-]{1,128}$");
+    if (switchingBlocked() || !id.match(deviceId).hasMatch() || config.value("app_id").toString().isEmpty()
+        || !config.value("broker").isObject()) return false;
+    applyConfiguration(QJsonDocument(config).toJson(QJsonDocument::Compact),
+        QJsonDocument(QJsonObject{{"role", "device"}, {"id", deviceId}}).toJson(QJsonDocument::Compact), {});
+    return configured();
+}
+
+bool DeviceSession::configureDemo()
+{
+    if (switchingBlocked() || m_demoApp.isEmpty()) return false;
+    applyConfiguration(m_demoApp, m_demoMain, m_demoCamera);
+    return configured();
+}
+
+bool DeviceSession::clearConfiguration()
+{
+    if (switchingBlocked()) return false;
+    applyConfiguration({}, {}, {}); return true;
+}
+
+void DeviceSession::applyConfiguration(const QByteArray &app, const QByteArray &main, const QByteArray &camera)
+{
+    stopWorker();
+    m_jobPhase = "none"; m_jobProgress = -1; m_simulated = false;
+    m_cameraAvailable = false; m_cameraId.clear(); m_cameraRuntimeId.clear();
+    m_jobRuntimeId.clear(); m_dispatchRuntimeId.clear(); m_homing.clear(); m_homingReason.clear();
+    m_lastJobState = {}; m_retiredRuntimes.clear(); m_activeJobId.clear(); m_currentJobId.clear();
+    m_cameraDeviceSeq = m_jobDeviceSeq = m_positionDeviceSeq = m_homeAfterSeq = -1;
+    m_haveJobSnapshot = m_havePositionSnapshot = false;
+    m_observationOnly = m_ownershipConflicted = m_cancelRequested = m_cancelSent = false;
+    m_startSent = m_jobDispatchActive = false; m_dispatchStage = DispatchStage::None;
+    m_downloadReceived = m_downloadTotal = -1; m_dispatchReason.clear();
+    m_connectionState = "unavailable"; m_connectionErrorCode.clear();
+    IotAppWorker::Config config{iotAppLibraryPath(), app, main, camera};
+    m_deviceId = QJsonDocument::fromJson(main).object().value("id").toString();
     m_hasLibrary = QFileInfo::exists(config.libraryPath);
-    m_hasAppConfig = !config.appConfig.isEmpty();
-    m_hasMainTarget = !m_deviceId.isEmpty();
+    m_hasAppConfig = !app.isEmpty(); m_hasMainTarget = !m_deviceId.isEmpty();
     m_configured = m_hasLibrary && m_hasAppConfig && m_hasMainTarget;
     if (!m_configured) {
         m_connectionErrorCode = "iot_unconfigured";
-        m_statusLabel = QStringLiteral("IoT 未配置：请用 run-device-demo.sh 启动；检查 SDK、App 配置和主设备目标");
+        m_statusLabel = QStringLiteral("IoT 未配置：请登录选择设备，或用 run-device-demo.sh 启动开发连接");
         recordDiagnostic("configuration", m_connectionErrorCode);
-        return;
+        emit stateChanged(); emit jobChanged(); return;
     }
-    const auto configDocument = QJsonDocument::fromJson(config.appConfig);
-    if (!configDocument.isObject() || configDocument.object().value("app_id").toString().isEmpty()
-        || !configDocument.object().value("broker").isObject()) {
+    const auto document = QJsonDocument::fromJson(app);
+    if (!document.isObject() || document.object().value("app_id").toString().isEmpty()
+        || !document.object().value("broker").isObject()) {
         m_configured = false; m_connectionErrorCode = "iot_config_invalid";
         m_statusLabel = QStringLiteral("IoT App 配置格式无效：需要 JSON app_id 与 broker");
-        recordDiagnostic("configuration", m_connectionErrorCode); return;
+        recordDiagnostic("configuration", m_connectionErrorCode);
+        emit stateChanged(); emit jobChanged(); return;
     }
-
     m_worker = new IotAppWorker(std::move(config));
     m_worker->moveToThread(&m_workerThread);
     connect(&m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);
@@ -68,34 +129,37 @@ DeviceSession::DeviceSession(QObject *parent) : QObject(parent)
     connect(this, &DeviceSession::closeRequested, m_worker, &IotAppWorker::close);
     connect(this, &DeviceSession::mainRequest, m_worker, &IotAppWorker::sendMain);
     connect(this, &DeviceSession::cameraRequest, m_worker, &IotAppWorker::sendCamera);
-    connect(m_worker, &IotAppWorker::connected, this, &DeviceSession::handleConnected);
-    connect(m_worker, &IotAppWorker::closed, this, &DeviceSession::transportClosed);
-    connect(m_worker, &IotAppWorker::failed, this, &DeviceSession::handleFailure);
-    connect(m_worker, &IotAppWorker::messageReceived, this, &DeviceSession::handleMessage);
+    // Queued deliveries from a released worker cannot mutate the newly selected device.
+    const auto generation = m_workerGeneration;
+    connect(m_worker, &IotAppWorker::connected, this, [this, generation] {
+        if (generation == m_workerGeneration) handleConnected();
+    });
+    connect(m_worker, &IotAppWorker::closed, this, [this, generation] {
+        if (generation == m_workerGeneration) transportClosed();
+    });
+    connect(m_worker, &IotAppWorker::failed, this, [this, generation](const QString &code, const QString &message) {
+        if (generation == m_workerGeneration) handleFailure(code, message);
+    });
+    connect(m_worker, &IotAppWorker::messageReceived, this, [this, generation](const QString &channel, const QJsonObject &message) {
+        if (generation == m_workerGeneration) handleMessage(channel, message);
+    });
     connect(m_worker, &IotAppWorker::diagnostic, this,
-        [this](const QString &event, const QString &code, const QString &method, qint64 requestId) {
-            recordDiagnostic(event, code, method, requestId);
+        [this, generation](const QString &event, const QString &code, const QString &method, qint64 requestId) {
+            if (generation == m_workerGeneration) recordDiagnostic(event, code, method, requestId);
         });
-    connect(m_worker, &IotAppWorker::cameraUnavailable, this, [this] {
+    connect(m_worker, &IotAppWorker::cameraUnavailable, this, [this, generation] {
+        if (generation != m_workerGeneration) return;
         m_cameraAvailable = false; emit stateChanged();
     });
-    connect(m_worker, &IotAppWorker::cameraConnected, this, [this] {
-        emit cameraRequest("device.camera.get_status", {});
+    connect(m_worker, &IotAppWorker::cameraConnected, this, [this, generation] {
+        if (generation == m_workerGeneration) emit cameraRequest("device.camera.get_status", {});
     });
-    m_connectionState = QStringLiteral("disconnected");
+    m_connectionState = "disconnected";
     m_statusLabel = QStringLiteral("IoT App SDK 已配置，等待连接");
     recordDiagnostic("configuration", "ready");
-    m_workerThread.start();
+    m_workerThread.start(); emit stateChanged(); emit jobChanged();
 }
 
-DeviceSession::~DeviceSession()
-{
-    if (m_worker) {
-        QMetaObject::invokeMethod(m_worker, &IotAppWorker::close, Qt::BlockingQueuedConnection);
-        m_workerThread.quit();
-        m_workerThread.wait();
-    }
-}
 QString DeviceSession::connectionState() const { return m_connectionState; }
 QString DeviceSession::statusLabel() const { return m_statusLabel; }
 bool DeviceSession::cameraAvailable() const { return m_cameraAvailable; }

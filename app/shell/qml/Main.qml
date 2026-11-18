@@ -545,6 +545,13 @@ ApplicationWindow {
     Binding { target: Theme; property: "dark"; value: app.darkMode }
     Binding { target: Theme; property: "accentName"; value: app.themeName }
 
+    AccountDeviceDialog {
+        id: accountDeviceDialog
+        objectName: "accountDeviceDialog"
+        parent: Overlay.overlay
+        controller: app
+    }
+
     Dialog {
         id: renameProjectDialog
         objectName: "renameProjectDialog"
@@ -722,6 +729,13 @@ ApplicationWindow {
             }
 
             ActionButton {
+                objectName: "accountDeviceEntry"
+                visible: window.page === "workspace"
+                text: "设备"; iconName: "printer"; compact: true
+                onClicked: accountDeviceDialog.open()
+            }
+
+            ActionButton {
                 visible: window.page === "workspace"
                 text: "保存"
                 compact: true
@@ -804,6 +818,7 @@ ApplicationWindow {
             }
             onEnterWorkspaceRequested: window.enterWorkspace()
             onSettingsRequested: window.settingsOpen = !window.settingsOpen
+            onDevicesRequested: accountDeviceDialog.open()
         }
 
         Item {

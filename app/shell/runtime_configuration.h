@@ -9,6 +9,20 @@
 
 namespace cavo::shell {
 
+struct DeviceAccessConfiguration { QUrl userMcp, iotOrigin; };
+
+inline DeviceAccessConfiguration loadDeviceAccessConfiguration(
+    const QProcessEnvironment &environment, const QString &bundledPath = QStringLiteral(":/cavo/runtime.json"))
+{
+    QFile file(environment.value("CAVO_RUNTIME_CONFIG", bundledPath));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    const auto document = QJsonDocument::fromJson(file.readAll()).object();
+    if (document.value("schemaVersion") != 1) return {};
+    const auto fields = document.value("deviceAccess").toObject();
+    return {QUrl(environment.value("CAVO_USER_MCP_URL", fields.value("userMcpUrl").toString())),
+            QUrl(environment.value("CAVO_DEVICE_API_ORIGIN", fields.value("iotOrigin").toString()))};
+}
+
 struct CommunityRuntimeConfiguration {
     QString mcpUrl;
     QString assetHttpUrl;
