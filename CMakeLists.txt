@@ -177,6 +177,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/AgentSettingsDialog.qml
         app/shell/qml/ChatMessage.qml
         app/shell/qml/ChatTurnActivity.qml
+        app/shell/qml/BrandActivity.qml
         app/shell/qml/FurnitureProposalCard.qml
         app/shell/qml/AssistantDivider.qml
         app/shell/qml/AssistantPanel.qml

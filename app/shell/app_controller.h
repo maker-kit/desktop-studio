@@ -40,6 +40,7 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantMap viewState READ viewState WRITE setViewState NOTIFY activeContextChanged)
     Q_PROPERTY(QVariantMap projectCloseRequest READ projectCloseRequest NOTIFY closeRequestChanged)
     Q_PROPERTY(bool darkMode READ darkMode WRITE setDarkMode NOTIFY darkModeChanged)
+    Q_PROPERTY(QString themeName READ themeName WRITE setThemeName NOTIFY themeNameChanged)
     Q_PROPERTY(qreal assistantWidth READ assistantWidth WRITE setAssistantWidth NOTIFY assistantWidthChanged)
     Q_PROPERTY(QString toast READ toast NOTIFY toastChanged)
     Q_PROPERTY(bool workflowBusy READ workflowBusy NOTIFY workflowChanged)
@@ -68,6 +69,8 @@ public:
     [[nodiscard]] agent::AgentSession *agent();
     [[nodiscard]] bool darkMode() const;
     void setDarkMode(bool darkMode);
+    QString themeName() const { return m_darkMode ? m_darkTheme : m_lightTheme; }
+    void setThemeName(const QString &name);
     qreal assistantWidth() const { return m_assistantWidth; }
     void setAssistantWidth(qreal width);
     [[nodiscard]] QString toast() const;
@@ -166,6 +169,7 @@ signals:
     void localExampleOpening();
     void localExamplePreviewRequested(const QVariantMap &work);
     void darkModeChanged();
+    void themeNameChanged();
     void assistantWidthChanged();
     void toastChanged();
     void workflowChanged();
@@ -293,6 +297,8 @@ private:
     Workflow m_workflow = Workflow::Idle;
     int m_jobPreparationIndex = 0;
     bool m_darkMode = false;
+    QString m_lightTheme = QStringLiteral("tiffany");
+    QString m_darkTheme = QStringLiteral("tiffany");
     qreal m_assistantWidth = 320;
 };
 

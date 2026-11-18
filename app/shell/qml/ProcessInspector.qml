@@ -294,7 +294,12 @@ ColumnLayout {
                             required property int index
                             Layout.fillWidth: true
                             spacing: 6
-                            StudioIcon { name: modelData.state === "done" ? "check" : modelData.state === "failed" ? "x" : "chevron-right"; width: 12; height: 12; color: modelData.state === "current" ? Theme.accent : Theme.textMuted }
+                            Item {
+                                width: 12; height: 16
+                                readonly property bool waiting: modelData.state === "current" && index < 5
+                                BrandActivity { anchors.centerIn: parent; active: parent.waiting }
+                                StudioIcon { anchors.centerIn: parent; visible: !parent.waiting; name: modelData.state === "done" ? "check" : modelData.state === "failed" ? "x" : "chevron-right"; width: 12; height: 12; color: modelData.state === "current" ? Theme.accent : Theme.textMuted }
+                            }
                             Text { text: modelData.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             Item { Layout.fillWidth: true }
                             Text {

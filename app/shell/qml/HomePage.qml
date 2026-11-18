@@ -140,17 +140,17 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     rotation: -3
                     textFormat: Text.RichText
-                    text: '<span style="color:' + Theme.accent + '">hi </span>'
-                        + '<span style="color:' + (Theme.dark ? '#FF9AAA' : '#CC586A') + '">m</span>'
+                    text: '<span style="color:' + (Theme.dark ? '#7BD0C3' : '#12786F') + '">hi </span>'
+                        + '<span style="color:' + (Theme.dark ? '#FF9AAA' : '#CC586A') + '">c</span>'
                         + '<span style="color:' + (Theme.dark ? '#9FC6FF' : '#407EC4') + '">a</span>'
-                        + '<span style="color:' + Theme.accent + '">k</span>'
-                        + '<span style="color:' + (Theme.dark ? '#E7BC79' : '#C17D26') + '">e</span>'
-                        + '<span style="color:' + Theme.success + '">r</span>'
+                        + '<span style="color:' + Theme.brand + '">v</span>'
+                        + '<span style="color:' + (Theme.dark ? '#E7BC79' : '#A96C20') + '">o</span>'
+                        + '<span style="color:' + (Theme.dark ? '#7AD3AC' : '#16845B') + '">r</span>'
                     font.family: Theme.greetingFontFamily
                     font.pixelSize: 30
                     font.weight: Font.Normal
                     font.letterSpacing: -1
-                    Accessible.name: "hi maker"
+                    Accessible.name: "hi cavor"
                 }
                 Text { id: question; objectName: "homeQuestion"; anchors.top: greeting.bottom; anchors.topMargin: 8; anchors.left: parent.left; anchors.right: parent.right; horizontalAlignment: Text.AlignHCenter; text: "今天想做点儿什么？"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 14 }
             }

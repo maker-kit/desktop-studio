@@ -19,6 +19,16 @@ ApplicationWindow {
     visible: true
     title: "Cavo Studio"
     color: Theme.background
+    palette.window: Theme.surface
+    palette.windowText: Theme.text
+    palette.base: Theme.surfaceRaised
+    palette.text: Theme.text
+    palette.button: Theme.surface
+    palette.buttonText: Theme.text
+    palette.highlight: Theme.selection
+    palette.highlightedText: Theme.selectionText
+    palette.placeholderText: Theme.textMuted
+    Overlay.modal: Rectangle { color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.36) }
 
     property string page: "home"
     onPageChanged: if (page !== "workspace") {
@@ -532,7 +542,8 @@ ApplicationWindow {
         }
     }
 
-    Component.onCompleted: Theme.dark = app.darkMode
+    Binding { target: Theme; property: "dark"; value: app.darkMode }
+    Binding { target: Theme; property: "accentName"; value: app.themeName }
 
     Dialog {
         id: renameProjectDialog
@@ -632,7 +643,6 @@ ApplicationWindow {
                 && (!app.canRestartJobPreparation || window.pendingRecoveryRuntime !== app.device.runtimeId)) confirmationDialog.reject()
         }
         function onInlineTextEditRequested(id) { Qt.callLater(function() { inlineEditor.begin(id) }) }
-        function onDarkModeChanged() { Theme.dark = app.darkMode }
         function onSelectedObjectChanged() {
             if (app.selectedObjectId && !window.restoringContext && !window.tableLayout)
                 window.inspectorTab = "edit"
@@ -676,7 +686,7 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         spacing: 3
                         Text { text: "ca"; color: Theme.text; font: logoButton.font }
-                        Text { objectName: "brandAccentLetter"; text: "v"; color: Theme.accent; font: logoButton.font }
+                        Text { objectName: "brandAccentLetter"; text: "v"; color: Theme.brand; font: logoButton.font }
                         Text { text: "o"; color: Theme.text; font: logoButton.font }
                     }
                 }
@@ -1041,6 +1051,12 @@ ApplicationWindow {
                                 ActionButton { text: "正视"; compact: true; onClicked: sceneViewport.setView("front") }
                                 ActionButton { text: "俯视"; compact: true; onClicked: sceneViewport.setView("top") }
                             }
+                            BrandActivity {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                y: parent.height / 2 - height - 16
+                                pixelSize: 32
+                                active: window.show3dViewport && app.scene3d.loading && !app.scene3d.error
+                            }
                             Text {
                                 visible: window.show3dViewport && (sceneViewport.status || app.scene3d.loading || app.scene3d.error)
                                 anchors.centerIn: parent
@@ -1066,6 +1082,7 @@ ApplicationWindow {
                                 layoutLocked: app.layout.locked
                                 editingEnabled: window.editingEnabled && !window.show3dViewport
                                 canvasColor: Theme.canvas
+                                selectionColor: Theme.accent
                                 previewSegments: app.process.previewSegments
                                 previewRasterRows: app.process.previewRasterRows
                                 sceneObjects: window.surfaceEditing ? app.scene3d.surfaceObjects : app.project.sceneObjects
@@ -1466,6 +1483,7 @@ ApplicationWindow {
 
         Rectangle {
             id: settingsPanel
+            objectName: "appearanceSettingsPanel"
             visible: settingsOpen
             anchors.left: parent.left
             anchors.bottom: parent.bottom
@@ -1473,17 +1491,20 @@ ApplicationWindow {
             anchors.bottomMargin: 12
             width: 218
             implicitHeight: settingsContent.implicitHeight + 24
+            height: Math.min(implicitHeight, parent.height - 24)
             radius: 13
             color: Theme.surface
             border.color: Theme.border
             z: 80
 
-            ColumnLayout {
-                id: settingsContent
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
+            StudioScrollView {
+                id: settingsScroll
+                anchors.fill: parent
                 anchors.margins: 12
+                contentWidth: availableWidth
+                ColumnLayout {
+                id: settingsContent
+                width: settingsScroll.availableWidth
                 spacing: 10
 
                 RowLayout {
@@ -1530,35 +1551,34 @@ ApplicationWindow {
                     ActionButton { text: "浅色"; iconName: "sun"; compact: true; flat: true; Layout.fillWidth: true; selected: !app.darkMode; onClicked: app.darkMode = false }
                     ActionButton { text: "深色"; iconName: "moon"; compact: true; flat: true; Layout.fillWidth: true; selected: app.darkMode; onClicked: app.darkMode = true }
                 }
-                Text { text: "候选主题色 · 尚未定稿"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                Text { text: "主题色 · 浅深模式分别记忆"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
                     Repeater {
-                        model: [
-                            { name: "blue", color: "#3366EE", label: "清蓝" },
-                            { name: "teal", color: "#087E8B", label: "湖青" },
-                            { name: "green", color: "#16784B", label: "松绿" },
-                            { name: "coral", color: "#C44458", label: "莓红" }
-                        ]
+                        model: Theme.themeNames
                         delegate: Button {
                             id: colorChoice
-                            required property var modelData
+                            required property string modelData
+                            readonly property var themeColors: Theme.palettes[modelData]
+                            readonly property color swatch: Theme.dark && themeColors.buttonDark ? themeColors.buttonDark : themeColors.button
+                            objectName: "themeChoice_" + modelData
                             Layout.fillWidth: true
                             implicitHeight: 34
                             hoverEnabled: true
-                            onClicked: Theme.accentName = modelData.name
+                            Accessible.name: themeColors.label
+                            onClicked: app.themeName = modelData
                             contentItem: Row {
                                 spacing: 9
-                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; radius: 5.5; color: colorChoice.modelData.color }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: colorChoice.modelData.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11 }
-                                Text { anchors.verticalCenter: parent.verticalCenter; text: colorChoice.modelData.color.toUpperCase(); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9 }
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; radius: 5.5; color: colorChoice.swatch }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: colorChoice.themeColors.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11 }
                             }
-                            background: Rectangle { radius: 8; color: Theme.accentName === colorChoice.modelData.name ? Theme.surfaceHover : "transparent"; border.color: Theme.accentName === colorChoice.modelData.name ? Theme.border : "transparent" }
+                            background: Rectangle { radius: 8; color: app.themeName === colorChoice.modelData ? Theme.accentSoft : colorChoice.hovered ? Theme.surfaceHover : "transparent"; border.color: colorChoice.visualFocus ? Theme.focusRing : "transparent" }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
                         }
                     }
                 }
+            }
             }
         }
     }

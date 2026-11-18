@@ -121,6 +121,14 @@ void BatchCanvas::setEditingEnabled(bool enabled)
 
 QColor BatchCanvas::canvasColor() const { return m_canvasColor; }
 
+void BatchCanvas::setSelectionColor(const QColor &color)
+{
+    if (!color.isValid() || color == m_selectionColor) return;
+    m_selectionColor = color;
+    update();
+    emit selectionColorChanged();
+}
+
 void BatchCanvas::setCanvasColor(const QColor &color)
 {
     if (m_canvasColor == color)
@@ -519,7 +527,7 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
                                                    QColor("#FFFFFF"), handleFills));
         }
         root->appendChildNode(makeGeometryNode(QSGGeometry::DrawLines,
-                                               QColor("#087E8B"), selection));
+                                               m_selectionColor, selection));
     }
 
     QVector<QPointF> moveSegments;

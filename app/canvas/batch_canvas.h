@@ -19,6 +19,7 @@ class BatchCanvas : public QQuickItem {
     Q_PROPERTY(bool editingEnabled READ editingEnabled WRITE setEditingEnabled NOTIFY editingEnabledChanged)
     Q_PROPERTY(bool proportionalScaling READ proportionalScaling WRITE setProportionalScaling NOTIFY proportionalScalingChanged)
     Q_PROPERTY(QColor canvasColor READ canvasColor WRITE setCanvasColor NOTIFY canvasColorChanged)
+    Q_PROPERTY(QColor selectionColor READ selectionColor WRITE setSelectionColor NOTIFY selectionColorChanged)
     Q_PROPERTY(bool artworkOnly READ artworkOnly WRITE setArtworkOnly NOTIFY artworkOnlyChanged)
     Q_PROPERTY(QRectF artworkBounds READ artworkBounds NOTIFY sceneObjectsChanged)
     Q_PROPERTY(QVariantList previewSegments READ previewSegments WRITE setPreviewSegments NOTIFY previewSegmentsChanged)
@@ -53,6 +54,8 @@ public:
     void setProportionalScaling(bool enabled);
     [[nodiscard]] QColor canvasColor() const;
     void setCanvasColor(const QColor &color);
+    QColor selectionColor() const { return m_selectionColor; }
+    void setSelectionColor(const QColor &color);
     [[nodiscard]] QVariantList previewSegments() const;
     void setPreviewSegments(const QVariantList &segments);
     [[nodiscard]] QVariantList previewRasterRows() const;
@@ -85,6 +88,7 @@ signals:
     void editingEnabledChanged();
     void proportionalScalingChanged();
     void canvasColorChanged();
+    void selectionColorChanged();
     void previewSegmentsChanged();
     void previewRasterRowsChanged();
     void sceneObjectsChanged();
@@ -135,6 +139,7 @@ private:
     QHash<QString, CachedPath> m_borderPaths;
     QHash<QString, QImage> m_sceneImages;
     QColor m_canvasColor = QColor(QStringLiteral("#F3EEE3"));
+    QColor m_selectionColor = QColor(QStringLiteral("#146E69"));
     bool m_layoutLocked = false;
     bool m_artworkOnly = false;
     bool m_editingEnabled = true;

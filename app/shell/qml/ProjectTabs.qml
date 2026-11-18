@@ -38,8 +38,8 @@ ListView {
                 id: label
                 objectName: "projectTabTitle"
                 // Keep the title centered independently of the close button and dirty mark.
-                anchors.centerIn: parent
-                anchors.alignWhenCentered: false
+                x: (parent.width - width) / 2
+                y: (parent.height - height) / 2
                 width: Math.min(implicitWidth, Math.max(0, parent.width - 70 - (tab.modelData.dirty ? 12 : 0)))
                 height: parent.height
                 horizontalAlignment: Text.AlignHCenter

@@ -6,18 +6,27 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMimeDatabase>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStyleHints>
 #include <QTimer>
 #include <QUuid>
 #include <QtMath>
 #include <utility>
 
 namespace {
+
+QString normalizedTheme(QString name)
+{
+    if (name == "pine") name = "green";
+    static const QStringList names{"tiffany", "orange", "apricot", "yellow", "cabernet", "glacier", "blue", "teal", "green", "coral"};
+    return names.contains(name) ? name : QString{};
+}
 
 QString makerSdkLibraryPath()
 {
@@ -80,6 +89,12 @@ AppController::AppController(QObject *parent)
 {
     const auto savedWidth = QSettings().value(QStringLiteral("layout/assistantWidth"), 320).toDouble();
     if (qIsFinite(savedWidth)) m_assistantWidth = qBound<qreal>(280, savedWidth, 560);
+    const QSettings settings;
+    m_darkMode = settings.value("appearance/darkMode", QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark).toBool();
+    const auto lightTheme = normalizedTheme(settings.value("appearance/lightTheme", "tiffany").toString());
+    const auto darkTheme = normalizedTheme(settings.value("appearance/darkTheme", "tiffany").toString());
+    if (!lightTheme.isEmpty()) m_lightTheme = lightTheme;
+    if (!darkTheme.isEmpty()) m_darkTheme = darkTheme;
     setupProjectLibrary();
     m_current = makeContext();
     setupJobExecution();
@@ -199,10 +214,22 @@ QString AppController::selectedObjectId() const { return projectContext().select
 
 void AppController::setDarkMode(bool darkMode)
 {
+    QSettings().setValue("appearance/darkMode", darkMode);
     if (m_darkMode == darkMode)
         return;
     m_darkMode = darkMode;
     emit darkModeChanged();
+    emit themeNameChanged();
+}
+
+void AppController::setThemeName(const QString &name)
+{
+    const auto normalized = normalizedTheme(name);
+    if (normalized.isEmpty()) return;
+    QSettings().setValue(m_darkMode ? "appearance/darkTheme" : "appearance/lightTheme", normalized);
+    if (normalized == themeName()) return;
+    (m_darkMode ? m_darkTheme : m_lightTheme) = normalized;
+    emit themeNameChanged();
 }
 
 QString AppController::toast() const { return m_toast; }

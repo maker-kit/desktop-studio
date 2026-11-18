@@ -8,6 +8,8 @@
 #include <QJsonDocument>
 #include <QLibrary>
 #include <QSignalSpy>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTcpServer>
@@ -82,6 +84,7 @@ public:
 class ProjectTabsTests : public QObject {
     Q_OBJECT
 private slots:
+    void appearancePreferencesKeepLightAndDarkIndependent();
     void realHandlesHistoryAndCanonicalReuse();
     void nativeCheckpointHistoryIsolatedAcrossContexts();
     void retainedCloseSaveAndExit();
@@ -97,6 +100,41 @@ private slots:
     void cancelledPreparationIgnoresLateTransfer();
     void publishPreparationKeepsSource();
 };
+
+void ProjectTabsTests::appearancePreferencesKeepLightAndDarkIndependent()
+{
+    QSettings settings;
+    const QStringList keys{"appearance/darkMode", "appearance/lightTheme", "appearance/darkTheme"};
+    QVariantMap previous;
+    for (const auto &key : keys) { previous.insert(key, settings.value(key)); settings.remove(key); }
+    const auto restore = qScopeGuard([&] {
+        for (const auto &key : keys) {
+            if (previous.value(key).isValid()) settings.setValue(key, previous.value(key));
+            else settings.remove(key);
+        }
+    });
+    settings.setValue("appearance/darkMode", false);
+    {
+        AppController app;
+        QCOMPARE(app.themeName(), "tiffany");
+        for (const auto *name : {"tiffany", "orange", "apricot", "yellow", "cabernet", "glacier", "blue", "teal", "green", "coral"}) {
+            app.setThemeName(name); QCOMPARE(app.themeName(), name);
+        }
+        app.setThemeName("cabernet"); app.setDarkMode(true); QCOMPARE(app.themeName(), "tiffany");
+        app.setThemeName("glacier"); app.setDarkMode(false); QCOMPARE(app.themeName(), "cabernet");
+        app.setDarkMode(true); QCOMPARE(app.themeName(), "glacier");
+        app.setThemeName("invalid-theme"); QCOMPARE(app.themeName(), "glacier");
+    }
+    {
+        AppController reopened;
+        QVERIFY(reopened.darkMode()); QCOMPARE(reopened.themeName(), "glacier");
+        reopened.setDarkMode(false); QCOMPARE(reopened.themeName(), "cabernet");
+    }
+    settings.setValue("appearance/lightTheme", "invalid-theme");
+    settings.setValue("appearance/darkTheme", "pine");
+    AppController migrated;
+    QCOMPARE(migrated.themeName(), "tiffany"); migrated.setDarkMode(true); QCOMPARE(migrated.themeName(), "green");
+}
 
 void ProjectTabsTests::realHandlesHistoryAndCanonicalReuse()
 {

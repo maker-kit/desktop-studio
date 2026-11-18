@@ -121,7 +121,7 @@ Item {
                 readOnly: true; selectByMouse: true; activeFocusOnPress: true
                 wrapMode: TextEdit.Wrap
                 horizontalAlignment: TextEdit.AlignLeft
-                color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentForeground
+                color: Theme.text; selectionColor: Theme.selection; selectedTextColor: Theme.selectionText
                 font.family: Theme.fontFamily; font.pixelSize: 12
                 onTextChanged: markdown.stylePlainText(textDocument)
                 Component.onCompleted: markdown.stylePlainText(textDocument)
@@ -159,7 +159,7 @@ Item {
                             readOnly: true; selectByMouse: true; activeFocusOnPress: true
                             wrapMode: segment.scrollable ? TextEdit.NoWrap : TextEdit.Wrap
                             horizontalAlignment: TextEdit.AlignLeft
-                            color: Theme.text; selectionColor: Theme.accent; selectedTextColor: Theme.accentForeground
+                            color: Theme.text; selectionColor: Theme.selection; selectedTextColor: Theme.selectionText
                             font.family: Theme.fontFamily; font.pixelSize: 12
                             onSelectedTextChanged: markdown.selectionActive = selectedText.length > 0
                             onActiveFocusChanged: if (!activeFocus && selectedText.length > 0) deselect()

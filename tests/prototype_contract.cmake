@@ -2,7 +2,7 @@ if(NOT DEFINED PROJECT_ROOT)
     message(FATAL_ERROR "PROJECT_ROOT is required")
 endif()
 
-set(PROTOTYPE_FILE "${PROJECT_ROOT}/docs/design/ui/prototype.html")
+set(PROTOTYPE_FILE "${PROJECT_ROOT}/docs/design/ui/prototype-v2.html")
 set(MAIN_QML_FILE "${PROJECT_ROOT}/app/shell/qml/Main.qml")
 set(THEME_QML_FILE "${PROJECT_ROOT}/app/shell/qml/Theme.qml")
 
@@ -29,7 +29,7 @@ assert_contains("${PROTOTYPE}" ".cv-head{height:44px;min-height:44px" "prototype
 
 assert_contains("${MAIN_QML}" "height: 44" "Qt 44px top bar")
 assert_contains("${MAIN_QML}" "Layout.preferredWidth: 64" "Qt primary rail width")
-assert_contains("${MAIN_QML}" "Layout.preferredWidth: visible ? 244 : 0" "Qt secondary panel width")
+assert_contains("${MAIN_QML}" "Layout.preferredWidth: 244" "Qt secondary panel width")
 assert_contains("${MAIN_QML}" "Layout.preferredWidth: 236" "Qt inspector width")
 
 # The approved 2026-11-13 viewport correction supersedes the outer canvas padding.
@@ -46,3 +46,6 @@ assert_contains("${THEME_QML}" "dark ? \"#23262D\" : \"#FFFFFF\"" "Qt surface to
 assert_contains("${THEME_QML}" "dark ? \"#EDF1F8\" : \"#202733\"" "Qt text token")
 assert_contains("${THEME_QML}" "dark ? \"#A0AABA\" : \"#687283\"" "Qt muted text token")
 assert_contains("${THEME_QML}" "dark ? \"#383D47\" : \"#E5E9EF\"" "Qt border token")
+assert_contains("${PROTOTYPE}" "aria-label=\"hi cavor\"" "V2 brand greeting")
+assert_contains("${MAIN_QML}" "value: app.themeName" "shared theme binding")
+assert_contains("${THEME_QML}" "\"tiffany\", \"orange\", \"apricot\", \"yellow\", \"cabernet\", \"glacier\", \"blue\", \"teal\", \"green\", \"coral\"" "ten themes in approved order")
