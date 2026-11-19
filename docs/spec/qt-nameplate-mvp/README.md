@@ -126,6 +126,8 @@ maker-desktop 不直接链接 kurbo、Clipper2、usvg、image、VTracer、HarfBu
 
 ### 3.2 AgentPort 与 mako-tools
 
+2026-11-19 已接入 Core `9774b8370b694e9d33cabed8595195e1cb6aeeb8` arm64 release，SHA-256 `afc99853725ca65b962edc5c3c2a6aeb04d6faeb7ce60e69fbd74fa9ccc4c6c0`，manifest 与 bundle 一致，28 个 C ABI 符号。真实 Core + localhost 假 HTTP + 真实 SDK 的定向回归 3 passed/0 failed（含 init/cleanup），覆盖成功生成工程后 503、没有立即 nonstream 重试、显式继续恢复、成功工具只执行一次且工程 revision/对象不变；新回合可按 Core 预算摘要已闭合历史，不要求把所有旧工具消息原样放回模型。隐藏生产 Main 22 checks/0 failures/0 QML warnings，包含真实等待/摘要阶段、点击重试、SDK 文字副作用不重放，以及连续七次状态读取中每次准备最多一次失败摘要后降级。上游 `no_available_channel` 的实际可用性仍未验证。
+
 2026-11-19 模型暂时不可用：宿主按结构化 HTTP 状态将 500/502/503/504 显示为“模型服务暂时不可用”，兼容旧 Core 的 `internal / retryable:false`，保留原 HTTP 状态和运行库错误分类；没有对应 HTTP 状态的真正内部错误仍按 internal 呈现。不要求清对话、改 Key 或新建工程。保留既有“按当前版本重试”和模型选择入口，切模型后失败回合与重试入口不消失；只由用户触发新回合并重新冻结当前工程上下文，不自动重发工具。按本次故障处理要求，在既有运行圆点之外复用 `model_usage.purpose` 显示“整理上下文…”/“等待模型回复…”，终态清除。安全诊断仅增加白名单 purpose、HTTP 状态、请求观察耗时及关联 ID，不记录凭证、prompt 或第三方原始响应。针对性 QtTest 8 passed/0 failed（含 init/cleanup），隐藏生产 Main 20 checks/0 failures/0 QML warnings；应用构建通过。客户端提示修复不表示上游服务已恢复；新 Core release 的跨 ABI 验证另按实际交付记录。
 
 2026-11-16 左右面板独立：图形二级面板与右侧 Agent Chat 使用独立实例和开合状态，切换左侧工具不搬移或重建 Chat，不丢失草稿、引用及运行回合。按工程保存两侧状态，兼容旧 `secondaryPanel: ai/shape`；Escape 优先关闭获得焦点的面板并回到入口。保持窗口最小宽度 1080px、图形 244px、检查器 236px、画布至少 320px；双开时 Chat 临时收紧到 216px，放宽后恢复偏好，临时约束不写入存储。隐藏真实 Main、隔离设置与本地假 SSE 的探针验证两侧开合、旧状态迁移、多工程恢复、窄宽控件/长消息、实际 Core 回合与停止、拖动持久化及焦点恢复：43 checks / 0 failures / 0 QML warnings。

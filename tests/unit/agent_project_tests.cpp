@@ -32,6 +32,8 @@ public:
     QList<QJsonObject> requests;
     QJsonObject arguments;
     bool callTool = true;
+    int failureRequest = 0;
+    int summaryRequests = 0;
     QString answer = "SDK table completed";
     std::function<void()> beforeToolReply;
     ToolProvider() {
@@ -50,6 +52,16 @@ public:
                     if (bytes->size() < split + 4 + length) return;
                     socket->setProperty("answered", true);
                     requests.append(QJsonDocument::fromJson(bytes->mid(split + 4, length)).object());
+                    const auto request = requests.last();
+                    const bool summary = request.value("stream") == false && !request.contains("tools");
+                    if (summary) ++summaryRequests;
+                    if (requests.size() == failureRequest || summary) {
+                        const QByteArray body = R"({"error":{"code":"no_available_channel","message":"private-fixture-provider-body"}})";
+                        socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: "
+                            + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                        socket->disconnectFromHost();
+                        return;
+                    }
                     const bool first = callTool && requests.size() == 1;
                     if (first && beforeToolReply) beforeToolReply();
                     QJsonObject delta;
@@ -74,6 +86,71 @@ public:
 class AgentProjectTests : public QObject {
     Q_OBJECT
 private slots:
+    void releasedCore503AfterSuccessfulWriteRecoversWithoutReplay() {
+        ToolProvider provider;
+        provider.failureRequest = 2;
+        QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir;
+        qputenv("CAVO_USER_MCP_URL", ""); qputenv("CAVO_DEVICE_API_ORIGIN", "");
+        qputenv("CAVO_COMMUNITY_MCP_URL", ""); qputenv("CAVO_IOT_HTTP_URL", "");
+        AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "fake-release-model", "private-fixture-key", false));
+        QVERIFY(app.createProject("503 recovery", dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto *session = app.agent();
+        const auto initialRevision = app.project()->revision();
+        auto params = tableParams(); params.insert("tableLengthMm", 1250);
+        provider.arguments = {{"expected_revision", qint64(initialRevision)}, {"scope", "whole_project"},
+            {"action", "edit"}, {"params", params}};
+        QSignalSpy dispatched(session, &cavo::agent::AgentSession::hostToolRequested);
+        QSignalSpy completed(session, &cavo::agent::AgentSession::toolCompletionRequested);
+        QStringList stages;
+        connect(session, &cavo::agent::AgentSession::activityChanged, this, [&] { stages.append(session->activityLabel()); });
+        QVERIFY(session->submit("Generate the whole table using the supplied dimensions."));
+        QTRY_VERIFY_WITH_TIMEOUT(session->state() == "error" || session->state() == "ready", 15000);
+        QCOMPARE(session->state(), "error");
+        QCOMPARE(provider.requests.size(), 2); // A service error must not trigger immediate nonstream replay.
+        QVERIFY(provider.requests.last().value("stream").toBool());
+        QCOMPARE(session->outcome().value("code"), "service_unavailable");
+        QCOMPARE(session->outcome().value("runtime_code"), "endpoint_unreachable");
+        QCOMPARE(session->outcome().value("http_status").toInt(), 503);
+        QVERIFY(session->outcome().value("retryable").toBool());
+        QVERIFY(session->statusLabel().contains(QString::fromUtf8("模型服务暂时不可用")));
+        QVERIFY(session->statusLabel().contains("HTTP 503"));
+        QVERIFY(!session->statusLabel().contains("private-fixture"));
+        QVERIFY(stages.contains(QString::fromUtf8("等待模型回复…")));
+        QVERIFY(session->activityLabel().isEmpty());
+        QCOMPARE(dispatched.size(), 1); QCOMPARE(completed.size(), 1);
+        QVERIFY(completed.first().at(1).toJsonObject().value("ok").toBool());
+        QCOMPARE(session->toolSteps().first().toMap().value("state").toString(), "done");
+        const auto writtenRevision = app.project()->revision();
+        QVERIFY(writtenRevision > initialRevision);
+        const auto writtenScene = app.project()->space3d();
+        const auto writtenObjects = app.project()->sceneObjects();
+        QCOMPARE(app.scene3d()->furnitureParams().value("tableLengthMm").toInt(), 1250);
+        QTest::qWait(80);
+        QCOMPARE(provider.requests.size(), 2); QCOMPARE(dispatched.size(), 1);
+        QVERIFY(session->submit(session->lastPrompt()));
+        QTRY_VERIFY_WITH_TIMEOUT(session->state() == "ready" || session->state() == "error", 15000);
+        QVERIFY2(session->state() == "ready", qPrintable(session->statusLabel()));
+        QCOMPARE(provider.requests.size(), 3 + provider.summaryRequests);
+        QVERIFY(provider.summaryRequests <= 1);
+        if (provider.summaryRequests) QVERIFY(stages.contains(QString::fromUtf8("整理上下文…")));
+        QCOMPARE(dispatched.size(), 1); QCOMPARE(completed.size(), 1);
+        QCOMPARE(app.project()->revision(), writtenRevision);
+        QCOMPARE(app.project()->space3d(), writtenScene);
+        QCOMPARE(app.project()->sceneObjects(), writtenObjects);
+        QCOMPARE(session->turnContext().value("revision").toInteger(), qint64(writtenRevision));
+        QCOMPARE(session->messages().last().toMap().value("text").toString(), provider.answer);
+        bool retainedResult = false;
+        // The write result is paired on its next request; later compaction may summarize that closed history.
+        for (const auto &value : provider.requests.at(1).value("messages").toArray()) {
+            const auto message = value.toObject();
+            if (message.value("role") == "tool" && message.value("tool_call_id") == "call-table") retainedResult = true;
+        }
+        QVERIFY(retainedResult);
+        QVERIFY(session->activityLabel().isEmpty());
+    }
     void greetingWithPopulatedProjectAndFullManifest() {
         ToolProvider provider; provider.callTool = false;
         provider.answer = QStringLiteral("你好，这是隔离模型服务返回的问候。");
