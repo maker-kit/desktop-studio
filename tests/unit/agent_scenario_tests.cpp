@@ -115,7 +115,12 @@ private slots:
         QTRY_VERIFY(app.scene3d()->hasPoints());
         const auto initial = app.project()->space3d();
         const auto matrix = QJsonArray{.8,0,0,0, 0,.8,0,0, 0,0,.8,0, 0,0,1,1};
-        provider.toolCount = 5;
+        provider.toolCount = 20;
+        QString detailKey;
+        QByteArray detailBytes;
+        QString pageFailure;
+        int detailOffset = 0, detailPages = 0;
+        bool validPages = true, detailComplete = false;
         provider.script = [&](int index) {
             const auto revision = qint64(app.project()->revision());
             if (index == 0) return call("mako__studio__status");
@@ -125,16 +130,39 @@ private slots:
                 {"scope", "whole_project"}, {"node_id", "mountain-instance"}});
             if (index == 3) {
                 const auto data = QString::fromUtf8(QJsonDocument(provider.requests.last()).toJson());
-                const auto key = QRegularExpression("key=([a-f0-9]{64})").match(data).captured(1);
-                return call("mako__core__detail_get", {{"key", key}, {"offset", 0}, {"limit", 32}});
+                detailKey = QRegularExpression("key=([a-f0-9]{64})").match(data).captured(1);
+                return call("mako__core__detail_get", {{"key", detailKey}, {"offset", 0}, {"limit", 2048}});
             }
+            bool foundPage = false;
+            for (const auto &value : provider.requests.last().value("messages").toArray()) {
+                const auto message = value.toObject();
+                if (message.value("role") != "tool" || message.value("tool_call_id") != "scenario-" + QString::number(index - 1)) continue;
+                const auto content = message.value("content").toString();
+                const auto page = QJsonDocument::fromJson(content.toUtf8()).object();
+                const auto bytes = page.value("encoding") == "base64"
+                    ? QByteArray::fromBase64(page.value("data").toString().toLatin1()) : page.value("text").toString().toUtf8();
+                foundPage = true; ++detailPages;
+                validPages &= !bytes.isEmpty() && page.value("applied_bytes").toInt() == bytes.size()
+                    && page.value("detail_ref").toObject().value("key") == detailKey
+                    && page.value("offset").toInt() == detailOffset
+                    && page.value("partial").toBool() == !page.value("eof").toBool()
+                    && page.value("next_offset").toInt() == detailOffset + bytes.size()
+                    && !content.contains("[truncated:") && !content.contains("[detail_ref:");
+                if (!validPages) pageFailure = content;
+                detailBytes += bytes; detailOffset = page.value("next_offset").toInt();
+                detailComplete = page.value("eof").toBool();
+            }
+            validPages &= foundPage;
+            if (validPages && !detailComplete)
+                return call("mako__core__detail_get", {{"key", detailKey}, {"offset", detailOffset}, {"limit", 2048}});
+            provider.toolCount = index + 1;
             return call("mako__project__history", {{"expected_revision", revision}, {"action", "save"}});
         };
         QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
         QVERIFY(app.agent()->submit(QStringLiteral("把当前玻璃山景缩到八成，生成内雕软件预览并保存工程。")));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
-        QCOMPARE(results.size(), 4); QCOMPARE(provider.requests.size(), 6);
+        QCOMPARE(results.size(), 4); QCOMPARE(provider.requests.size(), 5 + detailPages);
         for (const auto &row : results) QVERIFY2(row.at(1).toJsonObject().value("ok").toBool(), QJsonDocument(row.at(1).toJsonObject()).toJson().constData());
         const auto hostTools = cavo::agent::studioToolManifest().value("tools").toArray();
         QCOMPARE(hostTools.size(), 14);
@@ -162,15 +190,48 @@ private slots:
             }
         }
         QVERIFY(sawRealPlan);
-        bool sawDetailPage = false;
-        for (const auto &value : provider.requests[4].value("messages").toArray()) {
-            const auto message = value.toObject();
-            if (message.value("role") == "tool" && message.value("tool_call_id") == "scenario-3") {
-                const auto page = QJsonDocument::fromJson(message.value("content").toString().toUtf8()).object();
-                sawDetailPage = page.value("applied_bytes").toInt() == 32 && !page.value("eof").toBool();
+        if (!validPages) {
+            QJsonArray requests;
+            for (const auto &request : provider.requests) {
+                QJsonObject roles;
+                for (const auto &value : request.value("messages").toArray()) {
+                    const auto message = value.toObject(); const auto role = message.value("role").toString();
+                    auto counts = roles.value(role).toObject();
+                    counts.insert("count", counts.value("count").toInt() + 1);
+                    counts.insert("serialized_bytes", counts.value("serialized_bytes").toInt()
+                        + QJsonDocument(message).toJson(QJsonDocument::Compact).size());
+                    roles.insert(role, counts);
+                }
+                const auto tools = request.value("tools").toArray();
+                requests.append(QJsonObject{{"roles", roles}, {"tools_count", tools.size()},
+                    {"tools_bytes", QJsonDocument(tools).toJson(QJsonDocument::Compact).size()},
+                    {"request_bytes", QJsonDocument(request).toJson(QJsonDocument::Compact).size()}});
+            }
+            qInfo().noquote() << "GLASS_BUDGET_COUNTS" << QJsonDocument(QJsonObject{
+                {"host_tools_count", hostTools.size()}, {"host_tools_bytes", QJsonDocument(hostTools).toJson(QJsonDocument::Compact).size()},
+                {"requests", requests}}).toJson(QJsonDocument::Compact);
+        }
+        QVERIFY2(validPages, qPrintable(pageFailure)); QVERIFY(detailComplete); QVERIFY(detailPages > 0); QVERIFY(detailBytes.size() > 1000);
+        auto readBack = QJsonDocument::fromJson(detailBytes).object();
+        auto readPlan = readBack.value("point_plan").toObject();
+        auto expectedPlan = preview.value("point_plan").toObject();
+        const auto readBounds = readPlan.take("pointBoundsMm").toObject();
+        const auto expectedBounds = expectedPlan.take("pointBoundsMm").toObject();
+        QCOMPARE(readBounds.keys(), expectedBounds.keys());
+        // JSON round trips can change the final binary digit of computed bounds.
+        for (const auto &key : expectedBounds.keys()) {
+            const auto actual = readBounds.value(key).toArray(), expected = expectedBounds.value(key).toArray();
+            QCOMPARE(actual.size(), expected.size());
+            QCOMPARE(expected.size(), 3);
+            for (qsizetype axis = 0; axis < actual.size(); ++axis) {
+                QVERIFY(actual[axis].isDouble());
+                QVERIFY(qAbs(actual[axis].toDouble() - expected[axis].toDouble()) <= 1e-12);
             }
         }
-        QVERIFY(sawDetailPage);
+        readBack.insert("point_plan", readPlan);
+        auto expectedPreview = preview;
+        expectedPreview.insert("point_plan", expectedPlan);
+        QCOMPARE(readBack, expectedPreview);
         const auto saved = app.project()->space3d(); QVERIFY(saved != initial);
         QCOMPARE(saved.value("nodes").toArray().first().toObject().value("localTransform"), matrix);
         cavo::project::MakerSdkAdapter reopened(QStringLiteral(CAVO_TEST_MAKER_LIBRARY));

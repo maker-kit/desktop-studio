@@ -29,6 +29,7 @@ include(cmake/filament.cmake)
 
 function(cavo_file_sha256 path output)
     if(EXISTS "${path}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
         file(SHA256 "${path}" digest)
         set(${output} "${digest}" PARENT_SCOPE)
     else()
@@ -174,6 +175,8 @@ if(APPLE)
 endif()
 
 qt_add_executable(cavo-studio ${CAVO_APP_SOURCES})
+set_property(TARGET cavo-studio APPEND PROPERTY LINK_DEPENDS
+    "${CAVO_MAKER_SDK_LIBRARY}" "${CAVO_IOT_APP_LIBRARY}" "${CAVO_MAKO_CORE_LIBRARY}")
 target_link_libraries(cavo-studio PRIVATE cavo-account-access)
 cavo_link_filament(cavo-studio)
 
