@@ -263,6 +263,30 @@ private slots:
         QVERIFY(position(device, 100, "homed", "boot-1")); QCOMPARE(device.connectionState(), "recovering");
         QVERIFY(position(device, 1, "unknown", "boot-2")); QCOMPARE(device.connectionState(), "connected");
     }
+    void completedByteProgressAdvancesOnlyWithDownloadedState()
+    {
+        DeviceSession device; ready(device);
+        QSignalSpy outgoing(&device, &DeviceSession::mainRequest);
+        QSignalSpy confirmations(&device, &DeviceSession::startConfirmationRequested);
+        device.startJob({{"file_url", "http://127.0.0.1/isolated-fixture.gcode"}});
+        QVERIFY(response(device, "device.job.download", {{"accepted", "download"}, {"job_id", "job-1"}}));
+        QVERIFY(deliverEvent(device, "device.job.state", {{"runtime_id", "boot-1"}, {"device_seq", 20},
+            {"job_id", "job-1"}, {"phase", "downloading"}, {"simulated", true},
+            {"progress", QJsonObject{{"mode", "determinate"}, {"percent", 100},
+                                    {"bytes_received", 33762}, {"bytes_total", 33762}}}}));
+        QCOMPARE(device.downloadReceived(), 33762); QCOMPARE(device.downloadTotal(), 33762);
+        QCOMPARE(device.jobPhase(), "downloading"); QCOMPARE(device.dispatchStage(), "awaiting_downloaded");
+        QCOMPARE(outgoing.size(), 1); QCOMPARE(confirmations.size(), 0);
+
+        QVERIFY(job(device, 23, "downloaded"));
+        QCOMPARE(outgoing.size(), 2); QCOMPARE(outgoing.last()[0].toString(), "device.job.load");
+        QCOMPARE(outgoing.last()[1].toJsonObject().value("job_id").toString(), "job-1");
+        QVERIFY(job(device, 24, "loaded"));
+        QCOMPARE(outgoing.size(), 3); QCOMPARE(outgoing.last()[0].toString(), "device.device.home");
+        QVERIFY(position(device, 25, "homed"));
+        QCOMPARE(device.dispatchStage(), "awaiting_start_confirmation");
+        QCOMPARE(confirmations.size(), 1); QCOMPARE(outgoing.size(), 3);
+    }
     void guardedCommandsAreOneShotAndHomeIsAuthoritative()
     {
         DeviceSession device; ready(device);
