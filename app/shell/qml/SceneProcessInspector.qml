@@ -44,6 +44,7 @@ ColumnLayout {
     function restoreViewState(state) { routerTool = state.tool || 6; routerStep = state.step || 3; routerAttempted = !!state.attempted }
     signal editRequested()
     signal exportPlanRequested()
+    signal restartPreparationRequested()
     spacing: 0
 
     StudioScrollView {
@@ -60,13 +61,21 @@ ColumnLayout {
                 StudioIcon { name: "box"; color: Theme.accent; width: 24; height: 24 }
                 ColumnLayout {
                     Text { text: root.session.hasPoints ? "玻璃内雕" : root.box ? "指接板式盒" : root.session.hasFurniture ? "单板榫卯桌" : "三维模型"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.Medium }
-                    Text { text: "预览模式 · 未连接设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
+                    Text {
+                        objectName: "sceneDeviceConnection"
+                        text: root.controller.device.connectionState === "connected"
+                            ? "设备已连接" + (root.controller.device.simulated ? " · 模拟设备" : "")
+                            : root.controller.device.statusLabel
+                        color: root.controller.device.connectionState === "connected" ? Theme.success : Theme.textMuted
+                        font.family: Theme.fontFamily; font.pixelSize: 11
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                    }
                 }
             }
             Text { visible: root.session.hasPoints || root.session.canSampleMesh; text: "透明玻璃 · " + root.session.materialSize.join(" × ") + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
             Text { visible: root.session.hasPoints || root.session.canSampleMesh; Layout.fillWidth: true; text: root.session.canSampleMesh ? "材料参数为采样草稿，生成候选点后随工程保存。" : root.session.canPersistPointSetup ? root.session.pointSetupPersistent ? "尺寸与留距随工程保存，可撤销修改。" : "修改留距或生成预览后，材料设置将随工程保存。" : "尺寸与留距仅用于本次预览；当前 SDK 不支持保存。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
-            Text { visible: root.session.hasFurniture; Layout.fillWidth: true; text: root.box ? "孔槽 → 板件外轮廓 · 虚拟激光切割，不下发实体设备。" : "孔槽 → 零件外轮廓 · 先内部，后外部。整板刀路仅供软件几何预览。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { objectName: "sceneDispatchAvailability"; visible: root.session.hasFurniture; Layout.fillWidth: true; text: root.box ? "孔槽 → 板件外轮廓 · 支持模拟设备切割，准备完成后确认启动。" : "孔槽 → 零件外轮廓 · 先内部，后外部。整板刀路仅供软件几何预览，尚无可下发的设备作业。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             ColumnLayout {
                 visible: root.session.hasFurniture && root.session.viewMode === "layout"
                 Layout.fillWidth: true
@@ -160,7 +169,7 @@ ColumnLayout {
                             }
                         }
                     }
-                    Text { objectName: "routerPreviewStatus"; visible: root.routerAttempted || root.routerReady || root.routerGenerating || root.controller.process.stale; Layout.fillWidth: true; text: root.routerReady ? "整板软件几何预览 · 尚未绑定设备" : root.routerGenerating ? "正在生成整板刀路…" : root.controller.process.statusLabel; color: root.routerReady ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+                    Text { objectName: "routerPreviewStatus"; visible: root.routerAttempted || root.routerReady || root.routerGenerating || root.controller.process.stale; Layout.fillWidth: true; text: root.routerReady ? "整板软件几何预览 · 尚无可下发的设备作业" : root.routerGenerating ? "正在生成整板刀路…" : root.controller.process.statusLabel; color: root.routerReady ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -274,8 +283,13 @@ ColumnLayout {
                 Text { text: root.session.sliceHeight.toFixed(1) + " mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             }
             Slider { objectName: "engraveSlice"; visible: root.ready && root.session.sliceEnabled; Layout.fillWidth: true; from: root.session.materialBounds.min[2]; to: root.session.materialBounds.max[2]; value: root.session.sliceHeight; onMoved: root.session.sliceHeight = value; Accessible.name: "剖切高度" }
-            Text { visible: root.ready; Layout.fillWidth: true; text: "软件点序预览 · 尚未绑定设备"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.ready; Layout.fillWidth: true; text: "软件点序预览 · 当前场景暂不支持设备加工"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Text { visible: !!root.session.error; Layout.fillWidth: true; text: root.session.error; color: Theme.danger; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            JobProgressCard {
+                controller: root.controller
+                Layout.fillWidth: true
+                visible: root.box && (root.controller.jobPreparationSteps.length > 0 || !["none", "empty", "unknown"].includes(root.controller.device.jobPhase))
+            }
         }
     }
     Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
@@ -302,6 +316,7 @@ ColumnLayout {
         }
         ActionButton {
             objectName: "routerReturnEdit"
+            enabled: !root.controller.workflowBusy
             visible: root.session.hasFurniture && (root.routerReady || root.routerGenerating || root.panelReady || root.panelGenerating)
             text: root.routerGenerating || root.panelGenerating ? "取消生成" : "返回编辑"
             iconName: "arrow-left"
@@ -344,8 +359,15 @@ ColumnLayout {
             iconName: "scan-line"
             accent: true
             Layout.fillWidth: true
-            enabled: root.editable && !!root.session.furnitureParams.virtualLaserCut && !!root.layoutAudit.schemaVersion && root.layoutIssues.length === 0
+            enabled: root.editable && !root.controller.workflowBusy && !!root.session.furnitureParams.virtualLaserCut && !!root.layoutAudit.schemaVersion && root.layoutIssues.length === 0
             onClicked: root.controller.generatePanelPreview()
+        }
+        JobExecutionActions {
+            controller: root.controller
+            visible: root.box
+            Layout.fillWidth: true
+            canPrepare: root.box && !!root.session.furnitureParams.virtualLaserCut && !!root.layoutAudit.schemaVersion && root.layoutIssues.length === 0
+            onRestartPreparationRequested: root.restartPreparationRequested()
         }
         BusyIndicator { visible: root.generating; running: visible; Layout.alignment: Qt.AlignHCenter; implicitWidth: 28; implicitHeight: 28 }
     }

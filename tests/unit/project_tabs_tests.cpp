@@ -515,24 +515,37 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards_data()
     QTest::addColumn<QString>("change");
     for (const auto *name : {"confirm", "revision", "plan", "disconnect", "artifact"})
         QTest::newRow(name) << QString::fromLatin1(name);
+    for (const auto *name : {"confirm", "revision", "panel", "scope", "surface", "physical", "file", "nonsim"})
+        QTest::newRow(qPrintable("box-" + QString::fromLatin1(name))) << "box-" + QString::fromLatin1(name);
 }
 
 void ProjectTabsTests::jobPreparationAndConfirmationGuards()
 {
     QFETCH(QString, change);
+    const bool box = change.startsWith("box-");
+    if (box) change.remove(0, 4);
     QTemporaryDir dir; AppController app; JobAssetServer server;
     QVERIFY(server.server.isListening()); app.assets()->setConfiguration(server.base(), "fixture");
     QVERIFY(app.createProject("Owned preparation", dir.path())); QTRY_VERIFY(settled(app));
-    app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
-    app.addRectangle(); QTRY_VERIFY(!app.project()->busy());
-    QVERIFY(!app.layout()->photoAvailable()); QVERIFY(app.layout()->canLock()); app.layout()->confirmPlacement();
+    if (box) {
+        QFile fixture(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT) + "/contracts/fixtures/control-v1/generate-finger-joint-box.json");
+        QVERIFY(fixture.open(QIODevice::ReadOnly));
+        QVERIFY(app.project()->generateFurnitureDesign(app.project()->revision(), QJsonDocument::fromJson(fixture.readAll()).object().value("design").toObject()));
+        QTRY_VERIFY(!app.project()->busy());
+        QCOMPARE(app.scene3d()->furnitureKind(), "finger-joint-box");
+        QVERIFY(!app.layout()->locked());
+    } else {
+        app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
+        app.addRectangle(); QTRY_VERIFY(!app.project()->busy());
+        QVERIFY(!app.layout()->photoAvailable()); QVERIFY(app.layout()->canLock()); app.layout()->confirmPlacement();
+    }
     auto *device = app.device();
     const auto event = [&](const QString &method, const QJsonObject &params) {
         return QMetaObject::invokeMethod(device, "handleMessage", Qt::DirectConnection,
             Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "event"}, {"method", method}, {"params", params}})));
     };
     const auto state = [&](int seq, const QString &phase, const QString &id = "owned-job") {
-        return event("device.job.state", {{"runtime_id", "host-boot"}, {"device_seq", seq}, {"phase", phase}, {"job_id", id}, {"simulated", true}});
+        return event("device.job.state", {{"runtime_id", "host-boot"}, {"device_seq", seq}, {"phase", phase}, {"job_id", id}, {"simulated", change != "nonsim"}});
     };
     const auto position = [&](int seq, const QString &homing) {
         return event("device.jog.position", {{"runtime_id", "host-boot"}, {"device_seq", seq}, {"homing", homing}});
@@ -546,11 +559,23 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards()
     });
     QSignalSpy prompts(&app, &AppController::jobStartConfirmationRequested);
     app.prepareJob(); QVERIFY(app.workflowBusy());
+    if (change == "nonsim") {
+        QTRY_VERIFY_WITH_TIMEOUT(!app.workflowBusy(), 10000);
+        QCOMPARE(requests.size(), 0); QVERIFY(server.uploaded.isEmpty());
+        QCOMPARE(app.process()->state(), "ready");
+        return;
+    }
     QTRY_COMPARE_WITH_TIMEOUT(requests.size(), 1, 10000);
     QCOMPARE(syncs, 1);
     QCOMPARE(requests[0][0].toString(), "device.job.download");
     QCOMPARE(server.uploaded.size(), app.process()->jobSizeBytes());
     QVERIFY(!app.process()->jobSha256().isEmpty());
+    if (box) {
+        QCOMPARE(app.process()->plan().value("schemaVersion").toInt(), 3);
+        QCOMPARE(app.process()->plan().value("panelLayoutId"), app.scene3d()->furnitureLayoutAudit().value("layoutId"));
+        QCOMPARE(app.process()->plan().value("coordinateSpace"), "sheet-layout");
+        QVERIFY(!app.process()->physicalMachine());
+    }
     QVERIFY(QMetaObject::invokeMethod(device, "handleMessage", Qt::DirectConnection,
         Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "response"}, {"_request_method", "device.job.download"},
             {"response", QJsonObject{{"ok", QJsonObject{{"accepted", "download"}, {"job_id", "owned-job"}}}}}}))));
@@ -569,6 +594,16 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards()
             process->physicalMachine(), process->validation(), process->jobPath(), process->jobMime(),
             process->jobSizeBytes(), {}, {}, change == "artifact" ? QString(64, 'a') : process->jobSha256());
     } else if (change == "disconnect") device->disconnectDevice();
+    else if (change == "file") {
+        QFile artifact(app.process()->jobPath()); QVERIFY(artifact.open(QIODevice::Append)); artifact.write("; changed after upload\n"); artifact.close();
+    } else if (box && change != "confirm") {
+        auto *process = app.process(); auto plan = process->plan();
+        if (change == "panel") plan.insert("panelLayoutId", "other-layout");
+        else if (change == "scope") plan.insert("operations", QVariantList{});
+        else if (change == "surface") plan.insert("surfaceBinding", QVariantMap{{"id", "mixed-binding"}});
+        process->markReady(process->planId(), process->artifactHash(), change == "physical", process->validation(),
+            process->jobPath(), process->jobMime(), process->jobSizeBytes(), {}, QJsonObject::fromVariantMap(plan), process->jobSha256());
+    }
     if (change == "confirm") {
         QVERIFY(app.confirmJobStart("owned-job")); QVERIFY(!app.confirmJobStart("owned-job"));
         QCOMPARE(requests.size(), 4); QCOMPARE(requests[3][0].toString(), "device.job.start");

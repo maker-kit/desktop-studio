@@ -236,6 +236,8 @@ private:
     void setupJobExecution();
     void continueJobPreparation();
     bool jobOwnershipValid(bool includeRuntime = true) const;
+    QString supportedPanelLayoutId(const ProjectContext &context) const;
+    bool executableJobScopeValid(const ProjectContext &context) const;
     QJsonObject jobDiagnosticMetadata() const;
     bool requestProjectSwitch(const QString &kind, const QVariantMap &arguments);
     bool executeProjectSwitch();

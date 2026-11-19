@@ -1381,6 +1381,11 @@ ApplicationWindow {
                             layoutGeometry: window.tableLayout ? canvas.selectionGeometry : ({})
                             onEditRequested: window.inspectorTab = "edit"
                             onExportPlanRequested: engravePlanDialog.open()
+                            onRestartPreparationRequested: {
+                                window.pendingRecoveryRuntime = app.device.runtimeId
+                                window.pendingConfirmation = "restartPreparation"
+                                confirmationDialog.open()
+                            }
                         }
                     }
                 }

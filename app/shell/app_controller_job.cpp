@@ -1,9 +1,62 @@
 #include "app/shell/app_controller.h"
 #include <QFileInfo>
+#include <QFile>
+#include <QCryptographicHash>
+#include <QSet>
 #include <QTimer>
 #include <utility>
 
 namespace cavo::shell {
+namespace {
+bool artifactMatches(const process::ProcessSession &process)
+{
+    QFile file(process.jobPath());
+    if (process.jobSha256().size() != 64 || process.jobSizeBytes() <= 0
+        || !file.open(QIODevice::ReadOnly) || file.size() != process.jobSizeBytes()) return false;
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    return hash.addData(&file) && hash.result().toHex() == process.jobSha256().toLatin1();
+}
+}
+
+QString AppController::supportedPanelLayoutId(const ProjectContext &ctx) const
+{
+    if (ctx.project.busy() || ctx.project.sceneRevision() != ctx.project.revision()
+        || ctx.scene3d.furnitureKind() != "finger-joint-box") return {};
+    bool supported = false;
+    for (const auto &value : ctx.project.space3d().value("definitions").toArray()) {
+        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
+        if (generator.value("id") == "finger-joint-box"
+            && generator.value("params").toObject().value("virtualLaserCut").isObject()) supported = true;
+    }
+    if (!supported) return {};
+    const auto audit = ctx.scene3d.furnitureLayoutAudit();
+    if (audit.value("parts").toList().isEmpty()) return {};
+    for (const auto &value : audit.value("diagnostics").toList())
+        if (value.toMap().value("severity") != "info") return {};
+    return audit.value("layoutId").toString();
+}
+
+bool AppController::executableJobScopeValid(const ProjectContext &ctx) const
+{
+    const auto plan = ctx.process.plan();
+    if (ctx.scene3d.nodes().isEmpty()) return !plan.contains("panelLayoutId") && !plan.contains("panelProcess");
+    const auto layoutId = supportedPanelLayoutId(ctx);
+    if (layoutId.isEmpty() || plan.value("panelLayoutId") != layoutId || plan.value("schemaVersion").toInt() != 3
+        || plan.value("coordinateSpace") != "sheet-layout" || plan.value("sourceRevision").toULongLong() != ctx.project.revision()
+        || plan.value("planHash") != ctx.process.planId() || !plan.value("panelProcess").canConvert<QVariantMap>()
+        || plan.contains("surfaceBinding") || plan.contains("surfaceBindingId") || plan.contains("furnitureLayoutId")
+        || plan.value("unit") != "mm" || ctx.process.physicalMachine() || !plan.contains("physicalMachine") || plan.value("physicalMachine").toBool()
+        || plan.value("validation") != "virtual-runtime-only" || ctx.process.validation() != "virtual-runtime-only") return false;
+    const auto profile = plan.value("machineProfile").toMap();
+    if (profile.value("id") != "cavo-virtual-c-v1" || profile.value("version") != "1") return false;
+    QSet<QString> expected, covered;
+    for (const auto &part : ctx.scene3d.furnitureLayoutAudit().value("parts").toList())
+        expected.insert(part.toMap().value("layoutObjectId").toString());
+    for (const auto &operation : plan.value("operations").toList())
+        covered.insert(operation.toMap().value("sourceObjectId").toString());
+    return !expected.isEmpty() && !expected.contains(QString{}) && covered == expected;
+}
+
 void AppController::setupJobExecution()
 {
     connect(&m_assets, &community::AssetService::diagnostic, this, [this](const QString &event, const QJsonObject &metadata) {
@@ -79,6 +132,8 @@ bool AppController::jobOwnershipValid(bool includeRuntime) const
         && m_jobOwnership.value("artifactHash").toString() == m_workflowOwner->process.artifactHash()
         && m_jobOwnership.value("jobSha256").toString() == m_workflowOwner->process.jobSha256()
         && m_jobOwnership.value("jobSizeBytes").toLongLong() == m_workflowOwner->process.jobSizeBytes()
+        && m_jobOwnership.value("panelLayoutId").toString() == m_workflowOwner->process.plan().value("panelLayoutId").toString()
+        && executableJobScopeValid(*m_workflowOwner) && artifactMatches(m_workflowOwner->process)
         && (!includeRuntime || m_jobOwnership.value("runtimeId").toString() == m_device.runtimeId())
         && m_jobOwnership.value("deviceId").toString() == m_device.deviceId()
         && m_workflowOwner->process.canStart() && m_device.connectionState() == "connected"
@@ -137,7 +192,12 @@ void AppController::prepareJob()
     if (projectContext().process.canStart()) { startJob(); return; }
     m_jobOwnership = {{"ownerContextId", projectContext().id}, {"projectRevision", projectContext().project.revision()}};
     m_device.logJobDiagnostic("preparation_generation_started", jobDiagnosticMetadata());
-    generateCam();
+    if (!projectContext().scene3d.nodes().isEmpty()) {
+        const auto layoutId = supportedPanelLayoutId(projectContext());
+        if (layoutId.isEmpty()) { m_jobOwnership.clear(); showToast(QStringLiteral("当前三维场景仅支持预览，或板件排版检查未通过")); return; }
+        m_jobOwnership.insert("panelLayoutId", layoutId);
+        generatePanelPreview();
+    } else generateCam();
     if (projectContext().process.state() == "generating") setWorkflow(Workflow::JobGenerating, QStringLiteral("正在生成真实 G-code"));
     else { m_jobOwnership.clear(); showToast(projectContext().process.statusLabel()); }
 }
@@ -159,7 +219,9 @@ void AppController::continueJobPreparation()
     }
     if (m_workflow != Workflow::JobGenerating || !m_workflowOwner || m_workflowOwner->project.busy()) return;
     if (m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
-        || m_jobOwnership.value("projectRevision").toULongLong() != m_workflowOwner->project.revision()) {
+        || m_jobOwnership.value("projectRevision").toULongLong() != m_workflowOwner->project.revision()
+        || (!m_jobOwnership.value("panelLayoutId").toString().isEmpty()
+            && m_jobOwnership.value("panelLayoutId").toString() != supportedPanelLayoutId(*m_workflowOwner))) {
         failWorkflow(QStringLiteral("生成期间工程已变化，请重新准备加工")); return;
     }
     if (m_workflowOwner->process.state() == "ready") {
@@ -219,8 +281,8 @@ void AppController::startJob()
         if (m_workflow == Workflow::JobGenerating) failWorkflow(message);
         else showToast(message);
     };
-    if (!projectContext().scene3d.nodes().isEmpty()) {
-        reject(QStringLiteral("三维部件与表面尚未开放设备加工"));
+    if (!executableJobScopeValid(projectContext())) {
+        reject(QStringLiteral("当前场景没有与排版范围一致的虚拟激光板件作业；三维铣削与内雕仅支持预览"));
         return;
     }
     if (workflowBusy() && m_workflow != Workflow::JobGenerating) {
@@ -245,7 +307,7 @@ void AppController::startJob()
         reject(QStringLiteral("作业下发需要配置 IoT 对象存储服务"));
         return;
     }
-    if (projectContext().process.jobSha256().size() != 64 || projectContext().process.jobSizeBytes() <= 0) {
+    if (!artifactMatches(projectContext().process)) {
         reject(QStringLiteral("JobArtifact 缺少 SDK 原始摘要或大小，请重新生成")); return;
     }
     m_jobArtifact.clear();
@@ -255,6 +317,7 @@ void AppController::startJob()
         {"artifactHash", projectContext().process.artifactHash()},
         {"jobSha256", projectContext().process.jobSha256()},
         {"jobSizeBytes", projectContext().process.jobSizeBytes()},
+        {"panelLayoutId", projectContext().process.plan().value("panelLayoutId").toString()},
         {"deviceId", m_device.deviceId()}, {"runtimeId", m_device.runtimeId()},
         {"jobId", QString{}}};
     m_device.logJobDiagnostic("preparation_upload_started", jobDiagnosticMetadata());

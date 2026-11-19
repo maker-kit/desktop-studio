@@ -14,15 +14,7 @@ bool AppController::generatePanelPreview()
     auto &ctx = projectContext();
     if (workflowBusy() || ctx.project.busy() || ctx.project.sceneRevision() != ctx.project.revision()
         || ctx.process.state() == "ready" || ctx.process.state() == "generating") return false;
-    bool supported = false;
-    for (const auto &value : ctx.project.space3d().value("definitions").toArray()) {
-        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
-        if (generator.value("id") == "finger-joint-box"
-            && generator.value("params").toObject().value("virtualLaserCut").isObject()) supported = true;
-    }
-    if (!supported) return false;
-    const auto audit = ctx.scene3d.furnitureLayoutAudit();
-    const auto layoutId = audit.value("layoutId").toString();
+    const auto layoutId = supportedPanelLayoutId(ctx);
     if (layoutId.isEmpty()) return false;
     const auto root = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/jobs";
     if (!QDir().mkpath(root)) return false;
@@ -58,6 +50,7 @@ bool AppController::generateFurniturePreview(qreal toolDiameter, qreal stepDown)
 
 void AppController::cancelFurniturePreview()
 {
+    if (workflowBusy() || m_device.jobDispatchPending()) return;
     auto &ctx = projectContext();
     if (ctx.process.state() == "generating") {
         emit ctx.project.camCancelRequested();

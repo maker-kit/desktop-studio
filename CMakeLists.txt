@@ -204,6 +204,8 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/InlineTextEditor.qml
         app/shell/qml/ObjectInspector.qml
         app/shell/qml/ProcessInspector.qml
+        app/shell/qml/JobProgressCard.qml
+        app/shell/qml/JobExecutionActions.qml
         app/shell/qml/SceneInspector.qml
         app/shell/qml/FurnitureInspector.qml
         app/shell/qml/BoxPanelInspector.qml
