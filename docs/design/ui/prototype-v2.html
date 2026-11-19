@@ -17,7 +17,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 </style></head><body>
 <div id="cavo-preview">
 <header class="preview-toolbar" aria-label="产品外部预览工具">
-<strong>Maker Desktop · V2</strong><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><button type="button" id="preview-loading">加载反馈 · V 呼吸</button><label class="preview-model-failure"><input type="checkbox" id="preview-model-failure">模拟 AI 配置保存失败</label><button type="button" id="preview-chat" aria-pressed="false">对话排版 · 三点 loading</button><button type="button" id="preview-examples">工程范例 · 更多</button><button type="button" id="preview-drawing">手绘 → 作品</button><label><input type="checkbox" id="preview-sketch-invalid">模拟笔画源失效</label><button type="button" id="preview-cad">CAD 主线 · 本地预演</button><label><input type="checkbox" id="preview-cad-failure">模拟工具失败</label><label>模型列表示例<select id="preview-model-list-response"><option value="normal">正常</option><option value="auth">认证失败</option><option value="network">网络失败</option><option value="empty">空列表</option></select></label><output id="preview-scale" aria-live="polite"></output>
+<strong>Maker Desktop · V2</strong><label>Auto 离线示意<select id="preview-auto-route"><option value="normal">正常回复</option><option value="fallback">模型切换</option><option value="unavailable">模型不可用</option></select></label><label for="preview-size">屏幕比例<select id="preview-size"><option value="1440x900">16:10 · 1440 × 900</option><option value="1536x864">16:9 · 1536 × 864</option></select></label><button type="button" id="preview-loading">加载反馈 · V 呼吸</button><label class="preview-model-failure"><input type="checkbox" id="preview-model-failure">模拟 AI 配置保存失败</label><button type="button" id="preview-chat" aria-pressed="false">对话排版 · 三点 loading</button><button type="button" id="preview-examples">工程范例 · 更多</button><button type="button" id="preview-drawing">手绘 → 作品</button><label><input type="checkbox" id="preview-sketch-invalid">模拟笔画源失效</label><button type="button" id="preview-cad">CAD 主线 · 本地预演</button><label><input type="checkbox" id="preview-cad-failure">模拟工具失败</label><label>模型列表示例<select id="preview-model-list-response"><option value="normal">正常</option><option value="auth">认证失败</option><option value="network">网络失败</option><option value="empty">空列表</option></select></label><output id="preview-scale" aria-live="polite"></output>
 </header>
 <main class="preview-stage" aria-label="按所选屏幕比例预览"><div class="preview-fit"><iframe id="cavo-product-frame" title="Maker Desktop 可点击原型"></iframe></div></main>
 </div>
@@ -876,7 +876,15 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .sd-confirm button{font-size:12px;padding:8px 10px;background:var(--cv-soft);margin:4px}
     @media(max-width:1000px){#cavo-design .cx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#cavo-design .cx-picker-body{grid-template-columns:minmax(0,1fr) 250px}#cavo-design .sd-stage{padding:16px}}
     @media(prefers-reduced-transparency:reduce){#cavo-design .cx-dialog::backdrop,#cavo-design .sd-confirm{background:var(--cv-bg);backdrop-filter:none}}
-  </style>
+
+/* Auto uses the existing chat surface; every model and route below is an offline fixture. */
+#cavo-design .cavo-auto-turn{display:grid;gap:4px;min-width:0;margin:0 0 8px;white-space:normal;line-height:1.45;user-select:none}
+#cavo-design .cavo-auto-phase{font-size:12px;font-weight:500;margin:0;color:var(--model-ink)}
+#cavo-design .cavo-auto-model,#cavo-design .cavo-auto-notice{font-size:11px;line-height:1.45;margin:0;color:var(--model-muted);overflow-wrap:anywhere}
+#cavo-design .cavo-auto-actions{display:flex;gap:6px;flex-wrap:wrap}
+#cavo-design .cavo-auto-actions button{min-height:30px;padding:5px 8px;border:0;border-radius:8px;background:var(--model-surface);color:var(--model-accent);font-size:12px;user-select:none}
+#cavo-design .cavo-auto-result{display:block;white-space:pre-wrap;line-height:1.45}
+</style>
   <div class="cv-app">
     <header class="cv-head">
       <button class="cv-logo cursor-interaction" data-action="home" aria-label="Cavo，返回首页" data-tooltip="返回首页">ca<span>v</span>o</button>
@@ -1650,12 +1658,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         if(np.phase==='ready'){npConfirmStart();return;}
         if(['done','stopped','cancelled','failed'].includes(np.phase)){np.phase='edit';np.previewRevision=null;np.workflow=null;np.error='';render();icons();npRemember();}
       }
-      function npAI(){
-        const prompt=$('#cv-prompt').value.trim();if(!prompt)return;let result='这条原型仅演示添加文字、加山形图案、修改文字和移动。试试下面的指令；未调用真实模型。';
+      function npAI(prompt=$('#cv-prompt').value.trim()){
+        if(!prompt)return;let result='这条原型仅演示添加文字、加山形图案、修改文字和移动。试试下面的指令；未调用真实模型。';
         if(npBusy()){result='先停止当前作业，再修改内容。';}
         else if(/山形|山峰/.test(prompt)&&!/移|改成/.test(prompt)){npAdd('logo');result='已添加山形图案，可在画布上拖动。（本地规则示意）';}
         else if(/移/.test(prompt)){const o=npSelected();if(o){const distance=Math.min(100,Number(prompt.match(/\d+(?:\.\d+)?/)?.[0]||5));npCommit(()=>{if(/左/.test(prompt))o.x-=distance;else if(/右/.test(prompt))o.x+=distance;else if(/上/.test(prompt))o.y-=distance;else o.y+=distance;});result='已移动选中内容 '+distance+' mm，可撤销。（本地规则示意）';}else result='先在画布上选中要移动的内容。';}
-        else if(/文字|改成|刻上/.test(prompt)){const text=(prompt.match(/[「“"]([^」”"]+)[」”"]/)?.[1]||prompt.replace(/^.*?(?:添加文字|文字改成|改成|刻上|文字)[：:\s]*/, '')).trim().slice(0,24)||'林间工作室';const o=npSelected();if(/改成/.test(prompt)&&o?.kind==='text')npCommit(()=>{o.text=text;});else npAdd('text',text);result='已把「'+text+'」放到画布上，可手动调整。（本地规则示意）';}
+        else if(/文字|改成|刻上|写上|铭牌/.test(prompt)){const text=(prompt.match(/[「“"]([^」”"]+)[」”"]/)?.[1]||prompt.replace(/^.*?(?:添加文字|文字改成|改成|刻上|写上|文字)[：:\s]*/, '')).trim().slice(0,24)||'林间工作室';const o=npSelected();if(/改成/.test(prompt)&&o?.kind==='text')npCommit(()=>{o.text=text;});else npAdd('text',text);result='已把「'+text+'」放到画布上，可手动调整。（本地规则示意）';}
         np.chat={user:prompt,result};render();icons();feedback(result);npRemember();
       }
       function syncGroups(){
@@ -1760,12 +1768,13 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       function chatTurn(role,message){
         const turn=document.createElement('section');turn.className='cv-chat-turn';turn.dataset.chatRole=role;turn.setAttribute('aria-label',role==='user'?'你的消息':'Cavo 助手回复');
         const bubble=document.createElement('div');bubble.className='cv-chat-bubble';
+        if(role==='agent'&&message.route)bubble.append(root.cavoAuto.element(message.route));
         if(role==='user'){bubble.classList.add('cv-user-message');if(message.quote)bubble.append(messageQuote(message.quote));const text=document.createElement('div');text.className='cv-chat-body';text.textContent=message.user;bubble.append(text);}
         else if(message.cad)bubble.append(cadMessage(message.cad));
         else{bubble.classList.add('cv-ai-result');bubble.append(chatMarkdown(message.result));}
         let source=role==='user'?String(message.user||''):String(message.result||'');
         if(role==='agent'&&message.cad){
-          const plain=bubble.cloneNode(true);plain.querySelectorAll('button,[aria-hidden="true"]').forEach(node=>node.remove());
+          const plain=bubble.cloneNode(true);plain.querySelectorAll('button,[aria-hidden="true"],.cavo-auto-turn').forEach(node=>node.remove());
           source=Array.from(plain.querySelectorAll('header,p,.cad-candidate>strong,.cad-candidate>span,.cad-candidate>small,li')).map(node=>node.textContent.trim()).filter(Boolean).join('\n');
         }
         const actions=document.createElement('div');actions.className='cv-chat-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','消息操作');
@@ -1773,7 +1782,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         if(role==='agent'){const label=document.createElement('span');label.className='cv-chat-role';label.textContent='Cavo';turn.append(label);}
         const content=document.createElement('div');content.className='cv-chat-content';content.append(bubble);
         const footer=document.createElement('div');footer.className='cv-chat-footer';
-        const pending=role==='agent'&&(message.pending||(message.cad?.status==='running'?'tools':null));
+        const pending=role==='agent'&&(message.route?.state==='running'||message.pending||(message.cad?.status==='running'?'tools':null));
         if(pending){
           const status=document.createElement('span');status.className='cv-chat-pending';status.setAttribute('role','status');
           status.setAttribute('aria-label','Agent 正在处理');
@@ -1825,18 +1834,23 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       function seedAssistant(user,result){assistantSession(assistantScope()).messages.push({user,result});syncAssistant();}
       let assistantComposing=false;
       function fitAssistantInput(){const input=$('#cv-prompt');input.style.height='auto';input.style.height=Math.min(120,Math.max(42,input.scrollHeight))+'px';}
+      function assistantVersion(){
+        return JSON.stringify({scope:assistantScope(),project:state.project,phase:npActive()?np.phase:g3Active()?g3.phase:'edit',revision:npActive()?np.revision:null,data:npActive()?npSnapshot():g3Active()?{model:g3.model,x:g3.x,y:g3.y,z:g3.z,scale:g3.scale,w:g3.w,d:g3.d,h:g3.h,selected:g3.selected}:state.moved});
+      }
       function sendAssistant(){
         if(assistantComposing)return;
-        const input=$('#cv-prompt'),prompt=input.value.trim();if(!prompt)return;if(!root.cavoModelSettings.ensure($('.cv-chat-history')))return;
+        const input=$('#cv-prompt'),prompt=input.value.trim();if(!prompt||!root.cavoAuto.available())return;if(!root.cavoModelSettings.ensure($('.cv-chat-history')))return;
         const session=assistantSession(assistantScope());
         if((a3Active()&&state.view==='studio')||/生成.*(盒|桌)|做.*板式盒/.test(prompt)){if(cadSend(prompt,session)===false)return;session.draft='';input.value='';syncAssistant();return;}
-        let result;
-        if(state.view!=='studio'){result='可以先从作品用途、材料和想表达的内容聊起。打开一个项目后，我会在那份项目自己的会话里继续。（本地交互示意，未调用模型）';}
-        else if(npActive()){npAI();result=$('#cv-ai-result').textContent;}
-        else if(g3Active()){if(g3.phase!=='edit')result='返回编辑后再修改。';else{g3AI();result=$('#cv-ai-result').textContent;}}
-        else if(/移/.test(prompt)){state.moved=true;state.canRedo=false;result='已将当前项目图案向下移动 3 mm，可撤销。（本地规则示意）';render();}
-        else result='这份示例可以演示图案移动。试试「把图案往下移一点」；其他请求已留在当前项目会话，未调用真实模型。';
-        session.messages.push({user:prompt,result,quote:session.quote});session.quote=null;session.draft='';input.value='';syncAssistant();$('.cv-chat-history').scrollTop=$('.cv-chat-history').scrollHeight;
+        const scope=assistantScope(),message={user:prompt,result:'',quote:session.quote};
+        message.route=root.cavoAuto.create({context:assistantVersion,retryAllowed:()=>assistantScope()===scope,changed:syncAssistant,perform(){
+          if(state.view!=='studio')message.result='打开一份工程后，可继续修改作品。当前是全局会话，未改动画布。';
+          else if(npActive()){if(npBusy())throw Error('当前作业期间不可编辑，请停止后重试。');npAI(prompt);message.result=np.chat.result;}
+          else if(g3Active()){if(g3.phase!=='edit')throw Error('请返回编辑，再按当前工程版本重试。');g3AI(prompt);message.result=g3.chat.result;}
+          else if(/移/.test(prompt)){state.moved=true;state.canRedo=false;message.result='已将当前项目图案向下移动 3 mm，可撤销。（本地规则示意）';render();}
+          else message.result='可在铭牌入口体验添加文字、继续改字和下移，再进入现有加工页检查路径。当前请求未改变作品；未调用真实模型。';
+        }});
+        session.messages.push(message);session.quote=null;session.draft='';input.value='';root.cavoAuto.start(message.route);
       }
       $('#cv-prompt').addEventListener('input',()=>{assistantSession(activeAiScope||assistantScope()).draft=$('#cv-prompt').value;fitAssistantInput();});
       $('#cv-prompt').addEventListener('compositionstart',()=>assistantComposing=true);
@@ -2266,8 +2280,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         $('#cv-ai-intro').textContent='可以直接调整小树，也可以在这里描述想要的变化。';$('#cv-user-message').textContent=g3.chat?.user||'把小树缩小一点，放到玻璃中心';$('#cv-ai-result').textContent=g3.chat?.result||'本轮用本地规则演示 AI 与画布协作，未调用模型。';
         requestAnimationFrame(g3Draw);
       }
-      function g3AI(){
-        const prompt=$('#cv-prompt').value.trim();if(!prompt)return;if(g3.phase!=='edit'){feedback('返回编辑后再修改。');return;}
+      function g3AI(prompt=$('#cv-prompt').value.trim()){
+        if(!prompt)return;if(g3.phase!=='edit'){feedback('返回编辑后再修改。');return;}
         if(!g3.model){g3Import();}let result='本轮可体验：缩小、放大、居中、上移 5 mm。';
         if(/缩小|放大|居中|中心|上移|下移/.test(prompt)){g3Change(()=>{if(/缩小/.test(prompt))g3.scale=Math.max(10,g3.scale-15);if(/放大/.test(prompt))g3.scale=Math.min(220,g3.scale+15);if(/居中|中心/.test(prompt)){g3.x=0;g3.y=0;g3.z=g3.h/2;}if(/上移/.test(prompt))g3.z+=5;if(/下移/.test(prompt))g3.z-=5;});result='已更新小树 · 可撤销 · 本地规则演示';}
         g3.chat={user:prompt,result};render();g3Remember();
@@ -2582,22 +2596,28 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         for(const step of task.steps){const item=document.createElement('li');item.textContent=step;list.append(item);}
         const ids=document.createElement('p');ids.textContent='范围：'+(task.ids.length?task.ids.join('、'):'新工程');detail.append(summary,list,ids);section.append(detail);
         const footer=document.createElement('footer');
-        if(task.status==='running')footer.append(cadButton('停止',()=>cadCancel(task)));
+        if(task.status==='running'&&!task.route)footer.append(cadButton('停止',()=>cadCancel(task)));
         if(task.status==='candidate')footer.append(cadButton('打开此方案',()=>cadApply(task),true),cadButton('放弃',()=>{task.status='cancelled';task.text='未应用这个方案，原工程保留。';syncAssistant();}));
-        if(task.status==='error')footer.append(cadButton('按当前版本重试',()=>{openProject(task.project);cadSend(task.prompt,assistantSession(assistantScope()));}));
+        if(task.status==='error'&&!task.route)footer.append(cadButton('按当前版本重试',()=>{openProject(task.project);cadSend(task.prompt,assistantSession(assistantScope()));}));
         if(task.status==='done'||task.status==='applied')footer.append(cadButton('查看工程',()=>{openProject(task.target||task.project);state.aiOpen=true;render();}));
         if(footer.childElementCount)section.append(footer);return section;
       }
       let cadSerial=0;const cadRunning=new Map();
       function cadCancel(task){if(task.status!=='running')return;task.timers.forEach(clearTimeout);cadRunning.delete(task.project);task.status='cancelled';task.text='已停止本地预演，没有应用任何参数。';task.steps.push('已停止，未提交变更');syncAssistant();}
       function cadSend(prompt,session){
+        if(!root.cavoAuto.available())return false;
         const project=a3Active()&&state.view==='studio'?state.project:'assembly',source=a3Projects[project],scope=cadSelection(project),revision=source.revision;
         if(cadRunning.has(project)){feedback('当前工程还有一步在进行，可以停止后再发。');return false;}
         const generate=/生成.*(盒|桌)|做.*板式盒/.test(prompt)||(state.view!=='studio'&&/盒|桌/.test(prompt)),target=generate?(/盒/.test(prompt)?'box':'assembly'):project;
         const task={id:++cadSerial,project,target,revision,selection:scope.id,scope:cadTitle(project)+' / '+scope.label,prompt,status:'running',text:'读取当前工程与选区…',steps:['读取工程 r'+revision+' 与发送时选区'],ids:scope.id?[cadPartId(project,scope.id)]:[],timers:[],generate};
-        session.messages.push({user:prompt,cad:task,quote:session.quote});session.quote=null;cadRunning.set(project,task);syncAssistant();
-        task.timers.push(setTimeout(()=>{if(task.status!=='running')return;task.text=generate?'整理板件与共享尺寸…':'核对修改范围与参数…';task.steps.push(generate?'准备名义板件方案':'核对选区与共享参数');syncAssistant();},450));
-        task.timers.push(setTimeout(()=>cadFinish(task),1150));
+        const ownerScope=assistantScope(),message={user:prompt,cad:task,quote:session.quote};
+        const context=()=>JSON.stringify({owner:assistantScope(),project,revision:source.revision,selection:cadSelection(project).id,phase:source.phase});
+        message.route=root.cavoAuto.create({context,retryAllowed:()=>assistantScope()===ownerScope,changed(){
+          if(message.route.state==='running'){task.status='running';task.text='围绕当前工程与选区处理 · 离线示意';cadRunning.set(project,task);}
+          else if(message.route.state==='error'||message.route.state==='stopped'){task.status=message.route.state==='error'?'error':'cancelled';task.text=message.route.label;cadRunning.delete(project);}
+          syncAssistant();
+        },perform(){task.revision=source.revision;const selection=cadSelection(project);task.selection=selection.id;task.scope=cadTitle(project)+' / '+selection.label;task.ids=selection.id?[cadPartId(project,selection.id)]:[];cadFinish(task);if(task.status==='error')throw Error(task.text);}});
+        task.route=message.route;session.messages.push(message);session.quote=null;root.cavoAuto.start(message.route);
       }
       function cadFinish(task){
         if(task.status!=='running')return;cadRunning.delete(task.project);const source=a3Projects[task.project];
@@ -2932,7 +2952,7 @@ SOFTWARE.
  try{const value=JSON.parse(localStorage.getItem(storageKey));if(value&&validURL(value.baseURL)&&typeof value.model==='string'&&(!value.model||validModel(value.model))&&demoKey.test(value.key)&&typeof value.image==='boolean')saved=value;}catch{}
  function summary(){
   $$('[data-cavo-model-summary]').forEach(e=>e.textContent=saved?(saved.model?'已配置':'已保存连接'):'未配置');
-  $$('[data-action=attach]').forEach(button=>{button.disabled=!(saved?.model&&saved.image);button.setAttribute('aria-label',saved?.model&&saved.image?'图片输入 · 本地原型':'当前模型未启用图像输入');});
+  $$('[data-action=attach]').forEach(button=>{button.disabled=!(chatChoice!=='auto'&&saved?.model===chatChoice&&saved.image);button.setAttribute('aria-label',chatChoice!=='auto'&&saved?.model===chatChoice&&saved.image?'图片输入 · 本地原型':'当前模型未启用图像输入');});
   if(saved?.model)$$('.cavo-model-nudge').forEach(e=>e.hidden=true);
  }
 
@@ -2940,12 +2960,57 @@ SOFTWARE.
  const chatRows=[];
  function sameConnection(a,b){return !!a&&!!b&&a.baseURL===b.baseURL&&a.key===b.key;}
  function notify(message){let node=$('.cavo-model-toast');if(!node){node=document.createElement('div');node.className='cavo-model-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');root.append(node);}node.textContent=message;node.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.hidden=true,2600);}
+
+ // Offline routing fixtures explicitly declare tool eligibility; names never imply it.
+ const routeFixtures=[{id:'demo-reasoning-model',tools:true},{id:'demo-text-model',tools:true},{id:'demo-vision-model',tools:false}];
+ const selectionKey=storageKey+'-chat-selection';
+ let chatChoice='auto',activeRoute=null,routeSerial=0;
+ try{const choice=localStorage.getItem(selectionKey);if(choice==='auto'||routeFixtures.some(item=>item.id===choice)||choice&&choice===saved?.model)chatChoice=choice;}catch{}
+ function routeElement(route){
+  const node=document.createElement('section');node.className='cavo-auto-turn';node.dataset.autoState=route.state;node.setAttribute('aria-label','Agent 处理状态 · 离线示意');
+  const phase=document.createElement('p');phase.className='cavo-auto-phase';phase.setAttribute('role','status');phase.textContent=route.label;node.append(phase);
+  const model=document.createElement('small');model.className='cavo-auto-model';model.textContent=(route.choice==='auto'?'Auto':'手动')+' · 实际模型（示意）：'+(route.actual||'尚未调用');node.append(model);
+  if(route.notice){const note=document.createElement('p');note.className='cavo-auto-notice';note.textContent=route.notice;node.append(note);}
+  const actions=document.createElement('div');actions.className='cavo-auto-actions';
+  const button=(label,action)=>{const item=document.createElement('button');item.type='button';item.textContent=label;item.addEventListener('click',action);actions.append(item);};
+  if(route.state==='running')button('停止',()=>endRoute(route,'stopped','已停止 · 未应用本轮修改'));
+  if(route.state==='error'||route.state==='stopped'){
+   button('按当前版本重试',()=>{if(!route.retryAllowed()){route.notice='请先返回这条消息所属的工程与会话，再按当前版本重试。';route.changed();return;}startRoute(route);});
+   button('切换模型',()=>{const select=chatRows.find(row=>row.select.getClientRects().length)?.select;select?.scrollIntoView({block:'nearest'});select?.focus();});
+  }
+  if(actions.childElementCount)node.append(actions);return node;
+ }
+ function endRoute(route,state,label){
+  route.timers.forEach(clearTimeout);route.timers=[];route.state=state;route.label=label;
+  if(activeRoute===route)activeRoute=null;route.changed();
+ }
+ function startRoute(route){
+  if(activeRoute){notify('当前回合仍在进行，可先停止。');return false;}
+  activeRoute=route;route.id=++routeSerial;route.choice=chatChoice;route.outcome=root.dataset.autoRoute||'normal';route.frozen=route.context();route.state='running';route.actual='';route.notice='';route.label='整理上下文';route.timers=[];route.changed();
+  const later=(delay,action)=>route.timers.push(setTimeout(()=>{if(activeRoute===route&&route.state==='running')action();},delay));
+  later(550,()=>{route.label='等待模型回复';route.actual=route.choice==='auto'?'demo-reasoning-model':route.choice;route.changed();});
+  later(1150,()=>{
+   if(!routeFixtures.some(item=>item.id===route.actual&&item.tools)){endRoute(route,'error','此模型示例未声明工具能力，请切换模型。');return;}
+   if(route.outcome==='unavailable'){endRoute(route,'error','模型暂不可用，尚未应用修改。');return;}
+   if(route.outcome==='fallback'&&route.choice==='auto'){route.actual='demo-text-model';route.notice='模型暂不可用，已切换至 demo-text-model';route.changed();}
+   else if(route.outcome==='fallback'){endRoute(route,'error','所选模型暂不可用，可手动切换或重试。');}
+  });
+  later(1750,()=>{route.label='正在执行…';route.changed();});
+  later(2350,()=>{
+   if(route.context()!==route.frozen){endRoute(route,'error','工程、选区或加工状态已变化，请按当前版本重试。');return;}
+   try{route.perform();endRoute(route,'done','回复已完成 · 离线示意');}
+   catch(error){endRoute(route,'error',error.message||'本轮未完成，可按当前版本重试。');}
+  });
+  return true;
+ }
+ root.cavoAuto={element:routeElement,available(){if(activeRoute){notify('当前回合仍在进行，可先停止。');return false;}return true;},create(options){return {...options,state:'idle',label:'整理上下文',actual:'',notice:'',timers:[]};},start:startRoute};
+
  function renderChatModels(){
   chatRows.forEach(({select,refresh,hint})=>{
-   select.replaceChildren(new Option(saved?'选择模型':'先设置连接',''));
-   chatModels.forEach(id=>select.append(new Option(id,id)));
-   if(saved?.model&&!chatModels.includes(saved.model))select.append(new Option(saved.model+' · 已保存',saved.model));
-   select.value=saved?.model||'';select.disabled=!saved;
+   select.replaceChildren(new Option('Auto · 自动选择','auto'));
+   const choices=[...new Set([...routeFixtures.map(item=>item.id),...chatModels,...(saved?.model?[saved.model]:[]),...(chatChoice!=='auto'?[chatChoice]:[])])];
+   choices.forEach(id=>select.append(new Option(id+' · 手动示意',id)));
+   select.value=choices.includes(chatChoice)||chatChoice==='auto'?chatChoice:'auto';select.disabled=false;
    refresh.disabled=!saved||chatBusy;refresh.setAttribute('aria-busy',String(chatBusy));refresh.setAttribute('aria-label',chatBusy?'正在刷新模型列表':'刷新模型列表');
    hint.textContent=chatMessage;hint.hidden=!chatMessage;
   });
@@ -2977,8 +3042,8 @@ SOFTWARE.
    row.append(select,refresh);composer.querySelector(':scope > div').prepend(row);composer.append(hint);
    chatRows.push({select,refresh,hint});refresh.addEventListener('click',refreshChatModels);
    select.addEventListener('change',()=>{
-    const value=select.value;if(!saved||!value||value===saved.model){renderChatModels();return;}
-    try{persist({...saved,model:value,image:false});notify('模型已切换 · 下次发送生效');}
+    const value=select.value;if(!value||value===chatChoice){renderChatModels();return;}
+    try{if(root.dataset.modelWriteFailure==='true')throw Error('demo-write-failure');localStorage.setItem(selectionKey,value);chatChoice=value;summary();renderChatModels();notify('模型选择已保存 · 下次发送生效');}
     catch{chatMessage='模型未能保存，当前模型和草稿已保留；请重试。';renderChatModels();}
    });
   });
@@ -2995,7 +3060,7 @@ SOFTWARE.
   $('#cavo-model-manual-toggle').textContent=manual?'从列表选择':'手动填写';$('#cavo-model-manual-toggle').setAttribute('aria-pressed',String(manual));
  }
  function populate(){
-  abortList();models=[...chatModels];listLoaded=chatLoaded;manual=false;const value=saved||sample;$('#cavo-model-url').value=value.baseURL;model.value=value.model;key.value=value.key;$('#cavo-model-capability').value=value.image?'image':'text';$('#cavo-model-capability-hint').textContent='按当前模型的文档设置，更换模型后重新确认。';visibility(false);clearErrors();renderModelList();fetchButton.textContent=listLoaded?'刷新模型列表':'获取模型列表';listStatus.textContent='离线列表示例，不请求真实网关。启动时有连接会自动加载一次，保存不发请求。';status.textContent=saved?(saved.model?'已保存 · 下次发送生效':'连接已保存 · 尚未选择模型'):'尚未保存';
+  abortList();models=[...chatModels];listLoaded=chatLoaded;manual=false;const value=saved||sample;$('#cavo-model-url').value=value.baseURL;model.value=value.model;key.value=value.key;$('#cavo-model-capability').value=value.image?'image':'text';$('#cavo-model-capability-hint').textContent='按当前模型的文档设置，更换模型后重新确认。';visibility(false);clearErrors();renderModelList();fetchButton.textContent=listLoaded?'刷新模型列表':'获取模型列表';listStatus.textContent='离线列表示例，不请求真实网关。启动时有连接会自动加载一次，保存不发请求。';status.textContent=saved?(saved.model?'已保存 · 下次发送生效':'连接已保存 · 可选择 Auto'):'尚未保存';
  }
  function resetImage(){ $('#cavo-model-capability').value='text';$('#cavo-model-capability-hint').textContent='模型已改变，请按模型文档重新确认图像能力。'; }
  function invalidateList(){abortList();models=[];listLoaded=false;model.value='';resetImage();renderModelList();listStatus.textContent='连接已改变，旧列表已失效；重新获取或手动填写。';fetchButton.textContent='获取模型列表';}
@@ -3037,10 +3102,10 @@ SOFTWARE.
   if(next.model&&!validModel(next.model))error('id','模型 ID 最多 128 个字符，不包含空格；也可以暂时留空。');
   if(!demoKey.test(next.key))error('key','本原型只接受 demo- 开头的示例 Key，请勿保存真实凭证。');
   const invalid=form.querySelector('[aria-invalid=true]');if(invalid){status.textContent='请检查标出的字段，输入已保留。';if(invalid===model&&!manual){manual=true;renderModelList();}invalid.focus();return;}
-  try{const loadedModels=[...models],loaded=listLoaded;persist(next);if(loaded){chatModels=loadedModels;chatLoaded=true;renderChatModels();}visibility(false);const message=saved.model?'已保存 · 下次发送生效':'连接已保存 · 选择模型后可发送';close();notify(message);}
+  try{const loadedModels=[...models],loaded=listLoaded;persist(next);if(loaded){chatModels=loadedModels;chatLoaded=true;renderChatModels();}visibility(false);const message=saved.model?'已保存 · 下次发送生效':'连接已保存 · 可使用 Auto 或手动选择模型';close();notify(message);}
   catch{status.textContent='未能保存，请重试。输入已保留，原配置未改变。';}
  });
- root.cavoModelSettings={open,ensure(log){if(saved?.model)return true;let notice=log.querySelector('.cavo-model-nudge');if(!notice){notice=document.createElement('section');notice.className='cavo-model-nudge';notice.setAttribute('role','status');const title=document.createElement('strong');title.textContent='先设置 AI 模型';const copy=document.createElement('p');copy.textContent='填写网关、模型 ID 和 Key 后继续，当前消息已保留。';const button=document.createElement('button');button.type='button';button.dataset.cavoModel='open';button.textContent='前往设置';notice.append(title,copy,button);log.append(notice);}notice.querySelector('strong').textContent=saved?'选择一个 AI 模型':'先设置 AI 模型';notice.querySelector('p').textContent=saved?'缺少模型：连接信息已保存，选择或填写模型后继续。当前消息已保留。':'缺少已保存的连接：填写网关地址与 Key，可先保存连接，发送前再选择模型。当前消息已保留。';notice.hidden=false;log.scrollTop=log.scrollHeight;return false;}};
+ root.cavoModelSettings={open,ensure(log){if(chatChoice==='auto'||routeFixtures.some(item=>item.id===chatChoice)||saved?.model)return true;let notice=log.querySelector('.cavo-model-nudge');if(!notice){notice=document.createElement('section');notice.className='cavo-model-nudge';notice.setAttribute('role','status');const title=document.createElement('strong');title.textContent='先设置 AI 模型';const copy=document.createElement('p');copy.textContent='填写网关、模型 ID 和 Key 后继续，当前消息已保留。';const button=document.createElement('button');button.type='button';button.dataset.cavoModel='open';button.textContent='前往设置';notice.append(title,copy,button);log.append(notice);}notice.querySelector('strong').textContent=saved?'选择一个 AI 模型':'先设置 AI 模型';notice.querySelector('p').textContent=saved?'缺少模型：连接信息已保存，选择或填写模型后继续。当前消息已保留。':'缺少已保存的连接：填写网关地址与 Key，可先保存连接，发送前再选择模型。当前消息已保留。';notice.hidden=false;log.scrollTop=log.scrollHeight;return false;}};
  summary();mountChatModels();
 })();
 </script>
@@ -3077,6 +3142,7 @@ SOFTWARE.
   document.getElementById('preview-loading').addEventListener('click',()=>frame.contentDocument.querySelector('#cavo-design')?.cavoFeedback?.preview());
 
   document.getElementById('preview-model-failure').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.modelWriteFailure=String(event.target.checked);});
+  document.getElementById('preview-auto-route').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.autoRoute=event.target.value;});
   document.getElementById('preview-model-list-response').addEventListener('change',event=>{frame.contentDocument.querySelector('#cavo-design').dataset.modelListResponse=event.target.value;});
   sizes.addEventListener('change',layout);
   if(rotate)rotate.addEventListener('click',()=>{
