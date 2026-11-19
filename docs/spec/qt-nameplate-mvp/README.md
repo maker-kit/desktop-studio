@@ -218,6 +218,8 @@ Desktop 已消费 iot-app C ABI 的通用 send/recv；响应成功值读取 `res
 
 IoT 诊断追加到应用私有 `logs/iot.jsonl`，每份上限约 256 KiB，仅保留当前文件及 `.1` 备份，权限为仅文件所有者读写；同一安全记录也写 stderr。配置只记录是否齐全的布尔字段，另记录 SDK 就绪、MQTT 成功、快照同步、请求 method/request_id、固定错误码、runtime 切换及终态；不记录配置值、原始 FFI 错误串、params、URL 或凭据。macOS 默认路径为 `/Users/qy/Library/Application Support/Cavo/Cavo Studio/logs/iot.jsonl`（一般形式由 QStandardPaths 按当前用户计算）；显式 `CAVO_IOT_LOG_PATH` 可覆盖路径。旧运行进程没有此持久日志，补丁不会热修改用户进程。
 
+2026-11-19 日志补齐：账户 initialize/login/list/claim/enrollment 的请求与 HTTP 回执以随机 `correlation_id` 关联，记录固定 operation、HTTP 状态、耗时与超时；另记登录/认领/授权语义接受或白名单失败码。作业票据和真实 PUT 同样记录关联 ID、状态、耗时与产物字节，MQTT ACK 关联 request_id/method 与耗时，双快照和准备超时保留当前 runtime/job/phase。配置无效时仍不记配置目标值；有效设备与明确账户操作可记白名单 device_id。不记录账号名、密码、JWT、PIN、secret、签名 URL 或原始 payload。磁盘构建包含补丁不等于用户正在运行的进程已加载，也不等于真实账户完整加工链已通过。
+
 2026-11-17 下载等待修正：下载票据到达后，先单次 `get_status` 同步当前 job/position 双快照，再冻结本次 runtime 下发；不轮询。主动读取快照不视为传输断连。准备阶段 15 秒没有收到设备权威事件时保留 workflow/旧作业归属，明确显示结果未知和重新同步入口，不自动重发 download/load/home/start。下载与加工共用一条设备进度：下载有可信 received/total 时显示实际字节比例，无总长时为不定状态并显示已收字节；load/home 只显示步骤。旧准备归属失效时显示具体原因，当前权威 running 进度仍保留。
 
 同一 owner/当前工程、revision、plan、SHA/大小及主设备均匹配，且 simulated、从未发送 start、连接与双快照就绪、runtime 确实变化、权威 phase 为 empty/downloaded/loaded/finished/failed/cancelled 且非 homing 时，既有确认框提供“放弃旧准备并重新准备”。确认时重查全部条件，仅放弃本地旧准备，重新上传/申请票据/同步/下载/装载/回零，最终启动仍需另行确认；不伪造设备 cancelled，不接管新 runtime 的现有 job。仅此未启动模拟准备的 runtime-only 变化保留冻结产物供恢复校验；真实断连、设备能力/标定/工程变化及物理设备仍按原规则使 CAM 失效。日志补充 SDK 生成、上传字节/摘要核验、票据是否有效、download ACK、独立水位/事件接受或丢弃原因、冻结与观测 runtime/job、派发状态转换和未知原因；上传失败仅记录 AssetService 固定错误码白名单，所有字段仍经安全白名单过滤。

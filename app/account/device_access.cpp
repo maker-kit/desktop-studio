@@ -10,6 +10,8 @@
 #include <QRegularExpression>
 #include <QUrlQuery>
 #include <QTimeZone>
+#include <QElapsedTimer>
+#include <QUuid>
 
 namespace cavo::account {
 namespace {
@@ -150,6 +152,7 @@ void DeviceAccess::cancelRequest()
 
 void DeviceAccess::fail(const QString &code)
 {
+    m_device->logJobDiagnostic("account_operation_failed", {{"failure_code", code}});
     m_error = code; m_status = messageFor(code); emit changed();
 }
 
@@ -162,6 +165,20 @@ void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bo
     request.setRawHeader("Cache-Control", "no-store");
     request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+    const auto correlation = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QString operation = "account_request";
+    if (mcp) {
+        if (body.value("method") == "initialize") operation = "account_initialize";
+        else if (body.value("method") == "notifications/initialized") operation = "account_initialized";
+        else if (body.value("params").toObject().value("name") == "account.login") operation = "account_login";
+    } else if (url.path() == "/v1/device-list") operation = "account_device_list";
+    else if (url.path() == "/v1/device-claims") operation = "account_claim";
+    else if (url.path() == "/v1/device-app-enrollments") operation = "account_enrollment";
+    QJsonObject diagnostic{{"correlation_id", correlation}, {"operation", operation}, {"timeout_ms", 15000},
+        {"device_id", body.value("device_id")}};
+    request.setRawHeader("X-Request-Id", correlation.toUtf8());
+    QElapsedTimer timer; timer.start();
+    m_device->logJobDiagnostic("account_request_sent", diagnostic);
     if (mcp && !m_mcpSession.isEmpty()) request.setRawHeader("Mcp-Session-Id", m_mcpSession.toUtf8());
     if (mcp && !m_mcpVersion.isEmpty()) request.setRawHeader("MCP-Protocol-Version", m_mcpVersion.toUtf8());
     auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
@@ -169,9 +186,14 @@ void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bo
     connect(reply, &QNetworkReply::readyRead, this, [reply] {
         if (reply->bytesAvailable() > 1024 * 1024) { reply->setProperty("oversized", true); reply->abort(); }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_generation, done = std::move(done), mcp, body] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_generation, done = std::move(done), mcp, body, timer, diagnostic]() mutable {
         reply->deleteLater();
-        if (generation != m_generation) return;
+        diagnostic.insert("elapsed_ms", timer.elapsed());
+        diagnostic.insert("http_status", reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt());
+        if (generation != m_generation) { m_device->logJobDiagnostic("account_request_cancelled", diagnostic); return; }
+        if (reply->error() != QNetworkReply::NoError) diagnostic.insert("failure_code",
+            reply->error() == QNetworkReply::TimeoutError ? "timeout" : "unavailable");
+        m_device->logJobDiagnostic("account_response_received", diagnostic);
         m_reply.clear(); m_busy = false;
         const auto bytes = reply->readAll();
         const auto http = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -240,6 +262,7 @@ void DeviceAccess::loginCall(const QString &name, const QString &password, const
         }
         // The service authenticates the JWT; decoding here only validates response binding and local expiry.
         m_token = token; m_userId = user; m_userName = name; m_expiry = expiresAt;
+        m_device->logJobDiagnostic("account_login_accepted");
         m_source = "cloud"; m_expiryTimer.start();
         if (!ensureIdentity()) return;
         m_selected = m_identity.value("selectedDevice").toString();
@@ -394,6 +417,7 @@ void DeviceAccess::acceptAccess(const QJsonObject &result, const QString &expect
     access.insert(expectedDevice, broker); m_identity.insert("access", access);
     if (!saveIdentity()) { m_identity = previous; return; }
     m_selected = expectedDevice; m_source = "cloud"; m_error.clear();
+    m_device->logJobDiagnostic(connect ? "account_access_accepted" : "account_claim_accepted", {{"device_id", expectedDevice}});
     if (connect) {
         const QJsonObject config{{"app_id", appId}, {"broker", QJsonObject{{"host", endpoint.host()},
             {"port", endpoint.port(endpoint.scheme() == "mqtts" ? 8883 : 1883)},

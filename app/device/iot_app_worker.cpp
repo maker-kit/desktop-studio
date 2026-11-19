@@ -145,7 +145,8 @@ bool IotAppWorker::send(std::uint64_t handle, const QString &channel, const QStr
         return false;
     }
     releaseError(error);
-    m_pendingRequests.insert(channel + QLatin1Char(':') + QString::number(requestId), method);
+    PendingRequest pending{method, {}}; pending.timer.start();
+    m_pendingRequests.insert(channel + QLatin1Char(':') + QString::number(requestId), pending);
     emit diagnostic("request_sent", channel == "camera" ? "camera" : "main", method, requestId);
     return true;
 }
@@ -178,12 +179,13 @@ void IotAppWorker::pollHandle(const QString &channel, std::uint64_t handle)
             if (type == QStringLiteral("response") || type == QStringLiteral("failed")) {
                 const auto requestId = message.value(QStringLiteral("request_id")).toInteger();
                 const auto key = channel + QLatin1Char(':') + QString::number(requestId);
-                const auto method = m_pendingRequests.take(key);
+                const auto pending = m_pendingRequests.take(key);
+                const auto method = pending.method;
                 if (!method.isEmpty())
                     message.insert(QStringLiteral("_request_method"), method);
                 emit diagnostic(type == "failed" ? "request_failed" : "response_received",
                     type == "failed" ? "sdk_request_failed" : message.value("response").toObject().contains("err") ? "protocol_error" : "ok",
-                    method, requestId);
+                    method, requestId, pending.timer.isValid() ? QJsonObject{{"elapsed_ms", pending.timer.elapsed()}} : QJsonObject{});
             }
             emit messageReceived(channel, message);
         } else {

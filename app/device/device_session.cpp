@@ -144,8 +144,8 @@ void DeviceSession::applyConfiguration(const QByteArray &app, const QByteArray &
         if (generation == m_workerGeneration) handleMessage(channel, message);
     });
     connect(m_worker, &IotAppWorker::diagnostic, this,
-        [this, generation](const QString &event, const QString &code, const QString &method, qint64 requestId) {
-            if (generation == m_workerGeneration) recordDiagnostic(event, code, method, requestId);
+        [this, generation](const QString &event, const QString &code, const QString &method, qint64 requestId, const QJsonObject &metadata) {
+            if (generation == m_workerGeneration) recordDiagnostic(event, code, method, requestId, metadata);
         });
     connect(m_worker, &IotAppWorker::cameraUnavailable, this, [this, generation] {
         if (generation != m_workerGeneration) return;
@@ -192,23 +192,28 @@ void DeviceSession::recordDiagnostic(const QString &event, const QString &code, 
         {"job_watermark", m_jobDeviceSeq}, {"position_watermark", m_positionDeviceSeq},
         {"observation_only", m_observationOnly}, {"ownership_conflicted", m_ownershipConflicted}, {"start_sent", m_startSent}};
     static const QRegularExpression identifier("^[A-Za-z0-9_.:-]{1,128}$");
+    if (m_configured && identifier.match(m_deviceId).hasMatch()) record.insert("device_id", m_deviceId);
     if (identifier.match(m_jobRuntimeId).hasMatch()) record.insert("runtime_id", m_jobRuntimeId);
     if (identifier.match(m_activeJobId).hasMatch()) record.insert("job_id", m_activeJobId);
     if (identifier.match(m_dispatchRuntimeId).hasMatch()) record.insert("frozen_runtime_id", m_dispatchRuntimeId);
     if (identifier.match(m_jobPhase).hasMatch()) record.insert("phase", m_jobPhase);
     if (identifier.match(m_dispatchReason).hasMatch()) record.insert("dispatch_reason", m_dispatchReason);
     for (const auto *key : {"owner_context_id", "plan_id", "artifact_sha256", "phase", "homing", "previous_dispatch",
-                           "observed_runtime_id", "observed_job_id", "ticket_purpose", "process_state"}) {
+                           "observed_runtime_id", "observed_job_id", "ticket_purpose", "process_state",
+                           "correlation_id", "operation", "device_id"}) {
         const auto value = metadata.value(key).toString();
         if (identifier.match(value).hasMatch()) record.insert(key, value);
     }
     static const QSet<QString> assetFailureCodes{"asset_unconfigured", "asset_busy", "asset_reference_invalid",
         "asset_file_invalid", "asset_file_read", "asset_http", "asset_response_invalid", "upload_ticket_invalid",
-        "download_ticket_invalid", "asset_upload_failed", "asset_download_failed", "asset_integrity_failed", "asset_write_failed"};
+        "download_ticket_invalid", "asset_upload_failed", "asset_download_failed", "asset_integrity_failed", "asset_write_failed",
+        "asset_auth_changed", "invalid_credentials", "unauthenticated", "login_required", "forbidden",
+        "conflict", "expired", "rate_limited", "not_found", "secure_store", "busy",
+        "untrusted_origin", "invalid_argument", "unconfigured", "invalid_response", "unavailable", "timeout"};
     const auto failureCode = metadata.value("failure_code").toString();
     if (assetFailureCodes.contains(failureCode)) record.insert("failure_code", failureCode);
     for (const auto *key : {"device_seq", "source_revision", "artifact_bytes", "uploaded_bytes", "upload_total_bytes",
-                           "bytes_received", "bytes_total", "percent", "http_status"})
+                           "bytes_received", "bytes_total", "percent", "http_status", "elapsed_ms", "timeout_ms"})
         if (metadata.value(key).isDouble()) record.insert(key, metadata.value(key));
     for (const auto *key : {"active_dispatch", "ticket_valid"})
         if (metadata.value(key).isBool()) record.insert(key, metadata.value(key));
@@ -342,8 +347,10 @@ void DeviceSession::updateConnection()
 
 void DeviceSession::snapshotTimedOut()
 {
-    if (m_connectionState == "recovering")
+    if (m_connectionState == "recovering") {
+        recordDiagnostic("snapshot_timeout", "iot_snapshot_unavailable", {}, -1, {{"timeout_ms", m_snapshotTimer.interval()}});
         handleFailure("iot_snapshot_unavailable", {});
+    }
 }
 
 bool DeviceSession::synchronizeState()
@@ -359,6 +366,7 @@ bool DeviceSession::synchronizeState()
 void DeviceSession::dispatchTimedOut()
 {
     if (!m_jobDispatchActive || m_observationOnly) return;
+    recordDiagnostic("dispatch_timeout", "state_timeout", {}, -1, {{"timeout_ms", m_dispatchTimer.interval()}});
     markDispatchUnknown("state_timeout");
     emit stateChanged(); emit jobChanged();
 }

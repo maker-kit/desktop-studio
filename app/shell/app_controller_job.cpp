@@ -6,6 +6,12 @@
 namespace cavo::shell {
 void AppController::setupJobExecution()
 {
+    connect(&m_assets, &community::AssetService::diagnostic, this, [this](const QString &event, const QJsonObject &metadata) {
+        if (metadata.value("ticket_purpose") != "job") return;
+        auto record = jobDiagnosticMetadata();
+        for (auto it = metadata.begin(); it != metadata.end(); ++it) record.insert(it.key(), it.value());
+        m_device.logJobDiagnostic(event, record);
+    });
     const auto changed = [this] {
         if (m_workflow == Workflow::JobGenerating) m_jobPreparationIndex = 0;
         else if (m_workflow == Workflow::JobUpload || m_workflow == Workflow::JobTicket || m_workflow == Workflow::JobSynchronizing) m_jobPreparationIndex = 1;

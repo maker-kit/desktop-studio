@@ -47,6 +47,7 @@ signals:
     void failed(const QString &code, const QString &message);
     void progressChanged();
     void accountAuthenticationExpired();
+    void diagnostic(const QString &event, const QJsonObject &metadata);
 
 private:
     enum class Operation {

@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUrlQuery>
+#include <QFile>
 
 using namespace cavo::account;
 
@@ -125,6 +126,12 @@ private slots:
             access.logout(); QVERIFY(!access.authenticated());
         }
         QCOMPARE(store->entries.size(), 1);
+        QFile log(m_logs.filePath("iot.jsonl")); QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto bytes = log.readAll();
+        QVERIFY(bytes.contains("account_login_accepted")); QVERIFY(bytes.contains("account_claim_accepted"));
+        QVERIFY(bytes.contains("correlation_id")); QVERIFY(bytes.contains("elapsed_ms"));
+        QVERIFY(!bytes.contains("fixture-password")); QVERIFY(!bytes.contains("01234567"));
+        QVERIFY(!bytes.contains(firstSecret.toUtf8())); QVERIFY(!bytes.contains("fixture-signature"));
     }
     void secureStorageFailurePreventsClaim() {
         FixtureServer server;

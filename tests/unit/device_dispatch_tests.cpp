@@ -238,12 +238,16 @@ private slots:
         QCOMPARE(device.downloadReceived(), 50);
         device.logJobDiagnostic("host_fixture", {{"artifact_sha256", QString(64, 'a')}, {"artifact_bytes", 100},
             {"url", "https://secret.invalid/?signature=private"}, {"params", QJsonObject{{"secret", "private"}}},
-            {"plan_id", "https://secret.invalid/"}, {"failure_code", "asset_upload_failed"}});
+            {"plan_id", "https://secret.invalid/"}, {"failure_code", "asset_upload_failed"},
+            {"correlation_id", "qa-request-1"}, {"elapsed_ms", 42}, {"timeout_ms", 15000},
+            {"token", "private-jwt"}, {"pin", "01234567"}});
         device.logJobDiagnostic("rejected_failure_code", {{"failure_code", "secret-raw-error-marker"}});
         QFile file(path); QVERIFY(file.open(QIODevice::ReadOnly)); const auto log = file.readAll();
         QVERIFY(log.contains("stale_sequence")); QVERIFY(log.contains("bytes_total")); QVERIFY(log.contains("artifact_sha256"));
         QVERIFY(log.contains("asset_upload_failed")); QVERIFY(!log.contains("secret.invalid")); QVERIFY(!log.contains("private"));
         QVERIFY(!log.contains("secret-raw-error-marker"));
+        QVERIFY(log.contains("qa-request-1")); QVERIFY(log.contains("elapsed_ms"));
+        QVERIFY(!log.contains("private-jwt")); QVERIFY(!log.contains("01234567"));
     }
     void recoveryRequiresBothIndependentProjections()
     {

@@ -7,6 +7,8 @@
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QElapsedTimer>
+#include <QUuid>
 
 namespace {
 
@@ -228,10 +230,21 @@ void AssetService::postJson(const QString &path, const QJsonObject &body, Operat
     request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     m_operation = operation;
+    const auto correlation = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    request.setRawHeader("X-Request-Id", correlation.toUtf8());
+    const QJsonObject metadata{{"correlation_id", correlation}, {"ticket_purpose", m_purpose},
+        {"operation", path == "/v1/files/uploads" ? "upload_ticket" : path == "/v1/files/downloads" ? "download_ticket" : "photo_complete"},
+        {"timeout_ms", 15000}};
+    QElapsedTimer timer; timer.start(); emit diagnostic("asset_request_sent", metadata);
     auto *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     m_activeReply = reply;
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, operation, generation = m_transferGeneration] {
+            [this, reply, operation, generation = m_transferGeneration, metadata, timer]() mutable {
+        auto record = metadata; record.insert("elapsed_ms", timer.elapsed());
+        record.insert("http_status", reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt());
+        if (reply->error() != QNetworkReply::NoError) record.insert("failure_code",
+            reply->error() == QNetworkReply::TimeoutError ? "timeout" : "asset_http");
+        emit diagnostic(generation == m_transferGeneration ? "asset_response_received" : "asset_request_cancelled", record);
         if (generation != m_transferGeneration) { reply->deleteLater(); return; }
         handlePost(reply, operation);
     });
@@ -313,13 +326,23 @@ void AssetService::putUpload(const QJsonObject &ticket)
         m_artifact.insert(QStringLiteral("format_version"), m_formatVersion);
     m_operation = Operation::UploadFilePut;
     setState(QStringLiteral("uploading"), QStringLiteral("正在上传真实产物字节"));
+    request.setTransferTimeout(15000);
+    const auto correlation = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QJsonObject metadata{{"correlation_id", correlation}, {"operation", "artifact_put"},
+        {"artifact_bytes", m_uploadBytes.size()}, {"ticket_purpose", m_purpose}, {"timeout_ms", 15000}};
+    QElapsedTimer timer; timer.start(); emit diagnostic("asset_upload_sent", metadata);
     auto *reply = m_network.put(request, m_uploadBytes);
     m_activeReply = reply;
     connect(reply, &QNetworkReply::uploadProgress, this, [this, generation = m_transferGeneration](qint64 sent, qint64 total) {
         if (generation != m_transferGeneration) return;
         m_uploadedBytes = sent; m_uploadTotalBytes = total; emit progressChanged();
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_transferGeneration] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_transferGeneration, metadata, timer] {
+        auto record = metadata; record.insert("elapsed_ms", timer.elapsed());
+        record.insert("http_status", reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt());
+        if (reply->error() != QNetworkReply::NoError) record.insert("failure_code",
+            reply->error() == QNetworkReply::TimeoutError ? "timeout" : "asset_upload_failed");
+        emit diagnostic(generation == m_transferGeneration ? "asset_upload_ack" : "asset_upload_cancelled", record);
         if (generation != m_transferGeneration) { reply->deleteLater(); return; }
         handlePut(reply);
     });

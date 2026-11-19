@@ -5,6 +5,7 @@
 #include <QLibrary>
 #include <QObject>
 #include <QTimer>
+#include <QElapsedTimer>
 
 #include <iot_app.h>
 
@@ -37,7 +38,7 @@ signals:
     void messageReceived(const QString &channel, const QJsonObject &message);
     void cameraUnavailable();
     void cameraConnected();
-    void diagnostic(const QString &event, const QString &code, const QString &method, qint64 requestId);
+    void diagnostic(const QString &event, const QString &code, const QString &method, qint64 requestId, const QJsonObject &metadata = {});
 
 private slots:
     void poll();
@@ -69,7 +70,8 @@ private:
     iot_app *m_app = nullptr;
     std::uint64_t m_mainHandle = 0;
     std::uint64_t m_cameraHandle = 0;
-    QHash<QString, QString> m_pendingRequests;
+    struct PendingRequest { QString method; QElapsedTimer timer; };
+    QHash<QString, PendingRequest> m_pendingRequests;
     NewFn m_new = nullptr;
     FreeFn m_free = nullptr;
     ConnectFn m_connect = nullptr;
