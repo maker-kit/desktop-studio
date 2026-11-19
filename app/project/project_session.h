@@ -38,6 +38,9 @@ class ProjectSession final : public QObject {
     Q_PROPERTY(QStringList furnitureDiagnostics READ furnitureDiagnostics NOTIFY furnitureDiagnosticsChanged)
     Q_PROPERTY(QVariantList gltfImportWarnings READ gltfImportWarnings NOTIFY gltfImportWarningsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QString imageTraceState READ imageTraceState NOTIFY imageTraceChanged)
+    Q_PROPERTY(QString imageTraceStatus READ imageTraceStatus NOTIFY imageTraceChanged)
+    Q_PROPERTY(QVariantMap imageTracePreview READ imageTracePreview NOTIFY imageTraceChanged)
 
 public:
     explicit ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *parent = nullptr);
@@ -88,6 +91,13 @@ public:
     Q_INVOKABLE bool importImage(const QString &path, const QString &mimeType,
                                  double widthMm, double heightMm, const QJsonObject &surface = {});
     Q_INVOKABLE bool importGltf(const QString &path, const QString &mode = QStringLiteral("strict"));
+    QString imageTraceState() const { return m_traceState; }
+    QString imageTraceStatus() const { return m_traceStatus; }
+    QVariantMap imageTracePreview() const;
+    Q_INVOKABLE bool traceImage(const QString &id, int threshold = 128, int filterSpeckle = 4);
+    Q_INVOKABLE void cancelImageTrace();
+    Q_INVOKABLE bool commitImageTrace();
+    Q_INVOKABLE bool setObjectOutput(const QString &id, bool output);
     bool generateFurniture(quint64 sourceRevision, const QJsonObject &params);
     bool generateFurnitureDesign(quint64 sourceRevision, const QJsonObject &design);
     quint64 requestMesh(const QString &hash);
@@ -113,6 +123,9 @@ public:
                               const QString &workspaceBaseToken);
 
 signals:
+    void imageTraceChanged();
+    void imageTraceRequested(quint64 requestId, quint64 revision, const QJsonObject &request);
+    void imageTraceCancelRequested();
     void coverCaptureRequested(quint64 captureId, const QVariantList &objects, const QString &outputPath);
     void coverRequested(quint64 captureId, const QString &root, const QJsonObject &request, const QString &pngPath);
     void coverReady(const QString &root, const QString &path, const QString &sourceHeadToken);
@@ -204,6 +217,9 @@ private:
     quint64 beginOperation(const QString &kind, const QString &hostRequestId = {});
     void handleOperation(quint64 requestId, const QString &operation, bool ok,
                          const QString &code, const QString &message, const QJsonObject &payload);
+    void finishImageTrace(quint64 requestId, bool ok, const QString &message, const QJsonObject &payload);
+    void invalidateImageTrace();
+    bool imageTraceCurrent() const;
 
     QThread m_workerThread;
     MakerSdkWorker *m_worker = nullptr;
@@ -234,6 +250,11 @@ private:
     bool m_titleSupported = false;
     QString m_providerName;
     quint64 m_nextRequestId = 0;
+    quint64 m_traceRequestId = 0, m_traceRevision = 0;
+    QString m_traceRoot, m_traceState = "idle", m_traceStatus, m_traceCommittedId;
+    QJsonObject m_traceSource, m_tracePreview;
+    int m_traceThreshold = 128, m_traceSpeckle = 4;
+    bool m_traceCancelled = false;
 };
 
 } // namespace cavo::project

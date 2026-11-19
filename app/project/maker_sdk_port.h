@@ -100,6 +100,14 @@ public:
                                    QStringLiteral("maker-sdk 图片能力不可用"));
     }
     virtual PortResult startCam(std::uint64_t revision, const QJsonObject &context) = 0;
+    virtual PortResult startTraceImage(std::uint64_t revision, const QJsonObject &request)
+    {
+        Q_UNUSED(revision)
+        Q_UNUSED(request)
+        return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持图片描摹"));
+    }
+    virtual PortResult pollTraceImage() { return PortResult::failure("unsupported", QStringLiteral("当前 SDK 不支持图片描摹")); }
+    virtual PortResult cancelTraceImage() { return PortResult::success(); }
     virtual PortResult storeInkDrawing(std::uint64_t revision, const QJsonObject &request,
                                        const QByteArray &source, const QByteArray &png)
     {

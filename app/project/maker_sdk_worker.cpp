@@ -98,6 +98,9 @@ MakerSdkWorker::MakerSdkWorker(std::unique_ptr<MakerSdkPort> port, QObject *pare
     m_camTimer = new QTimer(this);
     m_camTimer->setInterval(30);
     connect(m_camTimer, &QTimer::timeout, this, &MakerSdkWorker::pollCam);
+    m_traceTimer = new QTimer(this);
+    m_traceTimer->setInterval(30);
+    connect(m_traceTimer, &QTimer::timeout, this, &MakerSdkWorker::pollTraceImage);
     m_pointsTimer = new QTimer(this);
     m_pointsTimer->setInterval(30);
     connect(m_pointsTimer, &QTimer::timeout, this, &MakerSdkWorker::pollPoints);
@@ -270,6 +273,8 @@ void MakerSdkWorker::cancelArchive()
 
 void MakerSdkWorker::shutdown()
 {
+    m_traceTimer->stop();
+    if (m_traceRequestId) m_port->cancelTraceImage();
     m_samplingTimer->stop();
     if (m_samplingRequestId) m_port->cancelSampleMeshPoints();
     m_pointsTimer->stop();
@@ -366,6 +371,39 @@ void MakerSdkWorker::pollCam()
     else
         finish(requestId, QStringLiteral("cam"),
                PortResult::failure(state, result.payload.value(QStringLiteral("error")).toString(state)));
+}
+
+void MakerSdkWorker::traceImage(quint64 requestId, quint64 revision, const QJsonObject &request)
+{
+    if (m_traceRequestId) {
+        finish(requestId, "traceImage", PortResult::failure("busy", QStringLiteral("已有图片描摹任务正在运行")));
+        return;
+    }
+    const auto result = m_port->startTraceImage(revision, request);
+    if (!result.ok) { finish(requestId, "traceImage", result); return; }
+    m_traceRequestId = requestId;
+    m_traceCancelled = false;
+    m_traceTimer->start();
+}
+
+void MakerSdkWorker::cancelTraceImage()
+{
+    if (!m_traceRequestId) return;
+    m_traceCancelled = true;
+    m_port->cancelTraceImage();
+}
+
+void MakerSdkWorker::pollTraceImage()
+{
+    auto result = m_port->pollTraceImage();
+    const auto state = result.payload.value("state").toString();
+    if (result.ok && (state == "running" || state == "queued")) return;
+    m_traceTimer->stop();
+    const auto request = std::exchange(m_traceRequestId, 0);
+    if (m_traceCancelled) result = PortResult::failure("cancelled", QStringLiteral("已取消提取轮廓"));
+    else if (result.ok && state != "succeeded")
+        result = PortResult::failure(state, result.payload.value("error").toString(state));
+    finish(request, "traceImage", result);
 }
 
 void MakerSdkWorker::pollArchive()

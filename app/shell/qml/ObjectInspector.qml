@@ -157,6 +157,12 @@ StudioScrollView {
                 }
             }
         }
+        ImageTraceEditor {
+            Layout.fillWidth: true
+            controller: root.controller
+            selectedObject: root.selectedObject
+            editable: root.editable
+        }
         ActionButton {
             objectName: "deleteObjectButton"
             visible: !!root.selectedObject

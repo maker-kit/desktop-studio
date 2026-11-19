@@ -69,6 +69,8 @@ qt_add_executable(cavo-unit-tests
     ../app/project/maker_sdk_cam.cpp
     ../app/project/maker_sdk_router.cpp
     ../app/project/maker_sdk_ink.cpp
+    ../app/project/maker_sdk_image.cpp
+    ../app/project/project_session_image.cpp
     ../app/scene3d/scene3d_session.cpp
     ../app/scene3d/scene_furniture.cpp
     ../app/scene3d/scene_transform.cpp
@@ -208,6 +210,8 @@ qt_add_executable(cavo-scene3d-tests
     ../app/project/maker_sdk_cam.cpp
     ../app/project/maker_sdk_router.cpp
     ../app/project/maker_sdk_ink.cpp
+    ../app/project/maker_sdk_image.cpp
+    ../app/project/project_session_image.cpp
 )
 target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
 target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj" CAVO_TEST_MAKER_SDK_ROOT="${CAVO_MAKER_SDK_ROOT}")
@@ -230,6 +234,12 @@ target_link_libraries(cavo-ink-project-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Tes
 add_test(NAME cavo-ink-project-tests COMMAND cavo-ink-project-tests)
 set_tests_properties(cavo-ink-project-tests PROPERTIES ENVIRONMENT
     "QT_QPA_PLATFORM=offscreen;QSG_RHI_BACKEND=software;QT_QUICK_BACKEND=software")
+
+qt_add_executable(cavo-image-trace-tests unit/image_trace_tests.cpp ../app/canvas/artwork_render.cpp ${cavo_ink_project_sources})
+target_include_directories(cavo-image-trace-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
+target_compile_definitions(cavo-image-trace-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}")
+target_link_libraries(cavo-image-trace-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+add_test(NAME cavo-image-trace-tests COMMAND cavo-image-trace-tests)
 
 qt_add_executable(cavo-community-tests
     unit/community_tests.cpp

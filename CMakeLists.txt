@@ -108,6 +108,8 @@ set(CAVO_APP_SOURCES
     app/project/maker_sdk_cam.cpp
     app/project/maker_sdk_router.cpp
     app/project/maker_sdk_ink.cpp
+    app/project/maker_sdk_image.cpp
+    app/project/project_session_image.cpp
     app/scene3d/scene3d_session.cpp
     app/scene3d/scene_furniture.cpp
     app/scene3d/scene_transform.cpp
@@ -207,6 +209,7 @@ qt_add_qml_module(cavo-studio
         app/shell/qml/WorkCover.qml
         app/shell/qml/InlineTextEditor.qml
         app/shell/qml/ObjectInspector.qml
+        app/shell/qml/ImageTraceEditor.qml
         app/shell/qml/ProcessInspector.qml
         app/shell/qml/JobProgressCard.qml
         app/shell/qml/JobExecutionActions.qml

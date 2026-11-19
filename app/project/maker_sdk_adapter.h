@@ -41,6 +41,9 @@ public:
     PortResult importImage(std::uint64_t revision, const QString &path, const QString &mime,
                            double width, double height, const QJsonObject &surface) override;
     PortResult startCam(std::uint64_t revision, const QJsonObject &context) override;
+    PortResult startTraceImage(std::uint64_t revision, const QJsonObject &request) override;
+    PortResult pollTraceImage() override;
+    PortResult cancelTraceImage() override;
     PortResult storeInkDrawing(std::uint64_t revision, const QJsonObject &request,
                                const QByteArray &source, const QByteArray &png) override;
     PortResult readInkSource(std::uint64_t revision, const QString &id, QByteArray &source) override;
@@ -133,7 +136,7 @@ private:
     maker_sdk *m_sdk = nullptr;
     maker_project *m_project = nullptr;
     maker_task *m_task = nullptr;
-    enum class TaskKind { None, Json, Cam, EngravePoints, SampleMeshPoints, ExportArchive, ImportArchive };
+    enum class TaskKind { None, Json, Cam, TraceImage, EngravePoints, SampleMeshPoints, ExportArchive, ImportArchive };
     TaskKind m_taskKind = TaskKind::None;
     QString m_taskPath;
     QString m_importRoot;
@@ -176,6 +179,7 @@ private:
     ProjectRequestFn m_projectSave = nullptr;
     ProjectRequestFn m_projectCheckout = nullptr;
     ProjectStartTaskFn m_startCam = nullptr;
+    ProjectStartTaskFn m_startTraceImage = nullptr;
     ProjectStartTaskFn m_startEngravePoints = nullptr;
     ProjectStartTaskFn m_startSampleMeshPoints = nullptr;
     ProjectStartTaskFn m_startShapeText = nullptr;

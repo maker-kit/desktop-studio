@@ -44,6 +44,8 @@ public slots:
     void readPoints(quint64 requestId, quint64 revision, const QString &hash);
     void generateCam(quint64 requestId, quint64 revision, const QJsonObject &context);
     void cancelCam();
+    void traceImage(quint64 requestId, quint64 revision, const QJsonObject &request);
+    void cancelTraceImage();
     void generatePoints(quint64 requestId, quint64 revision, const QJsonObject &context);
     void cancelPoints();
     void sampleMeshPoints(quint64 requestId, quint64 revision, const QJsonObject &request);
@@ -67,6 +69,7 @@ signals:
 
 private slots:
     void pollCam();
+    void pollTraceImage();
     void pollPoints();
     void pollSampling();
     void pollArchive();
@@ -76,6 +79,9 @@ private:
 
     std::unique_ptr<MakerSdkPort> m_port;
     QTimer *m_camTimer = nullptr;
+    QTimer *m_traceTimer = nullptr;
+    quint64 m_traceRequestId = 0;
+    bool m_traceCancelled = false;
     QTimer *m_pointsTimer = nullptr;
     quint64 m_pointsRequestId = 0;
     bool m_pointsCancelled = false;

@@ -36,6 +36,10 @@ ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *pare
     connect(this, &ProjectSession::textUpdateRequested, m_worker, &MakerSdkWorker::updateText);
     connect(this, &ProjectSession::textPreviewRequested, m_worker, &MakerSdkWorker::shapeText);
     connect(this, &ProjectSession::imageRequested, m_worker, &MakerSdkWorker::importImage);
+    connect(this, &ProjectSession::imageTraceRequested, m_worker, &MakerSdkWorker::traceImage);
+    connect(this, &ProjectSession::imageTraceCancelRequested, m_worker, &MakerSdkWorker::cancelTraceImage);
+    connect(this, &ProjectSession::revisionChanged, this, &ProjectSession::invalidateImageTrace);
+    connect(this, &ProjectSession::projectRootChanged, this, &ProjectSession::invalidateImageTrace);
     connect(this, &ProjectSession::gltfRequested, m_worker, &MakerSdkWorker::importGltf);
     connect(this, &ProjectSession::furnitureRequested, m_worker, &MakerSdkWorker::generateFurniture);
     connect(this, &ProjectSession::meshRequested, m_worker, &MakerSdkWorker::readMesh);
@@ -665,6 +669,10 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                                      const QString &code, const QString &message,
                                      const QJsonObject &payload)
 {
+    if (operation == "traceImage") {
+        finishImageTrace(requestId, ok, message, payload);
+        return;
+    }
     if (operation == QStringLiteral("text.preview")) {
         emit textPreviewFinished(requestId, ok, message, payload);
         return;
@@ -818,7 +826,8 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
             setStatusMessage(QStringLiteral("手绘源与图片已写入工程，可撤销"));
             emit inkStored(requestId, true, {}, payload);
         }
-        const auto objectId = payload.value(QStringLiteral("sceneObjectId")).toString();
+        const auto objectId = pending == "image.trace.commit" ? std::exchange(m_traceCommittedId, {})
+            : payload.value(QStringLiteral("sceneObjectId")).toString();
         if (!objectId.isEmpty())
             emit objectAdded(objectId);
     } else if (operation == QStringLiteral("snapshot")) {

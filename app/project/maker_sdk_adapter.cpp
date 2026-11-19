@@ -689,6 +689,7 @@ bool MakerSdkAdapter::load()
     resolve(m_library, "maker_project_open_asset_reader", m_openAssetReader);
     resolve(m_library, "maker_project_start_engrave_points", m_startEngravePoints);
     resolve(m_library, "maker_project_start_sample_mesh_points", m_startSampleMeshPoints);
+    resolve(m_library, "maker_project_start_trace_image", m_startTraceImage);
     return true;
 }
 

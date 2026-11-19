@@ -153,10 +153,29 @@ ColumnLayout {
                         ActionButton { objectName: "processBorderTarget"; text: "边框"; compact: true; Layout.fillWidth: true; selected: root.borderSelected; onClicked: root.borderSelected = true }
                     }
                     Text { text: root.selectedObject ? root.selectedObject.name || "选中对象" : "请在画布上选择对象"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    ActionButton {
+                        objectName: "processObjectOutput"
+                        readonly property bool targetOutput: root.borderSelected && root.selectedBorder
+                            ? root.selectedBorder.output : !!root.selectedObject && root.selectedObject.output
+                        text: (root.borderSelected ? "边框" : "内容") + (targetOutput ? "参与加工" : "仅作参考 · 不参与加工")
+                        selected: targetOutput
+                        compact: true; Layout.fillWidth: true
+                        enabled: root.methodEditable && !!root.selectedObject
+                        hoverTip: "切换当前内容或边框是否参与加工；其他对象保持各自设置"
+                        onClicked: {
+                            if (root.borderSelected && root.selectedBorder)
+                                root.controller.setSelectedBorder({style: root.selectedBorder.style,
+                                    paddingMm: root.selectedBorder.paddingMm, output: !targetOutput, laser: root.selectedBorder.laser})
+                            else root.controller.project.setObjectOutput(root.selectedObject.id, !targetOutput)
+                        }
+                    }
+                    Text { visible: !root.borderSelected && !!root.selectedObject && root.selectedObject.kind === "image"; text: "图片使用位图雕刻"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                     RowLayout {
+                        visible: root.borderSelected || root.contentMethodsSupported
                         Layout.fillWidth: true
-                        ActionButton { objectName: "processEngrave"; text: "雕刻"; iconName: "scan-line"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected || root.contentMethodsSupported); selected: !!root.selectedLaser && (root.surfaceMode ? root.selectedLaser.mode !== "engraveLine" && root.selectedLaser.mode !== "cut" : root.selectedLaser.mode !== "cut"); onClicked: root.chooseMethod("engraveFill") }
-                        ActionButton { objectName: "processOutline"; text: "走轮廓"; iconName: "route"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected ? root.surfaceMode || root.borderCanCut : root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode === (root.surfaceMode ? "engraveLine" : "cut"); onClicked: root.chooseMethod(root.surfaceMode ? "engraveLine" : "cut") }
+                        ActionButton { objectName: "processEngrave"; text: "填充"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && !root.borderSelected && root.contentMethodsSupported; selected: !!root.selectedLaser && root.selectedLaser.mode === "engraveFill"; onClicked: root.chooseMethod("engraveFill") }
+                        ActionButton { objectName: "processLine"; text: "走线"; compact: true; Layout.fillWidth: true; enabled: root.methodEditable && !!root.parameterLaser && (root.borderSelected || root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode === "engraveLine"; onClicked: root.chooseMethod("engraveLine") }
+                        ActionButton { objectName: "processOutline"; text: "切割"; compact: true; Layout.fillWidth: true; enabled: !root.surfaceMode && root.methodEditable && !!root.parameterLaser && (root.borderSelected ? root.borderCanCut : root.contentMethodsSupported); selected: !!root.selectedLaser && root.selectedLaser.mode === "cut"; onClicked: root.chooseMethod("cut") }
                     }
                     GridLayout {
                         columns: 2
