@@ -376,16 +376,19 @@ private slots:
         app.updateText(edited.value("id").toString(), "MANUAL"); QTRY_VERIFY(!app.project()->busy());
         QCOMPARE(textObject().value("content"), "MANUAL");
         app.project()->undo(); QTRY_VERIFY(!app.project()->busy()); QCOMPARE(textObject(), edited);
-        app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
-        app.layout()->setPhoto("isolated nameplate placement fixture", true); app.layout()->confirmPlacement();
-        QVERIFY(app.layout()->locked()); provider.toolCount = 6;
-        QVERIFY(app.agent()->submit(QStringLiteral("按已确认摆放生成铭牌加工预览。")));
+        QVERIFY(!app.layout()->locked());
+        QCOMPARE(app.project()->sceneObjects().size(), 1);
+        const auto sourceRevision = app.project()->revision();
+        provider.toolCount = 6;
+        QVERIFY(app.agent()->submit(QStringLiteral("直接为当前文字生成铭牌加工预览。")));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
         QCOMPARE(results.size(), 5); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
         QCOMPARE(app.process()->state(), "ready"); QVERIFY(!app.process()->physicalMachine());
         QVERIFY(QFile::exists(app.process()->jobPath()));
         QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), app.project()->revision());
+        QCOMPARE(app.project()->revision(), sourceRevision);
+        QCOMPARE(app.project()->sceneObjects().size(), 1);
         bool engraved = false;
         for (const auto &value : app.process()->plan().value("operations").toList())
             engraved |= value.toMap().value("sourceObjectId") == edited.value("id").toString()

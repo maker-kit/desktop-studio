@@ -37,13 +37,21 @@ ctest --test-dir build --output-on-failure
 官方包解压目录（含 `include`、`lib/arm64` 和 `bin/matc`）。构建会校验固定哈希，
 不会自动下载依赖；不配置时仍可构建二维应用，三维视口明确提示渲染不可用。
 
-本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。IoT 原生库优先使用 `CAVO_IOT_APP_LIBRARY`，否则读取 bundle 中的动态库。开发预配连接使用 `run-device-demo.sh`，只配置主设备 App B → A；相机独立可选。账户设备沿下述真实登录入口配置，不要求手填 App 凭据环境变量。真实 AI 会话需要 `CAVO_MAKO_CORE_LIBRARY` 及 mako-core 自己规定的密钥环境变量。
+本地构建默认读取相邻 `maker-sdk` 的 release 动态库，也可用 `CAVO_MAKER_SDK_LIBRARY` 覆盖。IoT 原生库优先使用 `CAVO_IOT_APP_LIBRARY`，否则读取 bundle 中的动态库。开发预配连接使用 `run-device-demo.sh`，只配置主设备 App B → A；相机独立可选。账户设备沿下述真实登录入口配置，不要求手填 App 凭据环境变量。AI 默认加载 bundle 中的 mako-core，也可用 `CAVO_MAKO_CORE_LIBRARY` 覆盖运行库路径；模型凭据由应用显式传入，配置入口见下文。
 
 上述本机开发命令显式选择 `config/local-demo.json`，将非敏感配置打入应用资源：社区 MCP 为 `http://127.0.0.1:8082`，对象 HTTP 为 `http://127.0.0.1:8080`，共享资产空间为 `demo-owner`。构建后直接运行二进制即可使用该配置，不依赖启动目录或 shell export。它依赖现有服务或转发已可达，不会启动或重启服务。其他构建默认选择 `config/unconfigured.json`，发布时应显式选择部署配置，不将本机转发地址作为生产默认。
 
 运行时可用 `CAVO_RUNTIME_CONFIG=/absolute/path/runtime.json` 选择同格式配置文件；`CAVO_COMMUNITY_MCP_URL`、`CAVO_IOT_HTTP_URL`、`CAVO_IOT_OWNER_ID` 分别覆盖对应字段，显式空值可禁用。社区封面与工程下载使用同一份对象配置。配置错误和连接失败显示真实错误并提供重试；重试和重新进入社区会重读配置。发布令牌仍仅通过既有 `CAVO_COMMUNITY_ACCESS_TOKEN` 环境凭证传入，不从配置文件读取。
 
 进入社区后自动分页加载公开作品，封面通过下载票据、大小、SHA-256 和 PNG/JPEG 解码检查后缓存到本机。无封面保持缺失，图片作品可以浏览，仅有一个有效工程归档的作品才提供本地打开入口。本机演示的 `demo-owner` 不代表社区账号身份已绑定。密钥和短期 URL 不写入工程或仓库。
+
+## AI 助手
+
+在“设置 → AI 模型”填写 Base URL、API Key 和模型 ID；可读取可用模型，也可手动填写模型 ID。macOS 应用独立配置保存在 `~/Library/Preferences/Cavo/Cavo Studio/mako.config.json`，使用 `schema_version: 1` 和 `base_url`、`api_key`、`model`、`image_support` 字段。应用只允许当前用户读写配置文件，Key 通过显式内存凭证接口交给 mako-core，不依赖 Codex 的模型配置或进程密钥环境变量。
+
+启动时会读取已保存配置并尝试加载模型列表；列表不可用时仍可使用手填模型。聊天输入框旁的模型选择与设置共用同一配置，切换模型保留草稿和对话历史，下次发送时生效。每次发送会重新读取配置；缺少模型或配置无效时保留输入，成功受理后清空当前草稿，回复期间显示流式内容与处理状态。
+
+二维铭牌最短链：新建二维工程，在 AI 助手输入要求添加的文字，生成后可继续用手动编辑或 AI 修改同一个 SDK 对象；“生成加工预览”直接使用当前图形和文字，可离线执行，无需材料或摆放确认。AI 的工程修改和 CAM 使用同一套 maker-sdk；设备启动仍由用户在原有启动确认中完成。
 
 ## 账户设备体验（macOS）
 

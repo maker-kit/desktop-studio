@@ -59,7 +59,7 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
 {
     QJsonObject context{{"context_id", source->id}, {"project", source->project.title()},
         {"revision", qint64(source->project.revision())}, {"scene_revision", qint64(source->project.sceneRevision())},
-        {"unit", "mm"}, {"layout_locked", source->layout.locked()},
+        {"unit", "mm"},
         {"cam", QJsonObject{{"state", source->process.state()}, {"stale", source->process.stale()},
             {"job_available", !source->process.jobPath().isEmpty()},
             {"physicalMachine", source->process.physicalMachine()}, {"validation", source->process.validation()}}},

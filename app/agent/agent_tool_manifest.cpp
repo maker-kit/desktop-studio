@@ -90,7 +90,7 @@ QJsonObject studioToolManifest()
          {"explosion", QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
          {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}}}}, {"mode"});
     add("mako__cam__status", "CAM state/validation.", {}, {}, true);
-    add("mako__cam__generate", "table_router:preview; nameplate:locked layout; selected_surface:active; box_virtual:virtualLaserCut; glass_points:node_id,SDK setup,preview-only.",
+    add("mako__cam__generate", "table_router:preview; nameplate:2D project,offline,no placement; selected_surface:active; box_virtual:virtualLaserCut; glass_points:node_id,SDK setup,preview-only.",
         {{"kind", choice({"table_router", "box_virtual", "nameplate", "selected_surface", "glass_points"})},
          {"node_id", QJsonObject{{"type", "string"}, {"minLength", 1}}},
          {"scope", choice({"whole_project", "selected_surface"})},
