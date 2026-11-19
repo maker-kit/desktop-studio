@@ -89,8 +89,9 @@ ColumnLayout {
         Rectangle { width: 34; height: 34; radius: 9; color: Theme.surfaceRaised; StudioIcon { anchors.centerIn: parent; name: "printer"; color: Theme.text; width: 20; height: 20 } }
         ColumnLayout {
             Layout.fillWidth: true
+            Layout.minimumWidth: 0
             spacing: 0
-            Text { text: "设备 " + root.controller.device.deviceId; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
+            Text { objectName: "processDeviceName"; Layout.fillWidth: true; Layout.minimumWidth: 0; text: "设备 " + root.controller.device.deviceId; elide: Text.ElideMiddle; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
             Text { text: root.controller.device.statusLabel; color: root.controller.device.connectionState === "connected" ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight; Layout.fillWidth: true }
         }
         ActionButton { text: root.controller.device.connectionState === "connected" ? "断开" : root.controller.device.connectionState === "recovering" ? "重新同步" : "连接"; compact: true; onClicked: root.controller.device.connectionState === "connected" ? root.controller.device.disconnectDevice() : root.controller.device.connectDevice() }
@@ -114,11 +115,13 @@ ColumnLayout {
     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
 
     StudioScrollView {
+        id: processScroll
+        objectName: "processScroll"
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: availableWidth
         ColumnLayout {
-            width: root.width - 26
+            width: Math.max(0, processScroll.availableWidth - 26)
             x: 13
             spacing: 12
             Item { Layout.preferredHeight: 2 }
@@ -138,11 +141,10 @@ ColumnLayout {
                     anchors.margins: 11
                     Text { text: "材料"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
                     Text { text: root.controller.layout.materialRects.length + " 块铭牌 · " + (root.controller.layout.locked ? "位置已确认" : "等待确认位置"); color: root.controller.layout.locked ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                    Text { text: "材料型号选择等待 maker-sdk/设备配置契约；当前不使用本地假参数。"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 9; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     RowLayout {
                         Layout.fillWidth: true
-                        ActionButton { text: "添加材料"; compact: true; Layout.fillWidth: true; enabled: root.editable && !root.controller.layout.locked; onClicked: root.controller.layout.addMaterial() }
-                        ActionButton { text: root.controller.layout.locked ? "解锁" : "确认位置"; compact: true; Layout.fillWidth: true; enabled: root.editable && (root.controller.layout.locked || root.controller.layout.canLock); onClicked: root.controller.layout.locked ? root.controller.layout.unlockPlacement() : root.controller.layout.confirmPlacement() }
+                        ActionButton { objectName: "addMaterialButton"; text: "添加材料"; compact: true; Layout.fillWidth: true; enabled: root.editable && !root.controller.layout.locked; onClicked: root.controller.layout.addMaterial() }
+                        ActionButton { objectName: "confirmMaterialPosition"; text: root.controller.layout.locked ? "解锁" : "确认位置"; compact: true; Layout.fillWidth: true; enabled: root.editable && (root.controller.layout.locked || root.controller.layout.canLock); onClicked: root.controller.layout.locked ? root.controller.layout.unlockPlacement() : root.controller.layout.confirmPlacement() }
                     }
                 }
             }
@@ -186,6 +188,7 @@ ColumnLayout {
                         rowSpacing: 7
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 4
                             Text { text: "功率 · %"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
@@ -193,6 +196,7 @@ ColumnLayout {
                                 id: camPowerField
                                 objectName: "camPowerField"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 enabled: root.parametersEditable
                                 placeholderText: "功率 %"
                                 text: root.parameterLaser ? String(root.parameterLaser.powerPercent) : ""
@@ -202,12 +206,15 @@ ColumnLayout {
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 4
                             Text { text: "速度 · mm/min"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
                                 contextController: root.controller
                                 id: camFeedField
+                                objectName: "camFeedField"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 enabled: root.parametersEditable
                                 placeholderText: "速度 mm/min"
                                 text: root.parameterLaser ? String(root.parameterLaser.feedMmMin) : ""
@@ -217,12 +224,15 @@ ColumnLayout {
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 4
                             Text { text: "次数"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
                                 contextController: root.controller
                                 id: camRepeatField
+                                objectName: "camRepeatField"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 enabled: root.parametersEditable
                                 placeholderText: "次数"
                                 text: root.parameterLaser ? String(root.parameterLaser.repeat) : ""
@@ -232,12 +242,15 @@ ColumnLayout {
                         }
                         ColumnLayout {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             spacing: 4
                             Text { text: "线间距 · mm"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             StudioField {
                                 contextController: root.controller
                                 id: camIntervalField
+                                objectName: "camIntervalField"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 enabled: root.parametersEditable && root.selectedLaser.lineIntervalMm != null
                                 placeholderText: "线距 mm"
                                 text: root.parameterLaser && root.parameterLaser.lineIntervalMm != null ? String(root.parameterLaser.lineIntervalMm) : "—"
@@ -286,13 +299,14 @@ ColumnLayout {
                      && (root.surfaceMode ? root.controller.scene3d.surfacePlanSupported && root.controller.scene3d.surfaceObjects.length > 0 : root.controller.layout.locked)
                      && root.controller.process.state !== "generating"
                      && !root.jobActive
+            hoverTip: !root.surfaceMode && !root.controller.layout.locked ? "请先在材料区域确认位置" : ""
             onClicked: root.controller.generateCam()
         }
         JobExecutionActions {
             controller: root.controller
             Layout.fillWidth: true
             canPrepare: !root.surfaceMode && root.controller.layout.locked
-            prepareHint: "需要确认材料摆放、已连接设备和对象存储"
+            prepareHint: !root.controller.layout.locked ? "请先在材料区域确认位置" : "需要已连接设备和可用的文件服务"
             onRestartPreparationRequested: root.restartPreparationRequested()
         }
     }

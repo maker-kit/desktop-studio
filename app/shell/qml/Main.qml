@@ -1298,6 +1298,7 @@ ApplicationWindow {
                             id: inspectorTabs
                             objectName: "inspectorTabs"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.leftMargin: 14
                             Layout.rightMargin: 14
                             implicitHeight: 43
@@ -1337,6 +1338,7 @@ ApplicationWindow {
                         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
                         ObjectInspector {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             visible: window.inspectorTab === "edit" && window.editing2d
                             controller: app
@@ -1349,6 +1351,7 @@ ApplicationWindow {
                         }
                         ProcessInspector {
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             visible: window.inspectorTab === "process" && window.editing2d
                             surfaceMode: window.surfaceEditing
@@ -1366,6 +1369,7 @@ ApplicationWindow {
                             id: sceneInspector
                             objectName: "sceneInspector"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             visible: window.has3dScene && !window.surfaceEditing && window.inspectorTab === "edit"
                             controller: app
@@ -1382,6 +1386,7 @@ ApplicationWindow {
                             id: sceneProcessInspector
                             visible: window.has3dScene && !window.surfaceEditing && window.inspectorTab === "process"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             Layout.fillHeight: true
                             controller: app
                             editable: window.editingEnabled
