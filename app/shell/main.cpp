@@ -5,9 +5,17 @@
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include "app/scene3d/scene_renderer.h"
+#include "app/account/credential_store.h"
+#include <QJsonDocument>
+#include <QDebug>
 
 int main(int argc, char *argv[])
 {
+    if (argc == 2 && qstrcmp(argv[1], "--credential-store-diagnostics") == 0) {
+        QCoreApplication diagnosticApplication(argc, argv);
+        qInfo().noquote() << QJsonDocument(cavo::account::systemCredentialStoreDiagnostics()).toJson(QJsonDocument::Compact);
+        return 0;
+    }
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("Cavo"));
     QCoreApplication::setApplicationName(QStringLiteral("Cavo Studio"));

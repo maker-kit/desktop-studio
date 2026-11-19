@@ -165,6 +165,7 @@ set(CAVO_APP_SOURCES
 
 add_library(cavo-account-access STATIC
     app/account/device_access.cpp app/account/device_access.h
+    app/account/device_access_session.cpp
     app/account/credential_store.cpp app/account/credential_store.h)
 target_include_directories(cavo-account-access PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cavo-account-access PUBLIC Qt6::Core Qt6::Network)

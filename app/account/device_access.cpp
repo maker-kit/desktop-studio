@@ -33,12 +33,13 @@ QString messageFor(const QString &code)
     if (code == "account_fields_invalid") return QStringLiteral("账号名或密码不能为空");
     if (code == "unauthenticated") return QStringLiteral("登录或认领凭据无效，请核对后重试");
     if (code == "login_required") return QStringLiteral("请登录，登录已过期时需重新登录");
+    if (code == "login_validation_required") return QStringLiteral("已保存的登录状态尚未通过服务校验，请重试恢复登录");
     if (code == "forbidden") return QStringLiteral("该设备不属于当前账户或当前操作未获授权");
     if (code == "conflict") return QStringLiteral("设备或客户端身份冲突，请使用原客户端凭据");
     if (code == "expired") return QStringLiteral("设备连接码已过期，请在设备端更新");
     if (code == "rate_limited") return QStringLiteral("认领尝试次数已用尽，请在设备端更新连接码");
     if (code == "not_found") return QStringLiteral("未找到该设备，请核对设备 ID");
-    if (code == "secure_store") return QStringLiteral("无法读取或保存系统钥匙串，未发送认领请求");
+    if (code == "secure_store") return QStringLiteral("无法读取、保存或清除系统钥匙串中的账户与设备凭据，请检查钥匙串后重试");
     if (code == "busy") return QStringLiteral("请先完成当前准备或作业，并同步确认设备终态");
     if (code == "untrusted_origin") return QStringLiteral("连接码不属于已配置的可信 Cloud，未发送凭据");
     if (code == "invalid_argument") return QStringLiteral("请核对设备 ID、八位 PIN 或设备连接码");
@@ -122,11 +123,23 @@ void DeviceAccess::notifyGuardChanged()
 
 void DeviceAccess::setConfiguration(const QUrl &userMcp, const QUrl &iotOrigin)
 {
+    const auto previousUser = m_userMcp;
+    const auto previousIot = m_iotOrigin;
     cancelRequest();
+    m_restoring = false; m_restoreState.clear(); m_savedLogin = {};
     m_userMcp = trustedEndpoint(userMcp) ? userMcp : QUrl{};
     m_iotOrigin = trustedEndpoint(iotOrigin) && (iotOrigin.path().isEmpty() || iotOrigin.path() == "/")
         ? originOf(iotOrigin) : QUrl{};
+    if (previousUser != m_userMcp || previousIot != m_iotOrigin) {
+        m_token.clear(); m_userId.clear(); m_userName.clear(); m_identity = {}; m_devices.clear(); m_selected.clear();
+        m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
+        m_expiryTimer.stop(); applyAssets(); releaseExpiredConnection();
+    }
     clearClaimLink();
+    const auto generation = m_generation;
+    QTimer::singleShot(0, this, [this, generation] {
+        if (generation == m_generation && !authenticated() && !m_busy) restoreLogin();
+    });
 }
 
 bool DeviceAccess::canChange() const
@@ -188,8 +201,39 @@ void DeviceAccess::cancelRequest()
 
 void DeviceAccess::fail(const QString &code)
 {
+    if (code == "secure_store") m_device->logJobDiagnostic("credential_store_failed", m_store->diagnostic());
     m_device->logJobDiagnostic("account_operation_failed", {{"failure_code", code}});
     m_error = code; m_status = messageFor(code);
+    if (code == "secure_store") {
+        const auto diagnostic = m_store->diagnostic();
+        const auto operation = diagnostic.value("store_operation").toString();
+        if (diagnostic.value("credential_kind") == "device_identity") {
+            const auto status = diagnostic.value("os_status").toInt();
+            m_status = operation == "read"
+                ? (status == -25293 || status == -25308 || status == -128
+                    ? QStringLiteral("系统钥匙串未授权当前应用读取本机设备身份；恢复原条目的访问授权后可重试，无需重新认领")
+                    : QStringLiteral("无法读取本机设备身份，请检查系统钥匙串后重试；不会重新生成身份或认领设备"))
+                : QStringLiteral("设备授权尚未保存到本机钥匙串，请检查钥匙串后重试连接；无需重新认领设备");
+        }
+        else if (diagnostic.value("credential_kind") == "login")
+            m_status = operation == "delete" ? QStringLiteral("无法从钥匙串清除登录态，尚未退出，请检查后重试")
+                : operation == "read" ? QStringLiteral("无法读取钥匙串中的登录态，请检查后重试恢复登录")
+                : QStringLiteral("本次登录已成功，但登录态无法保存，重启后仍需登录；请检查系统钥匙串");
+    }
+    if (m_restoring) {
+        m_restoring = false;
+        if (code == "login_required") {
+            if (!m_store->remove(loginCredentialKey())) {
+                m_error = "secure_store";
+                m_status = QStringLiteral("登录已失效，但钥匙串中的旧登录项未能清除；请检查访问权限后重试");
+                m_device->logJobDiagnostic("credential_store_failed", m_store->diagnostic());
+            }
+            m_savedLogin = {}; m_restoreState.clear();
+        } else {
+            m_restoreState = "retry";
+            if (code == "unavailable") m_status = QStringLiteral("暂时无法校验已保存的登录状态，请重试；登录凭据已保留");
+        }
+    }
     if (m_selecting) { m_connectionFailure = m_status; m_selecting = false; }
     emit changed();
 }
@@ -213,6 +257,7 @@ void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bo
     } else if (url.path() == "/v1/device-list") operation = "account_device_list";
     else if (url.path() == "/v1/device-claims") operation = "account_claim";
     else if (url.path() == "/v1/device-app-enrollments") operation = "account_enrollment";
+    if (mcp && body.value("params").toObject().value("name") == "account.get_profile") operation = "account_session_validate";
     QJsonObject diagnostic{{"correlation_id", correlation}, {"operation", operation}, {"timeout_ms", 15000},
         {"device_id", body.value("device_id")}};
     request.setRawHeader("X-Request-Id", correlation.toUtf8());
@@ -239,6 +284,7 @@ void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bo
         const auto payload = decodeMessage(bytes);
         if (reply->property("oversized").toBool() || bytes.size() > 1024 * 1024) { fail("invalid_response"); return; }
         if (http != 200 && !(mcp && !body.contains("id") && http == 202)) {
+            if (m_restoring) { fail("unavailable"); return; }
             const auto code = payload.value("code").toString();
             static const QStringList allowed{"invalid_argument", "unauthenticated", "forbidden", "not_found", "conflict", "expired", "rate_limited"};
             if (http == 401 && body.contains("token") && reply->url().path() != "/v1/device-claims" && authenticated()) { expire(); return; }
@@ -275,6 +321,7 @@ void DeviceAccess::beginAuthentication(const QString &name, const QString &passw
     if (m_userMcp.isEmpty() || m_iotOrigin.isEmpty()) { fail("unconfigured"); return; }
     if (!m_device->clearConfiguration()) { fail("busy"); return; }
     cancelRequest(); m_token.clear(); m_identity = {}; m_devices.clear(); m_selected.clear();
+    m_restoreState.clear(); m_savedLogin = {}; m_restoring = false;
     m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
     m_source = "none"; m_accountUsed = true; m_listState = "idle"; applyAssets();
     m_status = registering ? QStringLiteral("正在注册账户") : QStringLiteral("正在登录");
@@ -345,6 +392,7 @@ void DeviceAccess::loginCall(const QString &name, const QString &password, const
         m_token = token; m_userId = user; m_userName = name; m_expiry = expiresAt;
         m_device->logJobDiagnostic("account_login_accepted");
         m_source = "cloud"; m_expiryTimer.start();
+        if (!persistLogin()) return;
         if (!ensureIdentity()) return;
         m_selected = m_identity.value("selectedDevice").toString();
         applyAssets(); m_status = QStringLiteral("已登录，正在读取账户设备"); refresh();
@@ -353,25 +401,35 @@ void DeviceAccess::loginCall(const QString &name, const QString &password, const
 
 void DeviceAccess::expire()
 {
+    const bool cleared = m_store->remove(loginCredentialKey());
+    m_restoreState.clear(); m_savedLogin = {}; m_restoring = false;
     cancelRequest(); m_expiryTimer.stop(); m_token.clear(); m_devices.clear(); m_listState = "idle";
     clearClaimLink(); applyAssets();
     if (!m_device->switchingBlocked() && (!m_guard || m_guard())) m_device->clearConfiguration();
-    fail("login_required");
+    if (cleared) fail("login_required");
+    else {
+        fail("secure_store");
+        m_status = QStringLiteral("登录已失效，但钥匙串中的旧登录项未能清除；请检查访问权限后重试");
+        emit changed();
+    }
 }
 
 bool DeviceAccess::checkSession()
 {
     if (authenticated()) return true;
+    if (!m_restoreState.isEmpty()) { fail("login_validation_required"); return false; }
     expire(); return false;
 }
 
 void DeviceAccess::logout()
 {
     if (!canChange()) { fail("busy"); return; }
+    if (!m_store->remove(loginCredentialKey())) { fail("secure_store"); return; }
     cancelRequest(); m_device->clearConfiguration(); m_expiryTimer.stop();
     m_token.clear(); m_userId.clear(); m_userName.clear(); m_selected.clear(); m_devices.clear(); m_identity = {};
     m_source = "none"; m_listState = "idle"; clearClaimLink(); applyAssets();
     m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
+    m_restoreState.clear(); m_savedLogin = {}; m_restoring = false;
     m_error.clear(); m_status = QStringLiteral("已退出，设备作业不会因退出登录而自动停止"); emit changed();
 }
 
@@ -509,7 +567,7 @@ void DeviceAccess::acceptAccess(const QJsonObject &result, const QString &expect
     m_identity.insert("selectedDevice", expectedDevice);
     auto access = m_identity.value("access").toObject();
     access.insert(expectedDevice, broker); m_identity.insert("access", access);
-    if (!saveIdentity()) { m_identity = previous; return; }
+    if (m_identity != previous && !saveIdentity()) { m_identity = previous; return; }
     m_selected = expectedDevice; m_source = "cloud"; m_error.clear();
     m_device->logJobDiagnostic(connect ? "account_access_accepted" : "account_claim_accepted", {{"device_id", expectedDevice}});
     if (connect) {

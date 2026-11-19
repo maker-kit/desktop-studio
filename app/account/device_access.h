@@ -26,6 +26,7 @@ class DeviceAccess final : public QObject {
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY changed)
     Q_PROPERTY(bool connectionBusy READ connectionBusy NOTIFY changed)
     Q_PROPERTY(bool connectionFailed READ connectionFailed NOTIFY changed)
+    Q_PROPERTY(QString sessionRestoreState READ sessionRestoreState NOTIFY changed)
     Q_PROPERTY(QString userName READ userName NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString errorCode READ errorCode NOTIFY changed)
@@ -53,6 +54,7 @@ public:
     QString connectionStatus() const;
     bool connectionBusy() const;
     bool connectionFailed() const;
+    QString sessionRestoreState() const { return m_restoreState; }
     QString userName() const { return m_userName; }
     QString status() const { return m_status; }
     QString errorCode() const { return m_error; }
@@ -67,6 +69,7 @@ public:
     Q_INVOKABLE void login(const QString &name, const QString &password);
     Q_INVOKABLE void registerAccount(const QString &name, const QString &password);
     Q_INVOKABLE void logout();
+    Q_INVOKABLE void restoreLogin();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void claim(const QString &deviceId, const QString &pin);
     Q_INVOKABLE void selectDevice(const QString &deviceId);
@@ -92,6 +95,9 @@ private:
     bool saveIdentity();
     bool checkSession();
     void refreshDevices(bool afterClaim);
+    QString loginCredentialKey() const;
+    bool persistLogin();
+    void validateSavedLogin();
     void acceptAccess(const QJsonObject &result, const QString &expectedDevice, bool connect);
     void applyAssets();
     void releaseExpiredConnection();
@@ -111,6 +117,9 @@ private:
     QString m_status, m_error, m_listState = "idle", m_source;
     QString m_connectionDevice, m_connectionFailure;
     bool m_selecting = false;
+    bool m_restoring = false;
+    QString m_restoreState;
+    QJsonObject m_savedLogin;
     QString m_claimDeviceId, m_claimToken;
     QDateTime m_claimExpiry, m_expiry;
     QJsonObject m_identity;

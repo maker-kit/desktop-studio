@@ -57,7 +57,7 @@ Dialog {
                 color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold
             }
             ColumnLayout {
-                visible: !dialog.access.authenticated
+                visible: !dialog.access.authenticated && dialog.access.sessionRestoreState !== "checking"
                 Layout.fillWidth: true
                 spacing: 8
                 StudioField { id: name; objectName: "deviceAccountName"; Layout.fillWidth: true; placeholderText: "账号名"; enabled: dialog.access.canChange; Accessible.name: "账号名" }
@@ -81,6 +81,14 @@ Dialog {
                     enabled: dialog.access.canChange
                     onClicked: { dialog.registering = !dialog.registering; password.text = "" }
                 }
+            }
+            ActionButton {
+                objectName: "deviceSessionRetry"
+                visible: dialog.access.sessionRestoreState === "retry"
+                text: "重试恢复登录"
+                Layout.fillWidth: true
+                enabled: dialog.access.canChange
+                onClicked: dialog.access.restoreLogin()
             }
             RowLayout {
                 visible: dialog.access.authenticated

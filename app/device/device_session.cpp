@@ -205,7 +205,7 @@ void DeviceSession::recordDiagnostic(const QString &event, const QString &code, 
     if (identifier.match(m_dispatchReason).hasMatch()) record.insert("dispatch_reason", m_dispatchReason);
     for (const auto *key : {"owner_context_id", "plan_id", "artifact_sha256", "phase", "homing", "previous_dispatch",
                            "observed_runtime_id", "observed_job_id", "ticket_purpose", "process_state",
-                           "correlation_id", "operation", "device_id"}) {
+                           "correlation_id", "operation", "device_id", "store_operation", "credential_kind"}) {
         const auto value = metadata.value(key).toString();
         if (identifier.match(value).hasMatch()) record.insert(key, value);
     }
@@ -214,11 +214,11 @@ void DeviceSession::recordDiagnostic(const QString &event, const QString &code, 
         "download_ticket_invalid", "asset_upload_failed", "asset_download_failed", "asset_integrity_failed", "asset_write_failed",
         "asset_auth_changed", "invalid_credentials", "unauthenticated", "login_required", "forbidden",
         "conflict", "expired", "rate_limited", "not_found", "secure_store", "busy",
-        "untrusted_origin", "invalid_argument", "unconfigured", "invalid_response", "unavailable", "timeout", "name_taken", "account_fields_invalid"};
+        "untrusted_origin", "invalid_argument", "unconfigured", "invalid_response", "unavailable", "timeout", "name_taken", "account_fields_invalid", "login_validation_required"};
     const auto failureCode = metadata.value("failure_code").toString();
     if (assetFailureCodes.contains(failureCode)) record.insert("failure_code", failureCode);
     for (const auto *key : {"device_seq", "source_revision", "artifact_bytes", "uploaded_bytes", "upload_total_bytes",
-                           "bytes_received", "bytes_total", "percent", "http_status", "elapsed_ms", "timeout_ms"})
+                           "bytes_received", "bytes_total", "percent", "http_status", "elapsed_ms", "timeout_ms", "os_status"})
         if (metadata.value(key).isDouble()) record.insert(key, metadata.value(key));
     for (const auto *key : {"active_dispatch", "ticket_valid"})
         if (metadata.value(key).isBool()) record.insert(key, metadata.value(key));
