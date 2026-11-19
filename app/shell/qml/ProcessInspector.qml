@@ -126,29 +126,6 @@ ColumnLayout {
             spacing: 12
             Item { Layout.preferredHeight: 2 }
 
-            Rectangle {
-                visible: !root.surfaceMode
-                Layout.fillWidth: true
-                implicitHeight: materialColumn.implicitHeight + 22
-                radius: 11
-                color: Theme.surfaceRaised
-                border.color: Theme.border
-                ColumnLayout {
-                    id: materialColumn
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    anchors.margins: 11
-                    Text { text: "材料"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold }
-                    Text { text: root.controller.layout.materialRects.length + " 块铭牌 · " + (root.controller.layout.locked ? "位置已确认" : "等待确认位置"); color: root.controller.layout.locked ? Theme.success : Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        ActionButton { objectName: "addMaterialButton"; text: "添加材料"; compact: true; Layout.fillWidth: true; enabled: root.editable && !root.controller.layout.locked; onClicked: root.controller.layout.addMaterial() }
-                        ActionButton { objectName: "confirmMaterialPosition"; text: root.controller.layout.locked ? "解锁" : "确认位置"; compact: true; Layout.fillWidth: true; enabled: root.editable && (root.controller.layout.locked || root.controller.layout.canLock); onClicked: root.controller.layout.locked ? root.controller.layout.unlockPlacement() : root.controller.layout.confirmPlacement() }
-                    }
-                }
-            }
-
             Text { visible: root.surfaceMode; Layout.fillWidth: true; text: root.controller.scene3d.surfaceLabel + (root.controller.scene3d.surfacePlanSupported ? "雕刻 · 表面局部毫米坐标。预览仅软件模拟，尚未开放设备加工。" : "雕刻 · 当前可编辑参数，尚不能生成加工任务。"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
 
             Rectangle {
@@ -296,17 +273,16 @@ ColumnLayout {
             Layout.fillWidth: true
             enabled: root.controller.project.revision > 0 && !root.controller.workflowBusy
                      && !root.controller.project.busy
-                     && (root.surfaceMode ? root.controller.scene3d.surfacePlanSupported && root.controller.scene3d.surfaceObjects.length > 0 : root.controller.layout.locked)
+                     && (!root.surfaceMode || root.controller.scene3d.surfacePlanSupported && root.controller.scene3d.surfaceObjects.length > 0)
                      && root.controller.process.state !== "generating"
                      && !root.jobActive
-            hoverTip: !root.surfaceMode && !root.controller.layout.locked ? "请先在材料区域确认位置" : ""
             onClicked: root.controller.generateCam()
         }
         JobExecutionActions {
             controller: root.controller
             Layout.fillWidth: true
-            canPrepare: !root.surfaceMode && root.controller.layout.locked
-            prepareHint: !root.controller.layout.locked ? "请先在材料区域确认位置" : "需要已连接设备和可用的文件服务"
+            canPrepare: !root.surfaceMode && root.controller.project.revision > 0
+            prepareHint: "需要有效工程、已连接的模拟设备和可用的文件服务"
             onRestartPreparationRequested: root.restartPreparationRequested()
         }
     }

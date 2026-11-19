@@ -270,10 +270,6 @@ void AppController::generateCam()
         showToast(QStringLiteral("请先创建或打开工程"));
         return;
     }
-    if (!surface && !projectContext().layout.locked()) {
-        showToast(QStringLiteral("请先添加材料并确认实际摆放位置"));
-        return;
-    }
     if (workflowBusy() || projectContext().project.busy()) {
         showToast(QStringLiteral("请等待当前工程操作完成"));
         return;
@@ -289,8 +285,9 @@ void AppController::generateCam()
         return;
     }
     projectContext().process.requestGenerate();
-    QJsonObject context{{QStringLiteral("layoutLocked"), projectContext().layout.locked()},
-                        {QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
+    // Generate from the current SDK project revision. Offline 2D preview needs no
+    // physical placement confirmation or host-side material metadata.
+    QJsonObject context{{QStringLiteral("profileId"), QStringLiteral("cavo-virtual-c-v1")},
                         {QStringLiteral("profileVersion"), QStringLiteral("1")},
                         {QStringLiteral("toleranceMm"), 0.05},
                         {QStringLiteral("jobOutputPath"),

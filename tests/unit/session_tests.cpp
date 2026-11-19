@@ -1541,30 +1541,41 @@ void SessionTests::appControllerCamRecoversAndGeneratesRoundedNameplate()
 
     QVERIFY(app.project()->createProject(directory.filePath(QStringLiteral("cam-nameplate"))));
     QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 1ULL, 10000);
-    app.layout()->setPhoto(QStringLiteral("CAM test fixture"), true);
-    app.layout()->addMaterial();
-    app.layout()->confirmPlacement();
-    QVERIFY(app.layout()->locked());
 
-    // An empty project must leave the generating state and allow a corrected retry.
+    // Empty content is rejected by the SDK, without inventing placement prerequisites.
     app.generateCam();
     QTRY_COMPARE_WITH_TIMEOUT(failures.size(), 1, 5000);
     QCOMPARE(app.process()->state(), QStringLiteral("unavailable"));
     QVERIFY(app.process()->statusLabel().contains(QStringLiteral("no output operations")));
     QVERIFY(!app.process()->canStart());
 
+    // Ordinary SDK objects need neither host material tags, a photo, nor a lock.
     app.addRectangle();
     QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 2ULL, 5000);
     QTRY_COMPARE_WITH_TIMEOUT(app.project()->sceneObjects().size(), 1, 5000);
+
     app.addMountainPattern();
     QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 3ULL, 5000);
-    QTRY_COMPARE_WITH_TIMEOUT(app.project()->sceneObjects().size(), 2, 5000);
+    app.addText(QStringLiteral("hello maker"));
+    QTRY_VERIFY_WITH_TIMEOUT(!app.project()->busy() && app.project()->sceneObjects().size() == 3, 5000);
+    const auto revision = app.project()->revision();
+    const auto objects = app.project()->sceneObjects();
+    QCOMPARE(objects.size(), 3);
+    QVERIFY(app.layout()->materialRects().isEmpty());
+    QVERIFY(!app.layout()->locked());
+    QVERIFY(!app.layout()->photoAvailable());
+    QVERIFY(app.device()->connectionState() != QStringLiteral("connected"));
+    for (const auto &value : objects)
+        QVERIFY(!value.toMap().value("extensions").toMap().contains("cavoRole"));
 
     app.generateCam();
     QTRY_VERIFY_WITH_TIMEOUT(app.process()->state() != QStringLiteral("generating"), 5000);
     QVERIFY2(app.process()->state() == QStringLiteral("ready"),
              qPrintable(app.process()->statusLabel()));
     QCOMPARE(failures.size(), 1);
+    QCOMPARE(app.project()->sceneObjects(), objects);
+    QCOMPARE(app.project()->revision(), revision);
+    QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), revision);
     QVERIFY(!app.process()->physicalMachine());
     QCOMPARE(app.process()->validation(), QStringLiteral("virtual-runtime-only"));
     QVERIFY(app.process()->canStart());
@@ -1579,10 +1590,11 @@ void SessionTests::appControllerCamRecoversAndGeneratesRoundedNameplate()
     QCOMPARE(bytes.size(), app.process()->jobSizeBytes());
     job.close();
 
-    const auto objectId = app.project()->sceneObjects().first().toMap()
-                              .value(QStringLiteral("id")).toString();
-    app.moveSceneObject(objectId, 1.0, 0.0);
-    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), 4ULL, 5000);
+    // Moving a normal output object is an authoritative SDK change:
+    // CAM goes stale and the previous job artifact is dropped.
+    QVERIFY(app.project()->applyCommand(QStringLiteral("translateObjects"),
+        {{"ids", QJsonArray{objects.first().toMap().value("id").toString()}}, {"dxMm", 1.0}, {"dyMm", 0.0}}));
+    QTRY_COMPARE_WITH_TIMEOUT(app.project()->revision(), revision + 1, 5000);
     QCOMPARE(app.process()->state(), QStringLiteral("stale"));
     QVERIFY(!app.process()->canStart());
     QVERIFY(app.process()->previewSegments().isEmpty());

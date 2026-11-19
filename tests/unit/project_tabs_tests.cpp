@@ -535,10 +535,13 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards()
         QCOMPARE(app.scene3d()->furnitureKind(), "finger-joint-box");
         QVERIFY(!app.layout()->locked());
     } else {
-        app.layout()->addMaterial(); QTRY_VERIFY(!app.project()->busy());
         app.addRectangle(); QTRY_VERIFY(!app.project()->busy());
-        QVERIFY(!app.layout()->photoAvailable()); QVERIFY(app.layout()->canLock()); app.layout()->confirmPlacement();
+        app.addMountainPattern(); QTRY_VERIFY(!app.project()->busy());
+        QVERIFY(!app.layout()->photoAvailable()); QVERIFY(!app.layout()->locked());
+        QVERIFY(app.layout()->materialRects().isEmpty());
     }
+    const auto objects = app.project()->sceneObjects();
+    const auto revision = app.project()->revision();
     auto *device = app.device();
     const auto event = [&](const QString &method, const QJsonObject &params) {
         return QMetaObject::invokeMethod(device, "handleMessage", Qt::DirectConnection,
@@ -570,6 +573,9 @@ void ProjectTabsTests::jobPreparationAndConfirmationGuards()
     QCOMPARE(requests[0][0].toString(), "device.job.download");
     QCOMPARE(server.uploaded.size(), app.process()->jobSizeBytes());
     QVERIFY(!app.process()->jobSha256().isEmpty());
+    QCOMPARE(app.project()->sceneObjects(), objects);
+    QCOMPARE(app.project()->revision(), revision);
+    QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), revision);
     if (box) {
         QCOMPARE(app.process()->plan().value("schemaVersion").toInt(), 3);
         QCOMPARE(app.process()->plan().value("panelLayoutId"), app.scene3d()->furnitureLayoutAudit().value("layoutId"));
