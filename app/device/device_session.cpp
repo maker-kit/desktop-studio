@@ -209,7 +209,7 @@ void DeviceSession::recordDiagnostic(const QString &event, const QString &code, 
         "download_ticket_invalid", "asset_upload_failed", "asset_download_failed", "asset_integrity_failed", "asset_write_failed",
         "asset_auth_changed", "invalid_credentials", "unauthenticated", "login_required", "forbidden",
         "conflict", "expired", "rate_limited", "not_found", "secure_store", "busy",
-        "untrusted_origin", "invalid_argument", "unconfigured", "invalid_response", "unavailable", "timeout"};
+        "untrusted_origin", "invalid_argument", "unconfigured", "invalid_response", "unavailable", "timeout", "name_taken", "account_fields_invalid"};
     const auto failureCode = metadata.value("failure_code").toString();
     if (assetFailureCodes.contains(failureCode)) record.insert("failure_code", failureCode);
     for (const auto *key : {"device_seq", "source_revision", "artifact_bytes", "uploaded_bytes", "upload_total_bytes",

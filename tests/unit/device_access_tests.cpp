@@ -35,6 +35,7 @@ public:
     QList<QTcpSocket *> delayed;
     QJsonArray devices;
     QString appId, secret;
+    QString registrationError, loginError;
     int claimStatus = 200;
     bool holdList = false, malformedBroker = false, sse = false;
     qint64 expiry = QDateTime::currentSecsSinceEpoch() + 3600;
@@ -59,6 +60,18 @@ public:
                     } else if (body.value("method") == "notifications/initialized") {
                         socket->write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"); socket->disconnectFromHost();
                     } else if (body.value("method") == "tools/call") {
+                        if (body.value("params").toObject().value("name") == "account.register") {
+                            QJsonObject result;
+                            if (registrationError.isEmpty()) result = {{"structuredContent", QJsonObject{{"user_id", "fixture-user"}}}};
+                            else result = {{"isError", true}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", registrationError}}}}};
+                            send(socket, {{"jsonrpc", "2.0"}, {"id", body.value("id")}, {"result", result}});
+                            return;
+                        }
+                        if (!loginError.isEmpty()) {
+                            send(socket, {{"jsonrpc", "2.0"}, {"id", body.value("id")}, {"result", QJsonObject{
+                                {"isError", true}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", loginError}}}}}}});
+                            return;
+                        }
                         const auto token = QString::fromLatin1(QJsonDocument(QJsonObject{{"alg", "EdDSA"}}).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)) + "."
                             + QString::fromLatin1(QJsonDocument(QJsonObject{{"sub", "fixture-user"}, {"exp", expiry}}).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)) + ".fixture-signature";
                         send(socket, {{"jsonrpc", "2.0"}, {"id", 2}, {"result", QJsonObject{{"structuredContent", QJsonObject{{"user_id", "fixture-user"}, {"token", token}}}}}});
@@ -132,6 +145,76 @@ private slots:
         QVERIFY(bytes.contains("correlation_id")); QVERIFY(bytes.contains("elapsed_ms"));
         QVERIFY(!bytes.contains("fixture-password")); QVERIFY(!bytes.contains("01234567"));
         QVERIFY(!bytes.contains(firstSecret.toUtf8())); QVERIFY(!bytes.contains("fixture-signature"));
+    }
+    void registrationThenLogin_data() {
+        QTest::addColumn<bool>("sse");
+        QTest::newRow("json") << false;
+        QTest::newRow("sse") << true;
+    }
+    void registrationThenLogin() {
+        QFETCH(bool, sse);
+        FixtureServer server; server.sse = sse;
+        auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin());
+        access.registerAccount("new-account-fixture", "register-secret-marker");
+        QTRY_COMPARE(access.listState(), "empty"); QVERIFY(access.authenticated());
+        QStringList tools;
+        for (const auto &request : server.requests) {
+            if (request.body.value("method") == "tools/call") tools.append(request.body.value("params").toObject().value("name").toString());
+        }
+        QCOMPARE(tools, QStringList({"account.register", "account.login"}));
+        const auto stored = store->entries.values().join(QByteArray{});
+        QVERIFY(!stored.contains("register-secret-marker"));
+        QFile log(m_logs.filePath("iot.jsonl")); QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto bytes = log.readAll(); QVERIFY(bytes.contains("account_registration_accepted"));
+        QVERIFY(!bytes.contains("register-secret-marker")); QVERIFY(!bytes.contains("new-account-fixture"));
+    }
+    void registrationFailureDoesNotLoginOrRetry_data() {
+        QTest::addColumn<QString>("remoteError"); QTest::addColumn<QString>("expected");
+        QTest::newRow("taken") << QStringLiteral("account: 账号名已存在") << "name_taken";
+        QTest::newRow("invalid") << QStringLiteral("account: 账号名或密码不能为空") << "account_fields_invalid";
+        QTest::newRow("unavailable") << "private-remote-error-marker" << "unavailable";
+    }
+    void registrationFailureDoesNotLoginOrRetry() {
+        QFETCH(QString, remoteError); QFETCH(QString, expected);
+        FixtureServer server; server.registrationError = remoteError;
+        auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin());
+        access.registerAccount("fixture", "register-error-secret");
+        QTRY_VERIFY(!access.busy()); QCOMPARE(access.errorCode(), expected);
+        QVERIFY(!access.authenticated()); QVERIFY(store->entries.isEmpty());
+        int calls = 0;
+        for (const auto &request : server.requests) if (request.body.value("method") == "tools/call") {
+            ++calls; QCOMPARE(request.body.value("params").toObject().value("name"), "account.register");
+        }
+        QCOMPARE(calls, 1);
+        QFile log(m_logs.filePath("iot.jsonl")); QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto bytes = log.readAll(); QVERIFY(!bytes.contains("register-error-secret"));
+        QVERIFY(!bytes.contains("private-remote-error-marker"));
+    }
+    void registrationRejectsBlankInputWithoutRequests() {
+        FixtureServer server;
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, std::make_shared<MemoryStore>());
+        access.setConfiguration(server.origin(), server.origin());
+        access.registerAccount(" ", "password"); QCOMPARE(access.errorCode(), "account_fields_invalid");
+        access.registerAccount("fixture", " \t"); QCOMPARE(access.errorCode(), "account_fields_invalid");
+        QVERIFY(server.requests.isEmpty());
+    }
+    void failedLoginNeverRegisters() {
+        FixtureServer server; server.loginError = QStringLiteral("account: 账号名或密码错误");
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, std::make_shared<MemoryStore>());
+        access.setConfiguration(server.origin(), server.origin());
+        access.login("missing-fixture", "wrong-password-marker");
+        QTRY_VERIFY(!access.busy()); QCOMPARE(access.errorCode(), "invalid_credentials");
+        for (const auto &request : server.requests) if (request.body.value("method") == "tools/call")
+            QCOMPARE(request.body.value("params").toObject().value("name"), "account.login");
+        QVERIFY(!access.authenticated());
     }
     void secureStorageFailurePreventsClaim() {
         FixtureServer server;

@@ -29,6 +29,8 @@ QString randomToken(int size)
 QString messageFor(const QString &code)
 {
     if (code == "invalid_credentials") return QStringLiteral("账号名或密码错误");
+    if (code == "name_taken") return QStringLiteral("账号名已存在，请更换账号名或切换到登录");
+    if (code == "account_fields_invalid") return QStringLiteral("账号名或密码不能为空");
     if (code == "unauthenticated") return QStringLiteral("登录或认领凭据无效，请核对后重试");
     if (code == "login_required") return QStringLiteral("请登录，登录已过期时需重新登录");
     if (code == "forbidden") return QStringLiteral("该设备不属于当前账户或当前操作未获授权");
@@ -171,6 +173,7 @@ void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bo
         if (body.value("method") == "initialize") operation = "account_initialize";
         else if (body.value("method") == "notifications/initialized") operation = "account_initialized";
         else if (body.value("params").toObject().value("name") == "account.login") operation = "account_login";
+        else if (body.value("params").toObject().value("name") == "account.register") operation = "account_register";
     } else if (url.path() == "/v1/device-list") operation = "account_device_list";
     else if (url.path() == "/v1/device-claims") operation = "account_claim";
     else if (url.path() == "/v1/device-app-enrollments") operation = "account_enrollment";
@@ -221,21 +224,57 @@ void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bo
 
 void DeviceAccess::login(const QString &name, const QString &password)
 {
+    beginAuthentication(name, password, false);
+}
+
+void DeviceAccess::registerAccount(const QString &name, const QString &password)
+{
+    beginAuthentication(name, password, true);
+}
+
+void DeviceAccess::beginAuthentication(const QString &name, const QString &password, bool registering)
+{
     if (!canChange()) { fail("busy"); return; }
-    if (name.trimmed().isEmpty() || password.isEmpty()) { fail("invalid_credentials"); return; }
+    if (name.trimmed().isEmpty() || password.trimmed().isEmpty()) { fail("account_fields_invalid"); return; }
     if (m_userMcp.isEmpty() || m_iotOrigin.isEmpty()) { fail("unconfigured"); return; }
     if (!m_device->clearConfiguration()) { fail("busy"); return; }
     cancelRequest(); m_token.clear(); m_identity = {}; m_devices.clear(); m_selected.clear();
     m_source = "none"; m_accountUsed = true; m_listState = "idle"; applyAssets();
-    m_status = QStringLiteral("正在登录");
+    m_status = registering ? QStringLiteral("正在注册账户") : QStringLiteral("正在登录");
     post(m_userMcp, rpc("initialize", {{"protocolVersion", "2025-11-25"}, {"capabilities", QJsonObject{}},
         {"clientInfo", QJsonObject{{"name", "cavo-desktop"}, {"version", "0.1.0"}}}}, 1),
-        [this, name, password](const QJsonObject &payload) {
+        [this, name, password, registering](const QJsonObject &payload) {
         m_mcpVersion = payload.value("result").toObject().value("protocolVersion").toString();
         if (m_mcpVersion.isEmpty()) { fail("invalid_response"); return; }
-        post(m_userMcp, rpc("notifications/initialized", {}), [this, name, password](const QJsonObject &) {
-            loginCall(name, password, m_mcpSession, m_mcpVersion);
+        post(m_userMcp, rpc("notifications/initialized", {}), [this, name, password, registering](const QJsonObject &) {
+            if (registering) registerCall(name, password);
+            else loginCall(name, password, m_mcpSession, m_mcpVersion);
         }, true);
+    }, true);
+}
+
+void DeviceAccess::registerCall(const QString &name, const QString &password)
+{
+    post(m_userMcp, rpc("tools/call", {{"name", "account.register"},
+        {"arguments", QJsonObject{{"name", name}, {"password", password}}}}, 3),
+        [this, name, password](const QJsonObject &payload) {
+        const auto result = payload.value("result").toObject();
+        if (result.value("isError").toBool()) {
+            // Match only the existing User service's fixed public errors; never display/log remote text.
+            QString code = "unavailable";
+            for (const auto &entry : result.value("content").toArray()) {
+                const auto text = entry.toObject().value("text").toString();
+                if (text == QStringLiteral("account: 账号名已存在")) code = "name_taken";
+                else if (text == QStringLiteral("account: 账号名或密码不能为空")) code = "account_fields_invalid";
+            }
+            fail(code); return;
+        }
+        if (!validId(result.value("structuredContent").toObject().value("user_id").toString())) {
+            fail("invalid_response"); return;
+        }
+        m_device->logJobDiagnostic("account_registration_accepted");
+        m_status = QStringLiteral("注册成功，正在登录");
+        loginCall(name, password, m_mcpSession, m_mcpVersion);
     }, true);
 }
 
@@ -245,7 +284,12 @@ void DeviceAccess::loginCall(const QString &name, const QString &password, const
         {"arguments", QJsonObject{{"name", name}, {"password", password}}}}, 2),
         [this, name](const QJsonObject &payload) {
         const auto result = payload.value("result").toObject();
-        if (result.value("isError").toBool()) { fail("invalid_credentials"); return; }
+        if (result.value("isError").toBool()) {
+            QString code = "unavailable";
+            for (const auto &entry : result.value("content").toArray())
+                if (entry.toObject().value("text") == QStringLiteral("account: 账号名或密码错误")) code = "invalid_credentials";
+            fail(code); return;
+        }
         const auto value = result.value("structuredContent").toObject();
         const auto token = value.value("token").toString();
         const auto parts = token.split('.');

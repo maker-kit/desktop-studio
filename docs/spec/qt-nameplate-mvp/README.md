@@ -232,7 +232,7 @@ IoT 诊断追加到应用私有 `logs/iot.jsonl`，每份上限约 256 KiB，仅
 
 账户与设备入口位于首页左侧“设备”和工程顶栏“设备”。面板复用现有主题、字体、控件与内部滚动，支持最小窗口。云首版实现：
 
-1. User Streamable HTTP MCP `initialize → notifications/initialized → account.login {name,password}`，支持 JSON/SSE 响应。密码不保存，JWT 仅会话内使用，核对返回 `sub/user_id/exp` 后管理本地过期；签名和授权仍由服务端执行。退出/过期取消旧请求代次，JWT 不落盘、不进入 QML model。
+1. User Streamable HTTP MCP `initialize → notifications/initialized → account.login {name,password}`，支持 JSON/SSE 响应。无账号时在同一面板点“没有账号？注册”，复用账号名和密码字段点“注册并登录”；调用既有 `account.register` 成功后才继续正常登录与设备列表。重名提示更换账号名或切换登录；空输入和服务异常停止，不在注册或登录失败后自动创建、重试或覆盖账号。密码仅请求期间在内存使用，提交、切换模式与关闭面板时清空输入，不保存或记录；JWT 仅会话内使用，核对返回 `sub/user_id/exp` 后管理本地过期，签名和授权仍由服务端执行。退出/过期取消旧请求代次，JWT 不落盘、不进入 QML model。2026-11-19 注册入口检查：账户 fixture 18 passed / 0 failed（含 JSON/SSE 注册后登录、重名、无效输入、服务错误及登录失败不注册），生产 Main 隐藏界面 15 checks / 0 failures / 0 QML warnings；未操作用户 Studio 或真实设备。
 2. `POST /v1/device-list {token}` 返回“我的设备”，分别显示 Cloud presence、绑定状态、本机连接/双快照状态。空列表、请求失败、未登录分别显示；不将 Cloud online 当作 Desktop 已连接，不用列表 runtime 快照伪造本机加工进度。
 3. 输入设备 ID 和八位 PIN（保留前导零），显式确认后发送既有 `device-claims` DTO。PIN/claim token 二选一；错误 PIN 不自动登出，不循环重试。过期、次数耗尽、归属冲突保留稳定错误类别。认领成功仅刷新列表，不自动连接或启动。
 4. 每个 Cloud origin/账户持有本机稳定随机 App ID 和 32 字节随机 base64url secret，首次认领前写入 macOS Keychain。Keychain 同时保存该客户端已获得的 broker 元数据与选中设备；读取/写入失败不发送认领或连接，不生成替代身份覆盖旧凭据。不同账户隔离，不保存密码/JWT/PIN/claim token，不共享手机或 App B 的 secret。

@@ -8,6 +8,14 @@ Dialog {
     id: dialog
     required property AppController controller
     readonly property var access: controller.deviceAccess
+    property bool registering: false
+    function submitAccount() {
+        if (!access.canChange || !name.text.trim().length || !password.text.trim().length) return
+        const secret = password.text
+        password.text = ""
+        if (registering) access.registerAccount(name.text, secret)
+        else access.login(name.text, secret)
+    }
     modal: true
     title: "账户与设备"
     width: Math.min(580, parent.width - 32)
@@ -22,11 +30,11 @@ Dialog {
         horizontalAlignment: Text.AlignHCenter
         topPadding: 20; bottomPadding: 8
     }
-    onClosed: { password.text = ""; connectionLink.text = ""; pin.text = ""; access.clearClaimLink() }
+    onClosed: { password.text = ""; registering = false; connectionLink.text = ""; pin.text = ""; access.clearClaimLink() }
     Connections {
         target: dialog.access
         function onChanged() {
-            if (dialog.access.authenticated) password.text = ""
+            if (dialog.access.authenticated) { password.text = ""; dialog.registering = false }
             if (dialog.access.hasClaimToken) deviceId.text = dialog.access.claimDeviceId
         }
     }
@@ -38,7 +46,7 @@ Dialog {
             spacing: 12
             Text {
                 Layout.fillWidth: true
-                text: dialog.access.authenticated ? "已登录 · " + dialog.access.userName : "登录 Cavo 账户"
+                text: dialog.access.authenticated ? "已登录 · " + dialog.access.userName : dialog.registering ? "注册 Cavo 账户" : "登录 Cavo 账户"
                 color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold
             }
             ColumnLayout {
@@ -50,14 +58,21 @@ Dialog {
                     id: password; objectName: "deviceAccountPassword"
                     Layout.fillWidth: true; placeholderText: "密码"; echoMode: TextInput.Password
                     enabled: dialog.access.canChange; Accessible.name: "密码"
-                    onAccepted: if (dialog.access.canChange) dialog.access.login(name.text, text)
+                    onAccepted: dialog.submitAccount()
                 }
                 ActionButton {
                     objectName: "deviceAccountLogin"
-                    text: dialog.access.busy ? "正在处理…" : "登录"
+                    text: dialog.access.busy ? "正在处理…" : dialog.registering ? "注册并登录" : "登录"
                     accent: true; Layout.fillWidth: true
-                    enabled: dialog.access.canChange && name.text.trim().length > 0 && password.text.length > 0
-                    onClicked: { dialog.access.login(name.text, password.text); password.text = "" }
+                    enabled: dialog.access.canChange && name.text.trim().length > 0 && password.text.trim().length > 0
+                    onClicked: dialog.submitAccount()
+                }
+                ActionButton {
+                    objectName: "deviceAccountMode"
+                    text: dialog.registering ? "已有账号？去登录" : "没有账号？注册"
+                    Layout.fillWidth: true
+                    enabled: dialog.access.canChange
+                    onClicked: { dialog.registering = !dialog.registering; password.text = "" }
                 }
             }
             RowLayout {

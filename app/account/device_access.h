@@ -55,6 +55,7 @@ public:
     bool hasClaimToken() const { return !m_claimToken.isEmpty(); }
     QString lanStatus() const;
     Q_INVOKABLE void login(const QString &name, const QString &password);
+    Q_INVOKABLE void registerAccount(const QString &name, const QString &password);
     Q_INVOKABLE void logout();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void claim(const QString &deviceId, const QString &pin);
@@ -71,6 +72,8 @@ private:
     using Reply = std::function<void(const QJsonObject &)>;
     void post(const QUrl &url, const QJsonObject &body, Reply done, bool mcp = false);
     void loginCall(const QString &name, const QString &password, const QString &session, const QString &version);
+    void beginAuthentication(const QString &name, const QString &password, bool registering);
+    void registerCall(const QString &name, const QString &password);
     void fail(const QString &code);
     void expire();
     void cancelRequest();
