@@ -2952,7 +2952,8 @@ SOFTWARE.
  try{const value=JSON.parse(localStorage.getItem(storageKey));if(value&&validURL(value.baseURL)&&typeof value.model==='string'&&(!value.model||validModel(value.model))&&demoKey.test(value.key)&&typeof value.image==='boolean')saved=value;}catch{}
  function summary(){
   $$('[data-cavo-model-summary]').forEach(e=>e.textContent=saved?(saved.model?'已配置':'已保存连接'):'未配置');
-  $$('[data-action=attach]').forEach(button=>{button.disabled=!(chatChoice!=='auto'&&saved?.model===chatChoice&&saved.image);button.setAttribute('aria-label',chatChoice!=='auto'&&saved?.model===chatChoice&&saved.image?'图片输入 · 本地原型':'当前模型未启用图像输入');});
+  const attachment=attachmentState();
+  $$('[data-action=attach]').forEach(button=>{button.disabled=!attachment.enabled;const label=attachment.enabled?'图片输入 · 能力已声明的本地示意':attachment.reason;button.setAttribute('aria-label',label);button.title=label;});
   if(saved?.model)$$('.cavo-model-nudge').forEach(e=>e.hidden=true);
  }
 
@@ -2962,10 +2963,15 @@ SOFTWARE.
  function notify(message){let node=$('.cavo-model-toast');if(!node){node=document.createElement('div');node.className='cavo-model-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');root.append(node);}node.textContent=message;node.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>node.hidden=true,2600);}
 
  // Offline routing fixtures explicitly declare tool eligibility; names never imply it.
- const routeFixtures=[{id:'demo-reasoning-model',tools:true},{id:'demo-text-model',tools:true},{id:'demo-vision-model',tools:false}];
+ const routeFixtures=[{id:'demo-reasoning-model',tools:true,image:true},{id:'demo-text-model',tools:true,image:false},{id:'demo-vision-model',tools:false,image:true}];
  const selectionKey=storageKey+'-chat-selection';
  let chatChoice='auto',activeRoute=null,routeSerial=0;
  try{const choice=localStorage.getItem(selectionKey);if(choice==='auto'||routeFixtures.some(item=>item.id===choice)||choice&&choice===saved?.model)chatChoice=choice;}catch{}
+ function attachmentState(){
+  const candidates=routeFixtures.filter(item=>item.tools===true&&(chatChoice==='auto'||item.id===chatChoice));
+  const enabled=candidates.some(item=>item.image===true);
+  return {enabled,reason:enabled?'':chatChoice==='auto'?'Auto 暂无同时声明图像输入与工具调用能力的候选模型。':'当前模型未同时声明图像输入与工具调用能力。'};
+ }
  function routeElement(route){
   const node=document.createElement('section');node.className='cavo-auto-turn';node.dataset.autoState=route.state;node.setAttribute('aria-label','Agent 处理状态 · 离线示意');
   const phase=document.createElement('p');phase.className='cavo-auto-phase';phase.setAttribute('role','status');phase.textContent=route.label;node.append(phase);
@@ -3012,7 +3018,7 @@ SOFTWARE.
    choices.forEach(id=>select.append(new Option(id+' · 手动示意',id)));
    select.value=choices.includes(chatChoice)||chatChoice==='auto'?chatChoice:'auto';select.disabled=false;
    refresh.disabled=!saved||chatBusy;refresh.setAttribute('aria-busy',String(chatBusy));refresh.setAttribute('aria-label',chatBusy?'正在刷新模型列表':'刷新模型列表');
-   hint.textContent=chatMessage;hint.hidden=!chatMessage;
+   const attachment=attachmentState();hint.textContent=[chatMessage,attachment.reason].filter(Boolean).join(' ');hint.hidden=!hint.textContent;
   });
  }
  function invalidateChatModels(){chatSerial++;clearTimeout(chatTimer);chatTimer=null;chatModels=[];chatLoaded=false;chatBusy=false;chatMessage='';}
