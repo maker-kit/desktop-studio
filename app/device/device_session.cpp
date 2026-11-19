@@ -58,13 +58,18 @@ void DeviceSession::stopWorker()
 
 bool DeviceSession::switchingBlocked() const
 {
+    return jobSwitchingBlocked() || m_connectionState == "recovering" || m_connectionState == "connecting";
+}
+
+bool DeviceSession::jobSwitchingBlocked() const
+{
     const auto last = m_lastJobState.value("phase").toString();
     const auto active = [](const QString &phase) {
         return phase == "downloading" || phase == "downloaded" || phase == "loaded" || phase == "running"
             || phase == "unknown" || phase == "terminal_unknown";
     };
     return m_jobDispatchActive || m_dispatchStage == DispatchStage::TerminalUnknown
-        || active(m_jobPhase) || active(last) || m_connectionState == "recovering" || m_connectionState == "connecting";
+        || active(m_jobPhase) || active(last);
 }
 
 bool DeviceSession::configureAccount(const QJsonObject &config, const QString &deviceId)

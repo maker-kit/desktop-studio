@@ -327,6 +327,65 @@ private slots:
         QVERIFY(!request.body.contains("pin")); QVERIFY(!request.body.contains("claim_token"));
         QVERIFY(!QJsonDocument::fromVariant(access.devices()).toJson().contains(server.secret.toUtf8()));
     }
+    void connectionFeedbackSurvivesRefreshAndSameDeviceSelectionIsIdempotent() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        server.devices.append(QJsonObject{{"device_id", "fixture-device"}, {"device_name", "Fixture laser"},
+            {"lifecycle", "active"}, {"claim_state", "ready"}, {"provisioning_state", "ready"}, {"presence", "online"}});
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_COMPARE(access.listState(), "ready");
+        store->writable = false;
+        access.selectDevice("fixture-device"); QTRY_VERIFY(!access.busy());
+        QCOMPARE(access.errorCode(), "secure_store"); QVERIFY(access.connectionFailed());
+        QCOMPARE(access.connectionDeviceId(), "fixture-device");
+        const auto failure = access.connectionStatus();
+        access.refresh(); QVERIFY(access.busy()); QCOMPARE(access.connectionStatus(), failure);
+        QTRY_VERIFY(!access.busy()); QCOMPARE(access.connectionStatus(), failure);
+        store->writable = true;
+        access.selectDevice("fixture-device"); QTRY_VERIFY(!access.busy());
+        // No SDK transport is loaded in this fixture; drive only authoritative session events.
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QVERIFY(!access.canChange()); QVERIFY(!access.jobChangeBlocked());
+        QVERIFY(access.connectionBusy()); // Busy cannot erase the preceding SDK/configuration failure.
+        QVERIFY(access.connectionFailed());
+        const auto count = server.requests.size();
+        access.selectDevice("fixture-device"); QCOMPARE(server.requests.size(), count);
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "event"}, {"method", "device.job.state"},
+                {"params", QJsonObject{{"runtime_id", "fixture-boot"}, {"device_seq", 1}, {"phase", "empty"}, {"simulated", true}}}}))));
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "event"}, {"method", "device.jog.position"},
+                {"params", QJsonObject{{"runtime_id", "fixture-boot"}, {"device_seq", 1}, {"homing", "unknown"}}}}))));
+        QCOMPARE(device.connectionState(), "connected");
+        QVERIFY(!access.connectionFailed()); QVERIFY(access.connectionStatus().contains(QStringLiteral("已连接")));
+        QSignalSpy connects(&device, &cavo::device::DeviceSession::connectRequested);
+        QSignalSpy closes(&device, &cavo::device::DeviceSession::closeRequested);
+        access.selectDevice("fixture-device"); access.selectDevice("fixture-device");
+        QCOMPARE(server.requests.size(), count); QCOMPARE(connects.size(), 0); QCOMPARE(closes.size(), 0);
+        QCOMPARE(device.runtimeId(), "fixture-boot");
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleFailure", Qt::DirectConnection,
+            Q_ARG(QString, QString("iot_connect")), Q_ARG(QString, QString("NotAuthorized"))));
+        QVERIFY(access.connectionFailed());
+        const auto transportFailure = access.connectionStatus();
+        QVERIFY(transportFailure.contains(QStringLiteral("鉴权")));
+        access.refresh(); QTRY_VERIFY(!access.busy()); QCOMPARE(access.connectionStatus(), transportFailure);
+    }
+    void claimSuccessSignalIsSpecificAndDoesNotFireOnRefreshOrFailure() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        QSignalSpy claimed(&access, &DeviceAccess::claimSucceeded);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "fixture-password");
+        QTRY_VERIFY(!access.busy());
+        server.claimStatus = 401; access.claim("fixture-device", "01234567");
+        QTRY_VERIFY(!access.busy()); QCOMPARE(claimed.size(), 0);
+        server.claimStatus = 200; access.claim("fixture-device", "01234567");
+        QTRY_VERIFY(!access.busy()); QCOMPARE(claimed.size(), 1);
+        QCOMPARE(claimed[0][0].toString(), "fixture-device");
+        QVERIFY(access.status().contains(QStringLiteral("认领成功")));
+        access.refresh(); QTRY_VERIFY(!access.busy()); QCOMPARE(claimed.size(), 1);
+    }
     void jwtExpiryClearsAssetAccessWithoutAutomaticReconnect() {
         FixtureServer server; auto store = std::make_shared<MemoryStore>();
         server.expiry = QDateTime::currentSecsSinceEpoch() + 3;

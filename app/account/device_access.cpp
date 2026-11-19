@@ -112,7 +112,13 @@ void DeviceAccess::releaseExpiredConnection()
         && !m_device->switchingBlocked() && (!m_guard || m_guard())) m_device->clearConfiguration();
 }
 
-void DeviceAccess::notifyGuardChanged() { releaseExpiredConnection(); emit changed(); }
+void DeviceAccess::notifyGuardChanged()
+{
+    releaseExpiredConnection();
+    if (m_source == "cloud" && m_connectionDevice == m_device->deviceId()
+        && m_device->connectionState() == "connected") m_connectionFailure.clear();
+    emit changed();
+}
 
 void DeviceAccess::setConfiguration(const QUrl &userMcp, const QUrl &iotOrigin)
 {
@@ -126,6 +132,34 @@ void DeviceAccess::setConfiguration(const QUrl &userMcp, const QUrl &iotOrigin)
 bool DeviceAccess::canChange() const
 {
     return !m_busy && !m_device->switchingBlocked() && (!m_guard || m_guard());
+}
+
+bool DeviceAccess::jobChangeBlocked() const
+{
+    return m_device->jobSwitchingBlocked() || (m_guard && !m_guard());
+}
+
+bool DeviceAccess::connectionBusy() const
+{
+    return m_selecting || (m_source == "cloud" && m_connectionDevice == m_device->deviceId()
+        && (m_device->connectionState() == "connecting" || m_device->connectionState() == "recovering"));
+}
+
+bool DeviceAccess::connectionFailed() const
+{
+    return !m_connectionFailure.isEmpty() || (!m_selecting && m_source == "cloud"
+        && m_connectionDevice == m_device->deviceId() && m_device->connectionState() == "error");
+}
+
+QString DeviceAccess::connectionStatus() const
+{
+    if (!m_connectionFailure.isEmpty()) return m_connectionFailure;
+    if (m_selecting) return QStringLiteral("正在取得本客户端设备授权…");
+    if (m_source != "cloud" || m_connectionDevice != m_device->deviceId()) return {};
+    if (m_device->connectionState() == "connected") return QStringLiteral("已连接 · ") + m_device->statusLabel();
+    if (m_device->connectionState() == "recovering") return QStringLiteral("同步中 · ") + m_device->statusLabel();
+    if (m_device->connectionState() == "connecting") return QStringLiteral("连接中 · ") + m_device->statusLabel();
+    return m_device->statusLabel();
 }
 
 QString DeviceAccess::lanStatus() const
@@ -155,7 +189,9 @@ void DeviceAccess::cancelRequest()
 void DeviceAccess::fail(const QString &code)
 {
     m_device->logJobDiagnostic("account_operation_failed", {{"failure_code", code}});
-    m_error = code; m_status = messageFor(code); emit changed();
+    m_error = code; m_status = messageFor(code);
+    if (m_selecting) { m_connectionFailure = m_status; m_selecting = false; }
+    emit changed();
 }
 
 void DeviceAccess::post(const QUrl &url, const QJsonObject &body, Reply done, bool mcp)
@@ -239,6 +275,7 @@ void DeviceAccess::beginAuthentication(const QString &name, const QString &passw
     if (m_userMcp.isEmpty() || m_iotOrigin.isEmpty()) { fail("unconfigured"); return; }
     if (!m_device->clearConfiguration()) { fail("busy"); return; }
     cancelRequest(); m_token.clear(); m_identity = {}; m_devices.clear(); m_selected.clear();
+    m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
     m_source = "none"; m_accountUsed = true; m_listState = "idle"; applyAssets();
     m_status = registering ? QStringLiteral("正在注册账户") : QStringLiteral("正在登录");
     post(m_userMcp, rpc("initialize", {{"protocolVersion", "2025-11-25"}, {"capabilities", QJsonObject{}},
@@ -334,6 +371,7 @@ void DeviceAccess::logout()
     cancelRequest(); m_device->clearConfiguration(); m_expiryTimer.stop();
     m_token.clear(); m_userId.clear(); m_userName.clear(); m_selected.clear(); m_devices.clear(); m_identity = {};
     m_source = "none"; m_listState = "idle"; clearClaimLink(); applyAssets();
+    m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
     m_error.clear(); m_status = QStringLiteral("已退出，设备作业不会因退出登录而自动停止"); emit changed();
 }
 
@@ -371,10 +409,15 @@ bool DeviceAccess::saveIdentity()
 
 void DeviceAccess::refresh()
 {
+    refreshDevices(false);
+}
+
+void DeviceAccess::refreshDevices(bool afterClaim)
+{
     if (m_busy || !checkSession()) return;
     m_listState = "loading"; m_status = QStringLiteral("正在读取账户设备");
     QUrl url(m_iotOrigin); url.setPath("/v1/device-list");
-    post(url, {{"token", m_token}}, [this](const QJsonObject &payload) {
+    post(url, {{"token", m_token}}, [this, afterClaim](const QJsonObject &payload) {
         const auto rows = payload.value("devices");
         if (!rows.isArray()) { m_listState = "error"; fail("invalid_response"); return; }
         QVariantList devices;
@@ -392,7 +435,8 @@ void DeviceAccess::refresh()
             devices.append(view);
         }
         m_devices = devices; m_listState = devices.isEmpty() ? "empty" : "ready";
-        m_status = devices.isEmpty() ? QStringLiteral("该账户尚无设备") : QStringLiteral("账户设备已更新，请选择设备连接");
+        m_status = afterClaim ? QStringLiteral("认领成功，请在我的设备列表选择连接")
+            : devices.isEmpty() ? QStringLiteral("该账户尚无设备") : QStringLiteral("账户设备已更新，请选择设备连接");
         m_error.clear();
     });
 }
@@ -409,17 +453,23 @@ void DeviceAccess::claim(const QString &deviceId, const QString &pin)
     QJsonObject body{{"token", m_token}, {"device_id", id}, {"app_id", m_identity.value("app_id")},
                      {"app_secret", m_identity.value("app_secret")}};
     body.insert(useToken ? "claim_token" : "pin", useToken ? m_claimToken : pin);
+    clearClaimLink();
     QUrl url(m_iotOrigin); url.setPath("/v1/device-claims");
     m_status = QStringLiteral("正在认领设备");
     post(url, body, [this, id](const QJsonObject &result) {
         acceptAccess(result, id, false);
-        if (m_error.isEmpty()) { clearClaimLink(); refresh(); }
+        if (m_error.isEmpty()) { emit claimSucceeded(id); refreshDevices(true); }
     });
 }
 
 void DeviceAccess::selectDevice(const QString &deviceId)
 {
+    // Re-selecting an established or in-flight connection must not tear down its worker.
+    if (deviceId == m_connectionDevice && connectionBusy()) return;
+    if (authenticated() && m_source == "cloud" && m_selected == deviceId
+        && m_device->deviceId() == deviceId && m_device->connectionState() == "connected") return;
     if (!canChange()) { fail("busy"); return; }
+    m_connectionDevice = deviceId; m_connectionFailure.clear(); m_selecting = true;
     if (!checkSession() || !ensureIdentity()) return;
     bool allowed = false;
     for (const auto &row : m_devices) {
@@ -470,6 +520,7 @@ void DeviceAccess::acceptAccess(const QJsonObject &result, const QString &expect
         applyAssets(); m_device->connectDevice();
         m_status = QStringLiteral("授权已就绪，等待设备作业与位置快照");
     } else m_status = QStringLiteral("认领成功，请在账户列表选择连接");
+    if (connect) m_selecting = false;
     emit changed();
 }
 

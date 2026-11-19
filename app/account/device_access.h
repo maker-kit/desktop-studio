@@ -21,6 +21,11 @@ class DeviceAccess final : public QObject {
     Q_PROPERTY(bool authenticated READ authenticated NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool canChange READ canChange NOTIFY changed)
+    Q_PROPERTY(bool jobChangeBlocked READ jobChangeBlocked NOTIFY changed)
+    Q_PROPERTY(QString connectionDeviceId READ connectionDeviceId NOTIFY changed)
+    Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY changed)
+    Q_PROPERTY(bool connectionBusy READ connectionBusy NOTIFY changed)
+    Q_PROPERTY(bool connectionFailed READ connectionFailed NOTIFY changed)
     Q_PROPERTY(QString userName READ userName NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString errorCode READ errorCode NOTIFY changed)
@@ -43,6 +48,11 @@ public:
     bool authenticated() const { return !m_token.isEmpty() && QDateTime::currentDateTimeUtc() < m_expiry; }
     bool busy() const { return m_busy; }
     bool canChange() const;
+    bool jobChangeBlocked() const;
+    QString connectionDeviceId() const { return m_connectionDevice; }
+    QString connectionStatus() const;
+    bool connectionBusy() const;
+    bool connectionFailed() const;
     QString userName() const { return m_userName; }
     QString status() const { return m_status; }
     QString errorCode() const { return m_error; }
@@ -67,6 +77,7 @@ public:
 
 signals:
     void changed();
+    void claimSucceeded(const QString &deviceId);
 
 private:
     using Reply = std::function<void(const QJsonObject &)>;
@@ -80,6 +91,7 @@ private:
     bool ensureIdentity();
     bool saveIdentity();
     bool checkSession();
+    void refreshDevices(bool afterClaim);
     void acceptAccess(const QJsonObject &result, const QString &expectedDevice, bool connect);
     void applyAssets();
     void releaseExpiredConnection();
@@ -97,6 +109,8 @@ private:
     QString m_token, m_userId, m_userName, m_selected;
     QString m_assetUrl, m_demoOwner;
     QString m_status, m_error, m_listState = "idle", m_source;
+    QString m_connectionDevice, m_connectionFailure;
+    bool m_selecting = false;
     QString m_claimDeviceId, m_claimToken;
     QDateTime m_claimExpiry, m_expiry;
     QJsonObject m_identity;

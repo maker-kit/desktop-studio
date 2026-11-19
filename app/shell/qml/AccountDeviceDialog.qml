@@ -37,6 +37,13 @@ Dialog {
             if (dialog.access.authenticated) { password.text = ""; dialog.registering = false }
             if (dialog.access.hasClaimToken) deviceId.text = dialog.access.claimDeviceId
         }
+        function onClaimSucceeded(claimedId) {
+            if (deviceId.text.trim() === claimedId) {
+                connectionLink.text = ""
+                deviceId.text = ""
+                pin.text = ""
+            }
+        }
     }
     contentItem: StudioScrollView {
         id: scroll
@@ -92,7 +99,8 @@ Dialog {
                 Accessible.role: Accessible.StaticText
             }
             Text {
-                visible: !dialog.access.canChange && !dialog.access.busy
+                objectName: "deviceJobSwitchGuard"
+                visible: dialog.access.jobChangeBlocked && !dialog.access.busy
                 Layout.fillWidth: true; wrapMode: Text.WordWrap
                 text: "准备、加工或设备终态未知时，完成同步后才能切换设备或账户。"
                 color: Theme.warning; font.family: Theme.fontFamily; font.pixelSize: 11
@@ -109,6 +117,8 @@ Dialog {
                 delegate: Rectangle {
                     id: deviceRow
                     required property var modelData
+                    readonly property bool connectionTarget: dialog.access.connectionDeviceId === modelData.device_id
+                    readonly property bool connected: dialog.access.source === "cloud" && dialog.controller.device.deviceId === modelData.device_id && dialog.controller.device.connectionState === "connected"
                     Layout.fillWidth: true
                     implicitHeight: deviceContent.implicitHeight + 20
                     radius: 9; color: Theme.surfaceRaised
@@ -122,16 +132,18 @@ Dialog {
                             Text { Layout.fillWidth: true; text: deviceRow.modelData.device_id; elide: Text.ElideMiddle; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             Text { text: "Cloud · " + (deviceRow.modelData.presence === "online" ? "在线" : "离线") + "  /  " + (deviceRow.modelData.claim_state === "ready" ? "已绑定" : "绑定处理中"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10 }
                             Text {
-                                visible: dialog.access.source === "cloud" && dialog.controller.device.deviceId === deviceRow.modelData.device_id
-                                text: "本机 · " + dialog.controller.device.statusLabel
+                                objectName: "deviceConnectionStatus-" + deviceRow.modelData.device_id
+                                visible: deviceRow.connectionTarget
+                                text: dialog.access.connectionStatus
                                 Layout.fillWidth: true; wrapMode: Text.WordWrap
-                                color: dialog.controller.device.connectionState === "connected" ? Theme.success : Theme.textMuted
+                                color: dialog.access.connectionFailed ? Theme.danger : deviceRow.connected ? Theme.success : Theme.textMuted
                                 font.family: Theme.fontFamily; font.pixelSize: 10
                             }
                         }
                         ActionButton {
-                            text: "选择连接"; compact: true
-                            enabled: dialog.access.canChange && dialog.access.authenticated && deviceRow.modelData.claim_state === "ready" && deviceRow.modelData.lifecycle === "active" && deviceRow.modelData.provisioning_state === "ready"
+                            objectName: "deviceConnect-" + deviceRow.modelData.device_id
+                            text: deviceRow.connectionTarget && dialog.access.connectionBusy ? "连接中…" : deviceRow.connected ? "已连接" : deviceRow.connectionTarget && dialog.access.connectionFailed ? "重试连接" : "选择连接"; compact: true
+                            enabled: !deviceRow.connected && !dialog.access.connectionBusy && dialog.access.canChange && dialog.access.authenticated && deviceRow.modelData.claim_state === "ready" && deviceRow.modelData.lifecycle === "active" && deviceRow.modelData.provisioning_state === "ready"
                             onClicked: dialog.access.selectDevice(deviceRow.modelData.device_id)
                         }
                     }

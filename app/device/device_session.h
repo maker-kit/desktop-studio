@@ -43,6 +43,7 @@ public:
     [[nodiscard]] bool simulated() const;
     [[nodiscard]] bool configured() const;
     bool switchingBlocked() const;
+    bool jobSwitchingBlocked() const;
     bool configureAccount(const QJsonObject &config, const QString &deviceId);
     bool configureDemo();
     bool clearConfiguration();
