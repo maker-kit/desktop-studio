@@ -95,7 +95,7 @@ bool trustedEndpoint(const QUrl &url)
 DeviceAccess::DeviceAccess(device::DeviceSession *device, community::AssetService *assets,
                            QObject *parent, std::shared_ptr<CredentialStore> store)
     : QObject(parent), m_device(device), m_assets(assets),
-      m_store(store ? std::move(store) : systemCredentialStore()), m_network(this)
+      m_persistentStore(store ? std::move(store) : systemCredentialStore()), m_store(m_persistentStore), m_network(this)
 {
     m_demoAvailable = device->configured();
     m_source = m_demoAvailable ? "demo" : "none";
@@ -397,10 +397,10 @@ void DeviceAccess::loginCall(const QString &name, const QString &password, const
         m_token = token; m_userId = user; m_userName = name; m_expiry = expiresAt;
         m_device->logJobDiagnostic("account_login_accepted");
         m_source = "cloud"; m_expiryTimer.start();
-        if (!persistLogin()) return;
-        if (!ensureIdentity()) return;
-        m_selected = m_identity.value("selectedDevice").toString();
-        applyAssets(); m_status = QStringLiteral("已登录，正在读取账户设备"); refresh();
+        const bool saved = persistLogin();
+        applyAssets();
+        if (saved) m_status = QStringLiteral("已登录，正在读取账户设备");
+        refresh();
     }, true);
 }
 
@@ -437,7 +437,31 @@ void DeviceAccess::logout()
     m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
     m_restoreState.clear(); m_savedLogin = {}; m_restoring = false;
     m_authorizationKey.clear(); m_authorizedLoginRetry = false;
+    if (m_sessionOnly) { m_store = m_persistentStore; m_sessionOnly = false; }
     m_error.clear(); m_status = QStringLiteral("已退出，设备作业不会因退出登录而自动停止"); emit changed();
+}
+
+void DeviceAccess::continueDemoSession()
+{
+    if (m_sessionOnly) return;
+    if (!canChange() || !m_device->clearConfiguration()) { fail("busy"); return; }
+    cancelRequest();
+    // This explicit choice replaces only this process's store and client identity.
+    // The durable store is never read, written or removed by this session.
+    m_store = sessionCredentialStore(); m_sessionOnly = true;
+    m_identity = {}; m_selected.clear(); m_devices.clear(); m_listState = "idle";
+    m_authorizationKey.clear(); m_authorizedLoginRetry = false;
+    m_restoreState.clear(); m_savedLogin = {}; m_restoring = false;
+    m_connectionDevice.clear(); m_connectionFailure.clear(); m_selecting = false;
+    m_accountUsed = true; m_source = "cloud"; m_error.clear(); clearClaimLink();
+    if (authenticated()) {
+        persistLogin();
+        applyAssets(); refresh();
+    } else {
+        m_token.clear(); m_userId.clear(); m_userName.clear(); m_expiryTimer.stop();
+        applyAssets();
+        m_status = QStringLiteral("本次演示，退出后不保存登录；请登录后选择已绑定设备"); emit changed();
+    }
 }
 
 QString DeviceAccess::credentialKey() const
@@ -457,7 +481,7 @@ bool DeviceAccess::ensureIdentity()
         if (m_authorizationKey == credentialKey()) m_authorizationKey.clear();
         return true;
     }
-    if (m_requiredIdentityKey == credentialKey()) { fail("credential_missing"); return false; }
+    if (!m_sessionOnly && m_requiredIdentityKey == credentialKey()) { fail("credential_missing"); return false; }
     m_identity = {{"app_id", "desktop-" + randomToken(16)}, {"app_secret", randomToken(32)}};
     if (!saveIdentity()) { m_identity = {}; return false; }
     return true;
@@ -526,9 +550,10 @@ void DeviceAccess::refresh()
 void DeviceAccess::refreshDevices(bool afterClaim, const QString &authorizedDevice)
 {
     if (m_busy || !checkSession()) return;
+    const auto credentialFailure = m_error == "secure_store" ? m_status : QString{};
     m_listState = "loading"; m_status = QStringLiteral("正在读取账户设备");
     QUrl url(m_iotOrigin); url.setPath("/v1/device-list");
-    post(url, {{"token", m_token}}, [this, afterClaim, authorizedDevice](const QJsonObject &payload) {
+    post(url, {{"token", m_token}}, [this, afterClaim, authorizedDevice, credentialFailure](const QJsonObject &payload) {
         const auto rows = payload.value("devices");
         if (!rows.isArray()) { m_listState = "error"; fail("invalid_response"); return; }
         QVariantList devices;
@@ -549,6 +574,7 @@ void DeviceAccess::refreshDevices(bool afterClaim, const QString &authorizedDevi
         m_status = afterClaim ? QStringLiteral("认领成功，请在我的设备列表选择连接")
             : devices.isEmpty() ? QStringLiteral("该账户尚无设备") : QStringLiteral("账户设备已更新，请选择设备连接");
         m_error.clear();
+        if (!credentialFailure.isEmpty()) { m_error = "secure_store"; m_status = credentialFailure; }
         if (!authorizedDevice.isEmpty()) selectDevice(authorizedDevice);
     });
 }

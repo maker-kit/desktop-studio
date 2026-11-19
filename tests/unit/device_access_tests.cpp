@@ -20,11 +20,12 @@ public:
     QHash<QString, QByteArray> entries;
     bool writable = true;
     QString deniedKind;
-    int consentReads = 0, consentStatus = 0, writes = 0;
+    int consentReads = 0, consentStatus = 0, writes = 0, reads = 0, removes = 0;
     std::function<void()> onConsentRead;
     QJsonObject lastDiagnostic;
     QJsonObject diagnostic() const override { return lastDiagnostic; }
     Result read(const QString &key, QByteArray &value) override {
+        ++reads;
         const auto kind = key.startsWith("login-v1-") ? "login" : "device_identity";
         if (deniedKind == kind) {
             lastDiagnostic = {{"credential_kind", kind}, {"store_operation", "read"}, {"os_status", -25293}};
@@ -50,6 +51,7 @@ public:
         entries.insert(key, value); return true;
     }
     bool remove(const QString &key) override {
+        ++removes;
         if (!writable) return false;
         entries.remove(key); return true;
     }
@@ -453,7 +455,7 @@ private slots:
         QCOMPARE(server.requests.last().body.value("params").toObject().value("arguments").toObject().value("token").toString().toUtf8(), token);
         server.send(server.delayed.takeFirst(), {{"jsonrpc", "2.0"}, {"id", 4}, {"result", QJsonObject{{"structuredContent", QJsonObject{{"user_id", "fixture-user"}, {"name", "fixture"}}}}}});
         QTRY_COMPARE(restored.listState(), "empty"); QVERIFY(restored.authenticated());
-        QCOMPARE(restored.selectedDeviceId(), "fixture-device");
+        QVERIFY(restored.selectedDeviceId().isEmpty()); // Listing does not require reading the device identity.
         QVERIFY(assets.configured()); QVERIFY(!device.configured()); QCOMPARE(effects.size(), 0); QCOMPARE(connects.size(), 0);
         for (int i = before; i < server.requests.size(); ++i) {
             const auto name = server.requests[i].body.value("params").toObject().value("name").toString();
@@ -469,6 +471,7 @@ private slots:
             DeviceAccess access(&device, &assets, nullptr, store);
             access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
             QTRY_COMPARE(access.listState(), "empty");
+            access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
         }
         const auto saved = store->entries;
         server.profileStatus = 503;
@@ -500,6 +503,7 @@ private slots:
             DeviceAccess access(&device, &assets, nullptr, store);
             access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
             QTRY_COMPARE(access.listState(), "empty");
+            access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
         }
         if (localExpiry) {
             for (auto it = store->entries.begin(); it != store->entries.end(); ++it) if (it.key().startsWith("login-v1-")) {
@@ -549,12 +553,14 @@ private slots:
             DeviceAccess access(&device, &assets, nullptr, store);
             access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
             QTRY_COMPARE(access.listState(), "empty");
+            access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
         }
         const auto saved = store->entries; store->deniedKind = "device_identity";
         cavo::device::DeviceSession device; cavo::community::AssetService assets;
         DeviceAccess restored(&device, &assets, nullptr, store);
         restored.setConfiguration(server.origin(), server.origin());
-        QTRY_COMPARE(restored.errorCode(), "secure_store");
+        QTRY_COMPARE(restored.listState(), "empty"); QVERIFY(restored.errorCode().isEmpty());
+        restored.selectDevice("fixture-device"); QCOMPARE(restored.errorCode(), "secure_store");
         QVERIFY(restored.authenticated()); QVERIFY(!device.configured()); QCOMPARE(store->entries, saved);
         QVERIFY(restored.status().contains(QStringLiteral("未授权")));
         QVERIFY(restored.status().contains(QStringLiteral("无需重新认领")));
@@ -571,6 +577,7 @@ private slots:
             DeviceAccess access(&device, &assets, nullptr, store);
             access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
             QTRY_COMPARE(access.listState(), "ready");
+            access.claim("seed-device", "01234567"); QTRY_VERIFY(!access.busy());
         }
         QJsonObject identity;
         for (auto it = store->entries.cbegin(); it != store->entries.cend(); ++it)
@@ -583,7 +590,8 @@ private slots:
         QSignalSpy connects(&device, &cavo::device::DeviceSession::connectRequested);
         DeviceAccess restored(&device, &assets, nullptr, store);
         restored.setConfiguration(server.origin(), server.origin());
-        QTRY_COMPARE(restored.errorCode(), "secure_store");
+        QTRY_COMPARE(restored.listState(), "ready");
+        restored.selectDevice("fixture-device"); QCOMPARE(restored.errorCode(), "secure_store");
         QVERIFY(restored.credentialAuthorizationNeeded()); QCOMPARE(store->consentReads, 0);
         restored.selectDevice("fixture-device"); QCOMPARE(store->consentReads, 0);
         const auto requests = server.requests.size();
@@ -625,6 +633,7 @@ private slots:
             DeviceAccess access(&device, &assets, nullptr, store);
             access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
             QTRY_COMPARE(access.listState(), "empty");
+            access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
         }
         const auto saved = store->entries; const auto writes = store->writes;
         store->deniedKind = "device_identity"; store->consentStatus = status;
@@ -633,7 +642,8 @@ private slots:
         QSignalSpy connects(&device, &cavo::device::DeviceSession::connectRequested);
         DeviceAccess restored(&device, &assets, nullptr, store);
         restored.setConfiguration(server.origin(), server.origin());
-        QTRY_COMPARE(restored.errorCode(), "secure_store");
+        QTRY_COMPARE(restored.listState(), "empty");
+        restored.selectDevice("fixture-device"); QCOMPARE(restored.errorCode(), "secure_store");
         const auto requests = server.requests.size();
         QCOMPARE(store->consentReads, 0);
         restored.authorizeCredentialsAndRetry();
@@ -674,6 +684,122 @@ private slots:
         QVERIFY(restored.authenticated()); QVERIFY(!restored.credentialAuthorizationNeeded());
         QCOMPARE(store->entries, saved); QCOMPARE(effects.size(), 0);
         for (const auto &request : server.requests) QVERIFY(request.path != "/v1/device-claims");
+    }
+    void ownedDevicesListWithoutIdentityEvenWhenLoginCannotBeSaved_data() {
+        QTest::addColumn<bool>("writable");
+        QTest::newRow("identity-unreadable") << true; QTest::newRow("login-unwritable") << false;
+    }
+    void ownedDevicesListWithoutIdentityEvenWhenLoginCannotBeSaved() {
+        QFETCH(bool, writable);
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        store->writable = writable; store->deniedKind = "device_identity";
+        server.devices.append(QJsonObject{{"device_id", "already-owned"}, {"device_name", "Owned laser"},
+            {"presence", "online"}, {"lifecycle", "active"}, {"claim_state", "ready"}, {"provisioning_state", "ready"}});
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
+        QTRY_COMPARE(access.listState(), "ready"); QVERIFY(access.authenticated());
+        QCOMPARE(access.devices().size(), 1); QVERIFY(assets.configured());
+        QCOMPARE(store->reads, 0); QCOMPARE(store->writes, 1); QCOMPARE(store->consentReads, 0);
+        QCOMPARE(access.errorCode(), writable ? QString{} : QString("secure_store"));
+        QVERIFY(!device.configured());
+        for (const auto &request : server.requests) {
+            QVERIFY(request.path != "/v1/device-claims"); QVERIFY(request.path != "/v1/device-app-enrollments");
+        }
+    }
+    void sessionOnlyReusesLoginAndEnrollsIndependentClientWithoutDurableAccess() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>();
+        server.devices.append(QJsonObject{{"device_id", "fixture-device"}, {"device_name", "Fixture laser"},
+            {"presence", "online"}, {"lifecycle", "active"}, {"claim_state", "ready"}, {"provisioning_state", "ready"}});
+        QString originalId, originalSecret;
+        {
+            cavo::device::DeviceSession device; cavo::community::AssetService assets;
+            DeviceAccess access(&device, &assets, nullptr, store);
+            access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
+            QTRY_COMPARE(access.listState(), "ready");
+            access.claim("fixture-device", "01234567"); QTRY_VERIFY(!access.busy());
+            originalId = server.appId; originalSecret = server.secret;
+        }
+        const auto saved = store->entries; store->deniedKind = "device_identity";
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        QSignalSpy effects(&device, &cavo::device::DeviceSession::mainRequest);
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin());
+        QTRY_COMPARE(access.listState(), "ready"); QVERIFY(access.authenticated());
+        access.selectDevice("fixture-device"); QCOMPARE(access.errorCode(), "secure_store");
+        const auto reads = store->reads, writes = store->writes, removes = store->removes;
+        const auto before = server.requests.size();
+        access.setChangeGuard([] { return false; }); access.continueDemoSession();
+        QVERIFY(!access.sessionOnly()); QCOMPARE(access.errorCode(), "busy");
+        access.setChangeGuard([] { return true; }); access.continueDemoSession();
+        QTRY_COMPARE(access.listState(), "ready"); QVERIFY(access.sessionOnly()); QVERIFY(access.authenticated());
+        QVERIFY(!access.credentialAuthorizationNeeded()); QVERIFY(assets.configured());
+        const auto listed = server.requests.size(); access.continueDemoSession(); QCOMPARE(server.requests.size(), listed);
+        access.selectDevice("fixture-device"); QTRY_VERIFY(!access.busy());
+        QVERIFY(server.appId != originalId); QVERIFY(server.secret != originalSecret);
+        QVERIFY(server.appId.startsWith("desktop-"));
+        QCOMPARE(QByteArray::fromBase64(server.secret.toLatin1(), QByteArray::Base64UrlEncoding).size(), 32);
+        QCOMPARE(access.selectedDeviceId(), "fixture-device");
+        int enrollments = 0;
+        for (int i = before; i < server.requests.size(); ++i) {
+            const auto &request = server.requests[i];
+            QVERIFY(request.path != "/v1/device-claims");
+            QVERIFY(request.body.value("params").toObject().value("name") != "account.login");
+            if (request.path == "/v1/device-app-enrollments") {
+                ++enrollments; QCOMPARE(request.body.value("app_id"), server.appId);
+                QVERIFY(!request.body.contains("pin")); QVERIFY(!request.body.contains("claim_token"));
+            }
+        }
+        QCOMPARE(enrollments, 1); QCOMPARE(effects.size(), 0);
+        QCOMPARE(store->entries, saved); QCOMPARE(store->reads, reads); QCOMPARE(store->writes, writes);
+        QCOMPARE(store->removes, removes); QCOMPARE(store->consentReads, 0);
+        QFile log(m_logs.filePath("iot.jsonl")); QVERIFY(log.open(QIODevice::ReadOnly));
+        const auto logged = log.readAll(); QVERIFY(!logged.contains(server.secret.toUtf8()));
+        QVERIFY(!logged.contains(originalSecret.toUtf8()));
+        access.logout(); QVERIFY(!access.sessionOnly()); QVERIFY(!access.authenticated());
+        QCOMPARE(store->entries, saved); QCOMPARE(store->reads, reads); QCOMPARE(store->writes, writes); QCOMPARE(store->removes, removes);
+    }
+    void sessionOnlyLoginNeverFallsBackToDurableStoreAndRestartDefaultsToNormal() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>(); store->writable = false; store->deniedKind = "login";
+        {
+            cavo::device::DeviceSession device; cavo::community::AssetService assets;
+            DeviceAccess access(&device, &assets, nullptr, store);
+            access.setConfiguration(server.origin(), server.origin());
+            QTRY_COMPARE(access.errorCode(), "secure_store");
+            const auto reads = store->reads;
+            access.continueDemoSession(); QVERIFY(access.sessionOnly()); QVERIFY(!access.authenticated());
+            access.login("fixture", "temporary-password-marker");
+            QTRY_COMPARE(access.listState(), "empty"); QVERIFY(access.authenticated());
+            // Subsequent authentication and configuration changes stay on the session store.
+            access.setConfiguration(server.origin(), server.origin());
+            access.login("fixture", "temporary-password-marker"); QTRY_COMPARE(access.listState(), "empty");
+            QVERIFY(access.sessionOnly()); QCOMPARE(store->reads, reads); QCOMPARE(store->writes, 0); QCOMPARE(store->removes, 0);
+            access.logout(); QVERIFY(!access.sessionOnly()); QCOMPARE(store->removes, 0);
+        }
+        QVERIFY(store->entries.isEmpty());
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess restarted(&device, &assets, nullptr, store);
+        QVERIFY(!restarted.sessionOnly()); QVERIFY(!restarted.authenticated());
+        restarted.setConfiguration(server.origin(), server.origin()); QTRY_COMPARE(restarted.errorCode(), "secure_store");
+        QVERIFY(!restarted.sessionOnly()); QVERIFY(!restarted.authenticated());
+    }
+    void sessionOnlyCannotDiscardActiveOrUnknownJobs_data() {
+        QTest::addColumn<QString>("phase");
+        QTest::newRow("active") << "running"; QTest::newRow("unknown") << "unknown";
+    }
+    void sessionOnlyCannotDiscardActiveOrUnknownJobs() {
+        QFETCH(QString, phase);
+        auto store = std::make_shared<MemoryStore>();
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleConnected", Qt::DirectConnection));
+        QVERIFY(QMetaObject::invokeMethod(&device, "handleMessage", Qt::DirectConnection,
+            Q_ARG(QString, QString("main")), Q_ARG(QJsonObject, (QJsonObject{{"type", "event"}, {"method", "device.job.state"},
+                {"params", QJsonObject{{"runtime_id", "fixture-session-guard"}, {"device_seq", 1}, {"phase", phase}, {"simulated", true}}}}))));
+        QVERIFY(device.jobSwitchingBlocked());
+        access.continueDemoSession();
+        QVERIFY(!access.sessionOnly()); QCOMPARE(access.errorCode(), "busy"); QCOMPARE(device.jobPhase(), phase);
+        QCOMPARE(store->reads, 0); QCOMPARE(store->writes, 0); QCOMPARE(store->removes, 0);
     }
     void jwtExpiryClearsAssetAccessWithoutAutomaticReconnect() {
         FixtureServer server; auto store = std::make_shared<MemoryStore>();

@@ -21,6 +21,7 @@ public:
 };
 
 std::shared_ptr<CredentialStore> systemCredentialStore();
+std::shared_ptr<CredentialStore> sessionCredentialStore();
 QJsonArray systemCredentialStoreDiagnostics();
 
 }

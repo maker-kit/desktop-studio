@@ -5,7 +5,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTimeZone>
-#include <utility>
 
 namespace cavo::account {
 namespace {
@@ -101,10 +100,8 @@ void DeviceAccess::validateSavedLogin()
         m_savedLogin = {}; m_restoring = false; m_restoreState.clear(); m_error.clear(); m_source = "cloud";
         m_expiryTimer.start();
         m_device->logJobDiagnostic("account_session_restored");
-        const bool retryConnection = std::exchange(m_authorizedLoginRetry, false);
-        if (!ensureIdentity()) return;
-        m_selected = m_identity.value("selectedDevice").toString();
-        applyAssets(); refreshDevices(false, retryConnection ? m_selected : QString{});
+        m_authorizedLoginRetry = false;
+        applyAssets(); refresh();
     }, true);
 }
 }

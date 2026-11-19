@@ -28,6 +28,7 @@ class DeviceAccess final : public QObject {
     Q_PROPERTY(bool connectionFailed READ connectionFailed NOTIFY changed)
     Q_PROPERTY(QString sessionRestoreState READ sessionRestoreState NOTIFY changed)
     Q_PROPERTY(bool credentialAuthorizationNeeded READ credentialAuthorizationNeeded NOTIFY changed)
+    Q_PROPERTY(bool sessionOnly READ sessionOnly NOTIFY changed)
     Q_PROPERTY(QString userName READ userName NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString errorCode READ errorCode NOTIFY changed)
@@ -57,6 +58,7 @@ public:
     bool connectionFailed() const;
     QString sessionRestoreState() const { return m_restoreState; }
     bool credentialAuthorizationNeeded() const { return !m_authorizationKey.isEmpty(); }
+    bool sessionOnly() const { return m_sessionOnly; }
     QString userName() const { return m_userName; }
     QString status() const { return m_status; }
     QString errorCode() const { return m_error; }
@@ -73,6 +75,7 @@ public:
     Q_INVOKABLE void logout();
     Q_INVOKABLE void restoreLogin();
     Q_INVOKABLE void authorizeCredentialsAndRetry();
+    Q_INVOKABLE void continueDemoSession();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void claim(const QString &deviceId, const QString &pin);
     Q_INVOKABLE void selectDevice(const QString &deviceId);
@@ -111,7 +114,7 @@ private:
 
     device::DeviceSession *m_device;
     community::AssetService *m_assets;
-    std::shared_ptr<CredentialStore> m_store;
+    std::shared_ptr<CredentialStore> m_persistentStore, m_store;
     QNetworkAccessManager m_network;
     QPointer<QNetworkReply> m_reply;
     std::function<bool()> m_guard;
@@ -128,6 +131,7 @@ private:
     QJsonObject m_savedLogin;
     QString m_authorizationKey, m_requiredIdentityKey;
     bool m_authorizedLoginRetry = false;
+    bool m_sessionOnly = false;
     QString m_claimDeviceId, m_claimToken;
     QDateTime m_claimExpiry, m_expiry;
     QJsonObject m_identity;

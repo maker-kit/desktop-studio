@@ -56,6 +56,13 @@ Dialog {
                 text: dialog.access.authenticated ? "已登录 · " + dialog.access.userName : dialog.registering ? "注册 Cavo 账户" : "登录 Cavo 账户"
                 color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.DemiBold
             }
+            Text {
+                objectName: "deviceSessionOnlyNotice"
+                visible: dialog.access.sessionOnly
+                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                text: "本次演示，退出后不保存登录"
+                color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11
+            }
             ColumnLayout {
                 visible: !dialog.access.authenticated && dialog.access.sessionRestoreState !== "checking"
                 Layout.fillWidth: true
@@ -91,11 +98,11 @@ Dialog {
                 onClicked: dialog.access.restoreLogin()
             }
             RowLayout {
-                visible: dialog.access.authenticated
+                visible: dialog.access.authenticated || dialog.access.sessionOnly
                 Layout.fillWidth: true
-                ActionButton { text: "刷新设备"; iconName: "refresh-cw"; compact: true; enabled: !dialog.access.busy; onClicked: dialog.access.refresh() }
+                ActionButton { text: "刷新设备"; iconName: "refresh-cw"; compact: true; enabled: dialog.access.authenticated && !dialog.access.busy; onClicked: dialog.access.refresh() }
                 Item { Layout.fillWidth: true }
-                ActionButton { objectName: "deviceAccountLogout"; text: "退出登录"; compact: true; enabled: dialog.access.canChange; onClicked: dialog.access.logout() }
+                ActionButton { objectName: "deviceAccountLogout"; text: dialog.access.sessionOnly ? "退出本次演示" : "退出登录"; compact: true; enabled: dialog.access.canChange; onClicked: dialog.access.logout() }
             }
             Text {
                 objectName: "deviceAccessStatus"
@@ -105,6 +112,15 @@ Dialog {
                 color: dialog.access.errorCode ? Theme.danger : Theme.textMuted
                 font.family: Theme.fontFamily; font.pixelSize: 11
                 Accessible.role: Accessible.StaticText
+            }
+            ActionButton {
+                objectName: "deviceContinueDemo"
+                visible: !dialog.access.sessionOnly && (dialog.access.credentialAuthorizationNeeded
+                    || ["secure_store", "credential_missing", "credential_authorization_cancelled"].indexOf(dialog.access.errorCode) >= 0)
+                text: "继续本次演示（不保存）"
+                accent: true; Layout.fillWidth: true
+                enabled: dialog.access.canChange
+                onClicked: dialog.access.continueDemoSession()
             }
             ActionButton {
                 objectName: "deviceCredentialAuthorize"

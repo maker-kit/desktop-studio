@@ -1,4 +1,5 @@
 #include "credential_store.h"
+#include <QHash>
 
 #ifdef Q_OS_MACOS
 #include <Security/Security.h>
@@ -7,6 +8,18 @@
 
 namespace cavo::account {
 namespace {
+class SessionStore final : public CredentialStore {
+public:
+    Result read(const QString &key, QByteArray &value) override {
+        value = m_entries.value(key);
+        return m_entries.contains(key) ? Result::Ready : Result::Missing;
+    }
+    bool write(const QString &key, const QByteArray &value) override { m_entries.insert(key, value); return true; }
+    bool remove(const QString &key) override { m_entries.remove(key); return true; }
+private:
+    QHash<QString, QByteArray> m_entries;
+};
+
 #ifdef Q_OS_MACOS
 // The legacy login keychain ignores SecItem's Data Protection UI flags.
 // Scope its interaction policy to this serialized call and restore it immediately.
@@ -136,6 +149,11 @@ private:
 }
 
 std::shared_ptr<CredentialStore> systemCredentialStore() { return std::make_shared<SystemStore>(); }
+
+std::shared_ptr<CredentialStore> sessionCredentialStore()
+{
+    return std::make_shared<SessionStore>();
+}
 
 QJsonArray systemCredentialStoreDiagnostics()
 {

@@ -723,6 +723,13 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             StatusPill {
+                objectName: "sessionOnlyIndicator"
+                visible: app.deviceAccess.sessionOnly
+                text: "本次演示，退出后不保存登录"
+                tone: Theme.textMuted
+            }
+
+            StatusPill {
                 visible: window.page === "workspace"
                 text: app.device.connectionState === "connected" ? "设备已连接" : "设备未连接"
                 tone: app.device.connectionState === "connected" ? Theme.success : Theme.textMuted
