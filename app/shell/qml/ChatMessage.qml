@@ -10,6 +10,7 @@ Item {
     property var toolSteps: []
     property bool retryVisible: false
     property bool retryEnabled: true
+    property bool newConversationVisible: false
     property bool turnRunning: false
     property string terminalLabel: ""
     readonly property bool isUser: message.role === "user"
@@ -23,6 +24,7 @@ Item {
         return parts.join("\n")
     }
     signal retryRequested()
+    signal newConversationRequested()
     signal replyRequested(string id, string text)
     implicitHeight: terminal.visible ? terminal.y + terminal.height : actionRow.y + actionRow.height
     objectName: isUser ? "agentUserMessage" : "agentAssistantMessage"
@@ -186,8 +188,15 @@ Item {
                 }
             }
             ActionButton {
+                objectName: "agentNewConversation"
+                visible: root.newConversationVisible
+                text: "开启新对话"; compact: true
+                enabled: !root.turnRunning
+                onClicked: root.newConversationRequested()
+            }
+            ActionButton {
                 objectName: "agentRetry"
-                visible: root.retryVisible
+                visible: root.retryVisible && !root.newConversationVisible
                 text: "按当前版本重试"; compact: true
                 enabled: root.retryEnabled
                 onClicked: root.retryRequested()

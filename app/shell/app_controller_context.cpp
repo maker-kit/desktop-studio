@@ -86,10 +86,11 @@ void AppController::bindContext(ProjectContext *ctx)
     connect(&ctx->project, &project::ProjectSession::hostOperationFinished, this,
             [this, ctx](const QString &requestId, bool ok, const QString &code,
                    const QString &message, const QJsonObject &payload) {
+        const bool overview = m_agentSceneOverviews.remove(ctx->id + "/" + requestId);
         if (ok) {
             ctx->agent.completeHostTool(requestId,
                 {{QStringLiteral("ok"), true},
-                 {QStringLiteral("content"), payload},
+                 {QStringLiteral("content"), overview ? agentSceneOverview(payload) : payload},
                  {QStringLiteral("summary"), QStringLiteral("maker-sdk project operation completed")},
                  {QStringLiteral("metadata"), QJsonObject{{QStringLiteral("source"), QStringLiteral("maker-sdk")}}}});
         } else {

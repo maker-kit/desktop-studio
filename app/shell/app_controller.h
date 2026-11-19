@@ -2,6 +2,7 @@
 
 #include "app/shell/project_context.h"
 #include <QPointer>
+#include <QSet>
 #include "app/community/asset_service.h"
 #include "app/community/community_service.h"
 #include "app/device/device_session.h"
@@ -224,6 +225,7 @@ private:
     void clearWorkflowFiles();
     void executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     QJsonObject agentContext(ProjectContext *source) const;
+    static QJsonObject agentSceneOverview(QJsonObject snapshot);
     bool executeDomainTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
     void generateAgentPointPreview(ProjectContext *source, const QString &requestId, const QJsonObject &arguments);
     bool executeAgentInkTool(ProjectContext *source, const QString &requestId, const QString &tool, const QJsonObject &arguments);
@@ -261,6 +263,7 @@ private:
     QPointer<ProjectContext> m_opening;
     QPointer<ProjectContext> m_workflowOwner;
     QList<ProjectContext *> m_contexts;
+    QSet<QString> m_agentSceneOverviews;
     QList<FurnitureProposal *> m_furnitureProposals;
     QString m_openingProposalId;
     QString m_sdkLibraryPath;

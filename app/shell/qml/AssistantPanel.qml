@@ -94,6 +94,8 @@ Rectangle {
                         terminalLabel: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
                         retryVisible: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
                         retryEnabled: root.editable
+                        newConversationVisible: retryVisible && ["context_budget_exceeded", "context_length_exceeded"].includes(root.controller.agent.outcome.code)
+                        onNewConversationRequested: root.controller.agent.startNewConversation()
                         onRetryRequested: { root.controller.agent.draft = root.controller.agent.lastPrompt; root.submitRequested(agentPrompt) }
                         onReplyRequested: function(id, text) { root.controller.agent.quoteMessage(id, text) }
                     }
@@ -115,6 +117,8 @@ Rectangle {
                     terminalLabel: root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
                     retryVisible: root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
                     retryEnabled: root.editable
+                    newConversationVisible: retryVisible && ["context_budget_exceeded", "context_length_exceeded"].includes(root.controller.agent.outcome.code)
+                    onNewConversationRequested: root.controller.agent.startNewConversation()
                     onRetryRequested: { root.controller.agent.draft = root.controller.agent.lastPrompt; root.submitRequested(agentPrompt) }
                     onReplyRequested: function(id, text) { root.controller.agent.quoteMessage(id, text) }
                 }

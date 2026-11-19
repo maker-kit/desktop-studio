@@ -62,6 +62,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     connect(this, &AgentSession::submitRequested, m_worker, &MakoWorker::submit);
     connect(this, &AgentSession::cancelRequested, m_worker, &MakoWorker::cancel);
     connect(this, &AgentSession::closeRequested, m_worker, &MakoWorker::close);
+    connect(this, &AgentSession::newConversationRequested, m_worker, &MakoWorker::startNewConversation);
     connect(this, &AgentSession::toolCompletionRequested, m_worker, &MakoWorker::completeTool);
     connect(m_worker, &MakoWorker::ready, this, [this] {
         if (m_inFlight)
@@ -69,6 +70,16 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         m_state = QStringLiteral("ready");
         m_statusLabel = QStringLiteral("mako-core 已连接");
         emit stateChanged();
+    });
+    connect(m_worker, &MakoWorker::conversationStarted, this, [this] {
+        m_inFlight = false;
+        m_messages.clear(); m_toolSteps.clear(); m_toolTimers.clear();
+        m_outcome = {}; m_turnContext = {}; m_turnId.clear(); m_lastPrompt.clear();
+        clearReference();
+        m_state = QStringLiteral("ready");
+        m_statusLabel = QStringLiteral("已开启新对话，旧会话记录保留在本地");
+        setActivity({});
+        emit messagesChanged(); emit toolStepsChanged(); emit stateChanged();
     });
     connect(m_worker, &MakoWorker::runStarted, this, [this] {
         m_diagnostics.record("accepted");
@@ -348,6 +359,19 @@ void AgentSession::cancel()
     emit attachmentChanged();
     if (m_worker)
         emit cancelRequested();
+}
+
+bool AgentSession::startNewConversation()
+{
+    const auto code = m_outcome.value("code").toString();
+    if (m_inFlight || !m_worker || m_state != "error"
+        || (code != "context_budget_exceeded" && code != "context_length_exceeded")) return false;
+    m_inFlight = true;
+    m_state = QStringLiteral("running");
+    setActivity(QStringLiteral("正在开启新对话…"));
+    emit stateChanged();
+    emit newConversationRequested();
+    return true;
 }
 
 void AgentSession::finishToolSteps(const QString &state, const QString &message, const QString &requestId)

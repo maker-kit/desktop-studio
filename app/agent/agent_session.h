@@ -62,6 +62,7 @@ public:
     void setDraft(const QString &text);
     Q_INVOKABLE bool submit(const QString &text);
     Q_INVOKABLE void cancel();
+    Q_INVOKABLE bool startNewConversation();
     void completeHostTool(const QString &requestId, const QJsonObject &result);
     void setUnavailable(QString reason);
     void setContextProvider(std::function<QJsonObject()> provider) { m_contextProvider = std::move(provider); }
@@ -84,6 +85,7 @@ signals:
                           const cavo::agent::AgentConfiguration &configuration, const QJsonObject &context);
     void cancelRequested();
     void closeRequested();
+    void newConversationRequested();
     void toolCompletionRequested(const QString &requestId, const QJsonObject &result);
 
 private:

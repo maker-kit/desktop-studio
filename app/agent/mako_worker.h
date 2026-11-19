@@ -31,6 +31,7 @@ public slots:
     void completeTool(const QString &requestId, const QJsonObject &result);
     void cancel();
     void close();
+    void startNewConversation();
 
 signals:
     void ready();
@@ -40,6 +41,7 @@ signals:
     void hostToolRequested(const QString &requestId, const QString &tool, const QJsonObject &arguments);
     void hostToolCancelled(const QString &requestId);
     void failed(const QString &code, const QString &message);
+    void conversationStarted();
 
 private slots:
     void poll();

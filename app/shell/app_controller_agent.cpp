@@ -1,5 +1,8 @@
 #include "app/shell/app_controller.h"
+#include "app/canvas/artwork_render.h"
+#include <QCryptographicHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QStringList>
 #include <QTimer>
 #include <QtMath>
@@ -28,6 +31,67 @@ bool editsStayInSelection(const QJsonArray &edits, const QString &object, const 
     }
     return true;
 }
+}
+
+QJsonObject AppController::agentSceneOverview(QJsonObject snapshot)
+{
+    auto scene = snapshot.value("scene").toObject();
+    QJsonArray layers;
+    for (const auto &value : scene.value("layers").toArray()) {
+        const auto source = value.toObject();
+        // Generator/CAM setup payloads are available in the explicit full snapshot.
+        QJsonObject layer;
+        for (const auto &key : {"id", "name", "locked", "visible"})
+            if (source.contains(key)) layer.insert(key, source.value(key));
+        layers.append(layer);
+    }
+    scene.insert("layers", layers);
+    QJsonArray objects;
+    for (const auto &value : scene.value("objects").toArray()) {
+        auto object = value.toObject();
+        const auto path = object.value(object.value("kind") == "text" ? "outlineD" : "d").toString();
+        QJsonObject geometry;
+        for (const auto &key : {"d", "outlineD", "glyphs"}) {
+            // Keep short editable paths; their source is smaller and more useful than a hash.
+            if (QLatin1String(key) == "d" && object.value(key).toString().toUtf8().size() <= 256) continue;
+            if (object.contains(key)) geometry.insert(key, object.take(key));
+        }
+        if (!geometry.isEmpty()) {
+            const auto bytes = QJsonDocument(geometry).toJson(QJsonDocument::Compact);
+            object.insert("geometry_summary", QJsonObject{{"bytes", bytes.size()},
+                {"sha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())}});
+            const auto bounds = canvas::parseCanonicalPath(path).boundingRect();
+            if (!bounds.isEmpty()) object.insert("localBoundsMm", QJsonArray{bounds.x(), bounds.y(), bounds.width(), bounds.height()});
+        }
+        objects.append(object);
+    }
+    scene.insert("objects", objects);
+    auto space = scene.value("space3d").toObject();
+    if (!space.isEmpty()) {
+        QJsonArray definitions;
+        QJsonObject generators;
+        for (const auto &value : space.value("definitions").toArray()) {
+            auto definition = value.toObject();
+            auto extensions = definition.value("extensions").toObject();
+            auto generator = extensions.value("generator").toObject();
+            if (generator.contains("params")) {
+                const auto id = generator.value("id").toString();
+                const auto params = generator.take("params");
+                // Share identical generator parameters, keeping per-part differences explicit.
+                if (!generators.contains(id)) generators.insert(id, params);
+                else if (generators.value(id) != params) generator.insert("params", params);
+                extensions.insert("generator", generator);
+                definition.insert("extensions", extensions);
+            }
+            definitions.append(definition);
+        }
+        space.insert("definitions", definitions);
+        if (!generators.isEmpty()) space.insert("generator_params", generators);
+        scene.insert("space3d", space);
+    }
+    snapshot.insert("scene", scene);
+    snapshot.insert("geometry_details", "Call project.scene with detail:true; read large results with detail_get.");
+    return snapshot;
 }
 
 void AppController::executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool,
@@ -65,6 +129,11 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
     QJsonObject content;
     if (tool == QStringLiteral("mako__studio__status")) {
         content = agentContext(source);
+        // CAM has its own status tool; avoid repeating it in a parallel status batch.
+        content.remove("cam");
+        content.remove("device");
+        content.remove("furniture_params");
+        content.remove("panel_design");
     } else if (tool == QStringLiteral("mako__device__status")) {
         content = {{QStringLiteral("connection_state"), m_device.connectionState()},
                    {QStringLiteral("job_phase"), m_device.jobPhase()},
@@ -83,8 +152,10 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
             return;
         content = {{QStringLiteral("error"), QStringLiteral("project or arguments unavailable")}};
     } else if (tool == QStringLiteral("mako__project__scene")) {
-        if (source->project.snapshotHostProject(requestId))
+        if (source->project.snapshotHostProject(requestId)) {
+            if (!arguments.value("detail").toBool()) m_agentSceneOverviews.insert(source->id + "/" + requestId);
             return;
+        }
         content = {{QStringLiteral("error"), QStringLiteral("project unavailable")}};
     } else if (tool == QStringLiteral("mako__project__check")) {
         if (source->project.checkHostWorkspace(requestId))

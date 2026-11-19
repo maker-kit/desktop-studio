@@ -32,6 +32,7 @@ public:
     QList<QJsonObject> requests;
     QJsonObject arguments;
     bool callTool = true;
+    QString answer = "SDK table completed";
     std::function<void()> beforeToolReply;
     ToolProvider() {
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -55,7 +56,7 @@ public:
                     if (first) delta.insert("tool_calls", QJsonArray{QJsonObject{{"index", 0}, {"id", "call-table"},
                         {"type", "function"}, {"function", QJsonObject{{"name", "mako__furniture__generate"},
                         {"arguments", QString::fromUtf8(QJsonDocument(arguments).toJson(QJsonDocument::Compact))}}}}});
-                    else delta.insert("content", "SDK table completed");
+                    else delta.insert("content", answer);
                     const auto frame = QJsonDocument(QJsonObject{{"choices", QJsonArray{QJsonObject{{"index", 0},
                         {"delta", delta}, {"finish_reason", first ? "tool_calls" : "stop"}}}}}).toJson(QJsonDocument::Compact);
                     const auto body = "data: " + frame + "\n\ndata: [DONE]\n\n";
@@ -75,6 +76,7 @@ class AgentProjectTests : public QObject {
 private slots:
     void greetingWithPopulatedProjectAndFullManifest() {
         ToolProvider provider; provider.callTool = false;
+        provider.answer = QStringLiteral("你好，这是隔离模型服务返回的问候。");
         QVERIFY(provider.listen(QHostAddress::LocalHost));
         QTemporaryDir dir;
         AppController app;
@@ -83,10 +85,13 @@ private slots:
         QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
         QVERIFY(app.project()->generateFurniture(app.project()->revision(), tableParams()));
         QTRY_VERIFY(!app.project()->busy());
+        QSignalSpy dispatched(app.agent(), &cavo::agent::AgentSession::hostToolRequested);
         QVERIFY(app.agent()->submit(QStringLiteral("你好")));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 15000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
         QCOMPARE(provider.requests.size(), 1);
+        QCOMPARE(dispatched.size(), 0);
+        QCOMPARE(app.agent()->messages().last().toMap().value("text").toString(), provider.answer);
         QVERIFY(provider.requests.first().value("tools").toArray().size() >= 14);
     }
     void realCoreToolLoopChangesSavedTable() {

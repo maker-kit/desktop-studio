@@ -155,12 +155,15 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     const bool proposal = generate && args.value("action").toString("proposal") == "proposal";
     if (source->process.state() == "ready" && !proposal && !(history && args.value("action") == "save"))
         return fail("process_read_only", QStringLiteral("请先返回参数编辑态再修改工程"));
-    const auto result = [this, source] {
+    const auto result = [this, source, cam] {
         const auto context = agentContext(source);
         QJsonObject content{{"revision", qint64(source->project.revision())},
             {"scene_revision", qint64(source->project.sceneRevision())},
             {"can_undo", source->project.canUndo()}, {"can_redo", source->project.canRedo()},
-            {"dirty", source->project.dirty()}, {"cam", context.value("cam")}};
+            {"dirty", source->project.dirty()}};
+        // Editing results carry the changed design; full CAM data belongs to CAM operations/status.
+        if (cam) content.insert("cam", context.value("cam"));
+        else content.insert("cam_stale", source->process.stale());
         for (const auto &key : {"furniture_params", "panel_design"})
             if (context.contains(key)) content.insert(key, context.value(key));
         if (source->scene3d.surfaceEditing()) {
