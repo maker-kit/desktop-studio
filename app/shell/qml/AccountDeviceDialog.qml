@@ -106,6 +106,15 @@ Dialog {
                 font.family: Theme.fontFamily; font.pixelSize: 11
                 Accessible.role: Accessible.StaticText
             }
+            ActionButton {
+                objectName: "deviceCredentialAuthorize"
+                visible: dialog.access.credentialAuthorizationNeeded
+                text: dialog.access.busy ? "等待系统授权…" : "授权并重试"
+                Layout.fillWidth: true
+                enabled: dialog.access.canChange
+                hoverTip: "由你确认系统钥匙串授权后，读取原身份并重试连接"
+                onClicked: dialog.access.authorizeCredentialsAndRetry()
+            }
             Text {
                 objectName: "deviceJobSwitchGuard"
                 visible: dialog.access.jobChangeBlocked && !dialog.access.busy

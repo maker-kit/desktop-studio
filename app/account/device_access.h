@@ -27,6 +27,7 @@ class DeviceAccess final : public QObject {
     Q_PROPERTY(bool connectionBusy READ connectionBusy NOTIFY changed)
     Q_PROPERTY(bool connectionFailed READ connectionFailed NOTIFY changed)
     Q_PROPERTY(QString sessionRestoreState READ sessionRestoreState NOTIFY changed)
+    Q_PROPERTY(bool credentialAuthorizationNeeded READ credentialAuthorizationNeeded NOTIFY changed)
     Q_PROPERTY(QString userName READ userName NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString errorCode READ errorCode NOTIFY changed)
@@ -55,6 +56,7 @@ public:
     bool connectionBusy() const;
     bool connectionFailed() const;
     QString sessionRestoreState() const { return m_restoreState; }
+    bool credentialAuthorizationNeeded() const { return !m_authorizationKey.isEmpty(); }
     QString userName() const { return m_userName; }
     QString status() const { return m_status; }
     QString errorCode() const { return m_error; }
@@ -70,6 +72,7 @@ public:
     Q_INVOKABLE void registerAccount(const QString &name, const QString &password);
     Q_INVOKABLE void logout();
     Q_INVOKABLE void restoreLogin();
+    Q_INVOKABLE void authorizeCredentialsAndRetry();
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void claim(const QString &deviceId, const QString &pin);
     Q_INVOKABLE void selectDevice(const QString &deviceId);
@@ -92,12 +95,15 @@ private:
     void expire();
     void cancelRequest();
     bool ensureIdentity();
+    bool acceptStoredIdentity(const QByteArray &bytes);
+    void noteCredentialReadFailure(const QString &key);
     bool saveIdentity();
     bool checkSession();
-    void refreshDevices(bool afterClaim);
+    void refreshDevices(bool afterClaim, const QString &authorizedDevice = {});
     QString loginCredentialKey() const;
     bool persistLogin();
     void validateSavedLogin();
+    void restoreSavedLogin(const QByteArray &bytes);
     void acceptAccess(const QJsonObject &result, const QString &expectedDevice, bool connect);
     void applyAssets();
     void releaseExpiredConnection();
@@ -120,6 +126,8 @@ private:
     bool m_restoring = false;
     QString m_restoreState;
     QJsonObject m_savedLogin;
+    QString m_authorizationKey, m_requiredIdentityKey;
+    bool m_authorizedLoginRetry = false;
     QString m_claimDeviceId, m_claimToken;
     QDateTime m_claimExpiry, m_expiry;
     QJsonObject m_identity;

@@ -10,16 +10,16 @@ namespace {
 #ifdef Q_OS_MACOS
 // The legacy login keychain ignores SecItem's Data Protection UI flags.
 // Scope its interaction policy to this serialized call and restore it immediately.
-class NonInteractiveKeychain final {
+class ScopedKeychainInteraction final {
 public:
-    NonInteractiveKeychain() : m_lock(m_mutex) {
+    explicit ScopedKeychainInteraction(bool allowed = false) : m_lock(m_mutex) {
         m_status = SecKeychainGetUserInteractionAllowed(&m_previous);
         if (m_status == errSecSuccess) {
-            m_status = SecKeychainSetUserInteractionAllowed(false);
+            m_status = SecKeychainSetUserInteractionAllowed(allowed);
             m_restore = m_status == errSecSuccess;
         }
     }
-    ~NonInteractiveKeychain() { if (m_restore) SecKeychainSetUserInteractionAllowed(m_previous); }
+    ~ScopedKeychainInteraction() { if (m_restore) SecKeychainSetUserInteractionAllowed(m_previous); }
     OSStatus status() const { return m_status; }
 private:
     inline static std::recursive_mutex m_mutex;
@@ -40,7 +40,7 @@ public:
     bool remove(const QString &key) override
     {
 #ifdef Q_OS_MACOS
-        NonInteractiveKeychain interaction;
+        ScopedKeychainInteraction interaction;
         if (interaction.status() != errSecSuccess) { record("delete", key, interaction.status()); return false; }
         const auto account = key.toUtf8();
         auto name = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(account.constData()),
@@ -60,16 +60,26 @@ public:
 
     Result read(const QString &key, QByteArray &value) override
     {
+        return readItem(key, value, false);
+    }
+
+    Result readWithUserConsent(const QString &key, QByteArray &value) override
+    {
+        return readItem(key, value, true);
+    }
+
+    Result readItem(const QString &key, QByteArray &value, bool interactive)
+    {
         value.clear();
 #ifdef Q_OS_MACOS
-        NonInteractiveKeychain interaction;
+        ScopedKeychainInteraction interaction(interactive);
         if (interaction.status() != errSecSuccess) { record("read", key, interaction.status()); return Result::Error; }
         const auto account = key.toUtf8();
         auto name = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(account.constData()),
                                              account.size(), kCFStringEncodingUTF8, false);
         const void *keys[]{kSecClass, kSecAttrService, kSecAttrAccount, kSecReturnData, kSecMatchLimit, kSecUseAuthenticationUI};
         const void *values[]{kSecClassGenericPassword, CFSTR("com.cavo.studio.device-app"), name,
-                             kCFBooleanTrue, kSecMatchLimitOne, kSecUseAuthenticationUIFail};
+                             kCFBooleanTrue, kSecMatchLimitOne, interactive ? kSecUseAuthenticationUIAllow : kSecUseAuthenticationUIFail};
         auto query = CFDictionaryCreate(nullptr, keys, values, 6, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
         CFTypeRef result = nullptr;
         const auto status = SecItemCopyMatching(query, &result);
@@ -83,7 +93,7 @@ public:
         CFRelease(result);
         return Result::Ready;
 #else
-        Q_UNUSED(key)
+        Q_UNUSED(key) Q_UNUSED(interactive)
         return Result::Error;
 #endif
     }
@@ -91,7 +101,7 @@ public:
     bool write(const QString &key, const QByteArray &value) override
     {
 #ifdef Q_OS_MACOS
-        NonInteractiveKeychain interaction;
+        ScopedKeychainInteraction interaction;
         if (interaction.status() != errSecSuccess) { record("update", key, interaction.status()); return false; }
         const auto account = key.toUtf8();
         auto name = CFStringCreateWithBytes(nullptr, reinterpret_cast<const UInt8 *>(account.constData()),
@@ -131,7 +141,7 @@ QJsonArray systemCredentialStoreDiagnostics()
 {
     QJsonArray diagnostics;
 #ifdef Q_OS_MACOS
-    NonInteractiveKeychain interaction;
+    ScopedKeychainInteraction interaction;
     if (interaction.status() != errSecSuccess) return {QJsonObject{{"store_operation", "inspect"}, {"os_status", interaction.status()}}};
     const void *keys[]{kSecClass, kSecAttrService, kSecReturnAttributes, kSecMatchLimit, kSecUseAuthenticationUI};
     const void *values[]{kSecClassGenericPassword, CFSTR("com.cavo.studio.device-app"), kCFBooleanTrue, kSecMatchLimitAll, kSecUseAuthenticationUIFail};

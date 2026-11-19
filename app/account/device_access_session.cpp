@@ -5,6 +5,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTimeZone>
+#include <utility>
 
 namespace cavo::account {
 namespace {
@@ -50,11 +51,18 @@ void DeviceAccess::restoreLogin()
     QByteArray bytes;
     const auto result = m_store->read(loginCredentialKey(), bytes);
     if (result == CredentialStore::Result::Missing || (result == CredentialStore::Result::Ready && bytes.isEmpty())) return;
-    if (result == CredentialStore::Result::Error) { m_restoreState = "retry"; fail("secure_store"); return; }
+    if (result == CredentialStore::Result::Error) { m_restoreState = "retry"; noteCredentialReadFailure(loginCredentialKey()); fail("secure_store"); return; }
+    restoreSavedLogin(bytes);
+}
+
+void DeviceAccess::restoreSavedLogin(const QByteArray &bytes)
+{
+    if (m_authorizationKey == loginCredentialKey()) m_authorizationKey.clear();
     m_savedLogin = QJsonDocument::fromJson(bytes).object();
     if (m_savedLogin.value("version") != 1 || m_savedLogin.value("application") != applicationIdentity()
         || m_savedLogin.value("userMcp") != m_userMcp.toString() || m_savedLogin.value("iotOrigin") != m_iotOrigin.toString()
         || !validCandidate(m_savedLogin)) {
+        m_authorizedLoginRetry = false;
         m_savedLogin = {};
         if (!m_store->remove(loginCredentialKey())) { fail("secure_store"); return; }
         fail("login_required"); return;
@@ -93,9 +101,10 @@ void DeviceAccess::validateSavedLogin()
         m_savedLogin = {}; m_restoring = false; m_restoreState.clear(); m_error.clear(); m_source = "cloud";
         m_expiryTimer.start();
         m_device->logJobDiagnostic("account_session_restored");
+        const bool retryConnection = std::exchange(m_authorizedLoginRetry, false);
         if (!ensureIdentity()) return;
         m_selected = m_identity.value("selectedDevice").toString();
-        applyAssets(); refresh();
+        applyAssets(); refreshDevices(false, retryConnection ? m_selected : QString{});
     }, true);
 }
 }
