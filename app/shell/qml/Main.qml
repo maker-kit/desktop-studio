@@ -773,6 +773,46 @@ ApplicationWindow {
                 hoverTip: text + "   " + shortcutLabel("J", false)
                 onClicked: toggleAssistant()
             }
+
+            ActionButton {
+                id: userAccountButton
+                objectName: "userAccountEntry"
+                readonly property bool authenticated: app.deviceAccess.authenticated
+                readonly property string accountName: app.deviceAccess.userName.trim()
+                text: authenticated ? "当前账户 · " + accountName : "登录 / 注册"
+                hoverTip: text
+                iconOnly: true
+                implicitWidth: 34; implicitHeight: 32
+                selected: accountDeviceDialog.visible
+                onClicked: accountDeviceDialog.open()
+                contentItem: Item {
+                    StudioIcon {
+                        objectName: "userAccountIcon"
+                        anchors.centerIn: parent
+                        width: 17; height: 17
+                        visible: !userAccountButton.authenticated
+                        name: "user-round"
+                        color: userAccountButton.selected ? Theme.accent : Theme.text
+                    }
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 22; height: 22; radius: 11
+                        visible: userAccountButton.authenticated
+                        color: Theme.accentSoft
+                        Text {
+                            objectName: "userAccountInitial"
+                            anchors.fill: parent
+                            text: Array.from(userAccountButton.accountName)[0] || "?"
+                            textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12; font.weight: Font.DemiBold
+                            color: Theme.accent
+                        }
+                    }
+                }
+            }
         }
     }
 
