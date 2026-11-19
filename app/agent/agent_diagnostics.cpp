@@ -28,6 +28,7 @@ const QHash<QString, QString> &errors()
     static const QHash<QString, QString> labels{
         {"missing_key", "尚未配置模型凭证"}, {"auth_failed", "模型服务认证失败"},
         {"rate_limited", "模型服务请求受限，请稍后重试"}, {"endpoint_unreachable", "无法连接模型服务"},
+        {"service_unavailable", "模型服务暂时不可用，请稍后按当前版本重试，或切换模型"},
         {"model_not_found", "模型服务未找到所选模型"}, {"unsupported_param", "模型服务不支持当前请求参数"},
         {"context_length_exceeded", "模型上下文长度不足，本轮已中断"},
         {"context_budget_exceeded", "上下文输入超出运行库预算，本轮已中断；可开启新对话，缩小任务后重新发送"},
@@ -75,8 +76,18 @@ void AgentDiagnostics::begin(const QString &turnId)
 
 QJsonObject AgentDiagnostics::failure(const QString &code, const QString &message, int httpStatus, bool retryable)
 {
-    const auto safeCode = errors().contains(code) ? code : QStringLiteral("internal");
-    QJsonObject result{{"code", safeCode}, {"summary", errors().value(safeCode)}, {"retryable", retryable}};
+    auto safeCode = errors().contains(code) ? code : QStringLiteral("internal");
+    const auto runtimeCode = safeCode;
+    // Older Core releases report upstream 5xx as internal/non-retryable.
+    // Classify only structured HTTP status; provider prose is never interpreted.
+    if (httpStatus == 500 || httpStatus == 502 || httpStatus == 503 || httpStatus == 504)
+        safeCode = "service_unavailable";
+    if (httpStatus == 429) safeCode = "rate_limited";
+    if (httpStatus == 408) safeCode = "timeout";
+    const bool transient = safeCode == "service_unavailable" || safeCode == "rate_limited"
+        || safeCode == "endpoint_unreachable" || safeCode == "timeout";
+    QJsonObject result{{"code", safeCode}, {"summary", errors().value(safeCode)}, {"retryable", retryable || transient}};
+    if (runtimeCode != safeCode) result.insert("runtime_code", runtimeCode);
     if (httpStatus >= 100 && httpStatus <= 599) result.insert("http_status", httpStatus);
     // Preserve useful budget facts without copying arbitrary provider/host text.
     if (safeCode == "context_budget_exceeded") {
@@ -115,12 +126,18 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
         if (QStringList{"in_progress", "succeeded", "failed", "cancelled", "timed_out", "completed", "error", "done"}.contains(state))
             entry.insert(key, state);
     }
+    const auto purpose = metadata.value("purpose").toString();
+    if (purpose == "compaction" || purpose == "advance") entry.insert("purpose", purpose);
+    const auto httpStatus = metadata.value("http_status").toInt();
+    if (httpStatus >= 100 && httpStatus <= 599) entry.insert("http_status", httpStatus);
+    const auto runtimeCode = metadata.value("runtime_code").toString();
+    if (errors().contains(runtimeCode)) entry.insert("runtime_code", runtimeCode);
     if (metadata.contains("code")) {
         const auto safe = failure(metadata.value("code").toString(), {}, metadata.value("http_status").toInt(),
                                   metadata.value("retryable").toBool());
         for (auto it = safe.begin(); it != safe.end(); ++it) entry.insert(it.key(), it.value());
     }
-    for (const auto &key : {"request_estimate", "hard_input_budget", "tool_elapsed_ms"})
+    for (const auto &key : {"request_estimate", "hard_input_budget", "tool_elapsed_ms", "request_elapsed_ms"})
         if (metadata.value(key).isDouble() && metadata.value(key).toDouble() >= 0) entry.insert(key, metadata.value(key));
     const auto filePath = path();
     QDir directory(QFileInfo(filePath).absolutePath());

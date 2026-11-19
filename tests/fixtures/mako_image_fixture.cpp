@@ -16,6 +16,7 @@ QJsonObject record;
 bool rejectInput = false;
 bool finishRun = false;
 QJsonObject terminalError;
+QList<QJsonObject> events;
 bool rejectLoad = false;
 QByteArray attemptedKey;
 
@@ -44,6 +45,7 @@ int32_t submit(MakoEngine *engine, const char *entry, const uint8_t *goal, size_
     engine->history.append(record.value("goal"));
     finishRun = false;
     terminalError = {};
+    events.clear();
     rejectLoad = false;
     attemptedKey.clear();
     *out = new MakoRun;
@@ -59,6 +61,12 @@ Q_DECL_EXPORT void cavo_fixture_reset()
     rejectInput = false;
     finishRun = false;
     terminalError = {};
+    events.clear();
+}
+Q_DECL_EXPORT void cavo_fixture_event(const char *json)
+{
+    QMutexLocker lock(&mutex);
+    events.append(QJsonDocument::fromJson(json).object());
 }
 Q_DECL_EXPORT void cavo_fixture_reject(bool reject)
 {
@@ -170,6 +178,13 @@ Q_DECL_EXPORT int32_t mako_cancel(MakoRun *run)
 Q_DECL_EXPORT int32_t mako_poll_event(MakoRun *run, uint8_t *out, size_t capacity, size_t *length)
 {
     QMutexLocker lock(&mutex);
+    if (!events.isEmpty()) {
+        const auto code = copyBytes(QJsonDocument(QJsonObject{{"run_id", "a1111111-1111-4111-8111-111111111111"},
+            {"event", events.first()}}).toJson(QJsonDocument::Compact),
+            out, capacity, length, MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);
+        if (code == MAKO_POLL_OK) events.removeFirst();
+        return code;
+    }
     if (!terminalError.isEmpty())
         return copyBytes(QJsonDocument(QJsonObject{{"event", terminalError}}).toJson(QJsonDocument::Compact),
                          out, capacity, length, MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);

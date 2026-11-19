@@ -91,9 +91,10 @@ Rectangle {
                         message: modelData
                         toolSteps: currentTurn && index === root.controller.agent.messages.length - 1 ? root.controller.agent.toolSteps : []
                         turnRunning: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "running"
+                        activityLabel: root.controller.agent.activityLabel
                         terminalLabel: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
                         retryVisible: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
-                        retryEnabled: root.editable
+                        retryEnabled: !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening
                         newConversationVisible: retryVisible && ["context_budget_exceeded", "context_length_exceeded"].includes(root.controller.agent.outcome.code)
                         onNewConversationRequested: root.controller.agent.startNewConversation()
                         onRetryRequested: { root.controller.agent.draft = root.controller.agent.lastPrompt; root.submitRequested(agentPrompt) }
@@ -114,9 +115,10 @@ Rectangle {
                     message: ({id: "task-" + root.controller.agent.turnId, role: "assistant", text: ""})
                     toolSteps: root.controller.agent.toolSteps
                     turnRunning: root.controller.agent.state === "running"
+                    activityLabel: root.controller.agent.activityLabel
                     terminalLabel: root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
                     retryVisible: root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
-                    retryEnabled: root.editable
+                    retryEnabled: !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening
                     newConversationVisible: retryVisible && ["context_budget_exceeded", "context_length_exceeded"].includes(root.controller.agent.outcome.code)
                     onNewConversationRequested: root.controller.agent.startNewConversation()
                     onRetryRequested: { root.controller.agent.draft = root.controller.agent.lastPrompt; root.submitRequested(agentPrompt) }

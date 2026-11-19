@@ -40,6 +40,8 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     connect(m_settings, &AgentSettings::changed, this, [this] {
         emit configurationChanged();
         if (!m_inFlight && m_configured) {
+            // Switching models keeps the failed turn and its explicit retry action.
+            if (m_state == "error" && configured()) return;
             m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
             m_statusLabel = configured() ? QStringLiteral("新配置将在下次发送时生效，会话历史保留")
                                          : m_settings->connectionConfigured() ? QStringLiteral("连接已保存，请在设置 → AI 模型中选择模型")
@@ -121,8 +123,26 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     });
     connect(m_worker, &MakoWorker::hostToolCancelled, this, &AgentSession::hostToolCancelled);
     connect(m_worker, &MakoWorker::diagnosticEvent, this, [this](const QJsonObject &metadata) {
-        m_diagnostics.record(metadata.value("phase").toString("model"), metadata);
-        if (metadata.value("state") == "in_progress" && m_inFlight) setActivity(QStringLiteral("正在思考…"));
+        auto details = metadata;
+        const auto phase = metadata.value("phase").toString("model");
+        if (phase == "model") {
+            const auto attempt = metadata.value("attempt_id").toString(m_modelDiagnostic.value("attempt_id").toString());
+            if (!attempt.isEmpty()) {
+                if (!m_modelTimers.contains(attempt)) {
+                    m_modelTimers.clear();
+                    m_modelTimers[attempt].start();
+                    m_modelDiagnostic = {};
+                }
+                details.insert("request_elapsed_ms", m_modelTimers.value(attempt).elapsed());
+            }
+            for (const auto &key : {"run_id", "request_id", "attempt_id", "purpose", "request_elapsed_ms"}) {
+                if (details.contains(key)) m_modelDiagnostic.insert(key, details.value(key));
+                else if (m_modelDiagnostic.contains(key)) details.insert(key, m_modelDiagnostic.value(key));
+            }
+            if (metadata.value("state") == "in_progress" && m_inFlight)
+                setActivity(details.value("purpose") == "compaction" ? QStringLiteral("整理上下文…") : QStringLiteral("等待模型回复…"));
+        }
+        m_diagnostics.record(phase, details);
         if (metadata.value("phase") == "tool_requested" && m_inFlight) setActivity(QStringLiteral("正在处理…"));
         if (metadata.value("phase") == "tool_completed" && m_inFlight) setActivity(QStringLiteral("正在思考…"));
     });
@@ -174,7 +194,10 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
             m_state = QStringLiteral("ready");
             m_statusLabel = QStringLiteral("本轮回复已结束");
             m_outcome = {{"terminal", "completed"}, {"summary", m_statusLabel}};
-            m_diagnostics.record("terminal", m_outcome);
+            auto diagnostic = m_outcome;
+            for (auto it = m_modelDiagnostic.begin(); it != m_modelDiagnostic.end(); ++it) diagnostic.insert(it.key(), it.value());
+            m_diagnostics.record("terminal", diagnostic);
+            m_modelTimers.clear();
             setActivity({});
             emit messagesChanged();
             emit stateChanged();
@@ -233,7 +256,10 @@ void AgentSession::failTurn(const QJsonObject &failure)
         m_statusLabel += " [" + failure.value("code").toString() + "]";
         if (failure.contains("http_status")) m_statusLabel += " · HTTP " + QString::number(failure.value("http_status").toInt());
     }
-    m_diagnostics.record("terminal", m_outcome);
+    auto diagnostic = m_outcome;
+    for (auto it = m_modelDiagnostic.begin(); it != m_modelDiagnostic.end(); ++it) diagnostic.insert(it.key(), it.value());
+    m_diagnostics.record("terminal", diagnostic);
+    m_modelTimers.clear();
     finishStreamingMessage();
     finishToolSteps(cancelled ? QStringLiteral("cancelled") : QStringLiteral("error"), m_statusLabel);
     setActivity({});
@@ -334,6 +360,7 @@ bool AgentSession::submit(const QString &text)
     m_lastPrompt = text;
     m_turnId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_outcome = {};
+    m_modelTimers.clear(); m_modelDiagnostic = {};
     m_toolTimers.clear();
     m_diagnostics.begin(m_turnId);
     setActivity(QStringLiteral("正在思考…"));

@@ -134,6 +134,80 @@ private slots:
         QVERIFY(reset && finish && rejectLoad && getRecord);
     }
     void init() { reset(); qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_IMAGE_FIXTURE); }
+    void upstreamFailureClassification() {
+        for (const auto status : {500, 502, 503, 504}) {
+            const auto failure = AgentDiagnostics::failure("internal", "private-fixture-body", status, false);
+            QCOMPARE(failure.value("code"), "service_unavailable");
+            QCOMPARE(failure.value("runtime_code"), "internal");
+            QCOMPARE(failure.value("http_status").toInt(), status);
+            QVERIFY(failure.value("retryable").toBool());
+            QVERIFY(failure.value("summary").toString().contains(QString::fromUtf8("模型服务暂时不可用")));
+        }
+        QCOMPARE(AgentDiagnostics::failure("internal", "HTTP 503 private-fixture-body").value("code"), "internal");
+        QVERIFY(!AgentDiagnostics::failure("internal", {}).value("retryable").toBool());
+        QCOMPARE(AgentDiagnostics::failure("endpoint_unreachable", {}, 503).value("code"), "service_unavailable");
+        QCOMPARE(AgentDiagnostics::failure("internal", {}, 429).value("code"), "rate_limited");
+        QCOMPARE(AgentDiagnostics::failure("internal", {}, 408).value("code"), "timeout");
+    }
+    void modelStagesFailureAndExplicitRetry() {
+        const auto inject = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_event"));
+        QVERIFY(inject);
+        QTemporaryDir dir;
+        AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("http://127.0.0.1:1/v1", "first", "private-fixture-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        int revision = 7;
+        session.setContextProvider([&] { return QJsonObject{{"revision", revision}}; });
+        QSignalSpy tools(&session, &AgentSession::hostToolRequested);
+        QVERIFY(session.submit("private-fixture-prompt"));
+        QTRY_COMPARE(session.messages().size(), 1);
+        const auto usage = [&](const char *purpose, const char *attempt) {
+            inject(QJsonDocument(QJsonObject{{"type", "model_usage"}, {"state", "in_progress"},
+                {"purpose", purpose}, {"request_id", "b1111111-1111-4111-8111-111111111111"},
+                {"attempt_id", attempt}, {"prompt", "private-fixture-prompt"},
+                {"raw_response", QString(20000, 'x') + "private-fixture-body"}}).toJson().constData());
+        };
+        usage("compaction", "c1111111-1111-4111-8111-111111111111");
+        QTRY_COMPARE(session.activityLabel(), QString::fromUtf8("整理上下文…"));
+        usage("advance", "d1111111-1111-4111-8111-111111111111");
+        QTRY_COMPARE(session.activityLabel(), QString::fromUtf8("等待模型回复…"));
+        QTest::qWait(30);
+        inject(R"({"type":"error","reason":"internal","http_status":503,"retryable":false,"message":"private-fixture-body"})");
+        QTRY_COMPARE(session.state(), "error");
+        QCOMPARE(session.outcome().value("code"), "service_unavailable");
+        QVERIFY(session.outcome().value("retryable").toBool());
+        QVERIFY(session.statusLabel().contains("HTTP 503"));
+        QVERIFY(session.activityLabel().isEmpty());
+        const auto failedTurn = session.turnId();
+        QVERIFY(settings.save("http://127.0.0.1:1/v1", "second", "private-fixture-key", false));
+        QCOMPARE(session.state(), "error");
+        QCOMPARE(session.turnId(), failedTurn);
+        QCOMPARE(session.messages().size(), 1);
+        QTest::qWait(60);
+        QCOMPARE(record().value("requests").toArray().size(), 1);
+        const auto bytes = readFile(AgentDiagnostics::path());
+        QVERIFY(!bytes.contains("private-fixture"));
+        QJsonObject terminal;
+        for (const auto &line : bytes.split('\n')) {
+            const auto entry = QJsonDocument::fromJson(line).object();
+            if (entry.value("turn_id").toString() == failedTurn && entry.value("phase") == "terminal") terminal = entry;
+        }
+        QCOMPARE(terminal.value("http_status").toInt(), 503);
+        QCOMPARE(terminal.value("runtime_code"), "internal");
+        QCOMPARE(terminal.value("purpose"), "advance");
+        QVERIFY(terminal.value("request_elapsed_ms").toInt() >= 30);
+        QCOMPARE(terminal.value("attempt_id"), "d1111111-1111-4111-8111-111111111111");
+        revision = 8;
+        QVERIFY(session.submit(session.lastPrompt()));
+        QTRY_COMPARE(record().value("requests").toArray().size(), 2);
+        QCOMPARE(session.turnContext().value("revision").toInt(), 8);
+        QCOMPARE(record().value("requests").toArray().last().toObject().value("config").toObject().value("model"), "second");
+        QCOMPARE(record().value("requests").toArray().last().toObject().value("history").toArray().size(), 1);
+        finish(); QTRY_COMPARE(session.state(), "ready");
+        QCOMPARE(tools.size(), 0);
+        QVERIFY(session.activityLabel().isEmpty());
+        QCOMPARE(session.outcome().value("terminal"), "completed");
+    }
     void structuredTerminalAndLocalDiagnostics() {
         const auto fail = reinterpret_cast<void (*)(const char *, const char *, int)>(fixture.resolve("cavo_fixture_error"));
         QVERIFY(fail);

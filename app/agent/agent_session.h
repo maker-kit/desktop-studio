@@ -96,6 +96,8 @@ private:
     AgentDiagnostics m_diagnostics;
     QJsonObject m_outcome;
     QString m_activityLabel;
+    QHash<QString, QElapsedTimer> m_modelTimers;
+    QJsonObject m_modelDiagnostic;
     QHash<QString, QElapsedTimer> m_toolTimers;
     QString m_state = QStringLiteral("unavailable");
     QString m_statusLabel = QStringLiteral("mako-core 运行库尚未连接");

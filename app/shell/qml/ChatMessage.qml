@@ -13,6 +13,7 @@ Item {
     property bool newConversationVisible: false
     property bool turnRunning: false
     property string terminalLabel: ""
+    property string activityLabel: ""
     readonly property bool isUser: message.role === "user"
     readonly property string sourceText: message.text || ""
     readonly property string bodyText: {
@@ -59,7 +60,7 @@ Item {
         id: roleRow
         visible: !root.isUser
         x: bubble.x
-        width: bubble.width
+        width: root.turnRunning ? root.width * 0.94 : bubble.width
         height: visible ? 16 : 0
         spacing: 4
         Text {
@@ -69,6 +70,14 @@ Item {
             font.family: Theme.fontFamily; font.pixelSize: 10
         }
         Item { Layout.fillWidth: true }
+        Text {
+            objectName: "agentActivityLabel"
+            visible: root.turnRunning && root.activityLabel.length > 0
+            text: root.activityLabel
+            textFormat: Text.PlainText
+            color: Theme.textMuted
+            font.family: Theme.fontFamily; font.pixelSize: 10
+        }
     }
     Rectangle {
         id: bubble

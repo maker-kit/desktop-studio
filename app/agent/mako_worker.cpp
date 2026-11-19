@@ -245,8 +245,12 @@ void MakoWorker::poll()
             || type == "action_request" || type == "action_result") {
             QJsonObject metadata{{"run_id", envelope.value("run_id")},
                 {"phase", type == "action_request" ? "tool_requested" : type == "action_result" ? "tool_completed" : "model"}};
-            for (const auto &key : {"request_id", "attempt_id", "call_id", "tool", "state"})
+            for (const auto &key : {"request_id", "attempt_id", "call_id", "tool", "state", "purpose", "http_status", "retryable"})
                 if (event.contains(key)) metadata.insert(key, event.value(key));
+            if (type == "error") {
+                metadata.insert("code", event.value("reason").toString(event.value("code").toString()));
+                metadata.insert("state", "failed");
+            }
             if (type == "action_result") {
                 metadata.insert("state", event.value("is_error").toBool() ? "error" : "done");
                 if (event.value("is_error").toBool()) metadata.insert("code", event.value("error_reason").toString("tool_failed"));
