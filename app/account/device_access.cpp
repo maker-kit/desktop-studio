@@ -178,6 +178,14 @@ QString DeviceAccess::connectionStatus() const
     return m_device->statusLabel();
 }
 
+bool DeviceAccess::showAccountStatus() const
+{
+    if (!connectionFailed() || m_status != connectionStatus()) return true;
+    for (const auto &row : m_devices)
+        if (row.toMap().value("device_id").toString() == m_connectionDevice) return false;
+    return true;
+}
+
 QString DeviceAccess::lanStatus() const
 {
     return QStringLiteral("附近设备与账户设备独立；此版本尚未开放局域网发现与直连，无需为局域网设备登录云账户");

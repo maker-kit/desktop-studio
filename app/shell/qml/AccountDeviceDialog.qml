@@ -106,6 +106,7 @@ Dialog {
             }
             Text {
                 objectName: "deviceAccessStatus"
+                visible: dialog.access.showAccountStatus
                 Layout.fillWidth: true
                 text: dialog.access.status
                 wrapMode: Text.WordWrap

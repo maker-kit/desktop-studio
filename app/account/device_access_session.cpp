@@ -39,7 +39,12 @@ bool DeviceAccess::persistLogin()
 {
     const QJsonObject saved{{"version", 1}, {"application", applicationIdentity()}, {"userMcp", m_userMcp.toString()},
         {"iotOrigin", m_iotOrigin.toString()}, {"userId", m_userId}, {"name", m_userName}, {"token", m_token}};
-    if (m_store->write(loginCredentialKey(), QJsonDocument(saved).toJson(QJsonDocument::Compact))) return true;
+    const auto bytes = QJsonDocument(saved).toJson(QJsonDocument::Compact);
+    if (m_store->write(loginCredentialKey(), bytes)) {
+        QByteArray stored;
+        if (m_store->read(loginCredentialKey(), stored) == CredentialStore::Result::Ready && stored == bytes) return true;
+        noteCredentialReadFailure(loginCredentialKey());
+    }
     fail("secure_store"); return false;
 }
 

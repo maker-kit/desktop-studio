@@ -380,8 +380,10 @@ private slots:
         QCOMPARE(access.errorCode(), "secure_store"); QVERIFY(access.connectionFailed());
         QCOMPARE(access.connectionDeviceId(), "fixture-device");
         const auto failure = access.connectionStatus();
+        QVERIFY(!access.showAccountStatus()); // The same failure is already shown in its device row.
         access.refresh(); QVERIFY(access.busy()); QCOMPARE(access.connectionStatus(), failure);
         QTRY_VERIFY(!access.busy()); QCOMPARE(access.connectionStatus(), failure);
+        QVERIFY(!access.showAccountStatus());
         store->writable = true;
         access.selectDevice("fixture-device"); QTRY_VERIFY(!access.busy());
         // No SDK transport is loaded in this fixture; drive only authoritative session events.
@@ -399,6 +401,7 @@ private slots:
                 {"params", QJsonObject{{"runtime_id", "fixture-boot"}, {"device_seq", 1}, {"homing", "unknown"}}}}))));
         QCOMPARE(device.connectionState(), "connected");
         QVERIFY(!access.connectionFailed()); QVERIFY(access.connectionStatus().contains(QStringLiteral("已连接")));
+        QVERIFY(access.showAccountStatus());
         QSignalSpy connects(&device, &cavo::device::DeviceSession::connectRequested);
         QSignalSpy closes(&device, &cavo::device::DeviceSession::closeRequested);
         access.selectDevice("fixture-device"); access.selectDevice("fixture-device");
@@ -700,12 +703,25 @@ private slots:
         access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
         QTRY_COMPARE(access.listState(), "ready"); QVERIFY(access.authenticated());
         QCOMPARE(access.devices().size(), 1); QVERIFY(assets.configured());
-        QCOMPARE(store->reads, 0); QCOMPARE(store->writes, 1); QCOMPARE(store->consentReads, 0);
+        QCOMPARE(store->reads, writable ? 1 : 0); QCOMPARE(store->writes, 1); QCOMPARE(store->consentReads, 0);
         QCOMPARE(access.errorCode(), writable ? QString{} : QString("secure_store"));
         QVERIFY(!device.configured());
         for (const auto &request : server.requests) {
             QVERIFY(request.path != "/v1/device-claims"); QVERIFY(request.path != "/v1/device-app-enrollments");
         }
+    }
+    void unreadableLoginUpdateIsNotReportedAsPersistedAndDevicesStillList() {
+        FixtureServer server; auto store = std::make_shared<MemoryStore>(); store->deniedKind = "login";
+        server.devices.append(QJsonObject{{"device_id", "already-owned"}, {"device_name", "Owned laser"},
+            {"presence", "online"}, {"lifecycle", "active"}, {"claim_state", "ready"}, {"provisioning_state", "ready"}});
+        cavo::device::DeviceSession device; cavo::community::AssetService assets;
+        DeviceAccess access(&device, &assets, nullptr, store);
+        access.setConfiguration(server.origin(), server.origin()); access.login("fixture", "private-password");
+        QTRY_COMPARE(access.listState(), "ready"); QVERIFY(access.authenticated());
+        QCOMPARE(access.errorCode(), "secure_store"); QVERIFY(access.credentialAuthorizationNeeded());
+        QVERIFY(access.showAccountStatus()); QCOMPARE(access.devices().size(), 1);
+        QCOMPARE(store->writes, 1); QCOMPARE(store->reads, 1); QCOMPARE(store->consentReads, 0);
+        QVERIFY(!device.configured());
     }
     void sessionOnlyReusesLoginAndEnrollsIndependentClientWithoutDurableAccess() {
         FixtureServer server; auto store = std::make_shared<MemoryStore>();

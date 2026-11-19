@@ -31,6 +31,7 @@ class DeviceAccess final : public QObject {
     Q_PROPERTY(bool sessionOnly READ sessionOnly NOTIFY changed)
     Q_PROPERTY(QString userName READ userName NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
+    Q_PROPERTY(bool showAccountStatus READ showAccountStatus NOTIFY changed)
     Q_PROPERTY(QString errorCode READ errorCode NOTIFY changed)
     Q_PROPERTY(QString listState READ listState NOTIFY changed)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
@@ -61,6 +62,7 @@ public:
     bool sessionOnly() const { return m_sessionOnly; }
     QString userName() const { return m_userName; }
     QString status() const { return m_status; }
+    bool showAccountStatus() const;
     QString errorCode() const { return m_error; }
     QString listState() const { return m_listState; }
     QVariantList devices() const { return m_devices; }
