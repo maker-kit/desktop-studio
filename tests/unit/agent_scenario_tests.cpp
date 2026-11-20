@@ -168,6 +168,59 @@ private slots:
             << "dispatched" << dispatched.size() << "completed" << completed.size() << "requests" << provider.requests.size();
     }
 
+    void realCoreAutoContinuationRetainsLatestSuccessfulText()
+    {
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->saveSelection(provider.endpoint(), "route-a", "private-fixture-key", false, true));
+        QVERIFY(app.agentSettings()->setModelCandidate("route-b", 90, {"chat", "tools"}));
+        QVERIFY(app.createProject("Auto continuation", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        QString objectId;
+        provider.toolCount = 1;
+        provider.script = [&](int index) {
+            QJsonObject args{{"expected_revision", qint64(app.project()->revision())}, {"text", index == 0 ? "AUTO DEMO" : "MAKER DEMO"}};
+            if (index != 0) args.insert("object_id", objectId);
+            return call("mako__project__apply", args);
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("在当前二维工程添加文字 AUTO DEMO。")));
+        QTRY_COMPARE_WITH_TIMEOUT(app.agent()->state(), "ready", 15000);
+        QCOMPARE(results.size(), 1); QCOMPARE(provider.requests.size(), 2);
+        objectId = app.project()->sceneObjects().first().toMap().value("id").toString();
+        const auto createdRevision = app.project()->revision();
+        provider.toolCount = 3;
+        QVERIFY(app.agent()->submit(QStringLiteral("把同一个文字改成 MAKER DEMO。")));
+        QTRY_COMPARE_WITH_TIMEOUT(app.agent()->state(), "ready", 15000);
+        QCOMPARE(results.size(), 2); QCOMPARE(provider.requests.size(), 4);
+        QCOMPARE(app.project()->revision(), createdRevision + 1); QCOMPARE(app.project()->sceneObjects().size(), 1);
+        const auto updated = results.last()[1].toJsonObject().value("content").toObject();
+        QCOMPARE(updated.value("operation"), "updated"); QCOMPARE(updated.value("object_id"), objectId);
+        QCOMPARE(updated.value("revision").toInteger(), qint64(app.project()->revision()));
+        const auto taskRoot = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/agent-task/" + app.activeContextId();
+        QFile journal(taskRoot + "/taskline.jsonl"); QVERIFY(journal.open(QIODevice::ReadOnly));
+        bool journalHasUpdate = false, summaryFailedAfterUpdate = false;
+        while (!journal.atEnd()) {
+            const auto event = QJsonDocument::fromJson(journal.readLine()).object().value("event").toObject();
+            if (event.value("type") == "tool_resulted" && event.value("call_id") == "scenario-2") {
+                QFile detail(taskRoot + "/details/" + event.value("detail").toObject().value("key").toString());
+                QVERIFY(detail.open(QIODevice::ReadOnly));
+                journalHasUpdate = QJsonDocument::fromJson(detail.readAll()).object() == updated;
+            }
+            if (journalHasUpdate && event.value("type") == "context_compaction_failed") summaryFailedAfterUpdate = true;
+        }
+        bool visible = false;
+        for (const auto &value : provider.requests.last().value("messages").toArray()) {
+            auto content = value.toObject().value("content").toString(); content.replace("\\\"", "\"");
+            visible |= content.contains(objectId) && content.contains("updated")
+                && QRegularExpression("\"revision\"\\s*:\\s*" + QString::number(app.project()->revision()) + "(?![0-9])").match(content).hasMatch();
+        }
+        qInfo() << "AUTO_CONTINUATION_FACTS" << "journal_update" << journalHasUpdate << "summary_failed_after_update" << summaryFailedAfterUpdate
+            << "latest_result_visible" << visible << "next_request_messages" << provider.requests.last().value("messages").toArray().size()
+            << "revision" << app.project()->revision() << "objects" << app.project()->sceneObjects().size();
+        QVERIFY(journalHasUpdate); QVERIFY(summaryFailedAfterUpdate);
+        QVERIFY2(visible, "The next advance lost the already successful update's object ID, operation and revision after failed compaction");
+    }
+
     void realCoreFurnitureEditViewsSurfaceAndCam_data()
     {
         QTest::addColumn<QString>("example");

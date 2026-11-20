@@ -132,11 +132,15 @@ Auto 要求同一个候选满足聊天、工具及本轮图像需求。无合格
 
 设置弹窗在打开时建立草稿，显式“读取可用模型”完成后仅合并该次连接的目录候选，保留本次手动编辑和移除；取消不落盘。改变地址或 Key 清除旧连接草稿与请求，其他网关的目录不进入当前正式配置。保存通过 `saveRouting` 一次提交完整候选快照，下次发送生效，既有配置路径、0700／0600 权限及原子保存机制沿用。Chat 选择 Auto／固定模型与设置共用配置。现有 `showToast` 显式暴露给 QML，保存与切换成功提示可调用。
 
-当前接入 Core `744f0cf2183dc5e89a4d71efd46cc4145c9391fe` arm64 release，SHA-256 `ea393e0b9ebfe19b32d8eb7a4246545a8e87763bde7a0bfa5891949e3e9a4f21`，28 个 C ABI。该版详情分页模型视图使用 canonical `detail_ref.key`／`applied_bytes`，不重复同值别名；原始完整结果仍在 DetailBook。玻璃场景保留 limit2048、默认窗口及20步预算，逐页重建整个 1107B SDK 结果并与原始详情和 SHA-256 比对，不能靠放宽步数掩盖小页问题。
+当前构建接入 Core `67f8f609403fc887cdbdf0440c344457e57e284a` arm64 release，SHA-256 `ebbee1ea1c58b36ab4b1d1bc3fdc652c0f40ab60ff081818e1a882cc3aa86017`，28 个 C ABI，manifest 与 bundle 一致。该版继承 `744f0cf` 的 canonical `detail_ref.key`／`applied_bytes` 分页视图，并保留本轮最新成功写结果，避免失败摘要降级后使用旧状态。原始完整结果仍在 DetailBook。玻璃场景保留 limit2048、默认窗口及20步预算，逐页重建整个 1107B SDK 结果并与原始详情和 SHA-256 比对，不能靠放宽步数掩盖小页问题。
 
 文字工具成功结果返回实际 `object_id`、`text`、`operation:created|updated|unchanged`、对象数量与新修订；不要求模型再取全场景或字形轮廓才能确认成功。同值更新明确为 unchanged，不额外写入。已通过的 Auto 故障验证在 A 成功写入后收到503，Core改选B结束；三次请求A/A/B、一次宿主写入、一个文字对象、一个原目标，切换前后工程一致。表面文字和板式参数／视图／CAM仍走同一受保护 SDK 链。
 
-验证与录制范围见 [`IoT演示验证步骤`](../../IoT演示验证步骤.md) 的 Agent 部分。隐藏生产 Main 的 36 项检查与目录草稿 14 项检查均通过、0 QML warnings；顶部工程标题居中、原型字体及43个SVG加载另有实际组件检查。真网关复验第一轮约28秒自然完成，第二轮同对象编辑也已成功（累计两次真实写入、修订2→4→5、一个对象），但压缩后重复使用旧修订，尚未自然完成；失败摘要后最新成功结果的上下文保留由Core继续排查，不能把 SDK 编辑成功等同两轮自然完成验收。四场景的自然语言录制提示词、玻璃／桌子仅预览、盒子虚拟G-code及手动IoT准备启动边界以该演示文档为准。
+验证与录制范围见 [`IoT演示验证步骤`](../../IoT演示验证步骤.md) 的 Agent 部分。此前隐藏生产 Main 的 36 项检查与目录草稿 14 项检查均通过、0 QML warnings；顶部工程标题居中、原型字体及43个SVG加载另有实际组件检查。2026-11-20 新包定向回归为5 passed／0 failed（含init/cleanup）：连续文字更新后失败摘要的下一次实际 HTTP 请求保留同对象、updated及修订5，日志详情与宿主成功结果完全一致；另含Auto写后切换及玻璃分页。完整生产 AppController→AgentSession→Core→SDK 的 localhost 探针中，文字两轮自然完成、两次写入／一个对象／修订2→4→5；玻璃缩放、420点预览与保存完成。
+
+新包仍未通过四场景验收：既有桌／盒参数与视图、生成笔画源回归为2 passed／3 failed（含init/cleanup），均在首次成功写入后报 `context_budget_exceeded`；笔画用例为7341／7168。独立 localhost 桌子和笔画探针也复现，宿主成功结果分别仅318B／478B，后续视图或保存未执行。已向总架构汇报Core最新成功结果保留与既有预算的兼容问题，未放大窗口／步数或放宽断言。
+
+此前真网关第一轮约28秒自然完成、第二轮编辑成功但未自然结束的记录仍有效；不能据本地通过宣称新版真网关问题已解决。2026-11-20 新包真实请求被自动审批拒绝，尚未发出：需要用户明确授权将演示提示词和临时工程上下文发送到已配置的 `aimodel-test.highmaker.com`。批准后仍须先解决桌／盒／笔画本地回退，再执行有界真网关验证。四场景提示词、玻璃／桌子仅预览、盒子虚拟G-code及手动IoT准备启动边界以该演示文档为准。
 
 2026-11-19 已接入 Core `9774b8370b694e9d33cabed8595195e1cb6aeeb8` arm64 release，SHA-256 `afc99853725ca65b962edc5c3c2a6aeb04d6faeb7ce60e69fbd74fa9ccc4c6c0`，manifest 与 bundle 一致，28 个 C ABI 符号。真实 Core + localhost 假 HTTP + 真实 SDK 的定向回归 3 passed/0 failed（含 init/cleanup），覆盖成功生成工程后 503、没有立即 nonstream 重试、显式继续恢复、成功工具只执行一次且工程 revision/对象不变；新回合可按 Core 预算摘要已闭合历史，不要求把所有旧工具消息原样放回模型。隐藏生产 Main 22 checks/0 failures/0 QML warnings，包含真实等待/摘要阶段、点击重试、SDK 文字副作用不重放，以及连续七次状态读取中每次准备最多一次失败摘要后降级。上游 `no_available_channel` 的实际可用性仍未验证。
 
