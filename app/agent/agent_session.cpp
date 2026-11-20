@@ -44,7 +44,9 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
             if (m_state == "error" && configured()) return;
             m_state = configured() ? QStringLiteral("ready") : QStringLiteral("unavailable");
             m_statusLabel = configured() ? QStringLiteral("新配置将在下次发送时生效，会话历史保留")
-                                         : m_settings->connectionConfigured() ? QStringLiteral("连接已保存，请在设置 → AI 模型中选择模型")
+                                         : m_settings->connectionConfigured() ? m_settings->automatic()
+                                            ? QStringLiteral("Auto 缺少同时支持聊天与工程工具的候选")
+                                            : QStringLiteral("连接已保存，请在设置 → AI 模型中选择模型")
                                          : QStringLiteral("请在设置 → AI 模型中完成连接配置");
             emit stateChanged();
         }
@@ -77,6 +79,8 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         m_inFlight = false;
         m_messages.clear(); m_toolSteps.clear(); m_toolTimers.clear();
         m_outcome = {}; m_turnContext = {}; m_turnId.clear(); m_lastPrompt.clear();
+        m_actualModel.clear(); m_modelNotice.clear(); m_routeFailed = false;
+        emit activityChanged();
         clearReference();
         m_state = QStringLiteral("ready");
         m_statusLabel = QStringLiteral("已开启新对话，旧会话记录保留在本地");
@@ -152,6 +156,22 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     });
     connect(m_worker, &MakoWorker::eventReceived, this, [this](const QJsonObject &event) {
         const auto type = event.value(QStringLiteral("type")).toString();
+        if ((type == "model_usage" || type == "model_route") && m_inFlight && !event.value("restored").toBool()) {
+            const auto model = event.value("model").toString();
+            const auto stage = event.value("stage").toString();
+            if (!model.isEmpty() && model.size() <= 256 && (type == "model_usage" || stage == "selected" || stage == "succeeded")) {
+                if (stage == "selected" && m_routeFailed && model != m_actualModel) {
+                    m_modelNotice = QStringLiteral("模型暂不可用，已自动切换至 %1").arg(model);
+                }
+                if (stage == "selected") m_routeFailed = false;
+                m_actualModel = model;
+                emit activityChanged();
+            }
+            if (type == "model_route" && stage == "failed") {
+                m_routeFailed = true;
+                setActivity(QStringLiteral("模型请求失败…"));
+            }
+        }
         if (type == QStringLiteral("text_delta")) {
             if (!m_inFlight) return;
             if (m_activityLabel != QStringLiteral("正在生成…")) m_diagnostics.record("generating");
@@ -167,6 +187,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                     auto message = chatMessage("assistant", text);
                     message.insert("turnId", m_turnId);
                     message.insert("streaming", true);
+                    message.insert("model", m_actualModel);
                     m_messages.append(message);
                 }
             }
@@ -185,10 +206,12 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                 auto last = m_messages.last().toMap();
                 last[QStringLiteral("text")] = answer;
                 last[QStringLiteral("streaming")] = false;
+                last[QStringLiteral("model")] = m_actualModel;
                 m_messages.last() = last;
             } else {
                 auto message = chatMessage("assistant", answer);
                 message.insert("turnId", m_turnId);
+                message.insert("model", m_actualModel);
                 m_messages.append(message);
             }
             m_state = QStringLiteral("ready");
@@ -325,9 +348,11 @@ bool AgentSession::submit(const QString &text)
     }
     if (!m_settings->configured()) {
         m_state = QStringLiteral("unavailable");
-        m_statusLabel = QStringLiteral("连接已保存，请选择或填写模型 ID；当前消息已保留");
+        m_statusLabel = m_settings->automatic()
+            ? QStringLiteral("Auto 缺少同时支持聊天与工程工具的候选；当前消息和图片已保留")
+            : QStringLiteral("连接已保存，请选择或填写模型 ID；当前消息已保留");
         emit stateChanged();
-        emit submissionRejected(QStringLiteral("agent_model_missing"), m_statusLabel);
+        emit submissionRejected(m_settings->automatic() ? QStringLiteral("agent_capability_missing") : QStringLiteral("agent_model_missing"), m_statusLabel);
         return false;
     }
     if (!configured()) {
@@ -360,6 +385,8 @@ bool AgentSession::submit(const QString &text)
     m_lastPrompt = text;
     m_turnId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_outcome = {};
+    m_actualModel.clear(); m_modelNotice.clear(); m_routeFailed = false;
+    emit activityChanged();
     m_modelTimers.clear(); m_modelDiagnostic = {};
     m_toolTimers.clear();
     m_diagnostics.begin(m_turnId);

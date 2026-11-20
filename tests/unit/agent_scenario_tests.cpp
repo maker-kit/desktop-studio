@@ -36,6 +36,8 @@ bool copyExample(const QString &name, const QString &target)
 class ScenarioProvider final : public QTcpServer {
 public:
     QList<QJsonObject> requests;
+    int summaryRequests = 0;
+    std::function<int(int, const QJsonObject &)> statusForRequest;
     int toolCount = 0;
     std::function<QJsonObject(int)> script;
     std::function<QJsonObject(int)> response;
@@ -56,8 +58,18 @@ public:
                         if (line.toLower().startsWith("content-length:")) length = line.mid(15).trimmed().toInt();
                     if (bytes->size() < split + 4 + length) return;
                     socket->setProperty("answered", true);
+                    const auto request = QJsonDocument::fromJson(bytes->mid(split + 4, length)).object();
+                    const bool summary = request.value("stream") == false && !request.contains("tools");
                     const auto index = requests.size();
-                    requests.append(QJsonDocument::fromJson(bytes->mid(split + 4, length)).object());
+                    if (!summary) requests.append(request); else ++summaryRequests;
+                    const auto status = summary ? 503 : statusForRequest ? statusForRequest(index, request) : 200;
+                    if (status != 200) {
+                        const QByteArray body = R"({"error":{"code":"no_available_channel","message":"private-fixture-provider-body"}})";
+                        socket->write("HTTP/1.1 " + QByteArray::number(status) + " Response\r\nContent-Type: application/json\r\nContent-Length: "
+                            + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                        socket->disconnectFromHost();
+                        return;
+                    }
                     QJsonObject delta;
                     if (response) delta = response(index);
                     else if (index < toolCount) {
@@ -115,6 +127,121 @@ QJsonObject inkLink(const QJsonObject &object)
 class AgentScenarioTests : public QObject {
     Q_OBJECT
 private slots:
+    void realCoreAutoSwitchAfterWriteWithoutReplay()
+    {
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->saveSelection(provider.endpoint(), "route-a", "private-fixture-key", false, true));
+        QVERIFY(app.agentSettings()->setModelCandidate("route-b", 90, {"chat", "tools"}));
+        QVERIFY(app.createProject("Auto side effect", dir.path())); QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        const auto initialRevision = app.project()->revision();
+        quint64 writtenRevision = 0; QVariantList writtenObjects;
+        provider.toolCount = 1;
+        provider.script = [&](int) { return call("mako__project__apply", {{"expected_revision", qint64(initialRevision)}, {"text", "AUTO CHECK"}}); };
+        provider.statusForRequest = [&](int index, const QJsonObject &) {
+            if (index == 1) { writtenRevision = app.project()->revision(); writtenObjects = app.project()->sceneObjects(); return 503; }
+            return 200;
+        };
+        QSignalSpy dispatched(app.agent(), &cavo::agent::AgentSession::hostToolRequested);
+        QSignalSpy completed(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit("Add the supplied text once, then report."));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(provider.requests.size(), 3);
+        QCOMPARE(provider.requests[0].value("model"), "route-a");
+        QCOMPARE(provider.requests[1].value("model"), "route-a");
+        QCOMPARE(provider.requests[2].value("model"), "route-b");
+        QCOMPARE(dispatched.size(), 1); QCOMPARE(completed.size(), 1);
+        QVERIFY(completed.first()[1].toJsonObject().value("ok").toBool());
+        // The existing text action imports its font asset, then creates one object.
+        QCOMPARE(writtenRevision, initialRevision + 2); QCOMPARE(writtenObjects.size(), 1);
+        QCOMPARE(app.project()->revision(), writtenRevision); QCOMPARE(app.project()->sceneObjects(), writtenObjects);
+        QCOMPARE(app.agent()->actualModel(), "route-b");
+        QVERIFY(app.agent()->modelNotice().contains("route-b"));
+        int goals = 0;
+        for (const auto &value : provider.requests.last().value("messages").toArray()) {
+            const auto message = value.toObject();
+            if (message.value("role") == "user" && message.value("content").toString().contains("Add the supplied text once")) ++goals;
+        }
+        QCOMPARE(goals, 1);
+        qInfo() << "AUTO_SIDE_EFFECT" << "revision" << initialRevision << writtenRevision << "objects" << writtenObjects.size()
+            << "dispatched" << dispatched.size() << "completed" << completed.size() << "requests" << provider.requests.size();
+    }
+
+    void realCoreFurnitureEditViewsSurfaceAndCam_data()
+    {
+        QTest::addColumn<QString>("example");
+        QTest::newRow("table") << QString("desk-chair");
+        QTest::newRow("box") << QString("lidded-storage-box");
+    }
+    void realCoreFurnitureEditViewsSurfaceAndCam()
+    {
+        QFETCH(QString, example);
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; const auto root = dir.filePath("project"); QVERIFY(copyExample(example, root));
+        AppController app;
+        QVERIFY(app.agentSettings()->saveSelection(provider.endpoint(), "scene-model", "private-fixture-key", false, true));
+        QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(root)));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        const bool box = example == "lidded-storage-box";
+        const auto initialRevision = app.project()->revision();
+        QString surfaceNode;
+        QStringList views;
+        provider.toolCount = 7;
+        provider.script = [&](int index) {
+            const auto revision = qint64(app.project()->revision());
+            if (index == 0) {
+                if (!box) return call("mako__furniture__generate", {{"expected_revision", revision}, {"scope", "whole_project"},
+                    {"action", "edit"}, {"params", QJsonObject{{"tableLengthMm", 1400}}}});
+                auto design = QJsonObject::fromVariantMap(app.scene3d()->furnitureParams()); design.insert("kind", "fingerJointBox"); design.insert("widthMm", 320);
+                return call("mako__furniture__generate", {{"expected_revision", revision}, {"scope", "whole_project"}, {"action", "edit"}, {"design", design}});
+            }
+            if (index >= 1 && index <= 3) return call("mako__scene__view", {{"expected_revision", revision},
+                {"mode", QStringList{"explode", "assembly", "layout"}[index - 1]}});
+            if (index == 4) {
+                for (const auto &value : app.project()->space3d().value("nodes").toArray()) {
+                    const auto node = value.toObject();
+                    const auto role = node.value("extensions").toObject().value("furnitureRole").toString();
+                    if (role == (box ? "front" : "top")) { surfaceNode = node.value("id").toString(); break; }
+                }
+                return call("mako__scene__view", {{"expected_revision", revision}, {"mode", "surface"}, {"node_id", surfaceNode}});
+            }
+            if (index == 5) return call("mako__project__apply", {{"expected_revision", revision}, {"text", "MAKE ROOM"}});
+            if (index == 6) return call("mako__cam__generate", {{"expected_revision", revision}, {"scope", "selected_surface"}, {"kind", "selected_surface"}});
+            if (index == 8) return call("mako__cam__edit", {{"expected_revision", revision}, {"action", "return_to_edit"}});
+            if (index == 9) return call("mako__scene__view", {{"expected_revision", revision}, {"mode", box ? "whole" : "layout"}});
+            return call("mako__cam__generate", {{"expected_revision", revision}, {"scope", "whole_project"}, {"kind", box ? "box_virtual" : "table_router"}});
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        connect(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested, &app, [&] {
+            if (results.size() >= 2 && results.size() <= 4) views.append(app.scene3d()->viewMode());
+        });
+        QVERIFY(app.agent()->submit("Edit the whole design dimensions, show exploded, assembly and layout views, then add text on the front/top surface and preview that surface."));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 30000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 7);
+        for (const auto &row : results) QVERIFY2(row[1].toJsonObject().value("ok").toBool(), QJsonDocument(row[1].toJsonObject()).toJson().constData());
+        QCOMPARE(views, (QStringList{"explode", "assembly", "layout"}));
+        QVERIFY(!surfaceNode.isEmpty()); QCOMPARE(app.scene3d()->surfaceObjects().size(), 1);
+        QCOMPARE(app.scene3d()->surfaceObjects().first().toMap().value("content").toString(), "MAKE ROOM");
+        QVERIFY(app.project()->revision() > initialRevision);
+        QCOMPARE(app.scene3d()->furnitureParams().value(box ? "widthMm" : "tableLengthMm").toInt(), box ? 320 : 1400);
+        QCOMPARE(app.process()->plan().value("coordinateSpace").toString(), "surface-local");
+        QVERIFY(QFile::exists(app.process()->jobPath())); QVERIFY(!app.process()->physicalMachine());
+        provider.toolCount = 11;
+        QVERIFY(app.agent()->submit("Return to design editing and generate the whole-project preview with the existing process."));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 30000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 10);
+        for (const auto &row : results) QVERIFY2(row[1].toJsonObject().value("ok").toBool(), QJsonDocument(row[1].toJsonObject()).toJson().constData());
+        QCOMPARE(app.process()->state(), "ready"); QVERIFY(!app.process()->physicalMachine());
+        if (box) QVERIFY(QFile::exists(app.process()->jobPath()));
+        else { QVERIFY(app.process()->jobPath().isEmpty()); QCOMPARE(app.process()->plan().value("validation").toString(), "virtual-geometry-only"); }
+        QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), app.project()->revision());
+        qInfo() << "FURNITURE_AGENT" << example << "tools" << results.size() << "revision" << initialRevision << app.project()->revision()
+            << "operations" << app.process()->plan().value("operations").toList().size();
+    }
+
     void sceneOverviewPreservesEditingSemanticsAndExplicitDetail()
     {
         QTemporaryDir dir; const auto root = dir.filePath("nameplate");
@@ -201,7 +328,15 @@ private slots:
             }
             if (index == 1) return calls({call("mako__furniture__generate", {
                 {"expected_revision", qint64(revision)}, {"scope", "whole_project"}, {"action", "proposal"},
-                {"params", QJsonObject{{"tableLengthMm", 1200}, {"tableWidthMm", 700}, {"tableHeightMm", 740}}}})}, 1);
+                {"params", [&] {
+                    QFile file(QStringLiteral(CAVO_DEFAULT_EXAMPLES_ROOT) + "/desk-chair/scene.json");
+                    if (!file.open(QIODevice::ReadOnly)) return QJsonObject{};
+                    auto params = QJsonDocument::fromJson(file.readAll()).object().value("space3d").toObject()
+                        .value("definitions").toArray().first().toObject().value("extensions").toObject()
+                        .value("generator").toObject().value("params").toObject();
+                    params.insert("tableLengthMm", 1200); params.insert("tableWidthMm", 700); params.insert("tableHeightMm", 740);
+                    return params;
+                }()}})}, 1);
             return QJsonObject{{"content", QStringLiteral("本地模型流式测试：桌子方案已由 SDK 生成。")}};
         };
         QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
@@ -209,7 +344,7 @@ private slots:
         connect(app.agent(), &cavo::agent::AgentSession::messagesChanged, &app, [&] {
             if (app.agent()->messages().isEmpty()) return;
             const auto last = app.agent()->messages().last().toMap();
-            if (last.value("text").toString().startsWith(QStringLiteral("本地模型流式测试"))
+            if (last.value("text").toString().contains(QStringLiteral("本地模型流式测试"))
                 && last.value("streaming").toBool() && app.agent()->state() == "running"
                 && !app.agent()->activityLabel().isEmpty()) sawStreaming = true;
         });
@@ -219,7 +354,7 @@ private slots:
             << QJsonDocument(row[1].toJsonObject().value("content").toObject()).toJson(QJsonDocument::Compact).size();
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
         QCOMPARE(results.size(), 5); QCOMPARE(provider.requests.size(), 3);
-        for (const auto &row : results) QVERIFY(row[1].toJsonObject().value("ok").toBool());
+        for (const auto &row : results) QVERIFY2(row[1].toJsonObject().value("ok").toBool(), QJsonDocument(row[1].toJsonObject()).toJson().constData());
         const auto snapshot = results[0][1].toJsonObject().value("content").toObject();
         const auto snapshotObjects = snapshot.value("scene").toObject().value("objects").toArray();
         QCOMPARE(snapshotObjects.size(), originalObjects.size());
@@ -322,8 +457,15 @@ private slots:
             if (index == 2) return call("mako__cam__generate", {{"expected_revision", revision}, {"kind", "glass_points"},
                 {"scope", "whole_project"}, {"node_id", "mountain-instance"}});
             if (index == 3) {
-                const auto data = QString::fromUtf8(QJsonDocument(provider.requests.last()).toJson());
-                detailKey = QRegularExpression("key=([a-f0-9]{64})").match(data).captured(1);
+                // Bind to the exact CAM result even when the model history has
+                // compacted it; unrelated scene/status references are not CAM.
+                QFile journal(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+                    + "/agent-task/" + app.activeContextId() + "/taskline.jsonl");
+                if (journal.open(QIODevice::ReadOnly)) while (!journal.atEnd()) {
+                    const auto event = QJsonDocument::fromJson(journal.readLine()).object().value("event").toObject();
+                    if (event.value("type") == "tool_resulted" && event.value("call_id") == "scenario-2")
+                        detailKey = event.value("detail").toObject().value("key").toString();
+                }
                 return call("mako__core__detail_get", {{"key", detailKey}, {"offset", 0}, {"limit", 2048}});
             }
             bool foundPage = false;
@@ -354,6 +496,8 @@ private slots:
         QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
         QVERIFY(app.agent()->submit(QStringLiteral("把当前玻璃山景缩到八成，生成内雕软件预览并保存工程。")));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
+        qInfo() << "GLASS_PROGRESS" << "requests" << provider.requests.size() << "summaries" << provider.summaryRequests
+            << "detail_pages" << detailPages << "detail_offset" << detailOffset << "valid_pages" << validPages;
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
         QCOMPARE(results.size(), 4); QCOMPARE(provider.requests.size(), 5 + detailPages);
         for (const auto &row : results) QVERIFY2(row.at(1).toJsonObject().value("ok").toBool(), QJsonDocument(row.at(1).toJsonObject()).toJson().constData());
@@ -374,15 +518,11 @@ private slots:
         QCOMPARE(app.scene3d()->previewState(), "ready");
         QVERIFY(app.scene3d()->pointPreview()); QCOMPARE(app.scene3d()->pointPreview()->points->positions.size(), 420);
         QVERIFY(app.process()->jobPath().isEmpty()); QVERIFY(!app.project()->dirty());
-        bool sawRealPlan = false;
-        for (const auto &value : provider.requests[3].value("messages").toArray()) {
-            const auto message = value.toObject();
-            if (message.value("role") == "tool" && message.value("tool_call_id") == "scenario-2")
-            {
-                sawRealPlan = QJsonDocument(message).toJson().contains(plan.value("planHash").toString().toUtf8());
-            }
-        }
-        QVERIFY(sawRealPlan);
+        // Core may compact the closed tool pair into a bounded reference before
+        // its next advance. The following pages must reconstruct the exact SDK result.
+        const auto planRequest = QJsonDocument(provider.requests[3]).toJson();
+        QVERIFY(!detailKey.isEmpty());
+        QVERIFY(planRequest.contains(plan.value("planHash").toString().toUtf8()) || planRequest.contains(detailKey.toUtf8()));
         if (!validPages) {
             QJsonArray requests;
             for (const auto &request : provider.requests) {
@@ -405,6 +545,11 @@ private slots:
                 {"requests", requests}}).toJson(QJsonDocument::Compact);
         }
         QVERIFY2(validPages, qPrintable(pageFailure)); QVERIFY(detailComplete); QVERIFY(detailPages > 0); QVERIFY(detailBytes.size() > 1000);
+        QFile storedDetail(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
+            + "/agent-task/" + app.activeContextId() + "/details/" + detailKey);
+        QVERIFY(storedDetail.open(QIODevice::ReadOnly));
+        QCOMPARE(detailBytes, storedDetail.readAll());
+        QCOMPARE(QString::fromLatin1(QCryptographicHash::hash(detailBytes, QCryptographicHash::Sha256).toHex()), detailKey);
         auto readBack = QJsonDocument::fromJson(detailBytes).object();
         auto readPlan = readBack.value("point_plan").toObject();
         auto expectedPlan = preview.value("point_plan").toObject();
@@ -596,14 +741,14 @@ private slots:
             }
             return QJsonObject{};
         };
-        provider.toolCount = 4;
+        provider.toolCount = 5;
         provider.script = [&](int index) {
             const auto revision = qint64(app.project()->revision());
             if (index == 0) return call("mako__project__apply", {{"expected_revision", revision}, {"text", "MAKER"}});
             if (index == 1) { original = textObject(); return call("mako__project__scene"); }
-            if (index == 2) return call("mako__project__apply", {{"expected_revision", revision},
+            if (index == 2 || index == 3) return call("mako__project__apply", {{"expected_revision", revision},
                 {"object_id", original.value("id")}, {"text", "HELLO"}});
-            if (index == 5) return call("mako__cam__generate", {{"expected_revision", revision},
+            if (index == 6) return call("mako__cam__generate", {{"expected_revision", revision},
                 {"kind", "nameplate"}, {"scope", "whole_project"}});
             return call("mako__project__history", {{"expected_revision", revision}, {"action", "save"}});
         };
@@ -611,9 +756,19 @@ private slots:
         QVERIFY(app.agent()->submit(QStringLiteral("在当前二维铭牌工程添加 MAKER，再改成 HELLO，保存可编辑文字。")));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
-        QCOMPARE(results.size(), 4); QCOMPARE(provider.requests.size(), 5);
+        QCOMPARE(results.size(), 5); QCOMPARE(provider.requests.size(), 6);
         for (const auto &row : results) QVERIFY2(row[1].toJsonObject().value("ok").toBool(), QJsonDocument(row[1].toJsonObject()).toJson().constData());
         const auto edited = textObject();
+        for (const auto index : {0, 2, 3}) {
+            const auto facts = results[index][1].toJsonObject().value("content").toObject();
+            QCOMPARE(facts.value("object_id"), edited.value("id"));
+            QCOMPARE(facts.value("text"), index == 0 ? QJsonValue("MAKER") : QJsonValue("HELLO"));
+            QCOMPARE(facts.value("operation"), index == 0 ? QJsonValue("created") : index == 2 ? QJsonValue("updated") : QJsonValue("unchanged"));
+            QCOMPARE(facts.value("object_count").toInt(), 1);
+            QVERIFY(!facts.contains("outlineD")); QVERIFY(!facts.contains("scene"));
+        }
+        QCOMPARE(results[2][1].toJsonObject().value("content").toObject().value("revision"),
+            results[3][1].toJsonObject().value("content").toObject().value("revision"));
         QCOMPARE(original.value("content"), "MAKER"); QCOMPARE(edited.value("content"), "HELLO");
         QCOMPARE(edited.value("id"), original.value("id")); QCOMPARE(edited.value("transform"), original.value("transform"));
         QCOMPARE(edited.value("fontRef"), original.value("fontRef"));
@@ -633,11 +788,11 @@ private slots:
         QVERIFY(!app.layout()->locked());
         QCOMPARE(app.project()->sceneObjects().size(), 1);
         const auto sourceRevision = app.project()->revision();
-        provider.toolCount = 6;
+        provider.toolCount = 7;
         QVERIFY(app.agent()->submit(QStringLiteral("直接为当前文字生成铭牌加工预览。")));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 20000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
-        QCOMPARE(results.size(), 5); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(results.size(), 6); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
         QCOMPARE(app.process()->state(), "ready"); QVERIFY(!app.process()->physicalMachine());
         QVERIFY(QFile::exists(app.process()->jobPath()));
         QCOMPARE(app.process()->plan().value("sourceRevision").toULongLong(), app.project()->revision());

@@ -154,6 +154,22 @@ Q_DECL_EXPORT int32_t mako_submit_input(MakoEngine *engine, const uint8_t *goal,
 Q_DECL_EXPORT int32_t mako_continue_task_input(MakoEngine *engine, const uint8_t *goal, size_t goalSize,
                                                const uint8_t *images, size_t imagesSize, MakoRun **out)
 { return submit(engine, "continueImage", goal, goalSize, images, imagesSize, out); }
+Q_DECL_EXPORT int32_t mako_submit_input_with_options(MakoEngine *engine, const uint8_t *goal, size_t goalSize,
+    const uint8_t *images, size_t imagesSize, const uint8_t *options, size_t optionsSize, MakoRun **out)
+{
+    const auto code = submit(engine, "submitOptions", goal, goalSize, images, imagesSize, out);
+    QMutexLocker lock(&mutex);
+    record["options"] = QJsonDocument::fromJson(QByteArray(reinterpret_cast<const char *>(options), optionsSize)).object();
+    return code;
+}
+Q_DECL_EXPORT int32_t mako_continue_task_input_with_options(MakoEngine *engine, const uint8_t *goal, size_t goalSize,
+    const uint8_t *images, size_t imagesSize, const uint8_t *options, size_t optionsSize, MakoRun **out)
+{
+    const auto code = submit(engine, "continueOptions", goal, goalSize, images, imagesSize, out);
+    QMutexLocker lock(&mutex);
+    record["options"] = QJsonDocument::fromJson(QByteArray(reinterpret_cast<const char *>(options), optionsSize)).object();
+    return code;
+}
 #endif
 Q_DECL_EXPORT int32_t mako_register_host_tools(MakoEngine *, const uint8_t *, size_t) { return MAKO_OK; }
 Q_DECL_EXPORT int32_t mako_poll_host_tool(MakoEngine *, uint8_t *, size_t, size_t *) { return MAKO_POLL_EMPTY; }

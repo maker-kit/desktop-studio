@@ -153,6 +153,7 @@ public:
     Q_INVOKABLE QString preparePublishThumbnail();
     Q_INVOKABLE void publishCurrentProject(const QString &thumbnailPath);
     Q_INVOKABLE void publishThumbnailFailed();
+    Q_INVOKABLE void showToast(const QString &message);
 
 signals:
     void activeContextChanging();
@@ -210,7 +211,6 @@ private:
         PublishVerifying
     };
 
-    void showToast(const QString &message);
     bool artworkEditable() const;
     void setWorkflow(Workflow workflow, const QString &status);
     void failWorkflow(const QString &message);

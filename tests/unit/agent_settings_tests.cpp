@@ -134,6 +134,154 @@ private slots:
         QVERIFY(reset && finish && rejectLoad && getRecord);
     }
     void init() { reset(); qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_IMAGE_FIXTURE); }
+    void legacyConfigurationDefaultsToAutoAndPreservesManualChoice() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("mako.config.json");
+        QFile file(path); QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(QJsonObject{{"schema_version", 1}, {"base_url", "http://127.0.0.1:1/v1"},
+            {"model", "legacy-model"}, {"api_key", "private-fixture-key"}, {"image_support", true}}).toJson());
+        file.close();
+        AgentSettings settings(path);
+        QVERIFY(settings.automatic()); QVERIFY(settings.configured());
+        QCOMPARE(settings.modelSelection(), "Auto"); QCOMPARE(settings.model(), "legacy-model");
+        QCOMPARE(settings.apiKey(), "private-fixture-key");
+        const auto migrated = QJsonDocument::fromJson(readFile(path)).object();
+        QCOMPARE(migrated.value("schema_version").toInt(), 2);
+        QCOMPARE(migrated.value("model_candidates").toArray().first().toObject().value("source"), "legacy_compatibility");
+        QVERIFY(settings.imageSupport());
+        auto options = settings.configuration().coreOptions();
+        QVERIFY(!options.contains("model"));
+        QCOMPARE(options.value("routing").toObject().value("candidates").toArray().first().toObject().value("model"), "legacy-model");
+        QVERIFY(!QJsonDocument(options).toJson().contains("private-fixture-key"));
+        QVERIFY(settings.selectModel("legacy-model")); QVERIFY(!settings.automatic());
+        AgentSettings manual(path); QVERIFY(!manual.automatic());
+        QCOMPARE(manual.configuration().coreOptions().value("model"), "legacy-model");
+        QVERIFY(!manual.configuration().coreOptions().contains("routing"));
+        QVERIFY(manual.selectModel("Auto"));
+        AgentSettings automatic(path); QVERIFY(automatic.automatic());
+        QCOMPARE(automatic.modelCandidates().size(), 1);
+        QCOMPARE(record().value("engineCount").toInt(), 0);
+    }
+    void catalogIdentitiesDoNotInventCapabilities() {
+        ModelGateway gateway;
+        gateway.body = R"({"data":[{"id":"identity-only"},{"id":"declared-chat","capabilities":["chat","tools"]},{"id":"image-only","type":"image_generation"},{"id":"explicit-not-chat","capabilities":{"chat":false,"image":true}}]})";
+        QVERIFY(gateway.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.saveSelection(gateway.endpoint(), "previous-model", "fake-catalog-key", false, true));
+        settings.fetchModels(gateway.endpoint(), "fake-catalog-key");
+        QTRY_VERIFY(!settings.modelsLoading());
+        QVERIFY(settings.models().contains("identity-only"));
+        QVERIFY(!settings.models().contains("image-only"));
+        const auto candidates = settings.configuration().candidates;
+        QCOMPARE(candidates.size(), 2);
+        for (const auto &value : candidates) QVERIFY(value.toObject().value("model") != "identity-only");
+        QVERIFY(settings.setModelCandidate("identity-only", 90, {"chat", "tools", "image"}));
+        QVERIFY(settings.imageSupport());
+        QVERIFY(settings.setModelCandidate("declared-chat", 200, {"chat", "tools"}));
+        AgentSettings reopened(settings.filePath());
+        QCOMPARE(reopened.modelCandidates().size(), 3);
+        QVERIFY(reopened.removeModelCandidate("identity-only"));
+        QVERIFY(!reopened.imageSupport());
+        QVERIFY(!settings.setModelCandidate("unknown", 50, {"image_generation"}));
+    }
+    void discoveredCandidatesBelongToTheirConnection() {
+        ModelGateway gateway;
+        gateway.body = R"({"data":[{"id":"B","type":"dialogue","capabilities":{"tool_calling":true}},{"id":"C","type":"vlm","capabilities":{"tool_calling":true}}]})";
+        QVERIFY(gateway.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.saveSelection(gateway.endpoint(), "A", "fake-catalog-key", false, true));
+        const auto before = readFile(settings.filePath());
+        settings.fetchModels(gateway.endpoint(), "fake-catalog-key");
+        QVERIFY(settings.discoveredCandidates(gateway.endpoint(), "fake-catalog-key").isEmpty());
+        QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.discoveredCandidates(gateway.endpoint(), "fake-catalog-key").size(), 2);
+        QVERIFY(settings.discoveredCandidates(gateway.endpoint(), "fake-other-key").isEmpty());
+        QVERIFY(settings.discoveredCandidates("http://127.0.0.1:1/v1", "fake-catalog-key").isEmpty());
+        QCOMPARE(readFile(settings.filePath()), before);
+        auto drafts = settings.modelCandidates();
+        drafts.removeLast();
+        QVERIFY(settings.saveRouting(gateway.endpoint(), "A", "fake-catalog-key", false, true, drafts));
+        AgentSettings reopened(settings.filePath());
+        QCOMPARE(reopened.modelCandidates().size(), 2);
+        QVERIFY(settings.discoveredCandidates(gateway.endpoint(), "fake-catalog-key").isEmpty());
+        QVERIFY(settings.saveSelection(gateway.endpoint(), "A", "fake-other-key", false, true));
+        QCOMPARE(settings.modelCandidates().size(), 1);
+        QCOMPARE(settings.modelCandidates().first().toMap().value("model").toString(), "A");
+    }
+    void autoOptionsAndActualModelEvents() {
+        const auto inject = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_event")); QVERIFY(inject);
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.saveSelection("http://127.0.0.1:1/v1", "model-a", "private-fixture-key", false, true));
+        QVERIFY(settings.setModelCandidate("model-b", 90, {"chat", "tools"}));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        QVERIFY(session.submit("private-fixture-auto-prompt"));
+        QTRY_COMPARE(record().value("submitOptions").toInt(), 1);
+        const auto options = record().value("options").toObject();
+        QVERIFY(!options.contains("model"));
+        QCOMPARE(options.value("routing").toObject().value("requires").toArray(), (QJsonArray{"chat", "tools"}));
+        inject(R"({"type":"model_route","stage":"selected","model":"model-a"})");
+        QTRY_COMPARE(session.actualModel(), "model-a");
+        inject(R"({"type":"model_route","stage":"failed","model":"model-a","reason":"endpoint_unreachable","http_status":503})");
+        QTRY_COMPARE(session.activityLabel(), QString::fromUtf8("模型请求失败…"));
+        QVERIFY(session.modelNotice().isEmpty());
+        inject(R"({"type":"model_route","stage":"selected","model":"model-b"})");
+        QTRY_COMPARE(session.actualModel(), "model-b");
+        QVERIFY(session.modelNotice().contains(QString::fromUtf8("已自动切换至 model-b")));
+        inject(R"({"type":"model_usage","purpose":"advance","state":"in_progress","model":"model-b"})");
+        QTRY_COMPARE(session.activityLabel(), QString::fromUtf8("等待模型回复…"));
+        finish(); QTRY_COMPARE(session.state(), "ready");
+        QCOMPARE(session.messages().last().toMap().value("model"), "model-b");
+        QCOMPARE(record().value("requests").toArray().size(), 1);
+        QVERIFY(!readFile(AgentDiagnostics::path()).contains("private-fixture"));
+    }
+    void gatewayDialogueAndVlmDeclarationsBecomeCandidates() {
+        ModelGateway gateway;
+        const QStringList names{"deepseek-ai/DeepSeek-V4.1-Flash-1017", "OpenAI/GPT-5.6-Sol", "Google/Gemini-3.7-Flash",
+            "OpenAI/GPT-6.1-Sol", "Anthropic/Claude-Opus-5.5", "Google/Gemini-4-Argon", "Anthropic/Claude-Opus-5",
+            "OpenAI/GPT-6-Astra-Pro", "Google/Gemini-3.8-Flash", "Qwen/Qwen3.8-Max", "Qwen/Qwen3.7-Plus"};
+        QJsonArray data;
+        for (int i = 0; i < names.size(); ++i) data.append(QJsonObject{{"id", names[i]}, {"type", i >= 3 && i <= 8 ? "vlm" : "dialogue"},
+            {"capabilities", QJsonObject{{"tool_calling", true}, {"parallel_tool_calls", true}, {"multimodal_tool_calling", true}}}});
+        data.append(QJsonObject{{"id", "dedicated-image"}, {"type", "image"}, {"capabilities", QJsonObject{{"tool_calling", false}}}});
+        data.append(QJsonObject{{"id", "dedicated-3d"}, {"type", "3d"}, {"capabilities", QJsonObject{{"tool_calling", false}}}});
+        gateway.body = QJsonDocument(QJsonObject{{"data", data}}).toJson();
+        QVERIFY(gateway.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.saveSelection(gateway.endpoint(), "Qwen/Qwen3.8-Max", "private-fixture-key", false, true));
+        settings.fetchModels(settings.baseUrl(), settings.apiKey()); QTRY_VERIFY(!settings.modelsLoading());
+        QCOMPARE(settings.models().size(), 11); QCOMPARE(settings.modelCandidates().size(), 11);
+        QVERIFY(settings.configured()); QVERIFY(settings.imageSupport());
+        const auto candidates = settings.configuration().candidates;
+        QCOMPARE(candidates.first().toObject().value("model"), "Qwen/Qwen3.8-Max");
+        QCOMPARE(candidates.first().toObject().value("priority").toInt(), 100);
+        for (const auto &entry : candidates) {
+            const auto object = entry.toObject();
+            const auto capabilities = object.value("capabilities").toArray();
+            QVERIFY(capabilities.contains("chat") && capabilities.contains("tools"));
+            const auto i = names.indexOf(object.value("model").toString());
+            QCOMPARE(capabilities.contains("image"), i >= 3 && i <= 8);
+            QVERIFY(!object.contains("verified"));
+        }
+    }
+    void autoRequiresCapabilitiesInTheSameCandidate() {
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.saveSelection("http://127.0.0.1:1/v1", "chat-only", "private-fixture-key", false, true));
+        QVERIFY(settings.setModelCandidate("chat-only", 100, {"chat"}));
+        QVERIFY(settings.setModelCandidate("image-only", 90, {"image", "tools"}));
+        QVERIFY(!settings.configured()); QVERIFY(!settings.imageSupport());
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        session.setDraft("preserved draft");
+        QSignalSpy rejected(&session, &AgentSession::submissionRejected);
+        QVERIFY(!session.submit(session.draft()));
+        QCOMPARE(session.draft(), "preserved draft");
+        QCOMPARE(rejected.last().at(0).toString(), "agent_capability_missing");
+        QVERIFY(session.statusLabel().contains(QString::fromUtf8("聊天与工程工具")));
+        QVERIFY(settings.setModelCandidate("chat-only", 100, {"chat", "tools"}));
+        QVERIFY(settings.configured()); QVERIFY(!settings.imageSupport());
+        QVERIFY(settings.setModelCandidate("chat-only", 100, {"chat", "tools", "image"}));
+        QVERIFY(settings.imageSupport());
+        QCOMPARE(record().value("requests").toArray().size(), 0);
+    }
     void upstreamFailureClassification() {
         for (const auto status : {500, 502, 503, 504}) {
             const auto failure = AgentDiagnostics::failure("internal", "private-fixture-body", status, false);
@@ -148,6 +296,13 @@ private slots:
         QCOMPARE(AgentDiagnostics::failure("endpoint_unreachable", {}, 503).value("code"), "service_unavailable");
         QCOMPARE(AgentDiagnostics::failure("internal", {}, 429).value("code"), "rate_limited");
         QCOMPARE(AgentDiagnostics::failure("internal", {}, 408).value("code"), "timeout");
+        QCOMPARE(AgentDiagnostics::failure("model_unavailable", {}, 403).value("code"), "model_unavailable");
+        QVERIFY(!AgentDiagnostics::failure("model_unavailable", {}, 403).value("summary").toString().contains(QString::fromUtf8("认证")));
+        QCOMPARE(AgentDiagnostics::failure("auth_failed", {}, 403).value("code"), "auth_failed");
+        const auto budget = AgentDiagnostics::failure("budget_exceeded", "private-provider-body");
+        QCOMPARE(budget.value("code"), "budget_exceeded");
+        QVERIFY(budget.value("summary").toString().contains(QStringLiteral("运行步数")));
+        QVERIFY(!budget.value("summary").toString().contains("private-provider-body"));
     }
     void modelStagesFailureAndExplicitRetry() {
         const auto inject = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_event"));
@@ -436,10 +591,10 @@ private slots:
         settings.cancelModelDiscovery();
         QCOMPARE(settings.models(), (QStringList{"alpha", "beta"}));
         QVERIFY(settings.selectModel("beta"));
-        QVERIFY(settings.imageSupport());
+        QVERIFY(!settings.imageSupport()); // A new identity does not inherit another model's image declaration.
         AgentSettings reopened(path);
         QCOMPARE(reopened.model(), "beta");
-        QVERIFY(reopened.imageSupport());
+        QVERIFY(!reopened.imageSupport());
         settings.startModelDiscovery();
         QTest::qWait(20);
         QCOMPARE(gateway.requests.size(), 1);
@@ -727,7 +882,8 @@ private slots:
         QVERIFY(a.submit("provider failure"));
         QTRY_COMPARE_WITH_TIMEOUT(a.state(), "error", 10000);
         QVERIFY(!a.statusLabel().contains("fake-new-key"));
-        QVERIFY(a.statusLabel().contains("[REDACTED]"));
+        QCOMPARE(a.outcome().value("code"), "auth_failed");
+        QVERIFY(!a.statusLabel().contains("denied")); // Provider bodies never enter user-facing errors.
         QDirIterator files(dir.path(), QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
         while (files.hasNext()) {
             const auto path = files.next();

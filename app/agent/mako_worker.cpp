@@ -100,16 +100,12 @@ void MakoWorker::submit(const QString &text, const QByteArray &image, const QStr
     }
     MakoRun *run = nullptr;
     int32_t code;
+    QByteArray frame(4, '\0'); // Empty image frame is valid for text-only *_with_options.
     if (!image.isEmpty()) {
-        const auto submitInput = m_hasSubmitted ? m_continueInput : m_submitInput;
-        if (!submitInput) {
-            emit failed(QStringLiteral("agent_images_unavailable"), QStringLiteral("当前 mako-core 不支持图片输入，请更新运行库后重试"));
-            return;
-        }
         // Snapshot bytes travel inline; the worker never reopens the user's file.
         const auto encoded = image.toBase64();
         const auto mimeBytes = mime.toUtf8();
-        QByteArray frame(4 + 1 + 2 + mimeBytes.size() + 4 + encoded.size(), Qt::Uninitialized);
+        frame.resize(4 + 1 + 2 + mimeBytes.size() + 4 + encoded.size());
         auto *cursor = reinterpret_cast<uchar *>(frame.data());
         qToLittleEndian<quint32>(1, cursor); cursor += 4;
         *cursor++ = 1;
@@ -117,8 +113,24 @@ void MakoWorker::submit(const QString &text, const QByteArray &image, const QStr
         memcpy(cursor, mimeBytes.constData(), mimeBytes.size()); cursor += mimeBytes.size();
         qToLittleEndian<quint32>(encoded.size(), cursor); cursor += 4;
         memcpy(cursor, encoded.constData(), encoded.size());
-        code = submitInput(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(),
-                           reinterpret_cast<const uint8_t *>(frame.constData()), frame.size(), &run);
+    }
+    if (configuration.automatic) {
+        const auto submit = m_hasSubmitted ? m_continueOptions : m_submitOptions;
+        if (!submit) { emit failed("mako_upgrade_required", "Auto requires model routing options"); return; }
+        auto routing = configuration.coreOptions().value("routing").toObject();
+        QJsonArray requirements{"chat"};
+        if (!m_config.toolManifest.value("tools").toArray().isEmpty()) requirements.append("tools");
+        if (!image.isEmpty()) requirements.append("image");
+        routing.insert("requires", requirements);
+        const auto options = QJsonDocument(QJsonObject{{"routing", routing}}).toJson(QJsonDocument::Compact);
+        code = submit(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(),
+            reinterpret_cast<const uint8_t *>(frame.constData()), frame.size(),
+            reinterpret_cast<const uint8_t *>(options.constData()), options.size(), &run);
+    } else if (!image.isEmpty()) {
+        const auto submit = m_hasSubmitted ? m_continueInput : m_submitInput;
+        if (!submit) { emit failed("agent_images_unavailable", "Image input ABI unavailable"); return; }
+        code = submit(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(),
+            reinterpret_cast<const uint8_t *>(frame.constData()), frame.size(), &run);
     } else {
         code = m_hasSubmitted
             ? m_continue(m_engine, reinterpret_cast<const uint8_t *>(bytes.constData()), bytes.size(), &run)
@@ -241,16 +253,17 @@ void MakoWorker::poll()
             failRun("agent_protocol", "invalid event envelope");
             return;
         }
-        if (type == "model_usage" || type == "error" || type == "done"
+        if (type == "model_usage" || type == "model_route" || type == "error" || type == "done"
             || type == "action_request" || type == "action_result") {
             QJsonObject metadata{{"run_id", envelope.value("run_id")},
-                {"phase", type == "action_request" ? "tool_requested" : type == "action_result" ? "tool_completed" : "model"}};
-            for (const auto &key : {"request_id", "attempt_id", "call_id", "tool", "state", "purpose", "http_status", "retryable"})
+                {"phase", type == "action_request" ? "tool_requested" : type == "action_result" ? "tool_completed" : type == "model_route" ? "model_route" : "model"}};
+            for (const auto &key : {"request_id", "attempt_id", "call_id", "tool", "state", "purpose", "http_status", "retryable", "stage"})
                 if (event.contains(key)) metadata.insert(key, event.value(key));
             if (type == "error") {
                 metadata.insert("code", event.value("reason").toString(event.value("code").toString()));
                 metadata.insert("state", "failed");
             }
+            if (type == "model_route" && !event.value("reason").isNull()) metadata.insert("code", event.value("reason"));
             if (type == "action_result") {
                 metadata.insert("state", event.value("is_error").toBool() ? "error" : "done");
                 if (event.value("is_error").toBool()) metadata.insert("code", event.value("error_reason").toString("tool_failed"));
@@ -310,6 +323,8 @@ bool MakoWorker::loadLibrary()
     } else {
         resolve(m_library, "mako_submit_input", m_submitInput);
         resolve(m_library, "mako_continue_task_input", m_continueInput);
+        resolve(m_library, "mako_submit_input_with_options", m_submitOptions);
+        resolve(m_library, "mako_continue_task_input_with_options", m_continueOptions);
     }
     return valid;
 }

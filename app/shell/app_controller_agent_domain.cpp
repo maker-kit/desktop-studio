@@ -182,6 +182,22 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             || (!frozen.isEmpty() && frozen != source->scene3d.surfaceTargetId())
             || (!frozenObject.isEmpty() && frozenObject != target))
             return fail("unsupported_scope", QStringLiteral("文字需要二维工程或当前绑定表面，且不能超出提交时的选择范围"));
+        const auto currentObjects = [source] {
+            return source->scene3d.surfaceEditing() ? source->scene3d.surfaceObjects() : source->project.sceneObjects();
+        };
+        QStringList beforeIds;
+        for (const auto &value : currentObjects()) beforeIds.append(value.toMap().value("id").toString());
+        const auto textResult = [source, target, beforeIds, currentObjects](const QString &operation) {
+            QJsonObject object;
+            for (const auto &value : currentObjects()) {
+                const auto candidate = QJsonObject::fromVariantMap(value.toMap());
+                if (target.isEmpty() ? candidate.value("kind") == "text" && !beforeIds.contains(candidate.value("id").toString())
+                                     : candidate.value("id") == target) { object = candidate; break; }
+            }
+            return QJsonObject{{"revision", qint64(source->project.revision())},
+                {"scene_revision", qint64(source->project.sceneRevision())}, {"operation", operation},
+                {"object_id", object.value("id")}, {"text", object.value("content")}, {"object_count", currentObjects().size()}};
+        };
         if (!target.isEmpty()) {
             const auto object = source->object(target);
             if (object.value("kind") != "text") return fail("unsupported_scope", QStringLiteral("目标不是当前范围内可编辑的文字"));
@@ -191,12 +207,13 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
                     onSurface |= value.toMap().value("id").toString() == target;
                 if (!onSurface) return fail("unsupported_scope", QStringLiteral("目标文字不属于当前绑定表面"));
             }
-            if (object.value("content") == args.value("text")) { complete(source, id, result()); return true; }
+            if (object.value("content") == args.value("text")) { complete(source, id, textResult("unchanged")); return true; }
             runProjectTool(source, id, [source, object, args] {
                 return source->project.updateText(object, args.value("text").toString());
-            }, result);
+            }, [textResult] { return textResult("updated"); });
         } else {
-            runProjectTool(source, id, [this, source, args] { addText(args.value("text").toString()); return source->project.busy(); }, result);
+            runProjectTool(source, id, [this, source, args] { addText(args.value("text").toString()); return source->project.busy(); },
+                [textResult] { return textResult("created"); });
         }
         return true;
     }

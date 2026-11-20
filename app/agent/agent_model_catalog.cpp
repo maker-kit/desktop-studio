@@ -22,6 +22,17 @@ QByteArray connectionId(const QString &baseUrl, const QString &apiKey)
 }
 }
 
+bool AgentSettings::catalogMatchesConfiguration() const
+{
+    return m_modelsConnection == connectionId(baseUrl(), apiKey());
+}
+
+QVariantList AgentSettings::discoveredCandidates(const QString &baseUrl, const QString &apiKey) const
+{
+    return !m_modelsLoading && m_modelsConnection == connectionId(baseUrl, apiKey)
+        ? m_catalogCandidates.toVariantList() : QVariantList{};
+}
+
 void AgentSettings::startModelDiscovery()
 {
     if (m_startupDiscoveryStarted) return;
@@ -53,9 +64,12 @@ void AgentSettings::invalidateModels()
     m_modelsReply = nullptr;
     m_modelsConnection.clear();
     m_models.clear();
+    m_catalogCandidates = {};
+    m_nonChatModels.clear();
     m_modelsStatus.clear();
     m_modelsLoading = false;
     emit modelsChanged();
+    emit changed();
 }
 
 void AgentSettings::fetchModels(const QString &baseUrl, const QString &apiKey)
@@ -117,21 +131,46 @@ void AgentSettings::fetchModels(const QString &baseUrl, const QString &apiKey)
             if (bytes.size() > 1024 * 1024 || error.error != QJsonParseError::NoError || !object.value("data").isArray())
                 m_modelsStatus = QStringLiteral("网关返回的模型列表格式无效，可手动填写模型 ID");
             else {
-                QStringList models;
+                QStringList models, nonChat;
+                QJsonArray candidates;
                 for (const auto &entry : object.value("data").toArray()) {
-                    const auto id = entry.toObject().value("id").toString();
+                    const auto item = entry.toObject();
+                    const auto id = item.value("id").toString();
                     if (!id.isEmpty() && id.trimmed() == id && id.size() <= 256
-                        && !id.contains('\n') && !id.contains('\r') && !id.contains(apiKey))
+                        && id.compare("auto", Qt::CaseInsensitive) != 0
+                        && !id.contains('\n') && !id.contains('\r') && !id.contains(apiKey)) {
+                        const auto capabilityObject = item.value("capabilities").toObject();
+                        const auto type = item.value("type").toString().toLower();
+                        if ((capabilityObject.contains("chat") && capabilityObject.value("chat") == false)
+                            || QStringList{"image", "3d", "image_generation", "embedding", "audio", "video", "3d_generation"}.contains(type)) {
+                            nonChat.append(id);
+                            continue;
+                        }
                         models.append(id);
+                        QJsonArray capabilities;
+                        for (const auto &capability : {"chat", "tools", "image", "reasoning_effort"})
+                            if (capabilityObject.value(capability) == true || item.value("capabilities").toArray().contains(capability))
+                                capabilities.append(capability);
+                        // These gateway types and flags are explicit declarations,
+                        // not deductions from model IDs or a health check.
+                        if ((type == "dialogue" || type == "vlm") && !capabilities.contains("chat")) capabilities.append("chat");
+                        if (capabilityObject.value("tool_calling") == true && !capabilities.contains("tools")) capabilities.append("tools");
+                        if (type == "vlm" && !capabilities.contains("image")) capabilities.append("image");
+                        // Listing an identity is not a capability declaration.
+                        if (capabilities.contains("chat")) candidates.append(QJsonObject{{"model", id},
+                            {"priority", 0}, {"capabilities", capabilities}, {"source", "gateway"}});
+                    }
                 }
                 models.removeDuplicates();
                 models.sort(Qt::CaseInsensitive);
-                if (!models.isEmpty()) m_models = models;
+                if (!models.isEmpty()) { m_models = models; m_catalogCandidates = candidates; }
+                m_nonChatModels = nonChat;
                 m_modelsStatus = models.isEmpty() ? QStringLiteral("未返回可用模型，可手动填写模型 ID")
                     : QStringLiteral("已读取 %1 个模型，请搜索并选择").arg(models.size());
             }
         }
         emit modelsChanged();
+        emit changed();
     });
 }
 }

@@ -9,6 +9,11 @@ Dialog {
     property bool keyVisible: false
     property string message: ""
     property var fieldErrors: ({})
+    property var candidateDrafts: []
+    property var editedCandidates: []
+    property bool discoveryRequested: false
+    property string discoveryBaseUrl: ""
+    property string discoveryApiKey: ""
     signal saved()
     objectName: "agentSettingsDialog"
     modal: true
@@ -18,21 +23,73 @@ Dialog {
     padding: 0
     closePolicy: Popup.CloseOnEscape
     standardButtons: Dialog.NoButton
-    onClosed: settings.cancelModelDiscovery()
+    onClosed: {
+        discoveryRequested = false
+        discoveryApiKey = ""
+        settings.cancelModelDiscovery()
+    }
     background: Rectangle { radius: 22; color: Theme.surface; border.color: Theme.border }
     Overlay.modal: Rectangle { color: Qt.rgba(Theme.surface.r, Theme.surface.g, Theme.surface.b, 0.36) }
 
     function begin() {
         baseUrl.text = settings.baseUrl
         modelId.text = settings.model
+        selectionMode.currentIndex = settings.automatic ? 0 : 1
         apiKey.text = settings.apiKey
-        capability.currentIndex = settings.imageSupport ? 1 : 0
+        const candidates = settings.modelCandidates
+        candidateDrafts = JSON.parse(JSON.stringify(candidates))
+        editedCandidates = []
+        discoveryRequested = false
+        const preferred = candidates.find(function(item) { return item.model === settings.model })
+        capability.currentIndex = preferred && preferred.capabilities.indexOf("image") >= 0 ? 1 : 0
         keyVisible = false
         fieldErrors = ({})
         settings.cancelModelDiscovery()
         modelSearch.text = ""
         message = settings.status
         open()
+    }
+
+    function connectionEdited() {
+        discoveryRequested = false
+        discoveryApiKey = ""
+        settings.invalidateModels()
+        modelId.text = ""
+        capability.currentIndex = 0
+        candidateDrafts = []
+        editedCandidates = []
+    }
+
+    function readModels() {
+        discoveryBaseUrl = baseUrl.text
+        discoveryApiKey = apiKey.text
+        discoveryRequested = false
+        settings.fetchModels(discoveryBaseUrl, discoveryApiKey)
+        discoveryRequested = settings.modelsLoading
+    }
+
+    function removeCandidate(model) {
+        candidateDrafts = candidateDrafts.filter(function(item) { return item.model !== model })
+        editedCandidates = editedCandidates.concat([model])
+        message = "候选修改尚未保存"
+    }
+
+    Connections {
+        target: root.settings
+        function onModelsChanged() {
+            if (!root.discoveryRequested || root.settings.modelsLoading) return
+            root.discoveryRequested = false
+            if (baseUrl.text !== root.discoveryBaseUrl || apiKey.text !== root.discoveryApiKey) return
+            const discovered = root.settings.discoveredCandidates(root.discoveryBaseUrl, root.discoveryApiKey)
+            root.discoveryApiKey = ""
+            const drafts = root.candidateDrafts.slice()
+            discovered.forEach(function(item) {
+                if (root.editedCandidates.indexOf(item.model) < 0
+                    && !drafts.some(function(saved) { return saved.model === item.model }))
+                    drafts.push(item)
+            })
+            root.candidateDrafts = drafts
+        }
     }
 
     component ModelField: StudioField {
@@ -108,7 +165,7 @@ Dialog {
                 ModelField {
                     id: baseUrl; objectName: "agentBaseUrl"; Layout.fillWidth: true
                     placeholderText: "https://gateway.example/v1"; Accessible.name: "Base URL"
-                    onTextEdited: { root.settings.invalidateModels(); modelId.text = ""; capability.currentIndex = 0 }
+                    onTextEdited: root.connectionEdited()
                 }
                 FieldError { objectName: "agentBaseUrlError"; text: root.fieldErrors.url || "" }
             }
@@ -130,7 +187,7 @@ Dialog {
                         placeholderText: "输入 API Key"
                         Accessible.name: "API Key"
                         inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                        onTextEdited: { root.settings.invalidateModels(); modelId.text = ""; capability.currentIndex = 0 }
+                        onTextEdited: root.connectionEdited()
                     }
                     ActionButton {
                         objectName: "agentKeyVisibility"
@@ -159,9 +216,18 @@ Dialog {
                         text: root.settings.modelsLoading ? "读取中…" : root.settings.models.length ? "刷新模型" : "读取可用模型"
                         compact: true; flat: true
                         enabled: !root.settings.modelsLoading
-                        onClicked: root.settings.fetchModels(baseUrl.text, apiKey.text)
+                        onClicked: root.readModels()
                     }
                 }
+                StudioComboBox {
+                    id: selectionMode
+                    objectName: "agentModelSelectionMode"
+                    Layout.fillWidth: true
+                    implicitHeight: 44
+                    model: ["Auto · 自动选择", "手动 · 固定模型"]
+                    Accessible.name: "模型选择方式"
+                }
+                Hint { Layout.fillWidth: true; text: selectionMode.currentIndex === 0 ? "按任务能力选择候选；暂时不可用时自动切换。只有一个候选时仍使用该模型。" : "每次请求固定使用下方模型。" }
                 ModelField {
                     id: modelSearch; objectName: "agentModelSearch"
                     visible: root.settings.models.length > 0
@@ -186,7 +252,7 @@ Dialog {
                     id: modelId
                     objectName: "agentModelId"
                     Layout.fillWidth: true
-                    placeholderText: "也可手填模型 ID，或稍后选择"
+                    placeholderText: selectionMode.currentIndex === 0 ? "首选候选模型 ID" : "固定模型 ID"
                     Accessible.name: "模型 ID"
                     onTextEdited: {
                         capability.currentIndex = 0
@@ -194,6 +260,70 @@ Dialog {
                     }
                 }
                 FieldError { text: root.fieldErrors.model || "" }
+            }
+            ColumnLayout {
+                visible: selectionMode.currentIndex === 0
+                Layout.fillWidth: true
+                Layout.leftMargin: 28
+                Layout.rightMargin: 28
+                spacing: 8
+                FieldLabel { text: "Auto 候选" }
+                Repeater {
+                    model: root.candidateDrafts
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Hint { Layout.fillWidth: true; text: modelData.model + " · 优先级 " + modelData.priority; color: Theme.text; elide: Text.ElideRight }
+                            Hint {
+                                Layout.fillWidth: true
+                                text: (modelData.source === "gateway" ? "网关声明" : modelData.source === "configuration" ? "配置声明" : "原模型兼容声明，尚非能力验证")
+                                    + " · " + modelData.capabilities.join(" / ")
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        ActionButton {
+                            text: "移除"; compact: true; flat: true
+                            onClicked: root.removeCandidate(modelData.model)
+                        }
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ModelField {
+                        id: candidatePriority
+                        objectName: "agentCandidatePriority"
+                        Layout.preferredWidth: 82
+                        text: "100"
+                        validator: IntValidator { bottom: -10000; top: 10000 }
+                        Accessible.name: "候选优先级"
+                    }
+                    StudioComboBox {
+                        id: candidateCapabilities
+                        objectName: "agentCandidateCapabilities"
+                        Layout.fillWidth: true
+                        implicitHeight: 44
+                        model: ["聊天与工程工具", "聊天、工程工具与图像", "仅聊天"]
+                        Accessible.name: "候选能力声明"
+                    }
+                }
+                ActionButton {
+                    objectName: "agentApplyCandidate"
+                    text: "应用上方模型为候选"; compact: true
+                    enabled: modelId.text.trim().length > 0 && candidatePriority.acceptableInput
+                    onClicked: {
+                        const capabilities = candidateCapabilities.currentIndex === 1 ? ["chat", "tools", "image"]
+                            : candidateCapabilities.currentIndex === 2 ? ["chat"] : ["chat", "tools"]
+                        const drafts = root.candidateDrafts.filter(function(item) { return item.model !== modelId.text.trim() })
+                        drafts.push({ model: modelId.text.trim(), priority: Number(candidatePriority.text), capabilities: capabilities, source: "configuration" })
+                        root.candidateDrafts = drafts
+                        root.editedCandidates = root.editedCandidates.concat([modelId.text.trim()])
+                        root.message = "候选修改尚未保存"
+                    }
+                }
+                Hint { Layout.fillWidth: true; text: "优先级越大越优先。按模型文档声明能力；目录中的模型名称不代表已验证。" }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -234,7 +364,7 @@ Dialog {
                 Layout.leftMargin: 28
                 Layout.rightMargin: 28
                 Layout.bottomMargin: 24
-                text: "可先保存 Base URL 和 Key，选择模型后再发送对话。启动时自动读取一次模型，也可手动刷新；保存不发送请求。下次发送使用新配置，已有对话保留；正在运行的回合继续使用原配置。"
+                text: "Auto 保留原模型作为首选候选；可添加其他候选或改用手动。启动时读取一次模型目录，也可刷新；保存不发送模型请求。新配置下次发送生效，已有对话保留。"
             }
         }
     }
@@ -252,7 +382,7 @@ Dialog {
                     root.message = "请检查标出的字段，输入尚未保存"
                     return
                 }
-                const success = root.settings.save(baseUrl.text, modelId.text, apiKey.text, capability.currentIndex === 1)
+                const success = root.settings.saveRouting(baseUrl.text, modelId.text, apiKey.text, capability.currentIndex === 1, selectionMode.currentIndex === 0, root.candidateDrafts)
                 root.message = root.settings.status
                 if (success) { root.saved(); root.close() }
             }

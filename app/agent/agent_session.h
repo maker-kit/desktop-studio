@@ -32,6 +32,8 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QVariantMap reference READ reference NOTIFY referenceChanged)
     Q_PROPERTY(QString turnId READ turnId NOTIFY toolStepsChanged)
     Q_PROPERTY(QString activityLabel READ activityLabel NOTIFY activityChanged)
+    Q_PROPERTY(QString actualModel READ actualModel NOTIFY activityChanged)
+    Q_PROPERTY(QString modelNotice READ modelNotice NOTIFY activityChanged)
     Q_PROPERTY(QVariantMap outcome READ outcome NOTIFY stateChanged)
 
 public:
@@ -56,6 +58,8 @@ public:
     QVariantMap reference() const { return m_reference; }
     QString turnId() const { return m_turnId; }
     QString activityLabel() const { return m_activityLabel; }
+    QString actualModel() const { return m_actualModel; }
+    QString modelNotice() const { return m_modelNotice; }
     QVariantMap outcome() const { return m_outcome.toVariantMap(); }
     Q_INVOKABLE void quoteMessage(const QString &id, const QString &text);
     Q_INVOKABLE void clearReference();
@@ -96,6 +100,8 @@ private:
     AgentDiagnostics m_diagnostics;
     QJsonObject m_outcome;
     QString m_activityLabel;
+    QString m_actualModel, m_modelNotice;
+    bool m_routeFailed = false;
     QHash<QString, QElapsedTimer> m_modelTimers;
     QJsonObject m_modelDiagnostic;
     QHash<QString, QElapsedTimer> m_toolTimers;

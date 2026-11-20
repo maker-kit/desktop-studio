@@ -57,6 +57,8 @@ private:
     using ContinueFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t, MakoRun **);
     using SubmitInputFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t,
                                       const uint8_t *, size_t, MakoRun **);
+    using SubmitOptionsFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t,
+        const uint8_t *, size_t, const uint8_t *, size_t, MakoRun **);
     using RegisterToolsFn = int32_t (*)(MakoEngine *, const uint8_t *, size_t);
     using PollEventFn = int32_t (*)(MakoRun *, uint8_t *, size_t, size_t *);
     using PollHostToolFn = int32_t (*)(MakoEngine *, uint8_t *, size_t, size_t *);
@@ -95,6 +97,8 @@ private:
     ContinueFn m_continue = nullptr;
     SubmitInputFn m_submitInput = nullptr;
     SubmitInputFn m_continueInput = nullptr;
+    SubmitOptionsFn m_submitOptions = nullptr;
+    SubmitOptionsFn m_continueOptions = nullptr;
     RegisterToolsFn m_registerTools = nullptr;
     PollEventFn m_pollEvent = nullptr;
     PollHostToolFn m_pollHostTool = nullptr;

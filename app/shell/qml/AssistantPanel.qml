@@ -92,6 +92,8 @@ Rectangle {
                         toolSteps: currentTurn && index === root.controller.agent.messages.length - 1 ? root.controller.agent.toolSteps : []
                         turnRunning: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "running"
                         activityLabel: root.controller.agent.activityLabel
+                        actualModel: currentTurn ? root.controller.agent.actualModel : modelData.model || ""
+                        modelNotice: currentTurn ? root.controller.agent.modelNotice : ""
                         terminalLabel: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
                         retryVisible: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
                         retryEnabled: !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening
@@ -116,6 +118,8 @@ Rectangle {
                     toolSteps: root.controller.agent.toolSteps
                     turnRunning: root.controller.agent.state === "running"
                     activityLabel: root.controller.agent.activityLabel
+                    actualModel: root.controller.agent.actualModel
+                    modelNotice: root.controller.agent.modelNotice
                     terminalLabel: root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
                     retryVisible: root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
                     retryEnabled: !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening
@@ -291,14 +295,15 @@ Rectangle {
                         const available = root.controller.agentSettings.models.slice()
                         const selected = root.controller.agentSettings.model
                         if (selected && available.indexOf(selected) < 0) available.unshift(selected)
+                        available.unshift("Auto")
                         return available
                     }
-                    currentIndex: model.indexOf(root.controller.agentSettings.model)
+                    currentIndex: model.indexOf(root.controller.agentSettings.modelSelection)
                     displayText: currentIndex < 0 ? "选择模型" : currentText
                     Accessible.name: "当前 AI 模型"
                     onActivated: {
                         if (!root.controller.agentSettings.selectModel(currentText)) root.controller.showToast(root.controller.agentSettings.status)
-                        currentIndex = Qt.binding(function() { return chatModel.model.indexOf(root.controller.agentSettings.model) })
+                        currentIndex = Qt.binding(function() { return chatModel.model.indexOf(root.controller.agentSettings.modelSelection) })
                     }
                 }
                 ActionButton {

@@ -126,6 +126,18 @@ maker-desktop 不直接链接 kurbo、Clipper2、usvg、image、VTracer、HarfBu
 
 ### 3.2 AgentPort 与 mako-tools
 
+2026-11-20 Auto 增量（本段覆盖下文历史 schema1／固定模型描述）：新配置默认 Auto；旧配置升级为 schema2，新增 `selection:auto|manual` 与 `model_candidates`，保留原真实模型为优先级 100 的兼容候选。每个候选单独保存模型 ID、优先级、能力和声明来源。网关 `dialogue`／`vlm` 类型声明聊天，`capabilities.tool_calling=true` 声明工具，`vlm` 声明图像；不根据名称推测能力，`multimodal_tool_calling` 不单独代表图像输入，图像生成／3D 生成等非聊天模型排除。未知 ID 不自动补能力。现有目录的 11 个聊天／工具候选是声明，尚非 11 个健康模型。
+
+Auto 要求同一个候选满足聊天、工具及本轮图像需求。无合格候选时保留草稿和附件，提示缺失能力；手动模式仍固定真实模型。宿主经 `mako_submit_input_with_options`／`mako_continue_task_input_with_options` 传 `routing.mode:auto`、`requires` 和候选，不同时传顶层 `model`，不把 `auto` 当上游模型 ID。Core 在单次逻辑推进内按预算切换候选，最多三个不同模型；宿主不重发原目标，也不重放已成功工具。`model_route` 的 selected／failed／succeeded 驱动实际模型和提示，只有后续 selected 的模型确实变化才说“已切换”；恢复历史事件不充当当前路由事实。安全诊断不记录 Key、prompt 或第三方正文；地区 `model_unavailable` 与认证失败分别显示，`budget_exceeded` 明确为步数／资源预算耗尽。
+
+设置弹窗在打开时建立草稿，显式“读取可用模型”完成后仅合并该次连接的目录候选，保留本次手动编辑和移除；取消不落盘。改变地址或 Key 清除旧连接草稿与请求，其他网关的目录不进入当前正式配置。保存通过 `saveRouting` 一次提交完整候选快照，下次发送生效，既有配置路径、0700／0600 权限及原子保存机制沿用。Chat 选择 Auto／固定模型与设置共用配置。现有 `showToast` 显式暴露给 QML，保存与切换成功提示可调用。
+
+当前接入 Core `744f0cf2183dc5e89a4d71efd46cc4145c9391fe` arm64 release，SHA-256 `ea393e0b9ebfe19b32d8eb7a4246545a8e87763bde7a0bfa5891949e3e9a4f21`，28 个 C ABI。该版详情分页模型视图使用 canonical `detail_ref.key`／`applied_bytes`，不重复同值别名；原始完整结果仍在 DetailBook。玻璃场景保留 limit2048、默认窗口及20步预算，逐页重建整个 1107B SDK 结果并与原始详情和 SHA-256 比对，不能靠放宽步数掩盖小页问题。
+
+文字工具成功结果返回实际 `object_id`、`text`、`operation:created|updated|unchanged`、对象数量与新修订；不要求模型再取全场景或字形轮廓才能确认成功。同值更新明确为 unchanged，不额外写入。已通过的 Auto 故障验证在 A 成功写入后收到503，Core改选B结束；三次请求A/A/B、一次宿主写入、一个文字对象、一个原目标，切换前后工程一致。表面文字和板式参数／视图／CAM仍走同一受保护 SDK 链。
+
+验证与录制范围见 [`IoT演示验证步骤`](../../IoT演示验证步骤.md) 的 Agent 部分。隐藏生产 Main 的 36 项检查与目录草稿 14 项检查均通过、0 QML warnings；顶部工程标题居中、原型字体及43个SVG加载另有实际组件检查。真实网关已创建一个文字对象，但首轮超时尚未自然结束，不能把 localhost 回归或创建成功等同两轮真网关闭环。四场景的自然语言录制提示词、玻璃／桌子仅预览、盒子虚拟G-code及手动IoT准备启动边界以该演示文档为准。
+
 2026-11-19 已接入 Core `9774b8370b694e9d33cabed8595195e1cb6aeeb8` arm64 release，SHA-256 `afc99853725ca65b962edc5c3c2a6aeb04d6faeb7ce60e69fbd74fa9ccc4c6c0`，manifest 与 bundle 一致，28 个 C ABI 符号。真实 Core + localhost 假 HTTP + 真实 SDK 的定向回归 3 passed/0 failed（含 init/cleanup），覆盖成功生成工程后 503、没有立即 nonstream 重试、显式继续恢复、成功工具只执行一次且工程 revision/对象不变；新回合可按 Core 预算摘要已闭合历史，不要求把所有旧工具消息原样放回模型。隐藏生产 Main 22 checks/0 failures/0 QML warnings，包含真实等待/摘要阶段、点击重试、SDK 文字副作用不重放，以及连续七次状态读取中每次准备最多一次失败摘要后降级。上游 `no_available_channel` 的实际可用性仍未验证。
 
 2026-11-19 模型暂时不可用：宿主按结构化 HTTP 状态将 500/502/503/504 显示为“模型服务暂时不可用”，兼容旧 Core 的 `internal / retryable:false`，保留原 HTTP 状态和运行库错误分类；没有对应 HTTP 状态的真正内部错误仍按 internal 呈现。不要求清对话、改 Key 或新建工程。保留既有“按当前版本重试”和模型选择入口，切模型后失败回合与重试入口不消失；只由用户触发新回合并重新冻结当前工程上下文，不自动重发工具。按本次故障处理要求，在既有运行圆点之外复用 `model_usage.purpose` 显示“整理上下文…”/“等待模型回复…”，终态清除。安全诊断仅增加白名单 purpose、HTTP 状态、请求观察耗时及关联 ID，不记录凭证、prompt 或第三方原始响应。针对性 QtTest 8 passed/0 failed（含 init/cleanup），隐藏生产 Main 20 checks/0 failures/0 QML warnings；应用构建通过。客户端提示修复不表示上游服务已恢复；新 Core release 的跨 ABI 验证另按实际交付记录。

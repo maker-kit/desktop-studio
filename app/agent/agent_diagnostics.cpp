@@ -30,8 +30,10 @@ const QHash<QString, QString> &errors()
         {"rate_limited", "模型服务请求受限，请稍后重试"}, {"endpoint_unreachable", "无法连接模型服务"},
         {"service_unavailable", "模型服务暂时不可用，请稍后按当前版本重试，或切换模型"},
         {"model_not_found", "模型服务未找到所选模型"}, {"unsupported_param", "模型服务不支持当前请求参数"},
+        {"model_unavailable", "当前模型在此地区不可用，请选择其他可用模型"},
         {"context_length_exceeded", "模型上下文长度不足，本轮已中断"},
         {"context_budget_exceeded", "上下文输入超出运行库预算，本轮已中断；可开启新对话，缩小任务后重新发送"},
+        {"budget_exceeded", "本轮已达到运行步数或资源预算；请检查已有结果，缩小剩余任务后继续"},
         {"cancelled", "已停止"}, {"timeout", "模型或工具请求超时"},
         {"worker_missing", "工具运行器不可用"}, {"tool_failed", "工具执行失败"},
         {"outcome_unknown", "工具结果尚不能确认"}, {"internal", "运行库发生内部错误"},
@@ -108,7 +110,7 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
     static QMutex mutex;
     const QMutexLocker lock(&mutex);
     static const QStringList phases{"submitted", "accepted", "model", "generating", "tool_requested", "tool_dispatched",
-        "tool_completed", "tool_cancelled", "cancel_requested", "terminal", "stream_reset"};
+        "tool_completed", "tool_cancelled", "cancel_requested", "terminal", "stream_reset", "model_route"};
     if (!phases.contains(phase)) return;
     QJsonObject entry{{"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"session_id", m_sessionId}, {"turn_id", correlation(m_turnId)}, {"phase", phase},
@@ -127,6 +129,8 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
             entry.insert(key, state);
     }
     const auto purpose = metadata.value("purpose").toString();
+    const auto stage = metadata.value("stage").toString();
+    if (QStringList{"selected", "cooldown", "failed", "succeeded"}.contains(stage)) entry.insert("stage", stage);
     if (purpose == "compaction" || purpose == "advance") entry.insert("purpose", purpose);
     const auto httpStatus = metadata.value("http_status").toInt();
     if (httpStatus >= 100 && httpStatus <= 599) entry.insert("http_status", httpStatus);

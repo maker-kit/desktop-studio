@@ -14,6 +14,8 @@ Item {
     property bool turnRunning: false
     property string terminalLabel: ""
     property string activityLabel: ""
+    property string actualModel: message.model || ""
+    property string modelNotice: ""
     readonly property bool isUser: message.role === "user"
     readonly property string sourceText: message.text || ""
     readonly property string bodyText: {
@@ -60,7 +62,7 @@ Item {
         id: roleRow
         visible: !root.isUser
         x: bubble.x
-        width: root.turnRunning ? root.width * 0.94 : bubble.width
+        width: root.actualModel.length || root.turnRunning ? root.width * 0.94 : bubble.width
         height: visible ? 16 : 0
         spacing: 4
         Text {
@@ -71,6 +73,16 @@ Item {
         }
         Item { Layout.fillWidth: true }
         Text {
+            objectName: "agentActualModel"
+            visible: root.actualModel.length > 0
+            text: root.actualModel
+            Layout.maximumWidth: roleRow.width * 0.48
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            color: Theme.textMuted
+            font.family: Theme.fontFamily; font.pixelSize: 10
+        }
+        Text {
             objectName: "agentActivityLabel"
             visible: root.turnRunning && root.activityLabel.length > 0
             text: root.activityLabel
@@ -79,13 +91,26 @@ Item {
             font.family: Theme.fontFamily; font.pixelSize: 10
         }
     }
+    Text {
+        id: routeNotice
+        objectName: "agentModelNotice"
+        visible: !root.isUser && root.modelNotice.length > 0
+        width: root.width * 0.94
+        x: bubble.x
+        y: roleRow.height + 3
+        text: root.modelNotice
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        color: Theme.textMuted
+        font.family: Theme.fontFamily; font.pixelSize: 10
+    }
     Rectangle {
         id: bubble
         objectName: "chatMessageBubble"
         width: Math.min(root.width * (root.isUser ? 0.88 : 0.94), Math.max(72, measure.implicitWidth + 16,
             root.message.image ? 160 : 0, root.toolSteps.length ? root.width * 0.94 : 0))
         x: root.isUser ? root.width - width : 0
-        y: root.isUser ? 0 : roleRow.height + 4
+        y: root.isUser ? 0 : roleRow.height + 4 + (routeNotice.visible ? routeNotice.height + 3 : 0)
         height: content.implicitHeight + 12
         radius: 12
         topLeftRadius: root.isUser ? 12 : 4
