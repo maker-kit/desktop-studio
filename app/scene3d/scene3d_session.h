@@ -124,6 +124,8 @@ public:
     bool surfaceEditing() const { return !m_surfaceNodeId.isEmpty(); }
     bool canEditSurface() const;
     QJsonObject surfaceCapability(const QString &nodeId) const;
+    QJsonArray editableSurfaceTargets() const;
+    bool hasNode(const QString &id) const { return m_nodeIndex.contains(id); }
     QString surfaceName() const;
     QString surfaceLabel() const;
     QString surfaceTargetId() const { return m_surfaceNodeId; }

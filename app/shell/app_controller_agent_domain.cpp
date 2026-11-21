@@ -140,10 +140,20 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     if (view) {
         const auto mode = args.value("mode").toString();
         if (mode == "surface") {
-            const auto node = args.value("node_id").toString();
             const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
-            if (node.isEmpty() || (!frozen.isEmpty() && frozen != node))
+            // The frozen selection is the target the user pointed at; node_id is
+            // only required when nothing was selected at submit.
+            const auto node = args.value("node_id").toString(frozen);
+            if (!frozen.isEmpty() && frozen != node)
                 return fail("unsupported_scope", QStringLiteral("表面目标与提交时的部件范围不一致"));
+            if (node.isEmpty() || !source->scene3d.hasNode(node)) {
+                // An unknown ID is a correctable argument, not an unsupported
+                // capability: return the real targets so the next step can act.
+                source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+                    {"code", "invalid_argument"}, {"message", QStringLiteral("node_id 不是当前场景中的板件，请从 editable_surfaces 中选择")},
+                    {"retryable", true}, {"details", QJsonObject{{"editable_surfaces", source->scene3d.editableSurfaceTargets()}}}}}});
+                return true;
+            }
             const auto capability = source->scene3d.surfaceCapability(node);
             if (!capability.value("editable").toBool()) {
                 source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{

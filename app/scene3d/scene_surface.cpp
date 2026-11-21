@@ -44,6 +44,15 @@ QJsonObject Scene3dSession::surfaceCapability(const QString &nodeId) const
     return capability;
 }
 
+QJsonArray Scene3dSession::editableSurfaceTargets() const
+{
+    QJsonArray targets;
+    for (const auto &node : m_nodes)
+        if (surfaceCapability(node.id).value("editable").toBool())
+            targets.append(QJsonObject{{"node_id", node.id}, {"name", node.name}, {"role", node.furnitureRole}});
+    return targets;
+}
+
 bool Scene3dSession::surfacePlanSupported() const
 {
     if (!m_project) return false;

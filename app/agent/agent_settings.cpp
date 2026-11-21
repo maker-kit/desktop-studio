@@ -141,7 +141,17 @@ AgentConfiguration AgentSettings::configuration() const
         if (m_nonChatModels.contains(result.candidates[i].toObject().value("model").toString())) result.candidates.removeAt(i);
     for (const auto &entry : currentCatalog ? m_catalogCandidates : QJsonArray{}) {
         bool exists = false;
-        for (const auto &saved : result.candidates) exists |= saved.toObject().value("model") == entry.toObject().value("model");
+        for (int i = 0; i < result.candidates.size(); ++i) {
+            auto saved = result.candidates[i].toObject();
+            if (saved.value("model") != entry.toObject().value("model")) continue;
+            exists = true;
+            // Saved entries keep their priority/capabilities; the gateway's
+            // declared window is catalog metadata, not a user choice.
+            if (!saved.contains("context_profile") && entry.toObject().contains("context_profile")) {
+                saved.insert("context_profile", entry.toObject().value("context_profile"));
+                result.candidates[i] = saved;
+            }
+        }
         if (!exists) result.candidates.append(entry);
     }
     if (result.automatic) {

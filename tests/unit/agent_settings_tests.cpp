@@ -208,6 +208,24 @@ private slots:
         QCOMPARE(settings.modelCandidates().size(), 1);
         QCOMPARE(settings.modelCandidates().first().toMap().value("model").toString(), "A");
     }
+    void declaredGatewayContextBecomesRouteProfile() {
+        // Without the declared window Core falls back to 8K and scene reads get
+        // truncated to a few bytes, which drove the live reread loop.
+        ModelGateway gateway;
+        gateway.body = R"({"data":[{"id":"A","type":"dialogue","context":128000,"capabilities":{"tool_calling":true}},{"id":"Big","type":"dialogue","context":1000000,"capabilities":{"tool_calling":true}},{"id":"Plain","type":"dialogue","capabilities":{"tool_calling":true}}]})";
+        QVERIFY(gateway.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.saveSelection(gateway.endpoint(), "A", "fake-context-key", false, true));
+        settings.fetchModels(gateway.endpoint(), "fake-context-key");
+        QTRY_VERIFY(!settings.modelsLoading());
+        QHash<QString, QJsonObject> routes;
+        for (const auto &value : settings.configuration().coreOptions().value("routing").toObject().value("candidates").toArray())
+            routes.insert(value.toObject().value("model").toString(), value.toObject());
+        // The saved legacy entry "A" inherits the catalog window.
+        QCOMPARE(routes.value("A").value("context_profile").toObject().value("effective_context_tokens").toInt(), 128000);
+        QCOMPARE(routes.value("Big").value("context_profile").toObject().value("effective_context_tokens").toInt(), 131072);
+        QVERIFY(!routes.value("Plain").contains("context_profile"));
+    }
     void autoOptionsAndActualModelEvents() {
         const auto inject = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_event")); QVERIFY(inject);
         QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));

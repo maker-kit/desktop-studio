@@ -141,6 +141,10 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
                                   metadata.value("retryable").toBool());
         for (auto it = safe.begin(); it != safe.end(); ++it) entry.insert(it.key(), it.value());
     }
+    static const QRegularExpression scopeId("^[A-Za-z0-9._:-]{1,128}$");
+    for (const auto &key : {"selected_node_id", "selected_object_id"})
+        if (scopeId.match(metadata.value(key).toString()).hasMatch()) entry.insert(key, metadata.value(key));
+    if (metadata.value("surface_editing").isBool()) entry.insert("surface_editing", metadata.value("surface_editing"));
     for (const auto &key : {"request_estimate", "hard_input_budget", "tool_elapsed_ms", "request_elapsed_ms"})
         if (metadata.value(key).isDouble() && metadata.value(key).toDouble() >= 0) entry.insert(key, metadata.value(key));
     const auto filePath = path();

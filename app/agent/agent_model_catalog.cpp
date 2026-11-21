@@ -9,6 +9,9 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <algorithm>
+#include <cmath>
+
 namespace cavo::agent {
 namespace {
 QByteArray connectionId(const QString &baseUrl, const QString &apiKey)
@@ -157,8 +160,21 @@ void AgentSettings::fetchModels(const QString &baseUrl, const QString &apiKey)
                         if (capabilityObject.value("tool_calling") == true && !capabilities.contains("tools")) capabilities.append("tools");
                         if (type == "vlm" && !capabilities.contains("image")) capabilities.append("image");
                         // Listing an identity is not a capability declaration.
-                        if (capabilities.contains("chat")) candidates.append(QJsonObject{{"model", id},
-                            {"priority", 0}, {"capabilities", capabilities}, {"source", "gateway"}});
+                        if (capabilities.contains("chat")) {
+                            QJsonObject candidate{{"model", id}, {"priority", 0},
+                                {"capabilities", capabilities}, {"source", "gateway"}};
+                            // A declared window replaces Core's conservative 8K
+                            // unknown-model default; without it scene reads are
+                            // truncated and the model rereads instead of acting.
+                            const auto declared = item.value("context").toDouble(item.value("context_length").toDouble());
+                            if (std::isfinite(declared) && declared >= 16384) {
+                                const auto window = int(std::min(declared, 131072.0));
+                                candidate.insert("context_profile", QJsonObject{{"effective_context_tokens", window},
+                                    {"reserved_output_tokens", 4096}, {"estimator_id", "compat_bytes_v1"},
+                                    {"safety_margin_tokens", 512}});
+                            }
+                            candidates.append(candidate);
+                        }
                     }
                 }
                 models.removeDuplicates();

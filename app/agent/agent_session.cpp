@@ -401,6 +401,10 @@ bool AgentSession::submit(const QString &text)
     m_modelTimers.clear(); m_modelDiagnostic = {};
     m_toolTimers.clear();
     m_diagnostics.begin(m_turnId);
+    // IDs only: records which part scope this turn was frozen with.
+    m_diagnostics.record("scope", {{"selected_node_id", m_turnContext.value("selected_node_id").toString()},
+        {"selected_object_id", m_turnContext.value("selected_object_id").toString()},
+        {"surface_editing", m_turnContext.contains("surface")}});
     setActivity(QStringLiteral("正在思考…"));
     m_toolSteps.clear();
     emit toolStepsChanged();
