@@ -86,7 +86,7 @@ QJsonObject studioToolManifest()
          {"design", QJsonObject{{"type", "object"}}}}, {"scope"});
     add("mako__project__history", "Undo/redo/save.",
         {{"action", choice({"undo", "redo", "save"})}}, {"action"});
-    add("mako__scene__view", "View; surface requires node_id.",
+    add("mako__scene__view", "View; enter surface(node_id) before 3D text.",
         {{"mode", choice({"whole", "explode", "layout", "assembly", "surface"})}, {"node_id", QJsonObject{{"type", "string"}}},
          {"explosion", QJsonObject{{"type", "number"}, {"minimum", 0}, {"maximum", 1}}},
          {"assembly_step", QJsonObject{{"type", "integer"}, {"minimum", 0}}}}, {"mode"});

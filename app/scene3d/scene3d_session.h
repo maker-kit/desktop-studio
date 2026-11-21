@@ -67,6 +67,7 @@ class Scene3dSession final : public QObject {
     Q_PROPERTY(QString surfaceTargetId READ surfaceTargetId NOTIFY surfaceChanged)
     Q_PROPERTY(QString surfaceScopeLabel READ surfaceScopeLabel NOTIFY surfaceChanged)
     Q_PROPERTY(QVariantMap surfaceBounds READ surfaceBounds NOTIFY surfaceChanged)
+    Q_PROPERTY(QString surfaceOutline READ surfaceOutline NOTIFY surfaceChanged)
     Q_PROPERTY(QVariantList surfaceObjects READ surfaceObjects NOTIFY surfaceChanged)
     Q_PROPERTY(bool surfacePlanSupported READ surfacePlanSupported NOTIFY sceneChanged)
     Q_PROPERTY(QVariantList materialSize READ materialSize NOTIFY previewChanged)
@@ -122,11 +123,13 @@ public:
     Q_INVOKABLE bool setFurnitureParameter(const QString &key, qreal value, qulonglong sourceRevision);
     bool surfaceEditing() const { return !m_surfaceNodeId.isEmpty(); }
     bool canEditSurface() const;
+    QJsonObject surfaceCapability(const QString &nodeId) const;
     QString surfaceName() const;
     QString surfaceLabel() const;
     QString surfaceTargetId() const { return m_surfaceNodeId; }
     QString surfaceScopeLabel() const;
     QVariantMap surfaceBounds() const;
+    QString surfaceOutline() const;
     QVariantList surfaceObjects() const;
     bool surfacePlanSupported() const;
     QJsonObject surfaceContext() const;

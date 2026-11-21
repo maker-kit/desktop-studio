@@ -77,6 +77,14 @@ PortResult MakerSdkAdapter::addText(std::uint64_t expectedRevision, const QStrin
     object.insert(QStringLiteral("layerId"), QStringLiteral("layer-default"));
     object.insert(QStringLiteral("name"), content.left(32));
     object.insert(QStringLiteral("transform"), QJsonArray{1.0, 0.0, 0.0, 1.0, 48.0, 56.0});
+    if (!surface.isEmpty()) {
+        const auto bounds = surface.value("binding").toObject().value("boundsMm").toObject();
+        const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+        if (low.size() == 2 && high.size() == 2)
+            object.insert("transform", QJsonArray{1,0,0,1,
+                (low[0].toDouble()+high[0].toDouble()-shaped.payload.value("advanceXMm").toDouble())/2,
+                (low[1].toDouble()+high[1].toDouble())/2});
+    }
     object.insert(QStringLiteral("output"), true);
     object.insert(QStringLiteral("laser"),
                   QJsonObject{{QStringLiteral("mode"), QStringLiteral("engraveFill")},

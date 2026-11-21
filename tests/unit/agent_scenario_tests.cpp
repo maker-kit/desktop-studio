@@ -1,6 +1,7 @@
 #include "app/shell/app_controller.h"
 #include "app/project/maker_sdk_adapter.h"
 #include "app/agent/agent_tool_manifest.h"
+#include "app/canvas/artwork_render.h"
 
 #include <QDirIterator>
 #include <QCryptographicHash>
@@ -219,6 +220,164 @@ private slots:
             << "revision" << app.project()->revision() << "objects" << app.project()->sceneObjects().size();
         QVERIFY(journalHasUpdate); QVERIFY(summaryFailedAfterUpdate);
         QVERIFY2(visible, "The next advance lost the already successful update's object ID, operation and revision after failed compaction");
+    }
+
+    void realCoreSelectedBoxLidTextSaveReopenAndCam_data()
+    {
+        QTest::addColumn<QString>("role");
+        QTest::addColumn<bool>("withHole");
+        QTest::newRow("lid") << QString("lid") << false;
+        QTest::newRow("front") << QString("front") << false;
+        QTest::newRow("front-hole") << QString("front") << true;
+    }
+    void realCoreSelectedBoxLidTextSaveReopenAndCam()
+    {
+        QFETCH(QString, role);
+        QFETCH(bool, withHole);
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->saveSelection(provider.endpoint(), "scene-model", "private-fixture-key", false, true));
+        const auto root = dir.filePath("box"); QVERIFY(copyExample("lidded-storage-box", root));
+        QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(root)));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        if (withHole) {
+            auto design = QJsonObject::fromVariantMap(app.scene3d()->furnitureParams()); design.insert("kind", "fingerJointBox");
+            design.insert("holeArrays", QJsonArray{QJsonObject{{"id","reference-hole"},{"partRole","front"},
+                {"rows",1},{"columns",1},{"holeDiameterMm",8},{"rowSpacingMm",12},{"columnSpacingMm",12},
+                {"originXMm",40},{"originYMm",20},{"edgeMarginMm",5}}});
+            QVERIFY(app.project()->generateFurnitureDesign(app.project()->revision(), design));
+            QTRY_VERIFY(!app.project()->busy() && !app.scene3d()->loading());
+        }
+        QString lid;
+        for (const auto &node : app.scene3d()->renderNodes()) if (node.furnitureRole == role) lid = node.id;
+        if (!app.project()->sceneObjects().isEmpty()) app.selectSceneObject(app.project()->sceneObjects().first().toMap().value("id").toString());
+        QVERIFY(!lid.isEmpty()); app.scene3d()->selectNode(lid);
+        const auto originalNodes = app.project()->space3d().value("nodes");
+        const auto originalDefinitions = app.project()->space3d().value("definitions");
+        const auto originalObjects = app.project()->sceneObjects();
+        QVERIFY(app.scene3d()->canEditSurface());
+        provider.toolCount = 2;
+        provider.script = [&](int index) {
+            const auto revision = qint64(app.project()->revision());
+            if (index == 0) return call("mako__scene__view", {{"expected_revision", revision}, {"mode", "surface"}, {"node_id", lid}});
+            if (index == 1) return call("mako__project__apply", {{"expected_revision", revision}, {"text", "MAKE ROOM"}});
+            return call("mako__cam__generate", {{"expected_revision", revision}, {"scope", "selected_surface"}, {"kind", "selected_surface"}});
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("在选中的板面加文字 MAKE ROOM。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() != "running", 15000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 2);
+        for (const auto &row : results) QVERIFY(row[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(app.agent()->turnContext().value("selected_surface").toObject().value("editable"), true);
+        QVERIFY(!app.agent()->turnContext().contains("selected_object_id"));
+        QCOMPARE(app.scene3d()->selectedNodeId(), lid); QCOMPARE(app.scene3d()->surfaceTargetId(), lid);
+        QCOMPARE(app.scene3d()->surfaceLabel(), role == "lid" ? QStringLiteral("盒盖上表面") : QStringLiteral("前板外表面"));
+        const auto reference = cavo::canvas::parseCanonicalPath(app.scene3d()->surfaceOutline());
+        QVERIFY(!reference.isEmpty());
+        if (withHole) {
+            QVERIFY(!reference.contains(QPointF(180,20))); // reversed front U
+            QVERIFY(reference.contains(QPointF(170,20)));
+        }
+        const auto bindingId = app.scene3d()->surfaceContext().value("id");
+        const auto binding = app.project()->space3d().value("surfaceBindings").toArray().first().toObject();
+        QCOMPARE(binding.value("id"), bindingId); QCOMPARE(binding.value("scope"), "instance");
+        QCOMPARE(binding.value("nodeId"), lid); QCOMPARE(binding.value("surface"), role == "lid" ? "top" : "bottom");
+        QVERIFY(!binding.contains("definitionId")); QCOMPARE(binding.value("applyToAllInstances"), false);
+        const auto max = binding.value("boundsMm").toObject().value("max").toArray();
+        QVERIFY(qAbs(max[0].toDouble() - (role == "lid" ? 213.6 : 220)) < 1e-4);
+        QVERIFY(qAbs(max[1].toDouble() - (role == "lid" ? 143.6 : 100)) < 1e-4);
+        QVERIFY(qAbs(reference.boundingRect().width()-max[0].toDouble()) < 1e-4);
+        QVERIFY(qAbs(reference.boundingRect().height()-max[1].toDouble()) < 1e-4);
+        QCOMPARE(app.scene3d()->surfaceObjects().size(), 1);
+        const auto text = QJsonObject::fromVariantMap(app.scene3d()->surfaceObjects().first().toMap());
+        QCOMPARE(text.value("content"), "MAKE ROOM"); QCOMPARE(text.value("kind"), "text");
+        QCOMPARE(app.selectedObjectId(), text.value("id").toString());
+        QCOMPARE(binding.value("objectIds").toArray(), QJsonArray{text.value("id")});
+        const auto t = text.value("transform").toArray();
+        const auto bounds = QTransform(t[0].toDouble(), t[1].toDouble(), t[2].toDouble(), t[3].toDouble(), t[4].toDouble(), t[5].toDouble())
+            .map(cavo::canvas::parseCanonicalPath(text.value("outlineD").toString())).boundingRect();
+        QVERIFY(!bounds.isEmpty()); QVERIFY(QRectF(0,0,max[0].toDouble(),max[1].toDouble()).contains(bounds));
+        QCOMPARE(app.scene3d()->surfaceArtworks().size(), 1);
+        const auto artwork = app.scene3d()->surfaceArtworks().first();
+        QCOMPARE(artwork.nodeId, lid); QVERIFY(artwork.definitionId.isEmpty()); QVERIFY(!artwork.texture.isNull());
+        QCOMPARE(artwork.planeToDefinition.map(QVector3D(0,0,0)), role == "lid" ? QVector3D(0,0,3) : QVector3D(220,0,0));
+        for (const auto &node : app.scene3d()->renderNodes()) if (node.id == lid) {
+            const auto world = node.world * artwork.planeToDefinition;
+            if (role == "lid") {
+                QVERIFY((world.map(QVector3D(0,0,0)) - QVector3D(3.2f,3.2f,100)).length() < 1e-4);
+                QCOMPARE(world.mapVector(QVector3D(1,0,0)), QVector3D(1,0,0));
+                QCOMPARE(world.mapVector(QVector3D(0,1,0)), QVector3D(0,1,0));
+                QCOMPARE(world.mapVector(QVector3D(0,0,1)), QVector3D(0,0,1));
+            } else {
+                QVERIFY((world.mapVector(QVector3D(0,0,1))-QVector3D(0,-1,0)).length()<1e-4);
+                QCOMPARE(world.mapVector(QVector3D(1,0,0)), QVector3D(-1,0,0));
+            }
+        }
+        QCOMPARE(app.project()->space3d().value("nodes"), originalNodes);
+        QCOMPARE(app.project()->space3d().value("definitions"), originalDefinitions);
+        for (int i = 0; i < originalObjects.size(); ++i) QCOMPARE(app.project()->sceneObjects()[i], originalObjects[i]);
+        const auto success = results.last()[1].toJsonObject().value("content").toObject();
+        QCOMPARE(success.value("surface_node_id"), lid);
+        QCOMPARE(success.value("surface_binding_id"), bindingId);
+        QCOMPARE(success.value("operation"), "created");
+        QVERIFY(QJsonDocument(success).toJson(QJsonDocument::Compact).size() <= 512);
+        // Writing is independently confirmed above; ready additionally proves
+        // natural completion of the local model fixture, without replaying it.
+        QCOMPARE(provider.requests.size(), 3);
+        QVERIFY(app.project()->saveProject()); QTRY_VERIFY(!app.project()->busy());
+        QVERIFY(!app.project()->dirty());
+        // SDK validates the actual plate boundary; an out-of-bounds write is atomic.
+        const auto revision = app.project()->revision(); QSignalSpy failed(app.project(), &cavo::project::ProjectSession::commandFailed);
+        QVERIFY(app.project()->applyCommand("translateObjects", {{"ids", QJsonArray{text.value("id")}}, {"dxMm", 3000}, {"dyMm", 0}}));
+        QTRY_VERIFY(!app.project()->busy()); QCOMPARE(failed.size(), 1); QCOMPARE(app.project()->revision(), revision);
+        QVERIFY(app.project()->openProject(root));
+        QTRY_VERIFY(!app.project()->busy() && !app.scene3d()->loading());
+        app.scene3d()->selectNode(lid); QVERIFY(app.scene3d()->beginSurfaceEdit());
+        QCOMPARE(app.scene3d()->surfaceContext().value("id"), bindingId);
+        QCOMPARE(app.scene3d()->surfaceObjects().first().toMap().value("id"), text.value("id").toVariant());
+        QCOMPARE(app.project()->space3d().value("surfaceBindings").toArray().first().toObject(), binding);
+        provider.toolCount = 4;
+        QVERIFY(app.agent()->submit(QStringLiteral("为当前盒盖表面生成加工预览。")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() != "running", 15000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(results.size(), 3); QVERIFY(results.last()[1].toJsonObject().value("ok").toBool());
+        const auto plan = app.process()->plan();
+        QCOMPARE(plan.value("coordinateSpace"), "surface-local");
+        QCOMPARE(plan.value("surfaceBinding").toMap().value("nodeId"), lid);
+        QCOMPARE(plan.value("surfaceBinding").toMap().value("id"), bindingId.toVariant());
+        QCOMPARE(plan.value("sourceRevision").toULongLong(), app.project()->revision());
+        for (const auto &op : plan.value("operations").toList()) QCOMPARE(op.toMap().value("sourceObjectId"), text.value("id").toVariant());
+        QVERIFY(!plan.value("operations").toList().isEmpty());
+        QVERIFY(!app.process()->physicalMachine()); QVERIFY(QFile::exists(app.process()->jobPath()));
+        QCOMPARE(app.project()->space3d().value("nodes"), originalNodes);
+        qInfo() << "SELECTED_SURFACE" << role << "binding" << binding.value("scope") << "text_objects" << app.scene3d()->surfaceObjects().size()
+            << "tools" << results.size() << "saved_reopened" << true << "surface_cam" << true;
+    }
+
+    void unsupportedSelectedSurfaceStopsWithoutChangingPart()
+    {
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->saveSelection(provider.endpoint(), "scene-model", "private-fixture-key", false, true));
+        const auto root = dir.filePath("box"); QVERIFY(copyExample("lidded-storage-box", root));
+        QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(root)));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        const auto assembly = app.project()->space3d().value("nodes").toArray().first().toObject().value("id").toString();
+        app.scene3d()->selectNode(assembly);
+        const auto revision = app.project()->revision(); const auto objects = app.project()->sceneObjects().size();
+        provider.toolCount = 100;
+        provider.script = [&](int) { return call("mako__scene__view", {{"expected_revision", qint64(revision)}, {"mode", "surface"}, {"node_id", assembly}}); };
+        QSignalSpy dispatched(app.agent(), &cavo::agent::AgentSession::hostToolRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("在选中的部件表面加文字。")));
+        QTRY_COMPARE_WITH_TIMEOUT(app.agent()->state(), "error", 3000);
+        QCOMPARE(app.agent()->outcome().value("code"), "unsupported");
+        QVERIFY(app.agent()->statusLabel().contains(QStringLiteral("经验证的可编辑表面")));
+        QVERIFY(app.agent()->activityLabel().isEmpty()); QCOMPARE(dispatched.size(), 1);
+        QCOMPARE(app.agent()->turnContext().value("selected_surface").toObject().value("editable"), false);
+        const auto requests = provider.requests.size(); QTest::qWait(100); QCOMPARE(provider.requests.size(), requests);
+        QCOMPARE(app.project()->revision(), revision); QCOMPARE(app.project()->sceneObjects().size(), objects);
+        QCOMPARE(app.scene3d()->selectedNodeId(), assembly); QVERIFY(!app.scene3d()->surfaceEditing());
     }
 
     void realCoreFurnitureEditViewsSurfaceAndCam_data()

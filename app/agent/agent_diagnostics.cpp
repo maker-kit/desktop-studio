@@ -110,7 +110,7 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
     static QMutex mutex;
     const QMutexLocker lock(&mutex);
     static const QStringList phases{"submitted", "accepted", "model", "generating", "tool_requested", "tool_dispatched",
-        "tool_completed", "tool_cancelled", "cancel_requested", "terminal", "stream_reset", "model_route"};
+        "tool_completed", "tool_cancelled", "cancel_requested", "terminal", "stream_reset", "model_route", "host_stage"};
     if (!phases.contains(phase)) return;
     QJsonObject entry{{"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"session_id", m_sessionId}, {"turn_id", correlation(m_turnId)}, {"phase", phase},
@@ -130,7 +130,7 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
     }
     const auto purpose = metadata.value("purpose").toString();
     const auto stage = metadata.value("stage").toString();
-    if (QStringList{"selected", "cooldown", "failed", "succeeded"}.contains(stage)) entry.insert("stage", stage);
+    if (QStringList{"selected", "cooldown", "failed", "succeeded", "sdk_submit", "snapshot_ready"}.contains(stage)) entry.insert("stage", stage);
     if (purpose == "compaction" || purpose == "advance") entry.insert("purpose", purpose);
     const auto httpStatus = metadata.value("http_status").toInt();
     if (httpStatus >= 100 && httpStatus <= 599) entry.insert("http_status", httpStatus);

@@ -68,6 +68,7 @@ public:
     Q_INVOKABLE void cancel();
     Q_INVOKABLE bool startNewConversation();
     void completeHostTool(const QString &requestId, const QJsonObject &result);
+    void recordHostStage(const QString &requestId, const QString &stage);
     void setUnavailable(QString reason);
     void setContextProvider(std::function<QJsonObject()> provider) { m_contextProvider = std::move(provider); }
 
@@ -99,6 +100,7 @@ private:
     void finishStreamingMessage();
     AgentDiagnostics m_diagnostics;
     QJsonObject m_outcome;
+    QJsonObject m_terminalHostFailure;
     QString m_activityLabel;
     QString m_actualModel, m_modelNotice;
     bool m_routeFailed = false;

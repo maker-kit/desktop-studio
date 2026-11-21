@@ -79,6 +79,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         m_inFlight = false;
         m_messages.clear(); m_toolSteps.clear(); m_toolTimers.clear();
         m_outcome = {}; m_turnContext = {}; m_turnId.clear(); m_lastPrompt.clear();
+        m_terminalHostFailure = {};
         m_actualModel.clear(); m_modelNotice.clear(); m_routeFailed = false;
         emit activityChanged();
         clearReference();
@@ -119,7 +120,12 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
                 {"revision", arguments.value("expected_revision").toInteger()}, {"message", QStringLiteral("正在执行 SDK 操作")}});
             emit toolStepsChanged();
         });
-    connect(m_worker, &MakoWorker::hostToolRequested, this, &AgentSession::hostToolRequested);
+    connect(m_worker, &MakoWorker::hostToolRequested, this,
+        [this](const QString &id, const QString &tool, const QJsonObject &arguments) {
+            if (m_terminalHostFailure.isEmpty()) emit hostToolRequested(id, tool, arguments);
+            else completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+                {"code", "cancelled"}, {"message", QStringLiteral("本轮因不可执行的操作已停止")}, {"retryable", false}}}});
+        });
     connect(m_worker, &MakoWorker::hostToolCancelled, this, [this](const QString &id) {
         m_diagnostics.record("tool_cancelled", {{"call_id", id}, {"state", "cancelled"}});
         m_toolTimers.remove(id);
@@ -151,11 +157,15 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
         if (metadata.value("phase") == "tool_completed" && m_inFlight) setActivity(QStringLiteral("正在思考…"));
     });
     connect(m_worker, &MakoWorker::failed, this, [this](const QString &code, const QString &message) {
-        failTurn(AgentDiagnostics::failure(code, message));
+        failTurn(m_terminalHostFailure.isEmpty() ? AgentDiagnostics::failure(code, message) : m_terminalHostFailure);
         emit submissionRejected(code, m_statusLabel);
     });
     connect(m_worker, &MakoWorker::eventReceived, this, [this](const QJsonObject &event) {
         const auto type = event.value(QStringLiteral("type")).toString();
+        if (!m_terminalHostFailure.isEmpty()) {
+            if (type == "done" || type == "error") failTurn(m_terminalHostFailure);
+            return;
+        }
         if ((type == "model_usage" || type == "model_route") && m_inFlight && !event.value("restored").toBool()) {
             const auto model = event.value("model").toString();
             const auto stage = event.value("stage").toString();
@@ -385,6 +395,7 @@ bool AgentSession::submit(const QString &text)
     m_lastPrompt = text;
     m_turnId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     m_outcome = {};
+    m_terminalHostFailure = {};
     m_actualModel.clear(); m_modelNotice.clear(); m_routeFailed = false;
     emit activityChanged();
     m_modelTimers.clear(); m_modelDiagnostic = {};
@@ -442,8 +453,18 @@ void AgentSession::finishToolSteps(const QString &state, const QString &message,
     if (changed) emit toolStepsChanged();
 }
 
+void AgentSession::recordHostStage(const QString &requestId, const QString &stage)
+{
+    if (m_inFlight) m_diagnostics.record("host_stage", {{"call_id", requestId}, {"stage", stage}});
+}
+
 void AgentSession::completeHostTool(const QString &requestId, const QJsonObject &result)
 {
+    const auto error = result.value("error").toObject();
+    if (m_inFlight && !result.value("ok").toBool() && error.value("details").toObject().value("stop_turn").toBool()) {
+        m_terminalHostFailure = AgentDiagnostics::failure(error.value("code").toString());
+        m_terminalHostFailure.insert("summary", error.value("message").toString());
+    }
     for (auto &value : m_toolSteps) {
         auto step = value.toMap();
         if (step.value("id") != requestId) continue;

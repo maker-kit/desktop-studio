@@ -15,6 +15,7 @@ class BatchCanvas : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QVariantList materialRects READ materialRects WRITE setMaterialRects NOTIFY materialRectsChanged)
+    Q_PROPERTY(QString referenceOutline READ referenceOutline WRITE setReferenceOutline NOTIFY referenceOutlineChanged)
     Q_PROPERTY(bool layoutLocked READ layoutLocked WRITE setLayoutLocked NOTIFY layoutLockedChanged)
     Q_PROPERTY(bool editingEnabled READ editingEnabled WRITE setEditingEnabled NOTIFY editingEnabledChanged)
     Q_PROPERTY(bool proportionalScaling READ proportionalScaling WRITE setProportionalScaling NOTIFY proportionalScalingChanged)
@@ -46,6 +47,8 @@ public:
 
     [[nodiscard]] QVariantList materialRects() const;
     void setMaterialRects(const QVariantList &rects);
+    QString referenceOutline() const { return m_referenceOutline; }
+    void setReferenceOutline(const QString &path);
     [[nodiscard]] bool layoutLocked() const;
     void setLayoutLocked(bool locked);
     [[nodiscard]] bool editingEnabled() const;
@@ -84,6 +87,7 @@ public:
 signals:
     void artworkOnlyChanged();
     void materialRectsChanged();
+    void referenceOutlineChanged();
     void layoutLockedChanged();
     void editingEnabledChanged();
     void proportionalScalingChanged();
@@ -128,6 +132,8 @@ private:
     void refreshInteractionGeometry();
 
     QVariantList m_materialRects;
+    QString m_referenceOutline;
+    QPainterPath m_referencePath;
     QVariantList m_previewSegments;
     QVariantList m_previewRasterRows;
     QVariantList m_sceneObjects;

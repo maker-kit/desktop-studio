@@ -46,11 +46,14 @@ void runProjectTool(ProjectContext *source, const QString &id, const std::functi
             watch->stop(); watch->deleteLater();
         });
     QObject::connect(&source->project, &project::ProjectSession::busyChanged, watch,
-        [source, result, finish] {
-            if (!source->project.busy() && source->project.sceneRevision() == source->project.revision())
+        [source, id, result, finish, done] {
+            if (!*done && !source->project.busy() && source->project.sceneRevision() == source->project.revision()) {
+                source->agent.recordHostStage(id, "snapshot_ready");
                 finish({}, {}, result());
+            }
         });
     watch->start(55000);
+    source->agent.recordHostStage(id, "sdk_submit");
     if (!start()) finish("operation_rejected", QStringLiteral("工程状态或参数不允许此操作"));
 }
 }
@@ -64,9 +67,20 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
             {"job_available", !source->process.jobPath().isEmpty()},
             {"physicalMachine", source->process.physicalMachine()}, {"validation", source->process.validation()}}},
         {"device", QJsonObject{{"connection_state", m_device.connectionState()}, {"job_phase", m_device.jobPhase()}}}};
-    if (!source->selectedObjectId.isEmpty()) context.insert("selected_object_id", source->selectedObjectId);
+    if (!source->selectedObjectId.isEmpty() && (source->scene3d.nodes().isEmpty() || source->scene3d.surfaceEditing())
+        && !source->object(source->selectedObjectId).isEmpty()) context.insert("selected_object_id", source->selectedObjectId);
     if (!source->scene3d.selectedNodeId().isEmpty()) context.insert("selected_node_id", source->scene3d.selectedNodeId());
-    if (source->scene3d.surfaceEditing()) context.insert("surface", source->scene3d.surfaceContext());
+    if (!source->scene3d.selectedNodeId().isEmpty() && !source->scene3d.surfaceEditing()) {
+        auto capability = source->scene3d.surfaceCapability(source->scene3d.selectedNodeId());
+        // The selected node is already frozen above; geometry belongs to the
+        // surface-view result rather than every subsequent model request.
+        capability.remove("node_id"); capability.remove("boundsMm"); capability.remove("cam_supported");
+        context.insert("selected_surface", capability);
+    }
+    if (source->scene3d.surfaceEditing())
+        context.insert("surface", QJsonObject{{"id", source->scene3d.surfaceContext().value("id")},
+            {"name", source->scene3d.surfaceName()}, {"editable", true},
+            {"boundsMm", QJsonObject::fromVariantMap(source->scene3d.surfaceBounds())}});
     // Unselected IDs are available through the scene tool, not repeated on every turn.
     context.insert("object_count", source->project.sceneObjects().size());
     context.insert("node_count", source->project.space3d().value("nodes").toArray().size());
@@ -130,10 +144,20 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
             if (node.isEmpty() || (!frozen.isEmpty() && frozen != node))
                 return fail("unsupported_scope", QStringLiteral("表面目标与提交时的部件范围不一致"));
+            const auto capability = source->scene3d.surfaceCapability(node);
+            if (!capability.value("editable").toBool()) {
+                source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+                    {"code", "unsupported"}, {"message", capability.value("reason")}, {"retryable", false},
+                    {"details", QJsonObject{{"stop_turn", true}, {"surface_capability", capability}}}}}});
+                return true;
+            }
             source->scene3d.selectNode(node);
             if (source->scene3d.selectedNodeId() != node || !source->scene3d.beginSurfaceEdit())
                 return fail("unsupported", QStringLiteral("当前部件没有可编辑的外表面"));
-            complete(source, id, source->scene3d.surfaceContext());
+            complete(source, id, {{"revision", qint64(source->project.revision())}, {"view", "surface"},
+                {"surface_node_id", source->scene3d.surfaceTargetId()},
+                {"surface_binding_id", source->scene3d.surfaceContext().value("id")},
+                {"surface_name", source->scene3d.surfaceName()}, {"boundsMm", QJsonObject::fromVariantMap(source->scene3d.surfaceBounds())}});
             return true;
         }
         if (!source->scene3d.hasFurniture() || !QStringList{"whole", "explode", "layout", "assembly"}.contains(mode))
@@ -194,9 +218,15 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
                 if (target.isEmpty() ? candidate.value("kind") == "text" && !beforeIds.contains(candidate.value("id").toString())
                                      : candidate.value("id") == target) { object = candidate; break; }
             }
-            return QJsonObject{{"revision", qint64(source->project.revision())},
+            QJsonObject content{{"revision", qint64(source->project.revision())},
                 {"scene_revision", qint64(source->project.sceneRevision())}, {"operation", operation},
                 {"object_id", object.value("id")}, {"text", object.value("content")}, {"object_count", currentObjects().size()}};
+            if (source->scene3d.surfaceEditing()) {
+                content.insert("surface_node_id", source->scene3d.surfaceTargetId());
+                content.insert("surface_binding_id", source->scene3d.surfaceContext().value("id"));
+                content.insert("surface_name", source->scene3d.surfaceName());
+            }
+            return content;
         };
         if (!target.isEmpty()) {
             const auto object = source->object(target);

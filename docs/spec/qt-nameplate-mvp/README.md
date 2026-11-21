@@ -537,6 +537,16 @@ app/
 
 真实模型加载与作业准备中的等待使用共享 V 呼吸标识，减少动态效果时静态显示；不推演进度或改变设备状态机。离屏实际 Main 检查 163 项通过、0 失败，包括主题语义色、最小窗口设置边界、工程标题居中、等待标识与零 QML 警告；外观偏好测试与 V2 原型静态契约通过。上述检查不等同于整页视觉验收，完整加载模糊遮罩及四个 Agent 场景不在本次通过结论内。
 
+### 9.4 所选板面加字与Agent等待收口（2026-11-21）
+
+活动盒盖新增经验证的top表面，前板继续使用bottom反向U坐标；绑定实际稳定实例，毫米范围取definition，保留SDK原子边界验证。表面编辑的实际Main现接真实cap网格轮廓（含榫齿与孔），辅助参照不生成业务对象或额外CAM；显示部件名、尺寸和范围，文字放于板面中部。选择恢复使用sceneSnapshotChanged，确保surface binding已同步，再兑现新增文字选中。返回三维保留原板件及真实文字纹理。
+
+冻结选择排除残留2D排版对象；模型拿到所选表面能力／拒绝理由、进入表面的确认及写入后的板名／绑定／修订。无法编辑的真实错误结束该轮；成功写操作仍等模型自然回答，不提前done或自动重发。SDK提交／快照就绪仅追加关联ID与阶段元数据，不记录正文或Key。active surface上下文去掉重复的frame/objectIds，预算仍为7168。已集成Core `ea608a73120fdae2ff4c5171da8eaa79e7ac67b4` 的同run摘要失败降级修复；release／bundle／manifest SHA-256同为 `325a7165ea519a85e9373afb1900110ad199a8711e4ae60f8d3eb41be729151a`，28 ABI／schema6不变。
+
+受影响生产host＋真实Core／SDK的localhost协议回归13 passed／0 failed：前板、盒盖、带孔前板均先2个工具加字，再自然回答，独立保存重开／表面CAM；不可编辑目标1次工具真实失败后停止；连续修改事实保留、写后切换、玻璃、桌盒两轮与手绘CAM通过。隐藏实际Main检查28项／0失败／0 QML warnings，覆盖轮廓、适配、尺寸、选中和返回3D。原有表面／图片、GLB导入与撤销持久化定向6 passed／0 failed。命令入口为 `build/tests/cavo-agent-scenario-tests` 的 `realCoreSelectedBoxLidTextSaveReopenAndCam`、`unsupportedSelectedSurfaceStopsWithoutChangingPart` 及四场景已有方法；UI探针在 `/private/tmp/cavo-history-work/surface_main_product.cpp`，始终visible=false、未截图。
+
+现场耗时分项、调用ID、主案例操作和边界统一见 `docs/IoT演示验证步骤.md`。真实模型全链路没有重验，不承诺实际时延或工具次数；SDK孔／榫齿材料域仍有约束缺口，已提供孔内对象被接受的真实复现归SDK域，不能把矩形bounds拒绝误称完整裁剪。生成图片／3D复用现有资产导入，待架构任务契约，不自建Provider或把目录模型冒充Chat能力。
+
 ## 10. 实现任务
 
 2026-11-21：共享 `StudioComboBox` 将长模型列表限制在窗口可用区域内，最多 320px；靠近底部时向上展开，显示滚动条，支持触控板、滚轮和键盘定位。Chat 与设置页复用同一修复。`cavo-studio-combo-tests` 使用实际 QML 组件、100 项模型名和 offscreen 窗口检查滚动、上下键、选中项重开定位及缩小窗口边界；3 passed / 0 failed，不访问网关或显示用户窗口。

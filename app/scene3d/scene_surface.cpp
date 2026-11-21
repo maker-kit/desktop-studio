@@ -4,18 +4,44 @@
 #include "app/canvas/artwork_render.h"
 
 #include <QSet>
+#include <QPainterPath>
 #include <QUuid>
+#include <cmath>
 
 namespace cavo::scene3d {
 
 bool Scene3dSession::canEditSurface() const
 {
-    if (!m_project || !m_project->scene3dCapabilities().contains("surfaceBindings")) return false;
-    for (const auto &node : m_nodes)
-        if (node.id == m_selectedId && node.geometryKind == "mesh"
-            && ((furnitureKind() == "single-sheet-table" && node.furnitureRole == "top")
-                || (furnitureKind() == "finger-joint-box" && node.furnitureRole == "front"))) return true;
-    return false;
+    return surfaceCapability(m_selectedId).value("editable").toBool();
+}
+
+QJsonObject Scene3dSession::surfaceCapability(const QString &nodeId) const
+{
+    QJsonObject capability{{"node_id", nodeId}, {"editable", false}};
+    const auto unavailable = [&](const QString &reason) {
+        capability.insert("reason", reason); return capability;
+    };
+    if (!m_project || !m_project->scene3dCapabilities().contains("surfaceBindings"))
+        return unavailable(QStringLiteral("当前 SDK 不支持板面内容绑定"));
+    if (!m_nodeIndex.contains(nodeId)) return unavailable(QStringLiteral("请选择一个真实板件"));
+    const auto &node = m_nodes[m_nodeIndex.value(nodeId)];
+    const bool table = furnitureKind() == "single-sheet-table" && node.furnitureRole == "top";
+    const bool box = furnitureKind() == "finger-joint-box"
+        && (node.furnitureRole == "front" || node.furnitureRole == "lid");
+    if (node.geometryKind != "mesh" || (!table && !box))
+        return unavailable(QStringLiteral("当前部件尚未提供经验证的可编辑表面；目前支持桌面、盒前板和活动盒盖"));
+    const auto low = node.bounds.value("min").toArray(), high = node.bounds.value("max").toArray();
+    if (low.size() != 3 || high.size() != 3) return unavailable(QStringLiteral("当前板件缺少有效毫米边界"));
+    for (int axis = 0; axis < 3; ++axis)
+        if (!std::isfinite(low[axis].toDouble()) || !std::isfinite(high[axis].toDouble())
+            || high[axis].toDouble() <= low[axis].toDouble())
+            return unavailable(QStringLiteral("当前板件的毫米边界无效"));
+    capability.insert("editable", true);
+    capability.insert("surface", box && node.furnitureRole == "front" ? "bottom" : "top");
+    capability.insert("boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{
+        high[0].toDouble() - low[0].toDouble(), high[1].toDouble() - low[1].toDouble()}}});
+    capability.insert("cam_supported", surfacePlanSupported());
+    return capability;
 }
 
 bool Scene3dSession::surfacePlanSupported() const
@@ -53,6 +79,8 @@ QString Scene3dSession::surfaceName() const
 
 QString Scene3dSession::surfaceLabel() const
 {
+    if (m_nodeIndex.contains(m_surfaceNodeId) && m_nodes[m_nodeIndex.value(m_surfaceNodeId)].furnitureRole == "lid")
+        return QStringLiteral("盒盖上表面");
     return m_surfaceContext.value("binding").toObject().value("surface") == "bottom"
         ? QStringLiteral("前板外表面") : QStringLiteral("上表面");
 }
@@ -66,6 +94,39 @@ QString Scene3dSession::surfaceScopeLabel() const
 QVariantMap Scene3dSession::surfaceBounds() const
 {
     return m_surfaceContext.value("binding").toObject().value("boundsMm").toObject().toVariantMap();
+}
+
+QString Scene3dSession::surfaceOutline() const
+{
+    if (!surfaceEditing() || !m_nodeIndex.contains(m_surfaceNodeId)) return {};
+    const auto &node = m_nodes[m_nodeIndex.value(m_surfaceNodeId)];
+    const auto mesh = m_meshes.value(node.assetHash);
+    if (!mesh) return {};
+    QMatrix4x4 frame;
+    const auto values = m_surfaceContext.value("binding").toObject().value("planeToDefinition").toArray();
+    if (values.size() != 16) return {};
+    for (int i = 0; i < 16; ++i) frame(i%4,i/4) = values[i].toDouble();
+    const auto inverse = frame.inverted();
+    QPainterPath face; face.setFillRule(Qt::WindingFill);
+    // Project only triangles on the chosen extrusion face. The mesh supplies
+    // real finger joints and holes, without creating editable/CAM objects.
+    for (int i = 0; i + 2 < mesh->indices.size(); i += 3) {
+        QVector3D points[3]; bool planar = true;
+        for (int j = 0; j < 3; ++j) {
+            points[j] = inverse.map(mesh->positions[mesh->indices[i+j]]);
+            planar &= qAbs(points[j].z()) < 1e-4;
+        }
+        if (!planar) continue;
+        if (QVector3D::crossProduct(points[1]-points[0], points[2]-points[0]).z() < 0) std::swap(points[1], points[2]);
+        face.addPolygon(QPolygonF{points[0].toPointF(), points[1].toPointF(), points[2].toPointF()}); face.closeSubpath();
+    }
+    QStringList paths;
+    for (const auto &polygon : face.simplified().toSubpathPolygons()) {
+        for (int i = 0; i < polygon.size(); ++i)
+            paths.append(QStringLiteral("%1%2 %3").arg(i ? "L" : "M").arg(polygon[i].x(),0,'g',12).arg(polygon[i].y(),0,'g',12));
+        paths.append("Z");
+    }
+    return paths.join(' ');
 }
 
 QVariantList Scene3dSession::surfaceObjects() const
@@ -83,6 +144,8 @@ void Scene3dSession::synchronizeSurface()
     if (!surfaceEditing()) return;
     if (!m_nodeIndex.contains(m_surfaceNodeId)) { endSurfaceEdit(); return; }
     const auto &node = m_nodes[m_nodeIndex.value(m_surfaceNodeId)];
+    const auto capability = surfaceCapability(node.id);
+    if (!capability.value("editable").toBool()) { endSurfaceEdit(); return; }
     const bool front = furnitureKind() == "finger-joint-box" && node.furnitureRole == "front";
     const QString surface = front ? "bottom" : "top";
     const auto bindings = m_project->space3d().value("surfaceBindings").toArray();
@@ -102,20 +165,20 @@ void Scene3dSession::synchronizeSurface()
     } else {
         const auto low = node.bounds.value("min").toArray(), high = node.bounds.value("max").toArray();
         if (low.size() != 3 || high.size() != 3) { endSurfaceEdit(); return; }
-        const auto params = furnitureParams();
-        const double width = front ? params.value("widthMm").toDouble() : high[0].toDouble()-low[0].toDouble();
-        const double height = front ? params.value("heightMm").toDouble() : high[1].toDouble()-low[1].toDouble();
+        const double width = high[0].toDouble()-low[0].toDouble();
+        const double height = high[1].toDouble()-low[1].toDouble();
         // The box front exterior is the extrusion bottom; flip X/Z to preserve outward text orientation.
-        const QJsonArray frame = front ? QJsonArray{-1,0,0,0,0,1,0,0,0,0,-1,0,width,0,0,1}
+        const QJsonArray frame = front ? QJsonArray{-1,0,0,0,0,1,0,0,0,0,-1,0,high[0],low[1],low[2],1}
             : QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1};
         int instances = 0;
         for (const auto &candidate : m_nodes) if (candidate.definitionId == node.definitionId) ++instances;
+        const bool shared = furnitureKind() == "single-sheet-table" && instances == 1;
         QJsonObject binding{{"surface", surface}, {"planeToDefinition", frame},
             {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}},
                 {"max", QJsonArray{width,height}}}},
-            {"objectIds", QJsonArray{}}, {"scope", !front && instances == 1 ? "definition" : "instance"},
-            {"applyToAllInstances", !front && instances == 1}};
-        binding.insert(!front && instances == 1 ? "definitionId" : "nodeId", !front && instances == 1 ? node.definitionId : node.id);
+            {"objectIds", QJsonArray{}}, {"scope", shared ? "definition" : "instance"},
+            {"applyToAllInstances", shared}};
+        binding.insert(shared ? "definitionId" : "nodeId", shared ? node.definitionId : node.id);
         const auto id = m_surfaceContext.value("id").toString(QUuid::createUuid().toString(QUuid::WithoutBraces));
         m_surfaceContext = {{"id", id}, {"binding", binding}};
     }

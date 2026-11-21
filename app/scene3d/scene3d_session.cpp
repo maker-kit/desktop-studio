@@ -55,6 +55,7 @@ Scene3dSession::Scene3dSession(project::ProjectSession *project, QObject *parent
             m_pendingAssets.remove(hash);
             if (mesh) m_meshes.insert(hash, std::move(mesh));
             else setError(message);
+            if (surfaceEditing()) emit surfaceChanged();
             emit geometryChanged();
             emit loadingChanged();
         });

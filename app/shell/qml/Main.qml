@@ -1141,6 +1141,7 @@ ApplicationWindow {
                                 anchors.topMargin: 20
                                 anchors.bottomMargin: 0
                                 materialRects: window.surfaceEditing ? [] : app.layout.materialRects
+                                referenceOutline: window.surfaceEditing ? app.scene3d.surfaceOutline : ""
                                 layoutLocked: app.layout.locked
                                 editingEnabled: window.editingEnabled && !window.show3dViewport
                                 canvasColor: Theme.canvas
@@ -1254,7 +1255,7 @@ ApplicationWindow {
                                     anchors.leftMargin: 12
                                     anchors.rightMargin: 12
                                     ActionButton { objectName: "returnFromSurface"; text: "返回三维"; iconName: "arrow-left"; compact: true; enabled: !app.project.busy; onClicked: { app.beginProcessEdit(); app.scene3d.endSurfaceEdit() } }
-                                    Text { text: app.scene3d.surfaceName + " · " + app.scene3d.surfaceLabel; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    Text { objectName: "surfaceEditScope"; text: app.scene3d.surfaceName + " · " + app.scene3d.surfaceLabel + " · " + Number(canvas.workspaceWidthMm).toFixed(1) + " × " + Number(canvas.workspaceHeightMm).toFixed(1) + " mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
                                     Text { text: app.scene3d.surfaceScopeLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                                 }
                             }

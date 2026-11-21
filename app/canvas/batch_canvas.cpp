@@ -85,6 +85,14 @@ BatchCanvas::BatchCanvas(QQuickItem *parent) : QQuickItem(parent)
 
 QVariantList BatchCanvas::materialRects() const { return m_materialRects; }
 
+void BatchCanvas::setReferenceOutline(const QString &path)
+{
+    if (m_referenceOutline == path) return;
+    m_referenceOutline = path;
+    m_referencePath = parseCanonicalPath(path);
+    update(); emit referenceOutlineChanged();
+}
+
 void BatchCanvas::setMaterialRects(const QVariantList &rects)
 {
     if (m_materialRects == rects)
@@ -425,6 +433,22 @@ QSGNode *BatchCanvas::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
         return node;
     }
     auto *root = new QSGNode;
+
+    if (!m_referencePath.isEmpty() && window() && !m_artworkOnly) {
+        const auto bounds = m_referencePath.boundingRect();
+        const auto factor = qMin(4.0, 2048.0 / qMax(bounds.width(), bounds.height()));
+        QImage image(qMax(1,qCeil(bounds.width()*factor)+4), qMax(1,qCeil(bounds.height()*factor)+4), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image); painter.setRenderHint(QPainter::Antialiasing);
+        painter.translate(2-bounds.x()*factor, 2-bounds.y()*factor); painter.scale(factor, factor);
+        QPen pen(m_selectionColor.darker(150)); pen.setWidthF(1.5/factor);
+        painter.setPen(pen); painter.setBrush(QColor("#E8D5AF")); painter.drawPath(m_referencePath); painter.end();
+        auto *node = window()->createImageNode(); node->setOwnsTexture(true);
+        node->setTexture(window()->createTextureFromImage(image));
+        node->setRect(QRectF(o + (bounds.topLeft()-QPointF(2/factor,2/factor))*s,
+            QSizeF(image.width()/factor*s,image.height()/factor*s)));
+        root->appendChildNode(node);
+    }
 
     QVector<QPointF> grid;
     const auto gridStep = qPow(10.0, qCeil(qLn(20.0 / s) / qLn(10.0)));

@@ -20,7 +20,9 @@ ProjectContext::ProjectContext(const QString &libraryPath, QObject *parent)
     connect(&project, &project::ProjectSession::camGenerationFailed, &process, &process::ProcessSession::setUnavailable);
     connect(&project, &project::ProjectSession::objectAdded, this,
             [this](const QString &value) { pendingSelectionId = value; });
-    connect(&project, &project::ProjectSession::sceneChanged, this, [this] {
+    // Surface bindings are synchronized on the snapshot notification, after
+    // sceneChanged. Resolve pending selection against that same final state.
+    connect(&project, &project::ProjectSession::sceneSnapshotChanged, this, [this] {
         if (!selectedObjectId.isEmpty() && object(selectedObjectId).isEmpty()) {
             selectedObjectId.clear(); emit selectionChanged();
         }
