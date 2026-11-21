@@ -539,6 +539,8 @@ app/
 
 ## 10. 实现任务
 
+2026-11-21：共享 `StudioComboBox` 将长模型列表限制在窗口可用区域内，最多 320px；靠近底部时向上展开，显示滚动条，支持触控板、滚轮和键盘定位。Chat 与设置页复用同一修复。`cavo-studio-combo-tests` 使用实际 QML 组件、100 项模型名和 offscreen 窗口检查滚动、上下键、选中项重开定位及缩小窗口边界；3 passed / 0 failed，不访问网关或显示用户窗口。
+
 - [ ] 冻结四个跨域契约：maker-sdk C ABI、mako host tools、IoT 相机/状态、community 产物引用；未决项由总架构统一。
 - [ ] 建立 Qt 6.12.0 CMake 应用骨架、module allowlist、动态分发与许可清单，不修改或依赖 `past/v1`。
 - [ ] 实现 ProjectSession、revision、原子 command、AI 候选区、check/refresh 和 CAM stale 规则。
