@@ -6,12 +6,20 @@
 #include <QRectF>
 #include <QVariantList>
 
+namespace cavo::project {
+class ProjectSession;
+}
+
 namespace cavo::layout {
 
+// A nameplate plate is a derived view over a maker-sdk scene object: a closed
+// rectangular path tagged in its extensions. LayoutSession never owns authoritative
+// geometry; it reads plates back from the project scene snapshot and writes every
+// placement change back through atomic, revision-guarded SDK commands.
 struct MaterialInstance {
-    QString id;
+    QString id;      // maker-sdk scene object id
     QString name;
-    QRectF rectMm;
+    QRectF rectMm;   // derived: position from transform, size from extensions
     qreal rotation = 0.0;
 };
 
@@ -27,9 +35,7 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void append(MaterialInstance material);
-    bool moveBy(int row, const QPointF &deltaMm);
-    void clear();
+    void reset(QList<MaterialInstance> items);
     [[nodiscard]] const QList<MaterialInstance> &items() const;
 
 private:
@@ -49,6 +55,10 @@ class LayoutSession final : public QObject {
 
 public:
     explicit LayoutSession(QObject *parent = nullptr);
+
+    // Binds the authoritative project source. Must be called before the layout can
+    // add, move, delete or read plates; without it the session stays empty.
+    void bindProject(project::ProjectSession *project);
 
     [[nodiscard]] QAbstractListModel *materials();
     [[nodiscard]] QVariantList materialRects() const;
@@ -77,7 +87,10 @@ signals:
 
 private:
     void invalidate(const QString &reason);
+    // Rebuilds the derived plate cache from the current project scene snapshot.
+    void syncFromScene();
 
+    project::ProjectSession *m_project = nullptr;
     MaterialModel m_materials;
     QString m_photoLabel = QStringLiteral("尚未取得设备照片");
     QString m_photoSource;

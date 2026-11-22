@@ -1,9 +1,9 @@
-#include <QInputMethodEvent>
-#include <QQuickWindow>
-#include "app/canvas/inline_text_input.h"
 #include "app/agent/mako_worker.h"
 #include "app/canvas/batch_canvas.h"
 #include "app/canvas/artwork_fill.h"
+#include "app/canvas/inline_text_input.h"
+#include <QQuickWindow>
+#include <QInputMethodEvent>
 #include "app/community/asset_service.h"
 #include "app/community/community_service.h"
 #include "app/device/device_session.h"
@@ -292,6 +292,7 @@ public:
     PortResult createProject(const QString &) override
     {
         revision = 1;
+        objects = {};
         return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)}});
     }
 
@@ -299,12 +300,54 @@ public:
     {
         if (expectedRevision != revision)
             return PortResult::failure(QStringLiteral("revision_conflict"), QStringLiteral("conflict"));
+        // Mirror the maker-sdk scene so derived views (layout plates) read back the
+        // same authoritative objects a real SDK would return in its snapshot.
+        for (const auto &value : batch.value(QStringLiteral("edits")).toArray()) {
+            const auto edit = value.toObject();
+            const auto kind = edit.value(QStringLiteral("kind")).toString();
+            if (kind == QStringLiteral("addObject")) {
+                objects.append(edit.value(QStringLiteral("object")).toObject());
+            } else if (kind == QStringLiteral("deleteObjects")) {
+                const auto ids = edit.value(QStringLiteral("ids")).toArray();
+                QStringList toRemove;
+                for (const auto &id : ids)
+                    toRemove.append(id.toString());
+                for (int index = objects.size() - 1; index >= 0; --index) {
+                    if (toRemove.contains(objects.at(index).toObject()
+                                              .value(QStringLiteral("id")).toString()))
+                        objects.removeAt(index);
+                }
+            } else if (kind == QStringLiteral("translateObjects")) {
+                const auto ids = edit.value(QStringLiteral("ids")).toArray();
+                QStringList targets;
+                for (const auto &id : ids)
+                    targets.append(id.toString());
+                const auto dx = edit.value(QStringLiteral("dxMm")).toDouble();
+                const auto dy = edit.value(QStringLiteral("dyMm")).toDouble();
+                for (int index = 0; index < objects.size(); ++index) {
+                    auto object = objects.at(index).toObject();
+                    if (!targets.contains(object.value(QStringLiteral("id")).toString()))
+                        continue;
+                    auto transform = object.value(QStringLiteral("transform")).toArray();
+                    if (transform.size() == 6) {
+                        transform[4] = transform.at(4).toDouble() + dx;
+                        transform[5] = transform.at(5).toDouble() + dy;
+                        object.insert(QStringLiteral("transform"), transform);
+                        objects[index] = object;
+                    }
+                }
+            }
+        }
         lastBatch = batch;
         ++revision;
         return PortResult::success({{QStringLiteral("revision"), static_cast<qint64>(revision)}});
     }
 
-    PortResult snapshot() override { return PortResult::success(); }
+    PortResult snapshot() override
+    {
+        return PortResult::success(
+            {{QStringLiteral("scene"), QJsonObject{{QStringLiteral("objects"), objects}}}});
+    }
 
     PortResult checkProject() override
     {
@@ -374,6 +417,7 @@ public:
     std::uint64_t revision = 0;
     bool camRunning = false;
     QJsonObject lastBatch;
+    QJsonArray objects;
 };
 
 class SessionTests final : public QObject {
@@ -980,9 +1024,17 @@ void SessionTests::unavailablePortNeverReportsSuccess()
 
 void SessionTests::layoutRequiresPhotoCalibrationAndMaterial()
 {
+    cavo::project::ProjectSession project(std::make_unique<FakeMakerSdkPort>());
     cavo::layout::LayoutSession layout;
+    layout.bindProject(&project);
+    QVERIFY(project.createProject(QStringLiteral("/tmp/nameplate")));
+    QTRY_COMPARE(project.revision(), 1ULL);
+
     QVERIFY(!layout.canLock());
+    // A plate is an authoritative project object; it must round-trip through the SDK
+    // scene snapshot before the derived layout view reports it.
     layout.addMaterial();
+    QTRY_COMPARE(layout.materialRects().size(), 1);
     QVERIFY(layout.canLock());
     layout.setPhoto(QStringLiteral("camera-a / workspace-a"), false);
     QVERIFY(!layout.canLock());
@@ -994,14 +1046,33 @@ void SessionTests::layoutRequiresPhotoCalibrationAndMaterial()
 
 void SessionTests::materialMoveInvalidatesLock()
 {
+    cavo::project::ProjectSession project(std::make_unique<FakeMakerSdkPort>());
     cavo::layout::LayoutSession layout;
+    layout.bindProject(&project);
+    QVERIFY(project.createProject(QStringLiteral("/tmp/nameplate")));
+    QTRY_COMPARE(project.revision(), 1ULL);
+
     layout.addMaterial();
+    QTRY_COMPARE(layout.materialRects().size(), 1);
     layout.setPhoto(QStringLiteral("camera-a"), true);
     layout.confirmPlacement();
     QVERIFY(layout.locked());
+    // A locked layout rejects moves until it is explicitly unlocked.
+    QVERIFY(!layout.moveMaterial(0, 2.0, 3.0));
     layout.unlockPlacement();
     QVERIFY(!layout.locked());
+    // The move is committed as an atomic translate through the project source; the
+    // derived rectangle shifts once the updated snapshot is read back.
+    const auto before = layout.materialRects().first().toMap();
     QVERIFY(layout.moveMaterial(0, 2.0, 3.0));
+    QTRY_VERIFY(!qFuzzyCompare(layout.materialRects().first().toMap()
+                                   .value(QStringLiteral("x")).toDouble(),
+                               before.value(QStringLiteral("x")).toDouble()));
+    const auto after = layout.materialRects().first().toMap();
+    QVERIFY(qFuzzyCompare(after.value(QStringLiteral("x")).toDouble(),
+                          before.value(QStringLiteral("x")).toDouble() + 2.0));
+    QVERIFY(qFuzzyCompare(after.value(QStringLiteral("y")).toDouble(),
+                          before.value(QStringLiteral("y")).toDouble() + 3.0));
 }
 
 void SessionTests::camBecomesStaleAfterInvalidation()
@@ -1519,7 +1590,7 @@ void SessionTests::appControllerInvalidatesPlacementAcrossProjects()
 
     app.layout()->setPhoto(QStringLiteral("测试照片定位"), true);
     app.layout()->addMaterial();
-    QVERIFY(app.layout()->canLock());
+    QTRY_VERIFY_WITH_TIMEOUT(app.layout()->canLock(), 10000);
     app.layout()->confirmPlacement();
     QVERIFY(app.layout()->locked());
 
@@ -1639,7 +1710,7 @@ void SessionTests::realIotCameraAndJobFlow()
     QTRY_VERIFY_WITH_TIMEOUT(app.project()->revision() > 1
                              && !app.project()->sceneObjects().isEmpty(), 10000);
     app.layout()->addMaterial();
-    QVERIFY(app.layout()->canLock());
+    QTRY_VERIFY_WITH_TIMEOUT(app.layout()->canLock(), 10000);
     app.layout()->confirmPlacement();
     QVERIFY(app.layout()->locked());
 

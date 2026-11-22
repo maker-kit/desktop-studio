@@ -10,9 +10,8 @@ ProjectContext::ProjectContext(const QString &libraryPath, QObject *parent)
       agent(this, QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
                   + QStringLiteral("/agent-task/") + id)
 {
-    connect(&project, &project::ProjectSession::projectRootChanged, this, [this] {
-        if (layout.locked()) layout.unlockPlacement();
-    });
+    // Derived plates remain attached to this authoritative project, even off screen.
+    layout.bindProject(&project);
     connect(&layout, &layout::LayoutSession::layoutInvalidated, &process, &process::ProcessSession::invalidate);
     connect(&project, &project::ProjectSession::processingChanged, &process,
             [this] { process.invalidate(QStringLiteral("工程修订已变化")); });
