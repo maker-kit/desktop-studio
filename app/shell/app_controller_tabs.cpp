@@ -1,4 +1,5 @@
 #include "app/shell/app_controller.h"
+#include "app/shell/furniture_proposal.h"
 #include <QTimer>
 #include <utility>
 
@@ -21,7 +22,7 @@ bool AppController::switchAllowed(ProjectContext *target)
     else if (workflowBusy()) reason = m_workflowStatus;
     else if (m_closeAfterSave || projectContext().project.busy() || (target && target->project.busy()))
         reason = QStringLiteral("请等待工程操作完成");
-    else if (projectContext().agent.state() == QStringLiteral("running"))
+    else if (projectContext().agent->state() == QStringLiteral("running"))
         reason = QStringLiteral("AI 回合仍在运行，请先停止并等待结束");
     if (reason.isEmpty()) return true;
     showToast(reason); return false;
@@ -50,12 +51,12 @@ bool AppController::activateProject(const QString &id)
 bool AppController::activateContext(ProjectContext *ctx)
 {
     if (m_current) {
-        m_current->agent.invalidateImagePicker();
+        m_current->agent->invalidateImagePicker();
         m_current->scene3d.setPlaying(false);
         m_current->process.setPlaying(false);
         m_current->scene3d.cancelNodeMove();
     }
-    ctx->agent.invalidateImagePicker();
+    ctx->agent->invalidateImagePicker();
     ctx->visibleTab = true;
     m_current = ctx;
     ++m_activationGeneration;
@@ -106,6 +107,9 @@ bool AppController::confirmProjectClose(const QString &choice)
     }
     if (!switchAllowed(ctx)) return false;
     if (choice == "save") {
+        if (ctx->draftStorage || (ctx == m_current && proposalScene())) {
+            showToast(QStringLiteral("方案预览不可保存，请先应用方案或收起预览")); return false;
+        }
         m_closeAfterSave = ctx->project.saveProject();
         emit closeRequestChanged(); return false;
     }
@@ -115,12 +119,15 @@ bool AppController::confirmProjectClose(const QString &choice)
 
 void AppController::finishClose(ProjectContext *ctx)
 {
-    ctx->agent.invalidateImagePicker(); ctx->scene3d.setPlaying(false);
+    ctx->agent->invalidateImagePicker(); ctx->scene3d.setPlaying(false);
     ctx->process.setPlaying(false);
     m_closeTarget.clear(); m_closeAfterSave = false;
     emit closeRequestChanged(); emit projectCloseCompleted();
     if (m_exiting) { QTimer::singleShot(0, this, &AppController::nextExitConfirmation); return; }
     ctx->visibleTab = false;
+    ctx->previewProposalId.clear();
+    for (auto *proposal : m_furnitureProposals)
+        if (proposal->sourceId == ctx->id) proposal->expire(QStringLiteral("源工程已关闭，请重新生成方案"));
     if (ctx == m_current) {
         const auto index = m_contexts.indexOf(ctx);
         ProjectContext *next = nullptr;
@@ -142,7 +149,7 @@ bool AppController::requestExit()
     if (m_activationCancelled || projectContext().project.busy()) {
         emit projectSwitchCancelled(); return false;
     }
-    for (auto *ctx : m_contexts) if (ctx->project.dirty()) m_exitQueue.append(ctx);
+    for (auto *ctx : m_contexts) if (!ctx->draftStorage && ctx->project.dirty()) m_exitQueue.append(ctx);
     if (m_exitQueue.isEmpty()) return true;
     m_exiting = true; nextExitConfirmation(); return false;
 }

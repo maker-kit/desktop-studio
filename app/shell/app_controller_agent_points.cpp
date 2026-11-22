@@ -9,12 +9,12 @@ namespace cavo::shell {
 void AppController::generateAgentPointPreview(ProjectContext *source, const QString &id, const QJsonObject &args)
 {
     const auto reject = [source, id](const QString &code, const QString &message) {
-        source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+        source->agent->completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
             {"code", code}, {"message", message}, {"retryable", false}, {"details", QJsonObject{}}}}});
     };
     const auto node = args.value("node_id").toString();
-    const auto frozen = source->agent.state() == "running"
-        ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
+    const auto frozen = source->agent->state() == "running"
+        ? source->agent->turnContext().value("selected_node_id").toString() : QString{};
     if (args.value("scope") != "whole_project" || node.isEmpty() || (!frozen.isEmpty() && frozen != node)) {
         reject("unsupported_scope", QStringLiteral("请选择本次范围内的真实点集或网格节点"));
         return;
@@ -41,10 +41,12 @@ void AppController::generateAgentPointPreview(ProjectContext *source, const QStr
     watch->setSingleShot(true);
     const auto done = std::make_shared<bool>(false);
     const auto root = source->project.projectRoot();
-    const auto finish = [this, source, id, watch, done, root, reject](const QString &code, const QString &message) {
+    QPointer<agent::AgentSession> owner(source->agent.get());
+    const auto finish = [this, source, owner, id, watch, done, root, reject](const QString &code, const QString &message) {
         if (std::exchange(*done, true)) return;
         watch->stop();
         watch->deleteLater();
+        if (!owner || owner != source->agent.get()) return;
         if (!code.isEmpty()) { reject(code, message); return; }
         const auto plan = QJsonObject::fromVariantMap(source->scene3d.pointPlan());
         if (source != m_current || source->project.projectRoot() != root
@@ -55,7 +57,7 @@ void AppController::generateAgentPointPreview(ProjectContext *source, const QStr
             reject("revision_conflict", QStringLiteral("工程或预览已变化，请重新生成内雕预览"));
             return;
         }
-        source->agent.completeHostTool(id, {{"ok", true}, {"content", QJsonObject{
+        source->agent->completeHostTool(id, {{"ok", true}, {"content", QJsonObject{
             {"revision", qint64(source->project.revision())}, {"point_plan", plan},
             {"plan_hash", plan.value("planHash")}, {"point_count", plan.value("pointCount")},
             {"preview_only", true}, {"job_available", false}}},
@@ -69,7 +71,7 @@ void AppController::generateAgentPointPreview(ProjectContext *source, const QStr
     });
     connect(&source->project, &project::ProjectSession::commandFailed, watch,
         [finish](const QString &code, const QString &message) { finish(code, message); });
-    connect(&source->agent, &agent::AgentSession::hostToolCancelled, watch,
+    connect(source->agent.get(), &agent::AgentSession::hostToolCancelled, watch,
         [source, id, watch, done](const QString &cancelled) {
             if (cancelled != id || std::exchange(*done, true)) return;
             source->scene3d.returnToPointEditing();

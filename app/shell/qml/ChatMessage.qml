@@ -16,6 +16,7 @@ Item {
     property string activityLabel: ""
     property string actualModel: message.model || ""
     property string modelNotice: ""
+    property alias attachments: attachmentColumn.data
     readonly property bool isUser: message.role === "user"
     readonly property string sourceText: message.text || ""
     readonly property string bodyText: {
@@ -29,7 +30,7 @@ Item {
     signal retryRequested()
     signal newConversationRequested()
     signal replyRequested(string id, string text)
-    implicitHeight: terminal.visible ? terminal.y + terminal.height : actionRow.y + actionRow.height
+    implicitHeight: attachmentColumn.y + attachmentColumn.implicitHeight
     objectName: isUser ? "agentUserMessage" : "agentAssistantMessage"
     Accessible.role: Accessible.StaticText
     Accessible.name: (isUser ? "你" : "Cavo") + "：" + sourceText
@@ -273,5 +274,13 @@ Item {
         wrapMode: Text.WordWrap
         color: root.retryVisible ? Theme.danger : Theme.textMuted
         font.family: Theme.fontFamily; font.pixelSize: 10
+    }
+    Column {
+        id: attachmentColumn
+        x: bubble.x
+        y: (terminal.visible ? terminal.y + terminal.height : actionRow.y + actionRow.height)
+            + (implicitHeight > 0 ? 4 : 0)
+        width: root.width * 0.94
+        spacing: 6
     }
 }

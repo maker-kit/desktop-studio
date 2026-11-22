@@ -17,7 +17,7 @@ ProjectContext *AppController::makeContext()
 
 void AppController::bindContext(ProjectContext *ctx)
 {
-    ctx->agent.setContextProvider([this, ctx] { return agentContext(ctx); });
+    bindAgent(ctx);
     connect(ctx, &ProjectContext::selectionChanged, this, [this, ctx] {
         if (ctx == m_current) emit selectedObjectChanged();
     });
@@ -41,7 +41,8 @@ void AppController::bindContext(ProjectContext *ctx)
             emit coverCaptureRequested(&ctx->project, id, objects, path);
         });
     connect(&ctx->project, &project::ProjectSession::projectSaved, this, [this, ctx] {
-        m_projectLibrary.saved(ctx->project.projectRoot(), ctx->project.title(), ctx->project.savedHeadToken());
+        if (!ctx->draftStorage)
+            m_projectLibrary.saved(ctx->project.projectRoot(), ctx->project.title(), ctx->project.savedHeadToken());
         emit projectTabsChanged();
         if (m_closeAfterSave && m_closeTarget == ctx) {
             QTimer::singleShot(0, this, [this, ctx] {
@@ -79,22 +80,21 @@ void AppController::bindContext(ProjectContext *ctx)
             QTimer::singleShot(0, this, [this, id] { activateProject(id); });
         }
     });
-    connect(&ctx->agent, &agent::AgentSession::submissionRejected, this,
-            [this, ctx](const QString &, const QString &message) { showToast(message); });
-    connect(&ctx->agent, &agent::AgentSession::hostToolRequested,
-            this, [this, ctx](const QString &id, const QString &tool, const QJsonObject &args) { executeHostTool(ctx, id, tool, args); });
     connect(&ctx->project, &project::ProjectSession::hostOperationFinished, this,
             [this, ctx](const QString &requestId, bool ok, const QString &code,
                    const QString &message, const QJsonObject &payload) {
-        const bool overview = m_agentSceneOverviews.remove(ctx->id + "/" + requestId);
+        const auto key = ctx->id + "/" + requestId;
+        const bool overview = m_agentSceneOverviews.remove(key);
+        const auto owner = m_agentOperationOwners.take(key);
+        if (!owner || owner != ctx->agent.get()) return;
         if (ok) {
-            ctx->agent.completeHostTool(requestId,
+            ctx->agent->completeHostTool(requestId,
                 {{QStringLiteral("ok"), true},
                  {QStringLiteral("content"), overview ? agentSceneOverview(payload) : payload},
                  {QStringLiteral("summary"), QStringLiteral("maker-sdk project operation completed")},
                  {QStringLiteral("metadata"), QJsonObject{{QStringLiteral("source"), QStringLiteral("maker-sdk")}}}});
         } else {
-            ctx->agent.completeHostTool(requestId,
+            ctx->agent->completeHostTool(requestId,
                 {{QStringLiteral("ok"), false},
                  {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), code},
                                                         {QStringLiteral("message"), message},
@@ -104,13 +104,32 @@ void AppController::bindContext(ProjectContext *ctx)
     });
 }
 
+void AppController::bindAgent(ProjectContext *ctx)
+{
+    for (const auto &connection : ctx->agentConnections) disconnect(connection);
+    ctx->agentConnections.clear();
+    ctx->agent->setContextProvider([this, ctx] { return agentContext(ctx); });
+    ctx->agentConnections.append(connect(ctx->agent.get(), &agent::AgentSession::submissionRejected, this,
+        [this](const QString &, const QString &message) { showToast(message); }));
+    ctx->agentConnections.append(connect(ctx->agent.get(), &agent::AgentSession::hostToolRequested, this,
+        [this, ctx](const QString &id, const QString &tool, const QJsonObject &args) { executeHostTool(ctx, id, tool, args); }));
+    ctx->agentConnections.append(connect(ctx->agent.get(), &agent::AgentSession::hostToolCancelled, this,
+        [this, ctx](const QString &id) { m_agentOperationOwners.remove(ctx->id + "/" + id); }));
+    ctx->agentConnections.append(connect(ctx->agent.get(), &agent::AgentSession::toolCompletionRequested, this,
+        [this, ctx](const QString &id, const QJsonObject &) { m_agentOperationOwners.remove(ctx->id + "/" + id); }));
+}
+
 void AppController::contextOpened(ProjectContext *ctx)
 {
+    const bool adopting = ctx == m_opening && !m_openingProposalId.isEmpty();
     if (ctx == m_opening && !m_openingProposalId.isEmpty()) {
         auto *proposal = findFurnitureProposal(m_openingProposalId);
-        if (!proposal || !proposal->sourceSettled() || proposal->state() != "opening") {
+        if (!proposal || !proposal->sourceSettled() || proposal->state() != "opening"
+            || proposal->sourceId != activeContextId() || proposal->conversationId != projectContext().conversationId
+            || projectContext().agent->state() == "running") {
             discardOpening(ctx); return;
         }
+        adoptProposalConversation(ctx, proposal);
         proposal->markOpened(ctx->id);
         m_openingProposalId.clear();
     }
@@ -118,21 +137,29 @@ void AppController::contextOpened(ProjectContext *ctx)
         m_communityModelCreated = true;
         return;
     }
-    ctx->agent.clearImage();
+    if (!adopting) ctx->agent->clearImage();
     ctx->visibleTab = true;
-    m_projectLibrary.opened(ctx->project.projectRoot(), ctx->project.title(), ctx->relocatedId);
+    if (!ctx->draftStorage)
+        m_projectLibrary.opened(ctx->project.projectRoot(), ctx->project.title(), ctx->relocatedId);
     ctx->relocatedId.clear();
     QPointer<ProjectContext> owner(ctx);
     QTimer::singleShot(0, this, [this, owner] {
         if (!owner) return;
         if (m_opening == owner) m_opening.clear();
         activateContext(owner);
+        const auto prompt = std::exchange(owner->initialPrompt, {});
+        if (!prompt.isEmpty()) {
+            emit projectTabsChanged();
+            owner->agent->setDraft(prompt);
+            owner->agent->submit(prompt);
+        }
     });
 }
 
 void AppController::discardOpening(ProjectContext *ctx)
 {
     if (!ctx || m_opening != ctx) return;
+    ctx->initialPrompt.clear();
     if (auto *proposal = findFurnitureProposal(std::exchange(m_openingProposalId, {}))) proposal->openFailed();
     m_opening.clear();
     if (ctx != m_current) { m_contexts.removeAll(ctx); ctx->deleteLater(); }

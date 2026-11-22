@@ -84,11 +84,13 @@ ApplicationWindow {
     property var pendingRecentRecord: ({})
     property string relocatingProjectId: ""
     property bool renameOnOpen: false
-    readonly property bool has3dScene: app.scene3d.nodes.length > 0
-    readonly property bool surfaceEditing: app.scene3d.surfaceEditing
-    readonly property bool editing2d: !has3dScene || surfaceEditing
+    readonly property var displayScene: app.proposalScene || app.scene3d
+    readonly property bool candidateReadOnly: app.aiDraft || !!app.proposalScene
+    readonly property bool has3dScene: displayScene.nodes.length > 0
+    readonly property bool surfaceEditing: !candidateReadOnly && app.scene3d.surfaceEditing
+    readonly property bool editing2d: !candidateReadOnly && (!has3dScene || surfaceEditing)
     readonly property var surfaceBounds: surfaceEditing ? app.scene3d.surfaceBounds : ({min:[0,0],max:[400,280]})
-    readonly property bool tableLayout: has3dScene && !surfaceEditing && app.scene3d.hasFurniture && app.scene3d.viewMode === "layout"
+    readonly property bool tableLayout: !candidateReadOnly && has3dScene && !surfaceEditing && app.scene3d.hasFurniture && app.scene3d.viewMode === "layout"
     readonly property bool show3dViewport: has3dScene && !tableLayout && !surfaceEditing
     onHas3dSceneChanged: if (has3dScene && !restoringContext) {
         closeFloatingMenu()
@@ -124,7 +126,7 @@ ApplicationWindow {
                                          && app.device.jobPhase !== "downloaded"
                                          && app.device.jobPhase !== "loaded"
                                          && app.device.jobPhase !== "running"
-    readonly property bool editingEnabled: camEditable && !app.workflowBusy && !app.project.busy && !app.projectOpening
+    readonly property bool editingEnabled: !candidateReadOnly && camEditable && !app.workflowBusy && !app.project.busy && !app.projectOpening
                                           && (!has3dScene || !app.scene3d.previewLocked)
     readonly property string selectedDimensions: {
         if (!selectedObject)
@@ -136,6 +138,12 @@ ApplicationWindow {
 
     function beginNewProject(promptText) {
         pendingHomePrompt = promptText ? promptText.trim() : ""
+        if (pendingHomePrompt) {
+            const prompt = pendingHomePrompt
+            pendingHomePrompt = ""
+            app.startFromPrompt(prompt)
+            return
+        }
         newProjectDialog.begin()
     }
 
@@ -146,7 +154,7 @@ ApplicationWindow {
     }
 
     function enterWorkspace() {
-        if (app.project.revision > 0) {
+        if (app.project.revision > 0 || app.aiDraft) {
             projectTabOpen = true
             page = "workspace"
             return
@@ -162,6 +170,8 @@ ApplicationWindow {
         app.agent.submit(text)
     }
     readonly property string agentSelectionName: {
+        if (app.proposalScene) return "方案预览 · 应用后可编辑"
+        if (app.aiDraft) return "独立盒子／桌子方案"
         const node = app.scene3d.nodes.find(function(value) { return value.id === app.scene3d.selectedNodeId })
         return node ? node.name : window.selectedObject ? window.selectedObject.name || "选中对象" : "整个工程"
     }
@@ -265,7 +275,7 @@ ApplicationWindow {
     Shortcut { sequences: ["Meta+Shift+H", "Ctrl+Shift+H"]; context: Qt.ApplicationShortcut; onActivated: window.page = "home" }
     Shortcut { sequences: [StandardKey.New]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable && !app.project.busy && !app.workflowBusy; onActivated: beginNewProject("") }
     Shortcut { sequences: [StandardKey.Open]; context: Qt.ApplicationShortcut; enabled: app.project.sdkAvailable && !app.workflowBusy; onActivated: projectDialog.open() }
-    Shortcut { sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; enabled: app.project.dirty; onActivated: app.project.saveProject() }
+    Shortcut { objectName: "saveProjectShortcut"; sequences: [StandardKey.Save]; context: Qt.ApplicationShortcut; enabled: !candidateReadOnly && app.project.dirty; onActivated: app.project.saveProject() }
     Shortcut { sequences: [StandardKey.Undo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && !inlineEditor.editing && app.project.canUndo; onActivated: app.project.undo() }
     Shortcut { sequences: [StandardKey.Redo]; context: Qt.ApplicationShortcut; enabled: page === "workspace" && editingEnabled && !inlineEditor.editing && app.project.canRedo; onActivated: app.project.redo() }
     Shortcut { objectName: "assistantShortcut"; sequences: ["Meta+J", "Ctrl+J"]; context: Qt.ApplicationShortcut; enabled: page === "workspace"; onActivated: toggleAssistant() }
@@ -626,12 +636,6 @@ ApplicationWindow {
             newProjectDialog.close()
             window.enterWorkspace()
             if (window.renameOnOpen) renameProjectDialog.begin()
-            if (window.pendingHomePrompt) {
-                app.agent.draft = window.pendingHomePrompt
-                window.pendingHomePrompt = ""
-                window.assistantOpen = true
-                app.agent.submit(app.agent.draft)
-            }
         }
         function onLocalExampleOpening() {
             window.pendingHomePrompt = ""
@@ -745,8 +749,9 @@ ApplicationWindow {
             ActionButton {
                 visible: window.page === "workspace"
                 text: "保存"
+                objectName: "saveProjectButton"
                 compact: true
-                enabled: app.project.dirty
+                enabled: !window.candidateReadOnly && app.project.dirty
                 onClicked: app.project.saveProject()
             }
 
@@ -754,7 +759,7 @@ ApplicationWindow {
                 visible: window.page === "workspace"
                 text: "发布"
                 compact: true
-                enabled: !window.has3dScene && app.project.revision > 0
+                enabled: !window.candidateReadOnly && !window.has3dScene && app.project.revision > 0
                          && app.community.configured
                          && app.community.authenticated
                          && app.assets.configured
@@ -823,6 +828,7 @@ ApplicationWindow {
 
         HomePage {
             id: homeView
+            objectName: "homePageView"
             anchors.fill: parent
             visible: window.page !== "workspace"
             controller: app
@@ -1031,16 +1037,38 @@ ApplicationWindow {
                                 objectName: "workspaceSceneViewport"
                                 anchors.fill: parent
                                 visible: window.show3dViewport
-                                session: app.scene3d
+                                session: window.displayScene
                                 editable: window.editingEnabled
                                 backgroundColor: Theme.background
                                 accentColor: Theme.accent
                                 foregroundColor: Theme.text
                                 darkMode: Theme.dark
                             }
+                            Rectangle {
+                                objectName: "proposalPreviewBanner"
+                                visible: !!app.proposalScene
+                                anchors.top: parent.top; anchors.topMargin: 12
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.min(parent.width - 32, previewActions.implicitWidth + 20)
+                                height: previewActions.implicitHeight + 12
+                                radius: 8; color: Theme.surface
+                                z: 5
+                                RowLayout {
+                                    id: previewActions
+                                    anchors.fill: parent; anchors.margins: 6
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "方案预览 · 仅查看 · 拖动旋转"
+                                        color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12
+                                        elide: Text.ElideRight
+                                    }
+                                    ActionButton { text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
+                                    ActionButton { text: "收起预览"; compact: true; enabled: !app.projectOpening; onClicked: app.endFurnitureProposalPreview() }
+                                }
+                            }
                             RowLayout {
                                 objectName: "sceneViewToolbar"
-                                visible: window.has3dScene && !window.surfaceEditing
+                                visible: !window.candidateReadOnly && window.has3dScene && !window.surfaceEditing
                                 anchors.top: parent.top
                                 anchors.topMargin: window.tableLayout ? canvas.y + 12 : 12
                                 anchors.horizontalCenter: window.tableLayout ? canvas.horizontalCenter : parent.horizontalCenter
@@ -1074,7 +1102,7 @@ ApplicationWindow {
                                 ActionButton { visible: app.scene3d.hasPoints || app.scene3d.canSampleMesh; text: "玻璃体"; iconName: "box"; compact: true; selected: sceneViewport.showMaterial; onClicked: sceneViewport.showMaterial = !sceneViewport.showMaterial }
                             }
                             RowLayout {
-                                visible: window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "explode"
+                                visible: !window.candidateReadOnly && window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "explode"
                                 anchors.bottom: parent.bottom
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottomMargin: 24
@@ -1084,7 +1112,7 @@ ApplicationWindow {
                                 Text { text: Math.round(app.scene3d.explosion * 100) + "%"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
                             }
                             RowLayout {
-                                visible: window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "assembly"
+                                visible: !window.candidateReadOnly && window.show3dViewport && app.scene3d.hasFurniture && app.scene3d.viewMode === "assembly"
                                 anchors.bottom: parent.bottom
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottomMargin: 24
@@ -1093,7 +1121,7 @@ ApplicationWindow {
                                 ActionButton { text: "下一步装配"; iconName: "chevron-down"; iconRotation: -90; iconOnly: true; enabled: app.scene3d.assemblyStep < app.scene3d.assemblySteps.length - 1; onClicked: ++app.scene3d.assemblyStep }
                             }
                             RowLayout {
-                                visible: window.has3dScene && app.scene3d.previewState === "ready"
+                                visible: !window.candidateReadOnly && window.has3dScene && app.scene3d.previewState === "ready"
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 52
                                 anchors.horizontalCenter: parent.horizontalCenter
@@ -1117,15 +1145,15 @@ ApplicationWindow {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 y: parent.height / 2 - height - 16
                                 pixelSize: 32
-                                active: window.show3dViewport && app.scene3d.loading && !app.scene3d.error
+                                active: window.show3dViewport && window.displayScene.loading && !window.displayScene.error
                             }
                             Text {
-                                visible: window.show3dViewport && (sceneViewport.status || app.scene3d.loading || app.scene3d.error)
+                                visible: window.show3dViewport && (sceneViewport.status || window.displayScene.loading || window.displayScene.error)
                                 anchors.centerIn: parent
                                 width: parent.width - 60
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WordWrap
-                                text: app.scene3d.error || (app.scene3d.loading ? "正在加载模型…" : sceneViewport.status)
+                                text: window.displayScene.error || (window.displayScene.loading ? "正在加载模型…" : sceneViewport.status)
                                 font.family: Theme.fontFamily
                                 font.pixelSize: 12
                                 color: Theme.textMuted
@@ -1324,6 +1352,7 @@ ApplicationWindow {
                 Rectangle {
                     id: inspector
                     objectName: "workspaceInspector"
+                    visible: !window.candidateReadOnly
                     Layout.preferredWidth: 236
                     Layout.minimumWidth: 236
                     Layout.maximumWidth: 236
@@ -1454,7 +1483,8 @@ ApplicationWindow {
                         id: assistantPanel
                         anchors.fill: parent
                         controller: app
-                        editable: window.editingEnabled
+                        editable: !app.workflowBusy && !app.project.busy && !app.projectOpening && app.project.revision > 0
+                            && (window.candidateReadOnly || window.editingEnabled)
                         restoringContext: window.restoringContext
                         selectionName: window.agentSelectionName
                         onCloseRequested: window.closeAssistant()

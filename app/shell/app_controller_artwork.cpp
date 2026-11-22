@@ -58,7 +58,8 @@ bool AppController::artworkEditable() const
         || projectContext().process.state() == QStringLiteral("generating")
         || phase == QStringLiteral("downloading") || phase == QStringLiteral("downloaded")
         || phase == QStringLiteral("loaded") || phase == QStringLiteral("running");
-    return projectContext().project.revision() > 0 && !projectContext().project.busy() && !workflowBusy() && !readOnly;
+    return !aiDraft() && !proposalScene() && projectContext().project.revision() > 0
+        && !projectContext().project.busy() && !workflowBusy() && !readOnly;
 }
 
 bool AppController::setSelectedBorder(const QVariantMap &design)

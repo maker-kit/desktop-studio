@@ -11,6 +11,7 @@ namespace cavo::shell {
 
 bool AppController::generatePanelPreview()
 {
+    if (aiDraft() || proposalScene()) return false;
     auto &ctx = projectContext();
     if (workflowBusy() || ctx.project.busy() || ctx.project.sceneRevision() != ctx.project.revision()
         || ctx.process.state() == "ready" || ctx.process.state() == "generating") return false;
@@ -27,6 +28,7 @@ bool AppController::generatePanelPreview()
 
 bool AppController::generateFurniturePreview(qreal toolDiameter, qreal stepDown)
 {
+    if (aiDraft() || proposalScene()) return false;
     auto &ctx = projectContext();
     if (workflowBusy() || ctx.project.busy() || ctx.scene3d.furnitureKind() != "single-sheet-table"
         || ctx.scene3d.viewMode() != "layout" || ctx.scene3d.revision() != ctx.project.revision()

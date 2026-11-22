@@ -186,6 +186,7 @@ void AppController::cancelJobStartConfirmation() { m_device.cancelStartConfirmat
 
 void AppController::prepareJob()
 {
+    if (aiDraft() || proposalScene()) return;
     if (workflowBusy() || projectContext().project.busy() || m_device.connectionState() != "connected" || !m_assets.configured()) {
         showToast(QStringLiteral("请先连接设备、配置对象存储并等待当前操作完成")); return;
     }
@@ -277,6 +278,7 @@ QVariantList AppController::jobPreparationSteps() const
 
 void AppController::startJob()
 {
+    if (aiDraft() || proposalScene()) return;
     const auto reject = [this](const QString &message) {
         if (m_workflow == Workflow::JobGenerating) failWorkflow(message);
         else showToast(message);

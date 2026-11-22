@@ -9,12 +9,12 @@ namespace cavo::shell {
 namespace {
 void complete(ProjectContext *source, const QString &id, const QJsonObject &content)
 {
-    source->agent.completeHostTool(id, {{"ok", true}, {"content", content},
+    source->agent->completeHostTool(id, {{"ok", true}, {"content", content},
         {"summary", "Authoritative maker-desktop operation completed"}});
 }
 void reject(ProjectContext *source, const QString &id, const QString &code, const QString &message)
 {
-    source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+    source->agent->completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
         {"code", code}, {"message", message}, {"retryable", code == "revision_conflict" || code == "host_busy"},
         {"details", QJsonObject{}}}}});
 }
@@ -26,10 +26,12 @@ void runProjectTool(ProjectContext *source, const QString &id, const std::functi
     auto *watch = new QTimer(source);
     watch->setSingleShot(true);
     const auto done = std::make_shared<bool>(false);
-    const auto finish = [source, id, watch, done](const QString &code, const QString &message,
+    QPointer<agent::AgentSession> owner(source->agent.get());
+    const auto finish = [source, owner, id, watch, done](const QString &code, const QString &message,
                                                 const QJsonObject &content = {}) {
         if (std::exchange(*done, true)) return;
         watch->stop();
+        if (!owner || owner != source->agent.get()) { watch->deleteLater(); return; }
         if (code.isEmpty()) complete(source, id, content);
         else reject(source, id, code, message);
         watch->deleteLater();
@@ -39,21 +41,21 @@ void runProjectTool(ProjectContext *source, const QString &id, const std::functi
     QObject::connect(watch, &QTimer::timeout, watch, [finish] {
         finish("host_timeout", QStringLiteral("等待 SDK 完成超时，请读取工程状态后重试"));
     });
-    QObject::connect(&source->agent, &agent::AgentSession::hostToolCancelled, watch,
+    QObject::connect(source->agent.get(), &agent::AgentSession::hostToolCancelled, watch,
         [source, id, watch, done, cam](const QString &cancelled) {
             if (cancelled != id || std::exchange(*done, true)) return;
             if (cam && source->process.state() == "generating") emit source->project.camCancelRequested();
             watch->stop(); watch->deleteLater();
         });
     QObject::connect(&source->project, &project::ProjectSession::busyChanged, watch,
-        [source, id, result, finish, done] {
-            if (!*done && !source->project.busy() && source->project.sceneRevision() == source->project.revision()) {
-                source->agent.recordHostStage(id, "snapshot_ready");
+        [source, owner, id, result, finish, done] {
+            if (!*done && owner == source->agent.get() && !source->project.busy() && source->project.sceneRevision() == source->project.revision()) {
+                source->agent->recordHostStage(id, "snapshot_ready");
                 finish({}, {}, result());
             }
         });
     watch->start(55000);
-    source->agent.recordHostStage(id, "sdk_submit");
+    source->agent->recordHostStage(id, "sdk_submit");
     if (!start()) finish("operation_rejected", QStringLiteral("工程状态或参数不允许此操作"));
 }
 }
@@ -67,6 +69,12 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
             {"job_available", !source->process.jobPath().isEmpty()},
             {"physicalMachine", source->process.physicalMachine()}, {"validation", source->process.validation()}}},
         {"device", QJsonObject{{"connection_state", m_device.connectionState()}, {"job_phase", m_device.jobPhase()}}}};
+    if (source->draftStorage || (source == m_current && proposalScene())) {
+        context.insert("creation_mode", "independent_proposal");
+        context.insert("read_only", true);
+        context.insert("next_action", "Generate an independent furniture proposal with complete design/params. The canvas is a read-only SDK candidate preview. User clicks Apply in its Chat card before editing; do not mutate or save this source. A ready proposal completes generation, no extra reads are needed to verify it.");
+        if (source == m_current && proposalScene()) context.insert("preview_proposal_id", source->previewProposalId);
+    }
     if (!source->selectedObjectId.isEmpty() && (source->scene3d.nodes().isEmpty() || source->scene3d.surfaceEditing())
         && !source->object(source->selectedObjectId).isEmpty()) context.insert("selected_object_id", source->selectedObjectId);
     // The scope chip names a layout plate when no 3D node is picked; freeze the
@@ -148,7 +156,7 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     if (view) {
         const auto mode = args.value("mode").toString();
         if (mode == "surface") {
-            const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
+            const auto frozen = source->agent->state() == "running" ? source->agent->turnContext().value("selected_node_id").toString() : QString{};
             // The frozen selection is the target the user pointed at; node_id is
             // only required when nothing was selected at submit.
             const auto node = args.value("node_id").toString(frozen);
@@ -157,14 +165,14 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             if (node.isEmpty() || !source->scene3d.hasNode(node)) {
                 // An unknown ID is a correctable argument, not an unsupported
                 // capability: return the real targets so the next step can act.
-                source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+                source->agent->completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
                     {"code", "invalid_argument"}, {"message", QStringLiteral("node_id 不是当前场景中的板件，请从 editable_surfaces 中选择")},
                     {"retryable", true}, {"details", QJsonObject{{"editable_surfaces", source->scene3d.editableSurfaceTargets()}}}}}});
                 return true;
             }
             const auto capability = source->scene3d.surfaceCapability(node);
             if (!capability.value("editable").toBool()) {
-                source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+                source->agent->completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
                     {"code", "unsupported"}, {"message", capability.value("reason")}, {"retryable", false},
                     {"details", QJsonObject{{"stop_turn", true}, {"surface_capability", capability}}}}}});
                 return true;
@@ -216,8 +224,8 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         return content;
     };
     if (text) {
-        const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
-        const auto frozenObject = source->agent.state() == "running" ? source->agent.turnContext().value("selected_object_id").toString() : QString{};
+        const auto frozen = source->agent->state() == "running" ? source->agent->turnContext().value("selected_node_id").toString() : QString{};
+        const auto frozenObject = source->agent->state() == "running" ? source->agent->turnContext().value("selected_object_id").toString() : QString{};
         const auto target = args.value("object_id").toString(frozenObject);
         if (args.contains("edits") || args.contains("ink") || args.value("text").toString().trimmed().isEmpty()
             || (!source->scene3d.nodes().isEmpty() && !source->scene3d.surfaceEditing())
@@ -268,7 +276,7 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     if (generate) {
         if (args.contains("params") == args.contains("design"))
             return fail("invalid_argument", QStringLiteral("params 与 design 必须且只能提供一个"));
-        const auto frozen = source->agent.state() == "running" ? source->agent.turnContext().value("selected_node_id").toString() : QString{};
+        const auto frozen = source->agent->state() == "running" ? source->agent->turnContext().value("selected_node_id").toString() : QString{};
         if (args.value("scope") == "selected_part") {
             const auto node = args.value("node_id").toString();
             auto proposed = args.value("design").toObject();

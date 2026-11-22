@@ -29,7 +29,7 @@ Item {
     property int suggestionIndex: 0
     property int suggestionChars: 0
     property bool suggestionHolding: false
-    readonly property var suggestions: ["做一块 80 × 32 mm 的工作室铭牌，带山形图案", "设计一套桌椅装配方案", "做一个玻璃内雕作品"]
+    readonly property var suggestions: ["生成一个 300 × 200 × 120 mm 的活动盖榫卯收纳盒独立方案", "生成一张 1200 × 700 × 740 mm 的单板榫卯桌独立方案"]
     readonly property string suggestion: suggestions[suggestionIndex]
 
     function submit() {
@@ -199,7 +199,7 @@ Item {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { Layout.fillWidth: true; text: root.controller.agent.statusLabel; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight }
+                        Text { Layout.fillWidth: true; text: "Enter 开始创作 · Shift+Enter 换行"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight }
                         ActionButton { text: "开始创作"; iconName: "arrow-up-right"; iconTrailing: true; compact: true; accent: true; implicitHeight: 34; enabled: root.controller.project.sdkAvailable && !root.controller.project.busy; onClicked: root.submit() }
                     }
                 }

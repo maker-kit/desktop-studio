@@ -37,6 +37,10 @@ class AppController : public QObject {
     Q_PROPERTY(cavo::agent::AgentSettings *agentSettings READ agentSettings CONSTANT)
     Q_PROPERTY(QVariantList projectTabs READ projectTabs NOTIFY projectTabsChanged)
     Q_PROPERTY(QVariantList furnitureProposals READ furnitureProposals NOTIFY furnitureProposalsChanged)
+    Q_PROPERTY(cavo::scene3d::Scene3dSession *proposalScene READ proposalScene NOTIFY furnitureProposalsChanged)
+    Q_PROPERTY(QVariantMap previewProposal READ previewProposal NOTIFY furnitureProposalsChanged)
+    Q_PROPERTY(bool aiDraft READ aiDraft NOTIFY activeContextChanged)
+    Q_PROPERTY(QString startupPrompt READ startupPrompt NOTIFY projectTabsChanged)
     Q_PROPERTY(bool projectOpening READ projectOpening NOTIFY projectTabsChanged)
     Q_PROPERTY(QString activeContextId READ activeContextId NOTIFY activeContextChanged)
     Q_PROPERTY(quint64 activationGeneration READ activationGeneration NOTIFY activeContextChanged)
@@ -88,6 +92,13 @@ public:
 
     QVariantList projectTabs() const;
     QVariantList furnitureProposals() const;
+    scene3d::Scene3dSession *proposalScene() const;
+    QVariantMap previewProposal() const;
+    bool aiDraft() const { return bool(projectContext().draftStorage); }
+    QString startupPrompt() const { return projectContext().initialPrompt; }
+    Q_INVOKABLE bool startFromPrompt(const QString &prompt);
+    Q_INVOKABLE bool previewFurnitureProposal(const QString &id);
+    Q_INVOKABLE void endFurnitureProposalPreview();
     Q_INVOKABLE bool openFurnitureProposal(const QString &id, const QString &parentDirectory = {});
     Q_INVOKABLE void discardFurnitureProposal(const QString &id);
     bool projectOpening() const { return !m_opening.isNull(); }
@@ -252,6 +263,8 @@ private:
     ProjectContext &projectContext() const { return *m_current; }
     ProjectContext *makeContext();
     void bindContext(ProjectContext *context);
+    void bindAgent(ProjectContext *context);
+    void adoptProposalConversation(ProjectContext *target, FurnitureProposal *proposal);
     void bindProjectWorkflows(ProjectContext *context);
     bool switchAllowed(ProjectContext *target = nullptr);
     bool activateContext(ProjectContext *context);
@@ -264,6 +277,7 @@ private:
     QPointer<ProjectContext> m_workflowOwner;
     QList<ProjectContext *> m_contexts;
     QSet<QString> m_agentSceneOverviews;
+    QHash<QString, QPointer<agent::AgentSession>> m_agentOperationOwners;
     QList<FurnitureProposal *> m_furnitureProposals;
     QString m_openingProposalId;
     QString m_sdkLibraryPath;

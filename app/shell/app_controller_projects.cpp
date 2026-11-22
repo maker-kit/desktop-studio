@@ -61,6 +61,7 @@ void AppController::setupProjectLibrary()
 
 bool AppController::renameCurrentProject(const QString &title)
 {
+    if (aiDraft() || proposalScene()) return false;
     if (workflowBusy() || projectContext().project.busy() || !projectContext().project.canRename()) return false;
     projectContext().saveAfterRename = projectContext().project.renameProject(title);
     return projectContext().saveAfterRename;

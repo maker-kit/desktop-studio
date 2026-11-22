@@ -8,10 +8,11 @@
 
 namespace cavo::shell {
 
-FurnitureProposal::FurnitureProposal(const QString &source, project::ProjectSession *project,
+FurnitureProposal::FurnitureProposal(const QString &source, const QString &conversation, const QString &turn,
+                                     project::ProjectSession *project,
                                      const QString &libraryPath, const QJsonObject &request, QObject *parent)
     : QObject(parent), id(QUuid::createUuid().toString(QUuid::WithoutBraces)), sourceId(source),
-      sourceRevision(project->revision()), m_source(project),
+      conversationId(conversation), turnId(turn), sourceRevision(project->revision()), m_source(project),
       m_storage(QDir::tempPath() + "/cavo-proposal-XXXXXX"),
       m_project(std::make_unique<project::MakerSdkAdapter>(libraryPath)), m_request(request),
       m_title(request.contains("design") ? QStringLiteral("指接板式盒方案") : QStringLiteral("单板榫卯桌方案"))
@@ -20,6 +21,7 @@ FurnitureProposal::FurnitureProposal(const QString &source, project::ProjectSess
         if (!current() && m_state != "opened" && m_state != "discarded")
             finish("expired", "revision_conflict", QStringLiteral("源工程已修改，请按当前版本重新生成方案"));
     });
+    connect(project, &QObject::destroyed, this, [this] { expire(QStringLiteral("源工程已关闭，请重新生成方案")); });
     connect(&m_project, &project::ProjectSession::busyChanged, this, [this] {
         if (!m_project.busy()) QTimer::singleShot(0, this, &FurnitureProposal::advance);
     });
@@ -48,7 +50,8 @@ QVariantMap FurnitureProposal::data() const
     if (!definitions.isEmpty()) params = definitions.first().toObject().value("extensions").toObject()
         .value("generator").toObject().value("params").toObject();
     const bool box = m_request.contains("design");
-    return {{"id", id}, {"title", m_title}, {"state", m_state}, {"message", m_message},
+    return {{"id", id}, {"turnId", turnId}, {"conversationId", conversationId},
+        {"title", m_title}, {"state", m_state}, {"message", m_message},
         {"kind", box ? "box" : "table"}, {"sourceRevision", sourceRevision},
         {"widthMm", params.value(box ? "widthMm" : "tableLengthMm").toDouble()},
         {"depthMm", params.value(box ? "depthMm" : "tableWidthMm").toDouble()},
@@ -82,7 +85,7 @@ void FurnitureProposal::advance()
         accepted = m_project.saveProject();
     } else if (m_stage == Stage::Save && !m_project.dirty() && m_project.sceneRevision() == m_project.revision()) {
         m_stage = Stage::Done;
-        finish("ready", {}, QStringLiteral("方案已准备好，打开后进入新工程"));
+        finish("ready", {}, QStringLiteral("可旋转预览，应用到画布后继续编辑"));
         return;
     }
     if (!accepted) finish("error", "operation_rejected", QStringLiteral("SDK 未完成方案生成或保存"));
@@ -101,6 +104,11 @@ void FurnitureProposal::cancel()
 {
     if (m_state == "opening" || m_state == "opened") return;
     finish("discarded", "cancelled", QStringLiteral("已放弃方案，源工程保持原样"));
+}
+
+void FurnitureProposal::expire(const QString &message)
+{
+    if (m_state != "opened" && m_state != "discarded") finish("expired", "proposal_expired", message);
 }
 
 QString FurnitureProposal::prepareOpen(const QString &parentDirectory)
@@ -126,6 +134,6 @@ void FurnitureProposal::markOpened(const QString &contextId)
     if (!m_destination) return;
     m_destination->setAutoRemove(false);
     m_openedContextId = contextId;
-    m_state = "opened"; m_message = QStringLiteral("已打开为独立工程"); emit changed();
+    m_state = "opened"; m_message = QStringLiteral("已应用到画布，可在当前对话继续修改"); emit changed();
 }
 }

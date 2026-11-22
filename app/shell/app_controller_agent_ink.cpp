@@ -15,7 +15,7 @@ bool AppController::executeAgentInkTool(ProjectContext *source, const QString &i
     const bool write = tool == "mako__project__apply" && args.contains("ink");
     if (!read && !write) return false;
     const auto reject = [source, id](const QString &code, const QString &message) {
-        source->agent.completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
+        source->agent->completeHostTool(id, {{"ok", false}, {"error", QJsonObject{
             {"code", code}, {"message", message}, {"retryable", code == "revision_conflict" || code == "host_busy"},
             {"details", QJsonObject{}}}}});
     };
@@ -29,8 +29,8 @@ bool AppController::executeAgentInkTool(ProjectContext *source, const QString &i
         return fail("revision_conflict", QStringLiteral("工程已变化，请重新读取笔迹"));
     const auto ink = args.value("ink").toObject();
     const auto objectId = read ? args.value("ink_object_id").toString() : ink.value("id").toString();
-    const auto frozen = source->agent.state() == "running"
-        ? source->agent.turnContext().value("selected_object_id").toString() : QString{};
+    const auto frozen = source->agent->state() == "running"
+        ? source->agent->turnContext().value("selected_object_id").toString() : QString{};
     if ((!frozen.isEmpty() && frozen != objectId) || (read && objectId.isEmpty()))
         return fail("unsupported_scope", QStringLiteral("笔画目标与提交时的选择范围不一致"));
     if (write) {
@@ -79,19 +79,21 @@ bool AppController::executeAgentInkTool(ProjectContext *source, const QString &i
     watch->setSingleShot(true);
     const auto done = std::make_shared<bool>(false);
     const auto root = source->project.projectRoot();
-    const auto finish = [this, source, id, watch, done, root, reject](const QString &code, const QString &message,
+    QPointer<agent::AgentSession> owner(source->agent.get());
+    const auto finish = [this, source, owner, id, watch, done, root, reject](const QString &code, const QString &message,
                                                                   const QJsonObject &content = {}) {
         if (std::exchange(*done, true)) return;
         watch->stop(); watch->deleteLater();
+        if (!owner || owner != source->agent.get()) return;
         if (!code.isEmpty()) { reject(code, message); return; }
         if (source != m_current || source->project.projectRoot() != root) {
             reject("inactive_context", QStringLiteral("工程已切换，请回到原工程查看笔画结果")); return;
         }
-        source->agent.completeHostTool(id, {{"ok", true}, {"content", content},
+        source->agent->completeHostTool(id, {{"ok", true}, {"content", content},
             {"summary", "Authoritative editable ink source; generated strokes are not human input"}});
     };
     const auto requestId = std::make_shared<quint64>(0);
-    connect(&source->agent, &agent::AgentSession::hostToolCancelled, watch, [id, watch, done](const QString &cancelled) {
+    connect(source->agent.get(), &agent::AgentSession::hostToolCancelled, watch, [id, watch, done](const QString &cancelled) {
         if (cancelled != id || std::exchange(*done, true)) return;
         // An accepted atomic SDK transaction may finish; suppress its cancelled tool response.
         watch->stop(); watch->deleteLater();

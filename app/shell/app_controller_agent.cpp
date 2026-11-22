@@ -97,18 +97,29 @@ QJsonObject AppController::agentSceneOverview(QJsonObject snapshot)
 void AppController::executeHostTool(ProjectContext *source, const QString &requestId, const QString &tool,
                                     const QJsonObject &arguments)
 {
+    const bool candidateOnly = source->draftStorage || (source == m_current && proposalScene());
+    const bool proposal = tool == "mako__furniture__generate"
+        && arguments.value("action").toString("proposal") == "proposal";
+    const bool read = QStringList{"mako__studio__status", "mako__device__status", "mako__community__status",
+        "mako__project__scene", "mako__project__check", "mako__cam__status"}.contains(tool);
+    if (candidateOnly && !read && !proposal) {
+        source->agent->completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
+            {"code", "proposal_not_applied"}, {"message", QStringLiteral("当前是只读候选预览。调整方案请生成独立候选；用户点击对应气泡下的“应用到画布”后才能直接编辑。")},
+            {"retryable", false}, {"details", QJsonObject{{"stop_turn", true}}}}}});
+        return;
+    }
     if (executeAgentInkTool(source, requestId, tool, arguments)) return;
     if (executeDomainTool(source, requestId, tool, arguments)) return;
     const bool mutation = tool == "mako__project__apply" || tool == "mako__project__checkout" || tool == "mako__project__refresh";
     const auto reject = [&](const QString &code, const QString &message) {
-        source->agent.completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
+        source->agent->completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
             {"code", code}, {"message", message}, {"retryable", false}, {"details", QJsonObject{}}}}});
     };
     if (mutation && source != m_current) {
         reject("inactive_context", QStringLiteral("请回到原工程后再修改")); return;
     }
-    if (mutation && source->agent.state() == "running") {
-        const auto scope = source->agent.turnContext();
+    if (mutation && source->agent->state() == "running") {
+        const auto scope = source->agent->turnContext();
         const auto object = scope.value("selected_object_id").toString(), node = scope.value("selected_node_id").toString();
         if ((!object.isEmpty() || !node.isEmpty()) && (tool != "mako__project__apply"
             || !editsStayInSelection(arguments.value("edits").toArray(), object, node))) {
@@ -121,12 +132,14 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
         reject("process_read_only", QStringLiteral("请先返回编辑态再修改工程")); return;
     }
     if (mutation && (workflowBusy() || m_opening || m_closeTarget)) {
-        source->agent.completeHostTool(requestId, {{"ok", false},
+        source->agent->completeHostTool(requestId, {{"ok", false},
             {"error", QJsonObject{{"code", "host_busy"}, {"message", "请等待当前工程或设备操作完成"},
                                    {"retryable", true}, {"details", QJsonObject{}}}}});
         return;
     }
     QJsonObject content;
+    if (tool.startsWith("mako__project__"))
+        m_agentOperationOwners.insert(source->id + "/" + requestId, source->agent.get());
     if (tool == QStringLiteral("mako__studio__status")) {
         content = agentContext(source);
         // CAM has its own status tool; avoid repeating it in a parallel status batch.
@@ -174,7 +187,7 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
             return;
         content = {{QStringLiteral("error"), QStringLiteral("project or workspace token unavailable")}};
     } else {
-        source->agent.completeHostTool(requestId,
+        source->agent->completeHostTool(requestId,
             {{QStringLiteral("ok"), false},
              {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("tool_not_available")},
                                                     {QStringLiteral("message"), QStringLiteral("宿主未注册该能力")},
@@ -183,7 +196,7 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
         return;
     }
     if (content.contains(QStringLiteral("error"))) {
-        source->agent.completeHostTool(requestId,
+        source->agent->completeHostTool(requestId,
             {{QStringLiteral("ok"), false},
              {QStringLiteral("error"), QJsonObject{{QStringLiteral("code"), QStringLiteral("invalid_host_request")},
                                                     {QStringLiteral("message"), content.value(QStringLiteral("error")).toString()},
@@ -191,7 +204,7 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
                                                     {QStringLiteral("details"), QJsonObject{}}}}});
         return;
     }
-    source->agent.completeHostTool(requestId,
+    source->agent->completeHostTool(requestId,
         {{QStringLiteral("ok"), true},
          {QStringLiteral("content"), content},
          {QStringLiteral("summary"), QStringLiteral("Read current Cavo Studio state")},

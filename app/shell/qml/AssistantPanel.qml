@@ -18,6 +18,17 @@ Rectangle {
     signal attachImageRequested()
     signal settingsRequested()
     function restoreScroll(position) { agentScroll.contentItem.contentY = position }
+    function proposalsForTurn(turnId) {
+        return root.controller.furnitureProposals.filter(function(proposal) { return proposal.turnId === turnId })
+    }
+    function proposalsForMessage(index) {
+        const messages = root.controller.agent.messages
+        const message = messages[index]
+        if (!message || message.role !== "assistant") return []
+        for (let next = index + 1; next < messages.length; ++next)
+            if (messages[next].role === "assistant" && messages[next].turnId === message.turnId) return []
+        return proposalsForTurn(message.turnId)
+    }
     function containsItem(item) {
         for (let candidate = item; candidate; candidate = candidate.parent)
             if (candidate === root) return true
@@ -81,6 +92,12 @@ Rectangle {
                     wrapMode: Text.WordWrap
                 }
 
+                ChatMessage {
+                    objectName: "pendingHomeMessage"
+                    width: parent.width
+                    visible: root.controller.startupPrompt.length > 0 && root.controller.agent.messages.length === 0
+                    message: ({id: "pending-home", role: "user", text: root.controller.startupPrompt})
+                }
                 Repeater {
                     model: root.controller.agent.messages
                     delegate: ChatMessage {
@@ -101,11 +118,20 @@ Rectangle {
                         onNewConversationRequested: root.controller.agent.startNewConversation()
                         onRetryRequested: { root.controller.agent.draft = root.controller.agent.lastPrompt; root.submitRequested(agentPrompt) }
                         onReplyRequested: function(id, text) { root.controller.agent.quoteMessage(id, text) }
+                        attachments: Repeater {
+                            model: root.proposalsForMessage(index)
+                            delegate: FurnitureProposalCard {
+                                required property var modelData
+                                width: parent ? parent.width : 0
+                                controller: root.controller
+                                proposal: modelData
+                            }
+                        }
                     }
                 }
                 ChatMessage {
                     width: parent.width
-                    visible: root.controller.agent.messages.length === 0 && root.controller.agent.toolSteps.length === 0 && root.controller.agent.state !== "running"
+                    visible: !root.controller.startupPrompt.length && root.controller.agent.messages.length === 0 && root.controller.agent.toolSteps.length === 0 && root.controller.agent.state !== "running"
                     message: ({id: "welcome", role: "assistant", text: "你好，我是 Cavo。告诉我想做什么，或先选择一个部件继续编辑。"})
                     onReplyRequested: function(id, text) { root.controller.agent.quoteMessage(id, text) }
                 }
@@ -127,14 +153,14 @@ Rectangle {
                     onNewConversationRequested: root.controller.agent.startNewConversation()
                     onRetryRequested: { root.controller.agent.draft = root.controller.agent.lastPrompt; root.submitRequested(agentPrompt) }
                     onReplyRequested: function(id, text) { root.controller.agent.quoteMessage(id, text) }
-                }
-                Repeater {
-                    model: root.controller.furnitureProposals
-                    delegate: FurnitureProposalCard {
-                        required property var modelData
-                        width: parent.width
-                        controller: root.controller
-                        proposal: modelData
+                    attachments: Repeater {
+                        model: root.proposalsForTurn(root.controller.agent.turnId)
+                        delegate: FurnitureProposalCard {
+                            required property var modelData
+                            width: parent ? parent.width : 0
+                            controller: root.controller
+                            proposal: modelData
+                        }
                     }
                 }
             }
@@ -163,7 +189,10 @@ Rectangle {
                 Flow {
                     id: agentPresets; width: parent.width; spacing: 4
                     Repeater {
-                        model: [{label: "生成桌子", prompt: "生成一张 1200 × 700 × 740 mm 的桌子"},
+                        model: root.controller.aiDraft || !!root.controller.proposalScene
+                            ? [{label: "活动盖盒", prompt: "生成一个300×200×120毫米的活动盖榫卯盒独立方案，板厚3毫米，榫宽15毫米，配合间隙0.2毫米，活动盖间隙0.2毫米，无孔，单张板1000×700毫米，排版间距10毫米。"},
+                               {label: "单板榫卯桌", prompt: "生成一张1200×700×740毫米的单板榫卯桌独立方案。"}]
+                            : [{label: "生成桌子", prompt: "生成一张 1200 × 700 × 740 mm 的桌子"},
                             {label: "整桌加长", prompt: "把整桌加长到 1400 mm"},
                             {label: "板面文字", prompt: "在选中的板面加文字‘MAKE ROOM’"},
                             {label: "板式盒", prompt: "生成一个 180 × 180 × 90 mm 的板式盒"}]

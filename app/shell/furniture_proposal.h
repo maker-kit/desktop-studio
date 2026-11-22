@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/project/project_session.h"
+#include "app/scene3d/scene3d_session.h"
 #include <QPointer>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -10,10 +11,12 @@ namespace cavo::shell {
 class FurnitureProposal final : public QObject {
     Q_OBJECT
 public:
-    FurnitureProposal(const QString &sourceId, project::ProjectSession *source, const QString &libraryPath,
+    FurnitureProposal(const QString &sourceId, const QString &conversationId, const QString &turnId,
+                      project::ProjectSession *source, const QString &libraryPath,
                       const QJsonObject &request, QObject *parent);
     const QString id;
     const QString sourceId;
+    const QString conversationId, turnId;
     const quint64 sourceRevision;
     QVariantMap data() const;
     bool current() const;
@@ -25,6 +28,8 @@ public:
     void markOpened(const QString &contextId);
     QString state() const { return m_state; }
     QString openedContextId() const { return m_openedContextId; }
+    scene3d::Scene3dSession *scene() { return &m_scene; }
+    void expire(const QString &message);
 
 signals:
     void changed();
@@ -38,6 +43,7 @@ private:
     QTemporaryDir m_storage;
     std::unique_ptr<QTemporaryDir> m_destination;
     project::ProjectSession m_project;
+    scene3d::Scene3dSession m_scene{&m_project, this};
     QJsonObject m_request;
     QTimer m_timeout;
     QString m_title, m_state = "generating", m_message, m_openedContextId;

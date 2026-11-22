@@ -212,7 +212,7 @@ process::ProcessSession *AppController::process() { return &projectContext().pro
 community::CommunityService *AppController::community() { return &m_community; }
 community::AssetService *AppController::assets() { return &m_assets; }
 device::DeviceSession *AppController::device() { return &m_device; }
-agent::AgentSession *AppController::agent() { return &projectContext().agent; }
+agent::AgentSession *AppController::agent() { return projectContext().agent.get(); }
 bool AppController::darkMode() const { return m_darkMode; }
 bool AppController::workflowBusy() const { return m_workflow != Workflow::Idle; }
 QString AppController::workflowStatus() const { return m_workflowStatus; }
@@ -261,6 +261,7 @@ void AppController::dismissToast()
 
 void AppController::generateCam()
 {
+    if (aiDraft() || proposalScene()) return;
     const bool surface = projectContext().scene3d.surfaceEditing();
     if (!projectContext().scene3d.nodes().isEmpty() && (!surface || !projectContext().scene3d.surfacePlanSupported())) {
         showToast(QStringLiteral("三维部件与表面专用加工计划尚未接入"));
@@ -344,6 +345,7 @@ void AppController::importProjectArchiveNow(const QUrl &source)
 
 void AppController::addRectangle()
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().project.revision() == 0) {
         showToast(QStringLiteral("请先创建工程"));
         return;
@@ -370,6 +372,7 @@ void AppController::addRectangle()
 
 void AppController::addMountainPattern()
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().project.revision() == 0) {
         showToast(QStringLiteral("请先创建工程"));
         return;
@@ -402,6 +405,7 @@ void AppController::addMountainPattern()
 
 void AppController::addText(const QString &content)
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().project.revision() == 0) {
         projectContext().editCreatedText = false;
         showToast(QStringLiteral("请先创建工程"));
@@ -421,12 +425,14 @@ void AppController::addText(const QString &content)
 
 void AppController::createText()
 {
+    if (aiDraft() || proposalScene()) return;
     projectContext().editCreatedText = true;
     addText(QStringLiteral("文字"));
 }
 
 void AppController::updateText(const QString &id, const QString &content)
 {
+    if (aiDraft() || proposalScene()) return;
     const auto object = sceneObject(id);
     if (object.value(QStringLiteral("content")).toString() == content)
         return;
@@ -436,6 +442,7 @@ void AppController::updateText(const QString &id, const QString &content)
 
 void AppController::setSceneObjectTransform(const QString &id, const QVariantList &values)
 {
+    if (aiDraft() || proposalScene()) return;
     if (values.size() != 6)
         return;
     for (const auto &value : values)
@@ -451,6 +458,7 @@ void AppController::setSceneObjectTransform(const QString &id, const QVariantLis
 
 void AppController::importImage(const QUrl &source)
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().project.revision() == 0) {
         showToast(QStringLiteral("请先创建工程"));
         return;
@@ -489,6 +497,7 @@ void AppController::selectSceneObject(const QString &id)
 
 void AppController::moveSceneObject(const QString &id, qreal dxMm, qreal dyMm)
 {
+    if (aiDraft() || proposalScene()) return;
     if (id.isEmpty() || !qIsFinite(dxMm) || !qIsFinite(dyMm)
         || (qFuzzyIsNull(dxMm) && qFuzzyIsNull(dyMm)))
         return;
@@ -503,12 +512,14 @@ void AppController::moveSceneObject(const QString &id, qreal dxMm, qreal dyMm)
 
 void AppController::scaleSelectedObject(qreal factor)
 {
+    if (aiDraft() || proposalScene()) return;
     if (!replaceSelectedTransform(factor, 0.0))
         showToast(QStringLiteral("无法缩放当前对象"));
 }
 
 void AppController::rotateSelectedObject(qreal degrees)
 {
+    if (aiDraft() || proposalScene()) return;
     if (!replaceSelectedTransform(1.0, degrees))
         showToast(QStringLiteral("无法旋转当前对象"));
 }
@@ -516,6 +527,7 @@ void AppController::rotateSelectedObject(qreal degrees)
 void AppController::setSelectedTransform(qreal xMm, qreal yMm, qreal scale,
                                          qreal rotationDegrees)
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().selectedObjectId.isEmpty() || !qIsFinite(xMm) || !qIsFinite(yMm)
         || !qIsFinite(scale) || scale <= 0.0 || scale > 100.0
         || !qIsFinite(rotationDegrees)) {
@@ -539,6 +551,7 @@ void AppController::setSelectedTransform(qreal xMm, qreal yMm, qreal scale,
 void AppController::setSelectedProcess(qreal powerPercent, qreal feedMmMin,
                                        int repeat, qreal lineIntervalMm)
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().selectedObjectId.isEmpty() || !qIsFinite(powerPercent)
         || powerPercent < 0.0 || powerPercent > 100.0 || !qIsFinite(feedMmMin)
         || feedMmMin <= 0.0 || feedMmMin > 100000.0 || repeat < 1 || repeat > 100
@@ -565,6 +578,7 @@ void AppController::setSelectedProcess(qreal powerPercent, qreal feedMmMin,
 
 void AppController::deleteSelectedObject()
 {
+    if (aiDraft() || proposalScene()) return;
     if (projectContext().selectedObjectId.isEmpty()
         || !projectContext().project.deleteObject(projectContext().selectedObjectId))
         showToast(QStringLiteral("无法删除当前对象"));
@@ -617,6 +631,7 @@ bool AppController::replaceSelectedTransform(qreal scale, qreal degrees)
 
 void AppController::capturePhoto()
 {
+    if (aiDraft() || proposalScene()) return;
     if (workflowBusy()) {
         showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));
         return;
@@ -704,6 +719,7 @@ QString AppController::preparePublishThumbnail()
 
 void AppController::publishCurrentProject(const QString &thumbnailPath)
 {
+    if (aiDraft() || proposalScene()) return;
     if (m_workflow != Workflow::PublishThumbnail || !m_workflowOwner) {
         showToast(QStringLiteral("请等待当前操作完成：%1").arg(m_workflowStatus));
         return;
