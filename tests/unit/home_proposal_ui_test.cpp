@@ -87,11 +87,28 @@ int main(int argc, char **argv)
         check(!window->findChild<QObject *>("newProjectDialog")->property("visible").toBool(), "no new-project dialog");
         auto *source = app->project(); auto *session = app->agent();
         QSignalSpy sends(session, &cavo::agent::AgentSession::submissionStarted);
-        if (!check(wait([&] { return !app->projectOpening() && session->state() == "ready" && app->proposalScene(); }), "fixture Core and real SDK finish candidate")) return 7;
+        if (!check(wait([&] { return !app->projectOpening() && session->state() == "ready" && !app->furnitureProposals().isEmpty(); }), "fixture Core and real SDK finish candidate")) return 7;
         check(sends.size() == 1 && provider.requests.size() == 2 + provider.summaryRequests, "one submitted prompt and one generation call");
         check(session->messages().first().toMap().value("text") == prompt->property("text"), "input is first side-Chat message");
         auto *viewport = qobject_cast<cavo::scene3d::SceneViewport *>(find(window->contentItem(), "workspaceSceneViewport"));
         if (!check(viewport, "production custom 3D viewport")) return 8;
+        if (!check(app->proposalScene(), "generated candidate automatically enters independent preview")) return 8;
+        check(find(window->contentItem(), "proposalPreviewLabel")->property("text").toString().contains(QStringLiteral("尚未应用")), "preview prominently marked as not applied");
+        const auto sourceRevision = source->revision(); const auto originalScene = source->space3d();
+        const auto rejectedId = app->furnitureProposals().first().toMap().value("id").toString();
+        auto *reject = find(window->contentItem(), "rejectPreviewProposal");
+        if (!check(reject && reject->isVisible() && QMetaObject::invokeMethod(reject, "clicked"), "canvas Reject action")) return 8;
+        settle();
+        check(!app->proposalScene() && !viewport->isVisible() && viewport->session() == app->scene3d()
+            && source->revision() == sourceRevision && source->space3d() == originalScene, "Reject restores original canvas and revision");
+        check(app->furnitureProposals().first().toMap().value("state") == "discarded"
+            && !app->openFurnitureProposal(rejectedId), "rejected card retained and cannot Apply");
+        provider.callTool = false;
+        provider.pendingTools.append({"mako__furniture__generate", {{"expected_revision", qint64(sourceRevision)},
+            {"scope", "whole_project"}, {"action", "proposal"}, {"design", design}}});
+        check(session->submit(QStringLiteral("重新生成一个独立收纳盒候选")), "regenerate after rejection in same Chat");
+        if (!check(wait([&] { return session->state() == "ready" && app->proposalScene() && app->furnitureProposals().size() == 2; }), "new independent preview after rejection")) return 8;
+        const auto card = app->furnitureProposals().last().toMap(); const auto id = card.value("id").toString();
         check(viewport->isVisible() && viewport->session() == app->proposalScene() && !viewport->editable(), "candidate preview uses independent read-only session");
         check(wait([&] { return !app->proposalScene()->loading(); }), "actual candidate mesh assets loaded");
         check(app->proposalScene()->renderNodes().size() >= 6 && app->scene3d()->nodes().isEmpty() && source->sceneObjects().isEmpty(), "real geometry before adoption, source isolated");
@@ -99,7 +116,6 @@ int main(int argc, char **argv)
             && !window->findChild<QObject *>("saveProjectShortcut")->property("enabled").toBool()
             && !find(window->contentItem(), "saveProjectButton")->isEnabled(), "authoring and save shortcuts are read-only");
         check(!find(window->contentItem(), "workspaceInspector")->isVisible(), "source inspector hidden during candidate preview");
-        const auto card = app->furnitureProposals().first().toMap(); const auto id = card.value("id").toString();
         auto *apply = find(window->contentItem(), "openFurnitureProposal_" + id);
         if (!check(apply && apply->isVisible() && apply->isEnabled(), "Apply action reachable under candidate bubble")) return 9;
         check(apply->property("text") == QStringLiteral("应用到画布"), "localized Apply label");
@@ -110,12 +126,15 @@ int main(int argc, char **argv)
         viewport->setView("front"); const auto before = viewport->camera().view();
         viewport->setView("iso");
         check(before != viewport->camera().view(), "read-only candidate camera can change");
-        check(QMetaObject::invokeMethod(apply, "clicked"), "actual Apply handler");
+        auto *canvasApply = find(window->contentItem(), "applyPreviewProposal");
+        check(canvasApply && canvasApply->isVisible() && canvasApply->isEnabled()
+            && QMetaObject::invokeMethod(canvasApply, "clicked"), "actual canvas Apply handler");
         check(!app->openFurnitureProposal(id, isolated.path()), "second click while applying cannot duplicate");
         if (!check(wait([&] { return !app->projectOpening() && !app->project()->busy() && !app->scene3d()->loading(); }), "adoption finishes")) return 10;
         adoptedRoot = app->project()->projectRoot();
         check(window->property("page") == "workspace" && window->property("assistantOpen").toBool() && app->agent() == session, "same workspace and actual conversation after Apply");
-        check(session->messages().size() >= 2 && app->furnitureProposals().first().toMap().value("state") == "opened", "prompt reply and applied card retained");
+        check(session->messages().size() >= 4 && app->furnitureProposals().last().toMap().value("state") == "opened"
+            && app->furnitureProposals().first().toMap().value("state") == "discarded", "prompt replies rejected and applied cards retained");
         check(viewport->session() == app->scene3d() && viewport->editable() && !app->proposalScene(), "viewport now edits authoritative project");
         auto *applied = find(window->contentItem(), "openFurnitureProposal_" + id);
         check(applied && applied->isVisible() && !applied->isEnabled(), "applied action stays visible and disabled");

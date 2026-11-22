@@ -100,6 +100,8 @@ private slots:
         QCOMPARE(provider.requests.size(), 2 + provider.summaryRequests);
         const auto sourceRevision = source->revision(); const auto original = source->space3d();
         QVERIFY(source->sceneObjects().isEmpty()); QVERIFY(app.scene3d()->nodes().isEmpty());
+        const auto card = app.furnitureProposals().first().toMap();
+        const auto proposalId = card.value("id").toString();
         auto *preview = app.proposalScene(); QVERIFY(preview); QVERIFY(preview != app.scene3d());
         QTRY_VERIFY(!preview->loading()); QVERIFY(preview->error().isEmpty());
         int meshes = 0;
@@ -107,7 +109,6 @@ private slots:
             ++meshes; const auto mesh = preview->mesh(node.assetHash); QVERIFY(mesh); QVERIFY(!mesh->positions.isEmpty());
         }
         QCOMPARE(meshes, 6);
-        const auto card = app.furnitureProposals().first().toMap();
         QCOMPARE(card.value("turnId").toString(), session->turnId());
         QCOMPARE(card.value("turnId"), session->messages().last().toMap().value("turnId"));
         QCOMPARE(card.value("id"), app.previewProposal().value("id"));
@@ -118,7 +119,6 @@ private slots:
         QCOMPARE(tools.size(), 2); QVERIFY(!tools.last()[1].toJsonObject().value("ok").toBool());
         QCOMPARE(tools.last()[1].toJsonObject().value("error").toObject().value("code"), "proposal_not_applied");
         QCOMPARE(source->revision(), sourceRevision); QCOMPARE(source->space3d(), original);
-        const auto proposalId = card.value("id").toString();
         // A second turn gets its own card; applying the first must never use the last candidate.
         provider.callTool = false;
         auto alternative = design; alternative.insert("widthMm", 310);
@@ -132,6 +132,14 @@ private slots:
         QCOMPARE(second.value("turnId").toString(), session->turnId());
         QCOMPARE(app.previewProposal().value("id"), second.value("id"));
         QCOMPARE(source->revision(), sourceRevision);
+        const auto secondId = second.value("id").toString();
+        app.discardFurnitureProposal(secondId); QVERIFY(!app.proposalScene());
+        QCOMPARE(app.furnitureProposals().last().toMap().value("state"), "discarded");
+        QCOMPARE(app.furnitureProposals().first().toMap().value("state"), "ready");
+        QCOMPARE(source->revision(), sourceRevision); QCOMPARE(source->space3d(), original);
+        QVERIFY(app.previewFurnitureProposal(proposalId));
+        app.discardFurnitureProposal(secondId); // Repeated rejection cannot clear another candidate's preview.
+        QCOMPARE(app.previewProposal().value("id"), card.value("id"));
         const auto transcript = session->messages();
         QVERIFY(app.openFurnitureProposal(proposalId, dir.path()));
         QVERIFY(!app.openFurnitureProposal(proposalId, dir.path())); // Already applying; no second project.
@@ -140,7 +148,7 @@ private slots:
         QCOMPARE(app.agent(), session); QCOMPARE(session->messages(), transcript);
         QCOMPARE(app.projectTabs().size(), 1); QCOMPARE(app.furnitureProposals().size(), 2);
         QCOMPARE(app.furnitureProposals().first().toMap().value("state"), "opened");
-        QCOMPARE(app.furnitureProposals().last().toMap().value("state"), "expired");
+        QCOMPARE(app.furnitureProposals().last().toMap().value("state"), "discarded");
         QCOMPARE(app.scene3d()->furnitureParams().value("widthMm").toInt(), 300);
         QVERIFY(app.openFurnitureProposal(proposalId, dir.path())); QCOMPARE(app.projectTabs().size(), 1);
         const auto adoptedId = app.activeContextId(), adoptedRoot = app.project()->projectRoot();

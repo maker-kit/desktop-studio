@@ -1057,13 +1057,42 @@ ApplicationWindow {
                                     id: previewActions
                                     anchors.fill: parent; anchors.margins: 6
                                     Text {
+                                        objectName: "proposalPreviewLabel"
                                         Layout.fillWidth: true
-                                        text: "方案预览 · 仅查看 · 拖动旋转"
+                                        text: "生成预览 · 尚未应用 · 拖动旋转"
                                         color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 12
                                         elide: Text.ElideRight
                                     }
                                     ActionButton { text: "适应视口"; compact: true; onClicked: sceneViewport.fit() }
-                                    ActionButton { text: "收起预览"; compact: true; enabled: !app.projectOpening; onClicked: app.endFurnitureProposalPreview() }
+                                }
+                            }
+                            Rectangle {
+                                id: proposalDecision
+                                objectName: "proposalDecisionBar"
+                                visible: !!app.proposalScene
+                                readonly property string proposalId: app.previewProposal.id || ""
+                                anchors.bottom: parent.bottom; anchors.bottomMargin: 20
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.min(parent.width - 24, proposalChoices.implicitWidth + 24)
+                                height: proposalChoices.implicitHeight + 16
+                                radius: 10; color: Theme.surface
+                                z: 5
+                                RowLayout {
+                                    id: proposalChoices
+                                    anchors.fill: parent; anchors.margins: 8
+                                    spacing: 8
+                                    ActionButton {
+                                        objectName: "rejectPreviewProposal"
+                                        text: "拒绝"
+                                        enabled: !app.projectOpening
+                                        onClicked: app.discardFurnitureProposal(proposalDecision.proposalId)
+                                    }
+                                    ActionButton {
+                                        objectName: "applyPreviewProposal"
+                                        text: "应用到画布"; accent: true
+                                        enabled: !app.workflowBusy && !app.project.busy && !app.projectOpening && app.agent.state !== "running"
+                                        onClicked: app.openFurnitureProposal(proposalDecision.proposalId)
+                                    }
                                 }
                             }
                             RowLayout {

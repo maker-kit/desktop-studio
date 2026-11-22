@@ -132,7 +132,7 @@ void AppController::startFurnitureProposal(ProjectContext *source, const QString
                 {"content", QJsonObject{{"proposal_id", proposal->id}, {"state", "ready"},
                     {"source_revision", qint64(proposal->sourceRevision)}, {"opens_new_project", true},
                     {"requires_user_apply", true}, {"preview_only", true}}},
-                {"summary", "SDK candidate ready in read-only 3D preview; source unchanged. User applies the associated Chat card, then continues editing in the same conversation. Generation is complete; do not retry or edit the unadopted candidate."}});
+                {"summary", "SDK candidate ready in read-only 3D preview; source unchanged. User chooses Reject or Apply to canvas beside the preview; only Apply adopts an editable project in the same conversation. Generation is complete; do not retry or edit the unadopted candidate."}});
             else owner->completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
                 {"code", code}, {"message", message}, {"retryable", code != "cancelled"}, {"details", QJsonObject{}}}}});
         });
@@ -157,6 +157,10 @@ bool AppController::openFurnitureProposal(const QString &id, const QString &pare
 void AppController::discardFurnitureProposal(const QString &id)
 {
     if (auto *proposal = findFurnitureProposal(id); proposal && proposal->sourceId == activeContextId()
-        && proposal->conversationId == projectContext().conversationId) proposal->cancel();
+        && proposal->conversationId == projectContext().conversationId
+        && proposal->state() != "opening" && proposal->state() != "opened") {
+        if (projectContext().previewProposalId == id) projectContext().previewProposalId.clear();
+        proposal->cancel();
+    }
 }
 }

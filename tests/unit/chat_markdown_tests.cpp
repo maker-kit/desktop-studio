@@ -38,10 +38,10 @@ private slots:
                 if (block.text().isEmpty()) continue;
                 const auto format = block.blockFormat();
                 QCOMPARE(format.topMargin(), 0);
-                if (block.text() == "Title") { heading = true; QCOMPARE(format.lineHeight(), 140); }
-                else QCOMPARE(format.lineHeight(), 145);
-                if (block.text() == "Next paragraph.") QCOMPARE(format.bottomMargin(), 4);
-                if (block.text() == "One") { list = true; QVERIFY(block.textList()); QCOMPARE(format.bottomMargin(), 2); }
+                if (block.text() == "Title") { heading = true; QCOMPARE(format.lineHeight(), 120); }
+                else QCOMPARE(format.lineHeight(), 115);
+                if (block.text() == "Next paragraph.") QCOMPARE(format.bottomMargin(), 3);
+                if (block.text() == "One") { list = true; QVERIFY(block.textList()); QCOMPARE(format.bottomMargin(), 1); }
                 if (block.text() == "Quoted text") quote = true;
                 for (auto it = block.begin(); !it.atEnd(); ++it)
                     if (it.fragment().text() == "bold") { bold = true; QCOMPARE(it.fragment().charFormat().fontWeight(), QFont::DemiBold); }

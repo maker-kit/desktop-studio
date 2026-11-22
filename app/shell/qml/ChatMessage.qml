@@ -218,7 +218,7 @@ Item {
                         text: root.toolLabel(modelData.tool) + " · " + (modelData.state === "running" ? "处理中" : modelData.state === "done" ? "已完成" : modelData.state === "cancelled" ? "已停止" : modelData.message || "未完成")
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap; color: modelData.state === "error" ? Theme.danger : Theme.textMuted
-                        font.family: Theme.fontFamily; font.pixelSize: 11; lineHeight: 1.5
+                        font.family: Theme.fontFamily; font.pixelSize: 11; lineHeight: 1.2
                     }
                 }
             }

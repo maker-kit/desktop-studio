@@ -29,7 +29,7 @@ Item {
                 StudioIcon { name: root.opened ? "check" : root.proposal.state === "expired" ? "info" : "box"; width: 16; height: 16; color: Theme.textMuted }
                 Text {
                     Layout.fillWidth: true
-                    text: ({ready: "方案预览 · 尚未应用", generating: "正在生成方案…", opening: "正在应用到画布…", opened: "已应用到画布", expired: "方案已过期", discarded: "已放弃方案", error: "方案生成失败"})[root.proposal.state] || ""
+                    text: ({ready: "生成预览 · 尚未应用", generating: "正在生成方案…", opening: "正在应用到画布…", opened: "已应用到画布", expired: "方案已过期", discarded: "已拒绝方案", error: "方案生成失败"})[root.proposal.state] || ""
                     color: root.proposal.state === "error" ? Theme.danger : Theme.textMuted
                     font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
@@ -55,8 +55,8 @@ Item {
             enabled: root.available && !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening && root.controller.agent.state !== "running"
             onClicked: root.controller.openFurnitureProposal(root.proposal.id)
         }
-        ActionButton { text: "预览"; visible: root.available; enabled: !root.controller.projectOpening; onClicked: root.controller.previewFurnitureProposal(root.proposal.id) }
-        ActionButton { objectName: "discardFurnitureProposal_" + root.proposal.id; text: "放弃"; visible: !root.opened && root.proposal.state !== "opening"; onClicked: root.controller.discardFurnitureProposal(root.proposal.id) }
+        ActionButton { objectName: "previewFurnitureProposal_" + root.proposal.id; text: "预览"; visible: root.available; enabled: !root.controller.projectOpening; onClicked: root.controller.previewFurnitureProposal(root.proposal.id) }
+        ActionButton { objectName: "discardFurnitureProposal_" + root.proposal.id; text: root.proposal.state === "generating" ? "取消" : "拒绝"; visible: root.available || root.proposal.state === "generating"; onClicked: root.controller.discardFurnitureProposal(root.proposal.id) }
     }
     ChatMessageActions {
         id: actions

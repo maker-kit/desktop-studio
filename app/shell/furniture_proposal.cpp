@@ -85,7 +85,7 @@ void FurnitureProposal::advance()
         accepted = m_project.saveProject();
     } else if (m_stage == Stage::Save && !m_project.dirty() && m_project.sceneRevision() == m_project.revision()) {
         m_stage = Stage::Done;
-        finish("ready", {}, QStringLiteral("可旋转预览，应用到画布后继续编辑"));
+        finish("ready", {}, QStringLiteral("当前仅为生成预览，请选择拒绝或应用到画布"));
         return;
     }
     if (!accepted) finish("error", "operation_rejected", QStringLiteral("SDK 未完成方案生成或保存"));
@@ -103,7 +103,7 @@ void FurnitureProposal::finish(const QString &state, const QString &code, const 
 void FurnitureProposal::cancel()
 {
     if (m_state == "opening" || m_state == "opened") return;
-    finish("discarded", "cancelled", QStringLiteral("已放弃方案，源工程保持原样"));
+    finish("discarded", "cancelled", QStringLiteral("已拒绝方案，源工程保持原样"));
 }
 
 void FurnitureProposal::expire(const QString &message)
