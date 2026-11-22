@@ -39,7 +39,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cad-message .cad-result{color:var(--cv-ink)}
     #cavo-design .cad-message footer{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
     #cavo-design .cad-message button{font-size:11px;min-height:30px;padding:6px 9px;background:var(--cv-soft)}
-    #cavo-design .cad-message button.cv-primary{background:var(--cv-blue);color:var(--cv-button-ink)}
+    #cavo-design .cad-message button.cv-primary{background:var(--cv-action-fill,var(--cv-button));color:var(--cv-button-ink)}
     #cavo-design .cad-message details{font-size:11px;color:var(--cv-muted);margin-top:8px}
     #cavo-design .cad-message summary{cursor:pointer;padding:4px 0}
     #cavo-design .cad-message ol{padding-left:18px;margin:5px 0}
@@ -75,7 +75,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     @media(max-width:800px){#cavo-design .cv-head{gap:14px;padding:12px 16px}#cavo-design .cv-head-actions{padding-right:55px}#cavo-design .cv-project{padding-left:14px}#cavo-design .cv-workspace{grid-template-columns:65px minmax(0,1fr) 224px}#cavo-design .cv-inspector{margin-right:10px}#cavo-design .cv-canvas{padding-left:12px;padding-right:12px}#cavo-design .cv-objectbar{gap:8px;padding:8px}#cavo-design .cv-head-preview span{display:none}}
     @media(max-width:620px){#cavo-design .cv-head{height:auto;min-height:78px;flex-wrap:wrap;gap:8px 16px;padding-right:18px}#cavo-design .cv-logo{font-size:24px}#cavo-design .cv-project{flex:1}#cavo-design .cv-head-actions{width:100%;padding-right:0;justify-content:flex-end;gap:5px}#cavo-design .cv-head-preview span{display:inline}#cavo-design .cv-workspace{grid-template-columns:61px minmax(0,1fr)}#cavo-design .cv-rail{margin-left:7px;margin-bottom:12px}#cavo-design .cv-canvas{padding:10px 9px 10px}#cavo-design .cv-bed{min-height:325px}#cavo-design .cv-bed-art{min-height:325px}#cavo-design .cv-inspector{grid-column:1/-1;margin:0 10px 12px;display:grid;grid-template-columns:1fr}#cavo-design .cv-pane{padding:13px 16px}#cavo-design .cv-material{margin-bottom:12px}#cavo-design .cv-methods{margin-bottom:8px}#cavo-design .cv-estimate{margin-top:7px}#cavo-design .cv-photo-chip{font-size:10px}#cavo-design .cv-canvas-top{gap:3px}#cavo-design .cv-objectbar{font-size:10px;gap:7px}#cavo-design .cv-objectbar span{font-size:10px}#cavo-design .cv-objectbar .cv-divider{display:none}#cavo-design .cv-flyout{top:78px;left:5px;width:155px}#cavo-design .cv-status{gap:5px 12px}#cavo-design .cv-status span:last-child{margin-left:0}}
     @media(pointer:coarse){#cavo-design button{min-height:44px}#cavo-design .cv-tabs button,#cavo-design .cv-tools button,#cavo-design .cv-zoom button,#cavo-design .cv-flyout-heading button,#cavo-design .cv-device>button,#cavo-design .cv-ai-input button{min-width:44px;min-height:44px}#cavo-design .cv-ai-input textarea{font-size:16px}}
-    #cavo-design .cv-head button.cv-primary,#cavo-design button.cv-primary{background:var(--cv-button,#3366ee)}
+    #cavo-design .cv-head button.cv-primary,#cavo-design button.cv-primary{background:var(--cv-action-fill,var(--cv-button,#3366ee))}
     #cavo-design .cv-workspace{grid-template-columns:64px 244px minmax(0,1fr) 236px;height:590px;min-height:590px}
     #cavo-design .cv-rail{margin:0;border:0;border-right:1px solid var(--cv-line);border-radius:0;padding-top:13px}
     #cavo-design .cv-flyout{position:static;inset:auto;width:auto;min-width:0;border:0;border-right:1px solid var(--cv-line);border-radius:0;box-shadow:none;padding:0;background:var(--cv-panel);display:flex;flex-direction:column;min-height:0;z-index:2}
@@ -524,7 +524,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-v2-community{max-width:none;padding:28px 36px}
     #cavo-design #community-study{--bg:var(--cv-bg);--panel:var(--cv-panel);--soft:var(--cv-soft);--ink:var(--cv-ink);--muted:var(--cv-muted);--line:var(--cv-line);--accent:var(--cv-blue);--on:var(--cv-button-ink);--tint:var(--cv-blue-soft);isolation:auto;font-size:13px;line-height:1.5}
     #cavo-design #community-study .cs-content{padding:0}
-    #cavo-design #community-study .cs-primary{background:var(--cv-button);color:var(--cv-button-ink)}
+    #cavo-design #community-study .cs-primary{background:var(--cv-action-fill,var(--cv-button));color:var(--cv-button-ink)}
     #cavo-design #community-study .cs-overlay{z-index:100}
     #cavo-design #community-study .cs-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 18px}
     #cavo-design #community-study .cs-card-button{border-radius:0}
@@ -545,7 +545,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 #cavo-design .dx h2{font-size:25px;font-weight:600;letter-spacing:-.6px}
 #cavo-design .dx button{min-height:44px;border-radius:9px;font-size:13px;gap:8px;cursor:pointer}
 #cavo-design .dx button:disabled{cursor:default;opacity:.5}
-#cavo-design .dx .dx-primary{background:var(--dx-button);color:var(--dx-on);padding:10px 14px;white-space:nowrap}
+#cavo-design .dx .dx-primary{background:var(--cv-action-fill,var(--dx-button));color:var(--dx-on);padding:10px 14px;white-space:nowrap}
 #cavo-design .dx .dx-secondary{background:var(--dx-soft);color:var(--dx-ink);padding:10px 14px}
 #cavo-design .dx-shell{height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--dx-panel)}
 #cavo-design .dx-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 24px;border-bottom:1px solid var(--dx-line);flex-shrink:0}
@@ -789,7 +789,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 #cavo-design .cavo-model-footer p { margin:0; max-width:58%; color:var(--model-muted); font-size:12px; line-height:1.6; }
 #cavo-design .cavo-model-footer>div { display:flex; gap:10px; }
 #cavo-design .cavo-model-footer button { min-height:48px; min-width:72px; padding:12px 18px; border:0; border-radius:12px; }
-#cavo-design .cavo-model-save { background:var(--cv-button,var(--model-accent)); color:var(--cv-button-ink,#fff); }
+#cavo-design .cavo-model-save { background:var(--cv-action-fill,var(--cv-button,var(--model-accent))); color:var(--cv-button-ink,#fff); }
 #cavo-design .cavo-model-nudge { display:grid; gap:8px; padding:16px; border-radius:14px; margin:12px 0; background:var(--model-tint); font-size:13px; line-height:1.6; }
 #cavo-design .cavo-model-nudge p { margin:0; color:var(--model-muted); font-size:12px; }
 #cavo-design .cavo-model-nudge button { justify-self:start; padding:8px 12px; min-height:44px; color:var(--model-accent); }
@@ -835,8 +835,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cx-detail p{margin:8px 0;color:var(--cv-muted)}
     #cavo-design .cx-detail dl{display:grid;grid-template-columns:68px minmax(0,1fr);gap:7px;font-size:11px;margin:16px 0}
     #cavo-design .cx-detail dt{color:var(--cv-muted)}#cavo-design .cx-detail dd{margin:0;overflow-wrap:anywhere}
-    #cavo-design .cx-primary{padding:9px 12px;background:var(--cv-button);color:var(--cv-button-ink);border-radius:8px;font-size:12px}
-    #cavo-design .cx-primary:hover{background:var(--cv-button);filter:brightness(1.04)}
+    #cavo-design .cx-primary{padding:9px 12px;background:var(--cv-action-fill,var(--cv-button));color:var(--cv-button-ink);border-radius:8px;font-size:12px}
+    #cavo-design .cx-primary:hover{background:var(--cv-action-fill,var(--cv-button));filter:brightness(1.04)}
     #cavo-design .cx-detail .cx-primary{width:100%}
     #cavo-design .cx-empty{padding:40px 18px;color:var(--cv-muted);line-height:1.7;text-align:center;font-size:12px}
     #cavo-design .cx-quick{display:flex;gap:5px;flex-wrap:wrap}
@@ -963,6 +963,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
             <div class="cv-palette-title"><span id="cv-palette-mode">浅色主题色</span> · <span id="cv-palette-current">蒂芙尼蓝</span></div>
             <div class="cv-palette-title">浅深分别记住选择</div>
             <button class="cursor-interaction" data-color="tiffany" aria-pressed="true" aria-label="蒂芙尼蓝方向，屏幕近似色，非品牌官方标准色"><span class="cv-color-dot" style="--cv-swatch:#81D8D0"></span>蒂芙尼蓝<small>默认</small></button>
+            <button class="cursor-interaction" data-color="gradient" aria-pressed="false" aria-label="蓝紫渐变，来自演示页标题，待确认候选"><span class="cv-color-dot" style="--cv-swatch:linear-gradient(90deg,#6C8CFF 0%,#B18CFF 55%,#FB7185 100%)"></span>蓝紫渐变<small>新候选</small></button>
+            <button class="cursor-interaction" data-color="lavender" aria-pressed="false" aria-label="柔紫，来自演示页 Mako 色，待确认候选"><span class="cv-color-dot" style="--cv-swatch:#B18CFF"></span>柔紫<small>#B18CFF</small></button>
             <button class="cursor-interaction" data-color="orange" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#F28B61"></span>亮暖橙<small>#F28B61</small></button>
             <button class="cursor-interaction" data-color="apricot" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#F4A078"></span>透亮杏橙<small>#F4A078</small></button>
             <button class="cursor-interaction" data-color="yellow" aria-pressed="false"><span class="cv-color-dot" style="--cv-swatch:#E5BE3A"></span>琥珀黄<small>#E5BE3A</small></button>
@@ -1393,7 +1395,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       const projectFields=['inspectorTab','preview','moved','canRedo','photo','zoom','locked','homePrompt'];
       const floatingGroups=['image','text'];
       let popupOpenTimer=null,popupCloseTimer=null;
-      const palettes={orange:{name:'亮暖橙',light:'#A8431B',dark:'#FFB58F',button:'#F28B61',buttonInk:'#252A26',brand:'#F28B61',softLight:'#FFF0E8',softDark:'#483126'},apricot:{name:'透亮杏橙',light:'#994216',dark:'#FFD0B6',button:'#F4A078',buttonInk:'#252A26',brand:'#F4A078',softLight:'#FFF3E9',softDark:'#443129'},yellow:{name:'琥珀黄',light:'#786008',dark:'#EBD16C',button:'#E5BE3A',buttonInk:'#252A26',brand:'#E5BE3A',softLight:'#FBF3D8',softDark:'#38321D'},cabernet:{name:'赤霞珠红 · 参考',light:'#75313E',dark:'#E6ABB6',button:'#7A3B42',buttonInk:'#FFFFFF',buttonDark:'#D28D9A',buttonInkDark:'#2A171D',softLight:'#F6ECEE',softDark:'#3E2B30'},tiffany:{name:'蒂芙尼蓝 · 参考',light:'#146E69',dark:'#91E1D9',button:'#81D8D0',buttonInk:'#173F3C',brand:'#81D8D0',softLight:'#E5F7F4',softDark:'#203E3C'},glacier:{name:'冰川蓝 · V1',light:'#276678',dark:'#72D7FF',button:'#4A9DB0',buttonInk:'#04212A',buttonDark:'#72D7FF',buttonInkDark:'#061016',softLight:'rgba(74,157,176,.14)',softDark:'rgba(114,215,255,.14)'},blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
+      const palettes={gradient:{name:'蓝紫渐变 · 候选',light:'#4E57BD',dark:'#9CAFFF',button:'#6C8CFF',buttonInk:'#141827',brand:'#6C8CFF',fill:'linear-gradient(90deg,#6C8CFF 0%,#B18CFF 55%,#FB7185 100%)',softLight:'#EFF0FF',softDark:'#293249'},lavender:{name:'柔紫 · 候选',light:'#7250B2',dark:'#B18CFF',button:'#B18CFF',buttonInk:'#241735',brand:'#B18CFF',softLight:'#F3EEFC',softDark:'#322B43'},orange:{name:'亮暖橙',light:'#A8431B',dark:'#FFB58F',button:'#F28B61',buttonInk:'#252A26',brand:'#F28B61',softLight:'#FFF0E8',softDark:'#483126'},apricot:{name:'透亮杏橙',light:'#994216',dark:'#FFD0B6',button:'#F4A078',buttonInk:'#252A26',brand:'#F4A078',softLight:'#FFF3E9',softDark:'#443129'},yellow:{name:'琥珀黄',light:'#786008',dark:'#EBD16C',button:'#E5BE3A',buttonInk:'#252A26',brand:'#E5BE3A',softLight:'#FBF3D8',softDark:'#38321D'},cabernet:{name:'赤霞珠红 · 参考',light:'#75313E',dark:'#E6ABB6',button:'#7A3B42',buttonInk:'#FFFFFF',buttonDark:'#D28D9A',buttonInkDark:'#2A171D',softLight:'#F6ECEE',softDark:'#3E2B30'},tiffany:{name:'蒂芙尼蓝 · 参考',light:'#146E69',dark:'#91E1D9',button:'#81D8D0',buttonInk:'#173F3C',brand:'#81D8D0',softLight:'#E5F7F4',softDark:'#203E3C'},glacier:{name:'冰川蓝 · V1',light:'#276678',dark:'#72D7FF',button:'#4A9DB0',buttonInk:'#04212A',buttonDark:'#72D7FF',buttonInkDark:'#061016',softLight:'rgba(74,157,176,.14)',softDark:'rgba(114,215,255,.14)'},blue:{name:'清蓝',light:'#3366ee',dark:'#8baaff',softLight:'#edf2ff',softDark:'#2a3758'},teal:{name:'湖青',light:'#087e8b',dark:'#61c9d2',softLight:'#e7f4f5',softDark:'#213f46'},green:{name:'松绿',light:'#16784b',dark:'#72cda1',softLight:'#eaf5ee',softDark:'#263e32'},coral:{name:'莓红',light:'#c44458',dark:'#ff95a6',softLight:'#fceef1',softDark:'#492e38'}};
       const appearanceKey='cavo-desktop-v2-appearance';
       const hasPalette=key=>Object.prototype.hasOwnProperty.call(palettes,key);
       try{
@@ -1895,7 +1897,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         $$('[data-action="photo"]').forEach(b=>b.setAttribute('aria-pressed',String(state.photo)));
         $('[data-action="lock"]').setAttribute('aria-label',state.locked?'解锁宽高比例':'锁定宽高比例');
         $('[data-action="undo"]').disabled=!state.moved;$('[data-action="redo"]').disabled=!state.canRedo;
-        root.style.colorScheme=state.dark?'dark':'light';root.style.setProperty('--cv-blue',state.dark?palette.dark:palette.light);root.style.setProperty('--cv-blue-soft',state.dark?palette.softDark:palette.softLight);root.style.setProperty('--cv-button',(state.dark&&palette.buttonDark)||palette.button||palette.light);root.style.setProperty('--cv-button-ink',(state.dark&&palette.buttonInkDark)||palette.buttonInk||'#fff');root.style.setProperty('--cv-brand',palette.brand||(state.dark?palette.dark:palette.light));root.dataset.theme=state.dark?'dark':'light';root.dispatchEvent(new CustomEvent('cv-theme-change'));
+        root.style.colorScheme=state.dark?'dark':'light';root.style.setProperty('--cv-blue',state.dark?palette.dark:palette.light);root.style.setProperty('--cv-blue-soft',state.dark?palette.softDark:palette.softLight);root.style.setProperty('--cv-button',(state.dark&&palette.buttonDark)||palette.button||palette.light);root.style.setProperty('--cv-action-fill',palette.fill||'var(--cv-button)');root.style.setProperty('--cv-button-ink',(state.dark&&palette.buttonInkDark)||palette.buttonInk||'#fff');root.style.setProperty('--cv-brand',palette.brand||(state.dark?palette.dark:palette.light));root.dataset.theme=state.dark?'dark':'light';root.dispatchEvent(new CustomEvent('cv-theme-change'));
         $('#cv-palette-mode').textContent=state.dark?'深色主题色':'浅色主题色';$('#cv-palette-current').textContent=palette.name;$('#cv-glacier-hex').textContent=state.dark?'#72D7FF':'#4A9DB0';$('[data-color="glacier"] .cv-color-dot').style.setProperty('--cv-swatch',state.dark?'#72D7FF':'#4A9DB0');$$('[data-color]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===color)));$$('[data-theme]').forEach(b=>b.setAttribute('aria-pressed',String((b.dataset.theme==='dark')===state.dark)));
         $$('[data-project]').forEach(b=>{b.setAttribute('aria-selected',String(state.view==='studio'&&b.dataset.project===state.project));b.closest('.cv-project-tab').hidden=closedProjects.has(b.dataset.project)||(b.dataset.project==='idea'&&!state.ideaCreated)||(b.dataset.project==='nameplate'&&!np.created)||(b.dataset.project==='glass'&&!g3.created)||(b.dataset.project==='assembly'&&!a3Projects.assembly.created)||(b.dataset.project==='box'&&!a3Projects.box.created);});$('#cv-workspace').setAttribute('aria-labelledby','cv-project-'+state.project);
         const title=state.project==='door'?'WELCOME':'MAKE ROOM';$('#cv-title-art').textContent=title;$('#cv-object-name').textContent=title;groups.layers.items[0][1]=title;$('#cv-project-source').textContent=state.project==='idea'?'AI 创作 · 预设作品交互示意':state.project==='studio'?'来自 Cavo 云 · 铭牌模板':'来自 Cavo 云 · 门牌模板';
