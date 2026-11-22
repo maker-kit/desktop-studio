@@ -222,6 +222,42 @@ private slots:
         QVERIFY2(visible, "The next advance lost the already successful update's object ID, operation and revision after failed compaction");
     }
 
+    void layoutPlateSelectionFreezesItsPart()
+    {
+        // Live run cca7c89c: the chip read "前板" from a layout plate while no
+        // 3D node was picked, so the frozen scope had no part and the model
+        // guessed an ID. The frozen scope must name the same part.
+        ScenarioProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->saveSelection(provider.endpoint(), "scene-model", "private-fixture-key", false, true));
+        const auto root = dir.filePath("box"); QVERIFY(copyExample("lidded-storage-box", root));
+        QVERIFY(app.openProjectDirectory(QUrl::fromLocalFile(root)));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        QString front, plate;
+        for (const auto &node : app.scene3d()->renderNodes()) if (node.furnitureRole == "front") front = node.id;
+        for (const auto &value : app.project()->sceneObjects()) {
+            const auto extensions = value.toMap().value("extensions").toMap();
+            if (extensions.value("derivedFrom") == "furniture-part" && extensions.value("partId") == front)
+                plate = value.toMap().value("id").toString();
+        }
+        QVERIFY(!front.isEmpty()); QVERIFY(!plate.isEmpty());
+        app.scene3d()->selectNode({}); app.selectSceneObject(plate);
+        QVERIFY(app.scene3d()->selectedNodeId().isEmpty());
+        provider.toolCount = 2;
+        provider.script = [&](int index) {
+            const auto revision = qint64(app.project()->revision());
+            if (index == 0) return call("mako__scene__view", {{"expected_revision", revision}, {"mode", "surface"}});
+            return call("mako__project__apply", {{"expected_revision", revision}, {"text", "MAKE ROOM"}});
+        };
+        QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(app.agent()->submit(QStringLiteral("在选中的板面加文字 MAKE ROOM")));
+        QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() != "running", 15000);
+        QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
+        QCOMPARE(app.agent()->turnContext().value("selected_node_id").toString(), front);
+        QCOMPARE(results.size(), 2);
+        for (const auto &row : results) QVERIFY(row[1].toJsonObject().value("ok").toBool());
+        QCOMPARE(app.scene3d()->surfaceTargetId(), front);
+    }
     void realCoreSelectedBoxLidTextSaveReopenAndCam_data()
     {
         QTest::addColumn<QString>("role");

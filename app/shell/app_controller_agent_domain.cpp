@@ -69,9 +69,17 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
         {"device", QJsonObject{{"connection_state", m_device.connectionState()}, {"job_phase", m_device.jobPhase()}}}};
     if (!source->selectedObjectId.isEmpty() && (source->scene3d.nodes().isEmpty() || source->scene3d.surfaceEditing())
         && !source->object(source->selectedObjectId).isEmpty()) context.insert("selected_object_id", source->selectedObjectId);
-    if (!source->scene3d.selectedNodeId().isEmpty()) context.insert("selected_node_id", source->scene3d.selectedNodeId());
-    if (!source->scene3d.selectedNodeId().isEmpty() && !source->scene3d.surfaceEditing()) {
-        auto capability = source->scene3d.surfaceCapability(source->scene3d.selectedNodeId());
+    // The scope chip names a layout plate when no 3D node is picked; freeze the
+    // same part so what the user sees is what the turn may edit.
+    auto selectedNode = source->scene3d.selectedNodeId();
+    if (selectedNode.isEmpty() && !source->selectedObjectId.isEmpty() && !source->scene3d.surfaceEditing()) {
+        const auto extensions = source->object(source->selectedObjectId).value("extensions").toObject();
+        const auto part = extensions.value("partId").toString();
+        if (extensions.value("derivedFrom") == "furniture-part" && source->scene3d.hasNode(part)) selectedNode = part;
+    }
+    if (!selectedNode.isEmpty()) context.insert("selected_node_id", selectedNode);
+    if (!selectedNode.isEmpty() && !source->scene3d.surfaceEditing()) {
+        auto capability = source->scene3d.surfaceCapability(selectedNode);
         // The selected node is already frozen above; geometry belongs to the
         // surface-view result rather than every subsequent model request.
         capability.remove("node_id"); capability.remove("boundsMm"); capability.remove("cam_supported");
