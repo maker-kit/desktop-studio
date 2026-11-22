@@ -280,6 +280,73 @@ private slots:
         }
         QVERIFY(sawProposal);
     }
+    void realCoreBlankProjectLiddedBoxProposalOpensEditableProject() {
+        ToolProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost));
+        provider.answer = QStringLiteral("活动盖盒方案已准备好，请打开此方案。");
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "fake-tool-model", "fake-tool-key", false));
+        QVERIFY(app.createProject("Blank box source", dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto *source = app.project(); auto *agent = app.agent();
+        const auto sourceId = app.activeContextId(), sourceRoot = source->projectRoot();
+        const auto revision = source->revision(); const auto original3d = source->space3d();
+        QVERIFY(source->sceneObjects().isEmpty());
+        QVERIFY(original3d.value("nodes").toArray().isEmpty());
+        QVERIFY(original3d.value("definitions").toArray().isEmpty());
+        auto design = readObject(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT)
+            + "/contracts/fixtures/control-v1/generate-finger-joint-box.json").value("design").toObject();
+        QVERIFY(!design.isEmpty());
+        design.insert("heightMm", 120); design.insert("fingerWidthMm", 15);
+        design.insert("lid", QJsonObject{{"kind", "removable"}, {"clearanceMm", 0.2}});
+        provider.arguments = {{"expected_revision", qint64(revision)}, {"scope", "whole_project"},
+            {"action", "proposal"}, {"design", design}};
+        QSignalSpy results(agent, &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(agent->submit(QStringLiteral("从空白工程生成300×200×120mm活动盖榫卯盒独立方案。")));
+        QTRY_VERIFY_WITH_TIMEOUT(agent->state() == "ready" || agent->state() == "error", 15000);
+        QVERIFY2(agent->state() == "ready", qPrintable(agent->statusLabel()));
+        QVERIFY(!agent->turnContext().contains("panel_design"));
+        QCOMPARE(results.size(), 1);
+        QVERIFY2(results.first()[1].toJsonObject().value("ok").toBool(),
+            QJsonDocument(results.first()[1].toJsonObject()).toJson().constData());
+        QCOMPARE(agent->messages().last().toMap().value("text").toString(), provider.answer);
+        QCOMPARE(app.activeContextId(), sourceId); QCOMPARE(source->revision(), revision);
+        QCOMPARE(source->space3d(), original3d); QVERIFY(source->sceneObjects().isEmpty());
+        QCOMPARE(app.furnitureProposals().size(), 1);
+        const auto proposal = app.furnitureProposals().first().toMap();
+        QCOMPARE(proposal.value("state").toString(), "ready");
+        QCOMPARE(proposal.value("partCount").toInt(), 6);
+        QCOMPARE(proposal.value("widthMm").toInt(), 300);
+        QCOMPARE(proposal.value("depthMm").toInt(), 200);
+        QCOMPARE(proposal.value("heightMm").toInt(), 120);
+        QVERIFY(app.openFurnitureProposal(proposal.value("id").toString(), dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        QVERIFY(app.activeContextId() != sourceId); QVERIFY(app.project() != source);
+        const auto acceptedRoot = app.project()->projectRoot();
+        QVERIFY(acceptedRoot != sourceRoot); QVERIFY(!app.project()->dirty());
+        QCOMPARE(app.projectTabs().size(), 2);
+        QCOMPARE(app.scene3d()->furnitureKind(), "finger-joint-box");
+        QCOMPARE(app.project()->space3d().value("definitions").toArray().size(), 6);
+        const auto params = QJsonObject::fromVariantMap(app.scene3d()->furnitureParams());
+        for (auto it = design.begin(); it != design.end(); ++it)
+            if (it.key() != "kind") QCOMPARE(params.value(it.key()), it.value());
+        const auto layout = app.scene3d()->furnitureLayoutAudit();
+        QCOMPARE(layout.value("parts").toList().size(), 6);
+        QVERIFY(app.project()->furnitureDiagnostics().isEmpty());
+        // Exercise the existing whole-project edit contract before adding artwork.
+        auto edited = design; edited.insert("widthMm", 320);
+        QSignalSpy edits(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        emit app.agent()->hostToolRequested("edit-accepted-box", "mako__furniture__generate",
+            {{"expected_revision", qint64(app.project()->revision())}, {"scope", "whole_project"},
+                {"action", "edit"}, {"design", edited}});
+        QTRY_COMPARE(edits.size(), 1);
+        QVERIFY2(edits.first()[1].toJsonObject().value("ok").toBool(),
+            QJsonDocument(edits.first()[1].toJsonObject()).toJson().constData());
+        QCOMPARE(app.project()->projectRoot(), acceptedRoot);
+        QCOMPARE(app.scene3d()->furnitureParams().value("id").toString(), design.value("id").toString());
+        QCOMPARE(app.scene3d()->furnitureParams().value("widthMm").toInt(), 320);
+        QCOMPARE(source->revision(), revision); QCOMPARE(source->space3d(), original3d);
+        QVERIFY(source->sceneObjects().isEmpty());
+    }
     void proposalsStayIsolatedAndOpenNewProjects() {
         QTemporaryDir dir;
         AppController app;
