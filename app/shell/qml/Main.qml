@@ -1673,7 +1673,7 @@ ApplicationWindow {
                             onClicked: app.themeName = modelData
                             contentItem: Row {
                                 spacing: 9
-                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; radius: 5.5; color: colorChoice.swatch }
+                                Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 11; height: 11; radius: 5.5; color: colorChoice.swatch; gradient: colorChoice.themeColors.fill || null }
                                 Text { anchors.verticalCenter: parent.verticalCenter; text: colorChoice.themeColors.label; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11 }
                             }
                             background: Rectangle { radius: 8; color: app.themeName === colorChoice.modelData ? Theme.accentSoft : colorChoice.hovered ? Theme.surfaceHover : "transparent"; border.color: colorChoice.visualFocus ? Theme.focusRing : "transparent" }

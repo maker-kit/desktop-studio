@@ -24,7 +24,7 @@ namespace {
 QString normalizedTheme(QString name)
 {
     if (name == "pine") name = "green";
-    static const QStringList names{"tiffany", "orange", "apricot", "yellow", "cabernet", "glacier", "blue", "teal", "green", "coral"};
+    static const QStringList names{"laser", "gradient", "lavender", "tiffany", "orange", "apricot", "yellow", "cabernet", "glacier", "blue", "teal", "green", "coral"};
     return names.contains(name) ? name : QString{};
 }
 
@@ -92,8 +92,8 @@ AppController::AppController(QObject *parent)
     if (qIsFinite(savedWidth)) m_assistantWidth = qBound<qreal>(280, savedWidth, 560);
     const QSettings settings;
     m_darkMode = settings.value("appearance/darkMode", QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark).toBool();
-    const auto lightTheme = normalizedTheme(settings.value("appearance/lightTheme", "tiffany").toString());
-    const auto darkTheme = normalizedTheme(settings.value("appearance/darkTheme", "tiffany").toString());
+    const auto lightTheme = normalizedTheme(settings.value("appearance/lightTheme", "laser").toString());
+    const auto darkTheme = normalizedTheme(settings.value("appearance/darkTheme", "laser").toString());
     if (!lightTheme.isEmpty()) m_lightTheme = lightTheme;
     if (!darkTheme.isEmpty()) m_darkTheme = darkTheme;
     setupProjectLibrary();

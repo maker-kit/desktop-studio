@@ -3,6 +3,11 @@ target_compile_definitions(cavo-studio-combo-tests PRIVATE CAVO_SOURCE_DIR="${CM
 target_link_libraries(cavo-studio-combo-tests PRIVATE Qt6::QuickControls2 Qt6::Quick Qt6::Test)
 add_test(NAME cavo-studio-combo-tests COMMAND cavo-studio-combo-tests)
 
+qt_add_executable(cavo-theme-tests unit/theme_tests.cpp)
+target_compile_definitions(cavo-theme-tests PRIVATE CAVO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(cavo-theme-tests PRIVATE Qt6::QuickControls2 Qt6::Quick Qt6::Test)
+add_test(NAME cavo-theme-tests COMMAND cavo-theme-tests)
+
 qt_add_executable(cavo-ink-tests
     unit/ink_drawing_tests.cpp
     ../app/canvas/ink_drawing.cpp

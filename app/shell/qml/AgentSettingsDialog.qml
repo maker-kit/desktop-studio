@@ -113,6 +113,7 @@ Dialog {
         implicitWidth: 72
         background: Rectangle {
             radius: 12
+            gradient: action.accent ? Theme.primaryFill : null
             color: action.accent ? Theme.primaryButton : action.hovered ? Theme.surfaceHover : Theme.surfaceRaised
             border.color: action.visualFocus ? Theme.focusRing : "transparent"
         }

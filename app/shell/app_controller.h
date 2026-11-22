@@ -320,8 +320,8 @@ private:
     Workflow m_workflow = Workflow::Idle;
     int m_jobPreparationIndex = 0;
     bool m_darkMode = false;
-    QString m_lightTheme = QStringLiteral("tiffany");
-    QString m_darkTheme = QStringLiteral("tiffany");
+    QString m_lightTheme = QStringLiteral("laser");
+    QString m_darkTheme = QStringLiteral("laser");
     qreal m_assistantWidth = 320;
 };
 

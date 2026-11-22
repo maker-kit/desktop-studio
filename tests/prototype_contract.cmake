@@ -48,4 +48,4 @@ assert_contains("${THEME_QML}" "dark ? \"#A0AABA\" : \"#687283\"" "Qt muted text
 assert_contains("${THEME_QML}" "dark ? \"#383D47\" : \"#E5E9EF\"" "Qt border token")
 assert_contains("${PROTOTYPE}" "aria-label=\"hi cavor\"" "V2 brand greeting")
 assert_contains("${MAIN_QML}" "value: app.themeName" "shared theme binding")
-assert_contains("${THEME_QML}" "\"tiffany\", \"orange\", \"apricot\", \"yellow\", \"cabernet\", \"glacier\", \"blue\", \"teal\", \"green\", \"coral\"" "ten themes in approved order")
+assert_contains("${THEME_QML}" "\"laser\", \"gradient\", \"lavender\", \"tiffany\", \"orange\", \"apricot\", \"yellow\", \"cabernet\", \"glacier\", \"blue\", \"teal\", \"green\", \"coral\"" "thirteen themes in approved order")

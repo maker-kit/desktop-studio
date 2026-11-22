@@ -116,11 +116,11 @@ void ProjectTabsTests::appearancePreferencesKeepLightAndDarkIndependent()
     settings.setValue("appearance/darkMode", false);
     {
         AppController app;
-        QCOMPARE(app.themeName(), "tiffany");
-        for (const auto *name : {"tiffany", "orange", "apricot", "yellow", "cabernet", "glacier", "blue", "teal", "green", "coral"}) {
+        QCOMPARE(app.themeName(), "laser");
+        for (const auto *name : {"laser", "gradient", "lavender", "tiffany", "orange", "apricot", "yellow", "cabernet", "glacier", "blue", "teal", "green", "coral"}) {
             app.setThemeName(name); QCOMPARE(app.themeName(), name);
         }
-        app.setThemeName("cabernet"); app.setDarkMode(true); QCOMPARE(app.themeName(), "tiffany");
+        app.setThemeName("cabernet"); app.setDarkMode(true); QCOMPARE(app.themeName(), "laser");
         app.setThemeName("glacier"); app.setDarkMode(false); QCOMPARE(app.themeName(), "cabernet");
         app.setDarkMode(true); QCOMPARE(app.themeName(), "glacier");
         app.setThemeName("invalid-theme"); QCOMPARE(app.themeName(), "glacier");
@@ -132,8 +132,27 @@ void ProjectTabsTests::appearancePreferencesKeepLightAndDarkIndependent()
     }
     settings.setValue("appearance/lightTheme", "invalid-theme");
     settings.setValue("appearance/darkTheme", "pine");
-    AppController migrated;
-    QCOMPARE(migrated.themeName(), "tiffany"); migrated.setDarkMode(true); QCOMPARE(migrated.themeName(), "green");
+    {
+        AppController migrated;
+        QCOMPARE(migrated.themeName(), "laser"); migrated.setDarkMode(true); QCOMPARE(migrated.themeName(), "green");
+    }
+    settings.setValue("appearance/lightTheme", "tiffany");
+    settings.setValue("appearance/darkTheme", "tiffany");
+    {
+        AppController existing;
+        QCOMPARE(existing.themeName(), "tiffany");
+        existing.setDarkMode(false); QCOMPARE(existing.themeName(), "tiffany");
+        existing.setThemeName("gradient"); existing.setDarkMode(true); existing.setThemeName("lavender");
+    }
+    {
+        AppController reopened;
+        QCOMPARE(reopened.themeName(), "lavender");
+        reopened.setDarkMode(false); QCOMPARE(reopened.themeName(), "gradient");
+    }
+    settings.setValue("appearance/lightTheme", "invalid");
+    settings.setValue("appearance/darkTheme", "invalid");
+    AppController invalid;
+    QCOMPARE(invalid.themeName(), "laser"); invalid.setDarkMode(true); QCOMPARE(invalid.themeName(), "laser");
 }
 
 void ProjectTabsTests::realHandlesHistoryAndCanonicalReuse()

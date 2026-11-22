@@ -51,6 +51,7 @@ Button {
 
     background: Rectangle {
         radius: control.iconOnly ? 6 : 9
+        gradient: control.accent ? Theme.primaryFill : null
         color: control.accent
                ? (control.down ? Qt.darker(Theme.primaryButton, 1.1) : Theme.primaryButton)
                : control.selected ? Theme.accentSoft
@@ -60,6 +61,12 @@ Button {
                                           : control.accent || control.flat || control.iconOnly ? "transparent" : Theme.border
         border.width: control.visualFocus ? 2 : 1
         opacity: control.enabled ? 1 : 0.35
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            visible: control.accent && control.down && !!Theme.primaryFill
+            color: "#18000000"
+        }
     }
 
     HoverHandler {
