@@ -126,15 +126,21 @@ void AppController::startFurnitureProposal(ProjectContext *source, const QString
         });
     QPointer<agent::AgentSession> owner(source->agent.get());
     connect(proposal, &FurnitureProposal::finished, source,
-        [owner, requestId, proposal, hostCancelled](bool ok, const QString &code, const QString &message) {
+        [owner, requestId, proposal, hostCancelled, args](bool ok, const QString &code, const QString &message) {
             if (*hostCancelled || !owner) return;
             if (ok) owner->completeHostTool(requestId, {{"ok", true},
                 {"content", QJsonObject{{"proposal_id", proposal->id}, {"state", "ready"},
                     {"source_revision", qint64(proposal->sourceRevision)}, {"opens_new_project", true},
                     {"requires_user_apply", true}, {"preview_only", true}}},
-                {"summary", "SDK candidate ready in read-only 3D preview; source unchanged. User chooses Reject or Apply to canvas beside the preview; only Apply adopts an editable project in the same conversation. Generation is complete; do not retry or edit the unadopted candidate."}});
-            else owner->completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
-                {"code", code}, {"message", message}, {"retryable", code != "cancelled"}, {"details", QJsonObject{}}}}});
+                {"summary", "SDK candidate ready; source unchanged. User chooses Reject/Apply on canvas. Only Apply adopts an editable project; generation complete."}});
+            else {
+                auto explanation = message;
+                const auto lid = args.value("design").toObject().value("lid").toObject();
+                if (code == "invalid_argument" && lid.value("kind") == "removable" && !lid.contains("clearanceMm"))
+                    explanation += QStringLiteral("；请补 design.lid.clearanceMm（如0.2）。");
+                owner->completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
+                    {"code", code}, {"message", explanation}, {"retryable", code != "cancelled"}, {"details", QJsonObject{}}}}});
+            }
         });
     emit furnitureProposalsChanged();
     proposal->start();
@@ -161,6 +167,7 @@ void AppController::discardFurnitureProposal(const QString &id)
         && proposal->state() != "opening" && proposal->state() != "opened") {
         if (projectContext().previewProposalId == id) projectContext().previewProposalId.clear();
         proposal->cancel();
+        projectContext().agent->recordProposalDecision(id, "rejected");
     }
 }
 }

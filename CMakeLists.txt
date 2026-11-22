@@ -154,6 +154,7 @@ set(CAVO_APP_SOURCES
     app/device/iot_app_worker.cpp
     app/device/iot_app_worker.h
     app/agent/agent_session.cpp
+    app/agent/agent_execution.cpp
     app/agent/agent_diagnostics.cpp
     app/agent/agent_tool_manifest.cpp
     app/agent/agent_tool_manifest.h

@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 #include <QTimer>
+#include <cmath>
 #include <functional>
 #include <utility>
 
@@ -72,7 +73,7 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
     if (source->draftStorage || (source == m_current && proposalScene())) {
         context.insert("creation_mode", "independent_proposal");
         context.insert("read_only", true);
-        context.insert("next_action", "Generate an independent furniture proposal with complete design/params. The canvas is a read-only SDK candidate preview. User clicks Apply in its Chat card before editing; do not mutate or save this source. A ready proposal completes generation, no extra reads are needed to verify it.");
+        context.insert("next_action", "Generate independent proposal. ready=generated; user Apply before editing. Source unchanged.");
         if (source == m_current && proposalScene()) context.insert("preview_proposal_id", source->previewProposalId);
     }
     if (!source->selectedObjectId.isEmpty() && (source->scene3d.nodes().isEmpty() || source->scene3d.surfaceEditing())
@@ -95,6 +96,7 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
     }
     if (source->scene3d.surfaceEditing())
         context.insert("surface", QJsonObject{{"id", source->scene3d.surfaceContext().value("id")},
+            {"node_id", source->scene3d.surfaceTargetId()},
             {"name", source->scene3d.surfaceName()}, {"editable", true},
             {"boundsMm", QJsonObject::fromVariantMap(source->scene3d.surfaceBounds())}});
     // Unselected IDs are available through the scene tool, not repeated on every turn.
@@ -119,10 +121,14 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
         if (pointPlan.contains(key)) points.insert(key, pointPlan.value(key));
     cam.insert("glass_points", points);
     context.insert("cam", cam);
-    context.insert("capabilities", QJsonObject{{"glass_points", QJsonObject{
+    QJsonObject capabilities{{"text_edit", source->scene3d.nodes().isEmpty() || source->scene3d.surfaceEditing()},
+        {"furniture_edit_scope", selectedNode.isEmpty() ? "whole_project" : source->scene3d.selectedPanelRole() == "front" ? "front_holes_only" : "none"},
+        {"model_strokes", "2D source+PNG; not human input"}};
+    capabilities.insert("glass_points", QJsonObject{
         {"supported", !source->project.scene3dCapabilities().value("pointSimulation").toMap().isEmpty()},
         {"has_points", source->scene3d.hasPoints()}, {"can_sample_selected_mesh", source->scene3d.canSampleMesh()},
-        {"preview_only", true}}}, {"model_strokes", "2D source+PNG; not human input"}});
+        {"preview_only", true}});
+    context.insert("capabilities", capabilities);
     return context;
 }
 
@@ -135,7 +141,8 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
     const bool view = tool == "mako__scene__view";
     const bool cam = tool == "mako__cam__generate";
     const bool edit = tool == "mako__cam__edit";
-    const bool text = tool == "mako__project__apply" && args.contains("text");
+    const bool text = tool == "mako__project__apply" && (args.contains("text") || args.contains("text_style")
+        || (args.contains("object_id") && args.contains("transform")));
     if (!generate && !history && !view && !cam && !edit && !text) return false;
     const auto fail = [&](const QString &code, const QString &message) { reject(source, id, code, message); return true; };
     if (source != m_current) return fail("inactive_context", QStringLiteral("原工程已切到后台，请回到该工程后重试"));
@@ -224,12 +231,41 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         return content;
     };
     if (text) {
+        for (auto it = args.begin(); it != args.end(); ++it)
+            if (!QStringList{"expected_revision", "text", "object_id", "text_style", "transform"}.contains(it.key()))
+                return fail("invalid_argument", QStringLiteral("文字仅接受expected_revision/object_id/text/text_style/transform；不传edits或轮廓。"));
+        const auto style = args.value("text_style").toObject();
+        if ((args.contains("text") && (!args.value("text").isString() || args.value("text").toString().trimmed().isEmpty()))
+            || (args.contains("object_id") && (!args.value("object_id").isString() || args.value("object_id").toString().isEmpty()))
+            || (args.contains("text_style") && (!args.value("text_style").isObject() || style.isEmpty()))
+            || args.contains("edits") || args.contains("ink"))
+            return fail("invalid_argument", QStringLiteral("文字用object_id+text/text_style/transform，text不可空；不混用edits/ink。"));
+        for (auto it = style.begin(); it != style.end(); ++it) {
+            if (it.key() == "alignment") {
+                if (!QStringList{"start", "center", "end"}.contains(it.value().toString()))
+                    return fail("invalid_argument", QStringLiteral("text_style.alignment 必须是 start、center 或 end"));
+            } else if (!QStringList{"sizeMm", "letterSpacingMm", "lineHeight"}.contains(it.key())
+                || !it.value().isDouble() || !std::isfinite(it.value().toDouble())
+                || ((it.key() == "sizeMm" || it.key() == "lineHeight") && it.value().toDouble() <= 0))
+                return fail("invalid_argument", QStringLiteral("text_style支持sizeMm>0/letterSpacingMm/lineHeight>0/alignment。"));
+        }
+        if (args.contains("transform")) {
+            const auto matrix = args.value("transform").toArray();
+            if (!args.value("transform").isArray() || matrix.size() != 6)
+                return fail("invalid_argument", QStringLiteral("transform需六个有限数值[a,b,c,d,x,y]，位置为毫米。"));
+            for (const auto &v : matrix) if (!v.isDouble() || !std::isfinite(v.toDouble()))
+                return fail("invalid_argument", QStringLiteral("transform 只能包含有限数值"));
+            if (std::abs(matrix[0].toDouble()*matrix[3].toDouble()-matrix[1].toDouble()*matrix[2].toDouble()) < 1e-12)
+                return fail("invalid_argument", QStringLiteral("transform 不能将文字压成零面积"));
+        }
         const auto frozen = source->agent->state() == "running" ? source->agent->turnContext().value("selected_node_id").toString() : QString{};
+        const auto frozenSurface = source->agent->state() == "running"
+            ? source->agent->turnContext().value("surface").toObject().value("id").toString() : QString{};
         const auto frozenObject = source->agent->state() == "running" ? source->agent->turnContext().value("selected_object_id").toString() : QString{};
         const auto target = args.value("object_id").toString(frozenObject);
-        if (args.contains("edits") || args.contains("ink") || args.value("text").toString().trimmed().isEmpty()
-            || (!source->scene3d.nodes().isEmpty() && !source->scene3d.surfaceEditing())
+        if ((!source->scene3d.nodes().isEmpty() && !source->scene3d.surfaceEditing())
             || (!frozen.isEmpty() && frozen != source->scene3d.surfaceTargetId())
+            || (!frozenSurface.isEmpty() && frozenSurface != source->scene3d.surfaceContext().value("id").toString())
             || (!frozenObject.isEmpty() && frozenObject != target))
             return fail("unsupported_scope", QStringLiteral("文字需要二维工程或当前绑定表面，且不能超出提交时的选择范围"));
         const auto currentObjects = [source] {
@@ -247,6 +283,8 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             QJsonObject content{{"revision", qint64(source->project.revision())},
                 {"scene_revision", qint64(source->project.sceneRevision())}, {"operation", operation},
                 {"object_id", object.value("id")}, {"text", object.value("content")}, {"object_count", currentObjects().size()}};
+            for (const auto &key : {"sizeMm", "transform"})
+                if (object.contains(key)) content.insert(key, object.value(key));
             if (source->scene3d.surfaceEditing()) {
                 content.insert("surface_node_id", source->scene3d.surfaceTargetId());
                 content.insert("surface_binding_id", source->scene3d.surfaceContext().value("id"));
@@ -255,7 +293,7 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             return content;
         };
         if (!target.isEmpty()) {
-            const auto object = source->object(target);
+            auto object = source->object(target);
             if (object.value("kind") != "text") return fail("unsupported_scope", QStringLiteral("目标不是当前范围内可编辑的文字"));
             if (source->scene3d.surfaceEditing()) {
                 bool onSurface = false;
@@ -263,11 +301,17 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
                     onSurface |= value.toMap().value("id").toString() == target;
                 if (!onSurface) return fail("unsupported_scope", QStringLiteral("目标文字不属于当前绑定表面"));
             }
-            if (object.value("content") == args.value("text")) { complete(source, id, textResult("unchanged")); return true; }
-            runProjectTool(source, id, [source, object, args] {
-                return source->project.updateText(object, args.value("text").toString());
+            const auto original = object;
+            const auto content = args.contains("text") ? args.value("text").toString() : object.value("content").toString();
+            for (auto it = style.begin(); it != style.end(); ++it) object.insert(it.key(), it.value());
+            if (args.contains("transform")) object.insert("transform", args.value("transform"));
+            if (object == original && original.value("content") == content) { complete(source, id, textResult("unchanged")); return true; }
+            runProjectTool(source, id, [source, object, content] {
+                return source->project.updateText(object, content);
             }, [textResult] { return textResult("updated"); });
         } else {
+            if (!args.contains("text") || args.contains("text_style") || args.contains("transform"))
+                return fail("invalid_argument", QStringLiteral("先用text新增；样式/位置需已有文字object_id。"));
             runProjectTool(source, id, [this, source, args] { addText(args.value("text").toString()); return source->project.busy(); },
                 [textResult] { return textResult("created"); });
         }

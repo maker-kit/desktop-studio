@@ -16,13 +16,15 @@ Item {
     property string activityLabel: ""
     property string actualModel: message.model || ""
     property string modelNotice: ""
+    property bool detailsExpanded: false
+    readonly property int failedAttempts: toolSteps.filter(step => step.state === "error").length
     property alias attachments: attachmentColumn.data
     readonly property bool isUser: message.role === "user"
     readonly property string sourceText: message.text || ""
     readonly property string bodyText: {
         const parts = sourceText.length ? [sourceText] : []
         for (const step of toolSteps) {
-            const state = ({done: "已完成", error: "未完成", cancelled: "已停止"})[step.state]
+            const state = step.recoveredBy ? "后续已完成" : ({done: "已返回结果", error: "尝试未成功", cancelled: "已停止"})[step.state]
             parts.push(toolLabel(step.tool) + (state ? " · " + state : ""))
         }
         return parts.join("\n")
@@ -206,19 +208,45 @@ Item {
                     }
                 }
             }
+            Text {
+                objectName: "agentAttemptStatus"
+                visible: root.turnRunning && root.failedAttempts > 0
+                width: content.width
+                text: "尝试未成功，仍在处理"
+                color: Theme.textMuted
+                font.family: Theme.fontFamily; font.pixelSize: 11
+            }
+            ToolButton {
+                objectName: "agentExecutionDetailsToggle"
+                visible: root.toolSteps.length > 0
+                text: (root.detailsExpanded ? "收起" : "查看") + "执行详情（" + root.toolSteps.length + "）"
+                font.family: Theme.fontFamily; font.pixelSize: 11
+                onClicked: root.detailsExpanded = !root.detailsExpanded
+            }
             Repeater {
-                model: root.toolSteps
-                delegate: RowLayout {
+                model: root.detailsExpanded ? root.toolSteps : []
+                delegate: Column {
                     required property var modelData
                     width: content.width
-                    spacing: 7
-                    StudioIcon { name: modelData.state === "done" ? "check" : modelData.state === "running" ? "loader-circle" : "info"; width: 14; height: 14; color: modelData.state === "error" ? Theme.danger : Theme.textMuted }
+                    spacing: 3
                     Text {
-                        Layout.fillWidth: true
-                        text: root.toolLabel(modelData.tool) + " · " + (modelData.state === "running" ? "处理中" : modelData.state === "done" ? "已完成" : modelData.state === "cancelled" ? "已停止" : modelData.message || "未完成")
+                        width: parent.width
+                        text: root.toolLabel(modelData.tool) + " · " + (modelData.recoveredBy ? "后续操作已完成" : modelData.state === "running" ? "处理中" : modelData.state === "done" ? "已返回结果" : modelData.state === "cancelled" ? "已停止" : root.turnRunning ? "尝试未成功，仍在处理" : "尝试未成功")
                         textFormat: Text.PlainText
-                        wrapMode: Text.WordWrap; color: modelData.state === "error" ? Theme.danger : Theme.textMuted
+                        wrapMode: Text.WordWrap; color: Theme.textMuted
                         font.family: Theme.fontFamily; font.pixelSize: 11; lineHeight: 1.2
+                    }
+                    TextEdit {
+                        objectName: "agentExecutionRawDetail"
+                        width: parent.width
+                        visible: text.length > 0
+                        height: visible ? contentHeight : 0
+                        text: parent.modelData.errorDetail || (parent.modelData.evidence && Object.keys(parent.modelData.evidence).length
+                            ? JSON.stringify(parent.modelData.evidence, null, 2) : "")
+                        textFormat: TextEdit.PlainText
+                        readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap
+                        color: Theme.textMuted; selectionColor: Theme.selection; selectedTextColor: Theme.selectionText
+                        font.family: Theme.fontFamily; font.pixelSize: 10
                     }
                 }
             }

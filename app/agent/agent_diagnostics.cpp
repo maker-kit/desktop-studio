@@ -56,6 +56,7 @@ const QHash<QString, QString> &errors()
         {"operation_unavailable", "当前操作不可用"}, {"process_read_only", "当前加工状态不允许编辑"},
         {"revision_conflict", "工程版本已变化，请按当前版本操作"},
         {"unsupported", "当前能力尚不支持该操作"}, {"unsupported_scope", "当前修改范围不支持该操作"},
+        {"proposal_not_applied", "候选尚未应用，请先应用到画布"},
         {"tool_not_available", "当前宿主未提供该工具"}
     };
     return labels;
@@ -101,6 +102,16 @@ QJsonObject AgentDiagnostics::failure(const QString &code, const QString &messag
             result.insert("summary", result.value("summary").toString()
                 + QStringLiteral("（%1 / %2）").arg(match.captured(1), match.captured(2)));
         }
+        static const QRegularExpression schemas("tool_schema_bytes=([0-9]{1,12})");
+        const auto schema = schemas.match(message);
+        if (schema.hasMatch()) result.insert("tool_schema_bytes", schema.captured(1).toDouble());
+        static const QRegularExpression messages("message_bytes=\\{system:([0-9]{1,12}),user:([0-9]{1,12}),assistant:([0-9]{1,12}),tool:([0-9]{1,12}),other:([0-9]{1,12})\\}");
+        const auto sizes = messages.match(message);
+        if (sizes.hasMatch()) {
+            int capture = 1;
+            for (const auto &role : {"system", "user", "assistant", "tool", "other"})
+                result.insert(QStringLiteral("message_bytes_") + role, sizes.captured(capture++).toDouble());
+        }
     }
     return result;
 }
@@ -110,7 +121,7 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
     static QMutex mutex;
     const QMutexLocker lock(&mutex);
     static const QStringList phases{"submitted", "accepted", "model", "generating", "tool_requested", "tool_dispatched",
-        "tool_completed", "tool_cancelled", "cancel_requested", "terminal", "stream_reset", "model_route", "host_stage"};
+        "tool_completed", "tool_cancelled", "cancel_requested", "terminal", "stream_reset", "model_route", "host_stage", "scope"};
     if (!phases.contains(phase)) return;
     QJsonObject entry{{"time", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"session_id", m_sessionId}, {"turn_id", correlation(m_turnId)}, {"phase", phase},
@@ -128,6 +139,11 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
         if (QStringList{"in_progress", "succeeded", "failed", "cancelled", "timed_out", "completed", "error", "done"}.contains(state))
             entry.insert(key, state);
     }
+    if (QStringList{"response_only", "workspace_updated", "candidate_ready", "candidate_applied", "candidate_rejected",
+        "modified", "partial", "unresolved"}.contains(metadata.value("execution").toString()))
+        entry.insert("execution", metadata.value("execution"));
+    for (const auto &key : {"unresolved_count", "recovered_count"})
+        if (metadata.value(key).isDouble() && metadata.value(key).toInt() >= 0) entry.insert(key, metadata.value(key));
     const auto purpose = metadata.value("purpose").toString();
     const auto stage = metadata.value("stage").toString();
     if (QStringList{"selected", "cooldown", "failed", "succeeded", "sdk_submit", "snapshot_ready"}.contains(stage)) entry.insert("stage", stage);
@@ -145,7 +161,8 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
     for (const auto &key : {"selected_node_id", "selected_object_id"})
         if (scopeId.match(metadata.value(key).toString()).hasMatch()) entry.insert(key, metadata.value(key));
     if (metadata.value("surface_editing").isBool()) entry.insert("surface_editing", metadata.value("surface_editing"));
-    for (const auto &key : {"request_estimate", "hard_input_budget", "tool_elapsed_ms", "request_elapsed_ms"})
+    for (const auto &key : {"request_estimate", "hard_input_budget", "tool_elapsed_ms", "request_elapsed_ms", "tool_schema_bytes",
+        "message_bytes_system", "message_bytes_user", "message_bytes_assistant", "message_bytes_tool", "message_bytes_other"})
         if (metadata.value(key).isDouble() && metadata.value(key).toDouble() >= 0) entry.insert(key, metadata.value(key));
     const auto filePath = path();
     QDir directory(QFileInfo(filePath).absolutePath());

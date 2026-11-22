@@ -17,6 +17,7 @@ bool rejectInput = false;
 bool finishRun = false;
 QJsonObject terminalError;
 QList<QJsonObject> events;
+QList<QJsonObject> hostRequests;
 bool rejectLoad = false;
 QByteArray attemptedKey;
 
@@ -46,6 +47,7 @@ int32_t submit(MakoEngine *engine, const char *entry, const uint8_t *goal, size_
     finishRun = false;
     terminalError = {};
     events.clear();
+    hostRequests.clear();
     rejectLoad = false;
     attemptedKey.clear();
     *out = new MakoRun;
@@ -62,6 +64,12 @@ Q_DECL_EXPORT void cavo_fixture_reset()
     finishRun = false;
     terminalError = {};
     events.clear();
+    hostRequests.clear();
+}
+Q_DECL_EXPORT void cavo_fixture_host_tool(const char *json)
+{
+    QMutexLocker lock(&mutex);
+    hostRequests.append(QJsonDocument::fromJson(json).object());
 }
 Q_DECL_EXPORT void cavo_fixture_event(const char *json)
 {
@@ -172,7 +180,15 @@ Q_DECL_EXPORT int32_t mako_continue_task_input_with_options(MakoEngine *engine, 
 }
 #endif
 Q_DECL_EXPORT int32_t mako_register_host_tools(MakoEngine *, const uint8_t *, size_t) { return MAKO_OK; }
-Q_DECL_EXPORT int32_t mako_poll_host_tool(MakoEngine *, uint8_t *, size_t, size_t *) { return MAKO_POLL_EMPTY; }
+Q_DECL_EXPORT int32_t mako_poll_host_tool(MakoEngine *, uint8_t *out, size_t capacity, size_t *length)
+{
+    QMutexLocker lock(&mutex);
+    if (hostRequests.isEmpty()) return MAKO_POLL_EMPTY;
+    const auto code = copyBytes(QJsonDocument(hostRequests.first()).toJson(QJsonDocument::Compact),
+        out, capacity, length, MAKO_POLL_BUFFER_TOO_SMALL, MAKO_POLL_OK);
+    if (code == MAKO_POLL_OK) hostRequests.removeFirst();
+    return code;
+}
 Q_DECL_EXPORT int32_t mako_complete_host_tool(MakoEngine *engine, const uint8_t *id, size_t idSize,
                                                const uint8_t *result, size_t resultSize)
 {

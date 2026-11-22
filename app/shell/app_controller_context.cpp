@@ -131,6 +131,7 @@ void AppController::contextOpened(ProjectContext *ctx)
         }
         adoptProposalConversation(ctx, proposal);
         proposal->markOpened(ctx->id);
+        ctx->agent->recordProposalDecision(proposal->id, "applied");
         m_openingProposalId.clear();
     }
     if (ctx == m_workflowOwner && m_workflow == Workflow::CommunityModelCreating) {

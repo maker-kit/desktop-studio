@@ -87,7 +87,12 @@ int main(int argc, char **argv)
         check(!window->findChild<QObject *>("newProjectDialog")->property("visible").toBool(), "no new-project dialog");
         auto *source = app->project(); auto *session = app->agent();
         QSignalSpy sends(session, &cavo::agent::AgentSession::submissionStarted);
-        if (!check(wait([&] { return !app->projectOpening() && session->state() == "ready" && !app->furnitureProposals().isEmpty(); }), "fixture Core and real SDK finish candidate")) return 7;
+        const bool candidateFinished = wait([&] { return session->state() == "error"
+            || (!app->projectOpening() && session->state() == "ready" && !app->furnitureProposals().isEmpty()); });
+        if (!check(candidateFinished && session->state() == "ready", "fixture Core and real SDK finish candidate")) {
+            qWarning() << session->state() << session->outcome() << "fixture requests" << provider.requests.size();
+            return 7;
+        }
         check(sends.size() == 1 && provider.requests.size() == 2 + provider.summaryRequests, "one submitted prompt and one generation call");
         check(session->messages().first().toMap().value("text") == prompt->property("text"), "input is first side-Chat message");
         auto *viewport = qobject_cast<cavo::scene3d::SceneViewport *>(find(window->contentItem(), "workspaceSceneViewport"));
@@ -103,6 +108,7 @@ int main(int argc, char **argv)
             && source->revision() == sourceRevision && source->space3d() == originalScene, "Reject restores original canvas and revision");
         check(app->furnitureProposals().first().toMap().value("state") == "discarded"
             && !app->openFurnitureProposal(rejectedId), "rejected card retained and cannot Apply");
+        check(session->outcome().value("execution") == "candidate_rejected", "rejection recorded as a decision, not a write");
         provider.callTool = false;
         provider.pendingTools.append({"mako__furniture__generate", {{"expected_revision", qint64(sourceRevision)},
             {"scope", "whole_project"}, {"action", "proposal"}, {"design", design}}});
@@ -136,6 +142,7 @@ int main(int argc, char **argv)
         check(session->messages().size() >= 4 && app->furnitureProposals().last().toMap().value("state") == "opened"
             && app->furnitureProposals().first().toMap().value("state") == "discarded", "prompt replies rejected and applied cards retained");
         check(viewport->session() == app->scene3d() && viewport->editable() && !app->proposalScene(), "viewport now edits authoritative project");
+        check(session->outcome().value("execution") == "candidate_applied", "Apply has its own authoritative outcome");
         auto *applied = find(window->contentItem(), "openFurnitureProposal_" + id);
         check(applied && applied->isVisible() && !applied->isEnabled(), "applied action stays visible and disabled");
         check(app->openFurnitureProposal(id) && app->projectTabs().size() == 1, "Apply remains idempotent");
@@ -154,6 +161,47 @@ int main(int argc, char **argv)
         const auto textId = app->scene3d()->surfaceObjects().first().toMap().value("id").toString();
         app->updateText(textId, "MY MAKER BOX"); check(wait([&] { return !app->project()->busy(); }), "same text updated");
         check(canvas->sceneObjects().size() == 1 && canvas->selectionCorners().size() == 4, "same text has production selection feedback");
+        const auto styleRevision = app->project()->revision();
+        const auto originalText = app->scene3d()->surfaceObjects().first().toMap();
+        // Reproduce the actual malformed edit, followed only by a successful read.
+        provider.pendingTools.append({"mako__project__apply", {{"expected_revision", qint64(styleRevision)},
+            {"edits", QJsonArray{QJsonObject{{"object_id", textId}, {"sizeMm", 40}}}}}});
+        provider.pendingTools.append({"mako__project__check", QJsonObject{}});
+        check(session->submit("文字放大一倍"), "malformed style attempt fixture submitted");
+        check(wait([&] { return session->state() != "running"; }) && app->project()->revision() == styleRevision
+            && session->outcome().value("execution") == "unresolved", "check success cannot launder failed edit");
+        const auto failedTurn = session->turnId(); const auto failedMessage = session->messages().last().toMap();
+        const auto firstStep = session->toolSteps().first().toMap();
+        check(firstStep.value("errorDetail").toString().contains("invalid_argument")
+            && firstStep.value("errorDetail").toString().contains("text_style"), "format error precedes scope and gives real text parameters");
+        std::function<QQuickItem *(QQuickItem *, const QString &)> bubbleForTurn = [&](QQuickItem *parent, const QString &turn) -> QQuickItem * {
+            if (parent->objectName() == "agentAssistantMessage" && parent->property("message").toMap().value("turnId") == turn) return parent;
+            for (auto *child : parent->childItems()) if (auto *hit = bubbleForTurn(child, turn)) return hit;
+            return nullptr;
+        };
+        auto *failedBubble = bubbleForTurn(window->contentItem(), failedTurn);
+        check(failedBubble && !failedBubble->property("detailsExpanded").toBool()
+            && failedBubble->property("terminalLabel").toString().contains(QStringLiteral("未完成")), "failed turn shows outcome with diagnostics collapsed");
+        auto *details = failedBubble ? find(failedBubble, "agentExecutionDetailsToggle") : nullptr;
+        check(details && QMetaObject::invokeMethod(details, "clicked"), "user can expand execution diagnostics"); settle();
+        auto *raw = failedBubble ? find(failedBubble, "agentExecutionRawDetail") : nullptr;
+        check(raw && raw->property("text").toString().contains("invalid_argument"), "raw error retained and selectable in expanded details");
+        const double doubled = originalText.value("sizeMm").toDouble()*2;
+        const QJsonArray transform{1,0,0,1,30,70};
+        provider.pendingTools.append({"mako__project__apply", {{"expected_revision", qint64(styleRevision)}, {"object_id", textId},
+            {"text_style", QJsonObject{{"sizeMm", doubled}}}, {"transform", transform}}});
+        check(session->submit("将这同一文字放大一倍并移动"), "supported same-text style and placement submitted");
+        check(wait([&] { return session->state() != "running"; }) && session->outcome().value("execution") == "modified", "SDK confirms text style and position update");
+        const auto updatedText = app->scene3d()->surfaceObjects().first().toMap();
+        check(updatedText.value("id") == textId && updatedText.value("content") == "MY MAKER BOX"
+            && updatedText.value("sizeMm").toDouble() == doubled && updatedText.value("outlineD") != originalText.value("outlineD")
+            && QJsonArray::fromVariantList(updatedText.value("transform").toList()) == transform
+            && app->scene3d()->surfaceObjects().size() == 1, "same bound object reshaped and placed without duplication");
+        bool historyRetained = false;
+        for (const auto &value : session->messages()) if (value.toMap().value("id") == failedMessage.value("id")) historyRetained = value.toMap() == failedMessage;
+        failedBubble = bubbleForTurn(window->contentItem(), failedTurn);
+        check(historyRetained && failedBubble && failedBubble->property("toolSteps").toList().size() == 2
+            && failedBubble->property("terminalLabel").toString().contains(QStringLiteral("未完成")), "next turn preserves historical failure facts and UI");
         auto *back = find(window->contentItem(), "returnFromSurface"); check(back && QMetaObject::invokeMethod(back, "clicked"), "production return-to-3D handler"); settle();
         bool bound = false; for (const auto &art : app->scene3d()->surfaceArtworks()) bound |= art.nodeId == front && !art.texture.isNull();
         check(bound && viewport->isVisible() && app->project()->projectRoot() == adoptedRoot, "same text returns to same 3D front");
@@ -166,6 +214,9 @@ int main(int argc, char **argv)
         reopenedScene.selectNode(front);
         check(reopenedScene.beginSurfaceEdit() && reopenedScene.surfaceObjects().size() == 1
             && reopenedScene.surfaceObjects().first().toMap().value("content") == "MY MAKER BOX", "same front text and binding survive reopening");
+        check(reopenedScene.surfaceObjects().first().toMap().value("sizeMm").toDouble() == doubled
+            && QJsonArray::fromVariantList(reopenedScene.surfaceObjects().first().toMap().value("transform").toList()) == transform,
+            "SDK text size and placement survive saving and reopening");
         app->scene3d()->setViewMode("explode"); settle();
         check(viewport->isVisible() && app->scene3d()->viewMode() == "explode", "adopted box explosion in same viewport");
         app->scene3d()->setViewMode("assembly"); settle();

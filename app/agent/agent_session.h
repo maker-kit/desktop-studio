@@ -69,6 +69,7 @@ public:
     Q_INVOKABLE bool startNewConversation();
     void completeHostTool(const QString &requestId, const QJsonObject &result);
     void recordHostStage(const QString &requestId, const QString &stage);
+    void recordProposalDecision(const QString &proposalId, const QString &decision);
     void setUnavailable(QString reason);
     void setContextProvider(std::function<QJsonObject()> provider) { m_contextProvider = std::move(provider); }
 
@@ -94,6 +95,10 @@ signals:
     void toolCompletionRequested(const QString &requestId, const QJsonObject &result);
 
 private:
+    void beginToolStep(const QString &id, const QString &tool, const QJsonObject &arguments);
+    void settleToolStep(const QString &id, const QJsonObject &result);
+    void archiveTurn();
+    QJsonObject executionOutcome() const;
     void finishToolSteps(const QString &state, const QString &message, const QString &requestId = {});
     void setActivity(const QString &label);
     void failTurn(const QJsonObject &failure);

@@ -118,12 +118,33 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
     if (mutation && source != m_current) {
         reject("inactive_context", QStringLiteral("请回到原工程后再修改")); return;
     }
+    if (tool == "mako__project__apply") {
+        const auto edits = arguments.value("edits").toArray();
+        if (!arguments.value("edits").isArray() || edits.isEmpty()) {
+            reject("invalid_argument", QStringLiteral("edits需非空命令数组；文字用object_id+text/text_style/transform。")); return;
+        }
+        for (const auto &value : edits) {
+            const auto edit = value.toObject();
+            if (!value.isObject() || edit.value("kind").toString().isEmpty()) {
+                reject("invalid_argument", QStringLiteral("edits需kind/id。文字用object_id+text_style:{sizeMm}，位置用transform；不传outlineD。")); return;
+            }
+            const auto kind = edit.value("kind").toString();
+            const bool idsRequired = kind == "deleteObjects" || kind == "translateObjects";
+            const bool idRequired = QStringList{"setObjectTransform", "replacePath", "replaceText", "replaceInkDrawing",
+                "setRoundedRectangleGeometry", "adoptRoundedRectangle", "setObjectBorder", "offsetPath",
+                "set3dNodeTransform", "delete3dNodeSubtree", "reparent3dNode"}.contains(kind);
+            if ((idRequired && edit.value("id").toString().isEmpty())
+                || (idsRequired && (!edit.value("ids").isArray() || edit.value("ids").toArray().isEmpty()))) {
+                reject("invalid_argument", QStringLiteral("edits缺id/ids；文字用顶层object_id+text/text_style/transform。")); return;
+            }
+        }
+    }
     if (mutation && source->agent->state() == "running") {
         const auto scope = source->agent->turnContext();
         const auto object = scope.value("selected_object_id").toString(), node = scope.value("selected_node_id").toString();
         if ((!object.isEmpty() || !node.isEmpty()) && (tool != "mako__project__apply"
             || !editsStayInSelection(arguments.value("edits").toArray(), object, node))) {
-            reject("unsupported_scope", QStringLiteral("修改超出了发送时固定的选择范围")); return;
+            reject("unsupported_scope", QStringLiteral("超出固定选择范围。文字用板面内object_id+text_style；整盒尺寸需先取消部件选择后发送。")); return;
         }
     }
     const auto phase = m_device.jobPhase();

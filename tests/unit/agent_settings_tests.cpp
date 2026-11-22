@@ -425,6 +425,67 @@ private slots:
         QVERIFY(QFile::exists(AgentDiagnostics::path() + ".1"));
         QVERIFY(QFileInfo(AgentDiagnostics::path()).size() < 1024);
     }
+    void executionHistorySurvivesStreamResetAndNextTurn() {
+        const auto inject = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_event"));
+        const auto host = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_host_tool"));
+        QVERIFY(inject && host);
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        QVERIFY(settings.save("http://127.0.0.1:1/v1", "fake", "private-fixture-key", false));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        session.setContextProvider([] { return QJsonObject{{"selected_node_id", "front"},
+            {"surface", QJsonObject{{"id", "front-binding"}}}}; });
+        QVERIFY(session.submit("private-fixture-prompt"));
+        QTRY_COMPARE(session.messages().size(), 1);
+        host(R"({"type":"call","request_id":"failed-write","tool":"mako__project__apply","arguments":{"expected_revision":3,"object_id":"text-a","text_style":{"sizeMm":24}}})");
+        QTRY_COMPARE(session.toolSteps().size(), 1);
+        session.completeHostTool("failed-write", {{"ok", false}, {"error", QJsonObject{
+            {"code", "unsupported_scope"}, {"message", "Target is outside frozen surface"}, {"details", QJsonObject{{"node", "front"}}}}}});
+        inject(R"({"type":"text_delta","text":"partial response"})");
+        QTRY_COMPARE(session.messages().size(), 2);
+        inject(R"({"type":"stream_reset"})"); QTRY_COMPARE(session.messages().size(), 1);
+        QCOMPARE(session.toolSteps().size(), 1);
+        host(R"({"type":"call","request_id":"only-check","tool":"mako__project__check","arguments":{}})");
+        QTRY_COMPARE(session.toolSteps().size(), 2);
+        session.completeHostTool("only-check", {{"ok", true}, {"content", QJsonObject{{"state", "conflict"}, {"revision", 3}}}});
+        finish(); QTRY_COMPARE(session.state(), "ready");
+        QCOMPARE(session.outcome().value("execution"), "unresolved");
+        QCOMPARE(session.outcome().value("unresolved_count"), 1);
+        const auto previous = session.messages().last().toMap();
+        QCOMPARE(previous.value("toolSteps").toList().size(), 2);
+        QVERIFY(previous.value("toolSteps").toList().first().toMap().value("errorDetail").toString().contains("unsupported_scope"));
+        const auto terminalFor = [&](const QString &turn) {
+            QJsonObject terminal;
+            for (const auto &line : readFile(AgentDiagnostics::path()).split('\n')) {
+                const auto entry = QJsonDocument::fromJson(line).object();
+                if (entry.value("turn_id") == turn && entry.value("phase") == "terminal") terminal = entry;
+            }
+            return terminal;
+        };
+        const auto failedTerminal = terminalFor(session.turnId());
+        QCOMPARE(failedTerminal.value("terminal"), "completed");
+        QCOMPARE(failedTerminal.value("execution"), "unresolved");
+        QCOMPARE(failedTerminal.value("unresolved_count").toInt(), 1);
+        QVERIFY(session.submit("next turn")); QTRY_COMPARE(record().value("requests").toArray().size(), 2);
+        QCOMPARE(session.messages().at(1).toMap(), previous);
+        host(R"({"type":"call","request_id":"new-failed","tool":"mako__project__apply","arguments":{"expected_revision":3,"object_id":"text-a","text_style":{"sizeMm":24}}})");
+        QTRY_COMPARE(session.toolSteps().size(), 1);
+        session.completeHostTool("new-failed", {{"ok", false}, {"error", QJsonObject{{"code", "invalid_argument"}, {"message", "retry fixture"}}}});
+        host(R"({"type":"call","request_id":"success","tool":"mako__project__apply","arguments":{"expected_revision":3,"object_id":"text-a","text_style":{"sizeMm":24}}})");
+        QTRY_COMPARE(session.toolSteps().size(), 2);
+        session.completeHostTool("success", {{"ok", true}, {"content", QJsonObject{
+            {"operation", "updated"}, {"object_id", "text-a"}, {"revision", 4}, {"surface_node_id", "front"}}}});
+        finish(); QTRY_COMPARE(session.state(), "ready");
+        QCOMPARE(session.outcome().value("execution"), "modified");
+        QCOMPARE(session.outcome().value("unresolved_count"), 0);
+        QCOMPARE(session.toolSteps().first().toMap().value("recoveredBy"), "success");
+        QCOMPARE(terminalFor(session.turnId()).value("execution"), "modified");
+        QCOMPARE(terminalFor(session.turnId()).value("recovered_count").toInt(), 1);
+        QCOMPARE(session.messages().at(1).toMap(), previous); // Cross-turn success cannot erase old failure.
+        const auto diagnostics = readFile(AgentDiagnostics::path());
+        QVERIFY(diagnostics.contains("\"phase\":\"scope\""));
+        QVERIFY(diagnostics.contains("\"selected_node_id\":\"front\""));
+        QVERIFY(!diagnostics.contains("private-fixture"));
+    }
     void invalidProtocolStopsTheActualRun() {
         const auto corrupt = reinterpret_cast<void (*)()>(fixture.resolve("cavo_fixture_corrupt_event"));
         QVERIFY(corrupt);

@@ -118,10 +118,15 @@ PortResult MakerSdkAdapter::updateText(std::uint64_t expectedRevision, const QJs
     auto object = shaped.payload.value(QStringLiteral("text")).toObject();
     if (object.value(QStringLiteral("kind")).toString() != QStringLiteral("text"))
         return PortResult::failure(QStringLiteral("invalid_result"), QStringLiteral("未返回有效文字轮廓"));
-    return applyCommands(expectedRevision, {{QStringLiteral("edits"), QJsonArray{
+    QJsonArray edits{
         QJsonObject{{QStringLiteral("kind"), QStringLiteral("replaceText")},
                     {QStringLiteral("id"), original.value(QStringLiteral("id"))},
-                    {QStringLiteral("text"), object}}}}});
+                    {QStringLiteral("text"), object}}};
+    // Shape and placement update atomically through the existing SDK commands;
+    // replaceText itself preserves the object's surface binding and metadata.
+    if (original.contains("transform")) edits.append(QJsonObject{{"kind", "setObjectTransform"},
+        {"id", original.value("id")}, {"transform", original.value("transform")}});
+    return applyCommands(expectedRevision, {{"edits", edits}});
 }
 
 } // namespace cavo::project

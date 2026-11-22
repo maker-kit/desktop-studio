@@ -93,8 +93,26 @@ void MakoWorker::submit(const QString &text, const QByteArray &image, const QStr
     auto bytes = text.toUtf8();
     if (!context.isEmpty()) {
         auto hint = context;
-        // Keep scope/revision hints; full status and design data remain available through host tools.
-        for (const auto &key : {"device", "cam", "furniture_params", "panel_design", "capabilities"}) hint.remove(key);
+        // Freeze only actionable scope/revision/capability hints. Full scene,
+        // counts, design and live status remain available via the existing tools;
+        // no geometry or duplicate context identifiers belong in every user turn.
+        for (const auto &key : {"device", "cam", "furniture_params", "panel_design", "context_id", "project", "node_count", "object_count"}) hint.remove(key);
+        if (hint.value("scene_revision") == hint.value("revision")) hint.remove("scene_revision");
+        const auto capabilities = hint.value("capabilities").toObject();
+        QJsonObject available;
+        for (const auto &key : {"text_edit", "furniture_edit_scope"})
+            if (capabilities.contains(key)) available.insert(key, capabilities.value(key));
+        if (available.isEmpty()) hint.remove("capabilities"); else hint.insert("capabilities", available);
+        if (hint.contains("surface")) {
+            auto surface = hint.value("surface").toObject();
+            // The selected node identifies the plate to the model. Binding IDs
+            // stay in the full frozen host context; no tool accepts them as input.
+            surface.remove("id"); surface.remove("node_id"); surface.remove("boundsMm");
+            hint.insert("surface", surface);
+            available.remove("text_edit"); // surface.editable is the same fact.
+            available.remove("furniture_edit_scope"); // Furniture edits need 3D, not this surface.
+            if (available.isEmpty()) hint.remove("capabilities"); else hint.insert("capabilities", available);
+        }
         bytes += "\n\n<maker_context>\n" + QJsonDocument(hint).toJson(QJsonDocument::Compact)
             + "\n</maker_context>";
     }

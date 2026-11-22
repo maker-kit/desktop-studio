@@ -18,6 +18,12 @@ Rectangle {
     signal attachImageRequested()
     signal settingsRequested()
     function restoreScroll(position) { agentScroll.contentItem.contentY = position }
+    function executionSummary(outcome) {
+        if (!outcome) return ""
+        const summary = outcome.summary || ""
+        return outcome.terminal !== "completed" && outcome.execution_summary
+            ? summary + "；" + outcome.execution_summary : summary
+    }
     function proposalsForTurn(turnId) {
         return root.controller.furnitureProposals.filter(function(proposal) { return proposal.turnId === turnId })
     }
@@ -106,12 +112,14 @@ Rectangle {
                         readonly property bool currentTurn: modelData.turnId === root.controller.agent.turnId && modelData.role === "assistant"
                         width: parent.width
                         message: modelData
-                        toolSteps: currentTurn && index === root.controller.agent.messages.length - 1 ? root.controller.agent.toolSteps : []
+                        toolSteps: currentTurn && index === root.controller.agent.messages.length - 1 ? root.controller.agent.toolSteps : modelData.toolSteps || []
                         turnRunning: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "running"
                         activityLabel: root.controller.agent.activityLabel
                         actualModel: currentTurn ? root.controller.agent.actualModel : modelData.model || ""
                         modelNotice: currentTurn ? root.controller.agent.modelNotice : ""
-                        terminalLabel: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
+                        terminalLabel: currentTurn && index === root.controller.agent.messages.length - 1
+                            ? root.executionSummary(root.controller.agent.outcome)
+                            : root.executionSummary(modelData.outcome)
                         retryVisible: currentTurn && index === root.controller.agent.messages.length - 1 && root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
                         retryEnabled: !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening
                         newConversationVisible: retryVisible && ["context_budget_exceeded", "context_length_exceeded"].includes(root.controller.agent.outcome.code)
@@ -146,7 +154,7 @@ Rectangle {
                     activityLabel: root.controller.agent.activityLabel
                     actualModel: root.controller.agent.actualModel
                     modelNotice: root.controller.agent.modelNotice
-                    terminalLabel: root.controller.agent.outcome.terminal !== "completed" ? root.controller.agent.statusLabel : ""
+                    terminalLabel: root.executionSummary(root.controller.agent.outcome)
                     retryVisible: root.controller.agent.state === "error" && root.controller.agent.lastPrompt.length > 0
                     retryEnabled: !root.controller.workflowBusy && !root.controller.project.busy && !root.controller.projectOpening
                     newConversationVisible: retryVisible && ["context_budget_exceeded", "context_length_exceeded"].includes(root.controller.agent.outcome.code)

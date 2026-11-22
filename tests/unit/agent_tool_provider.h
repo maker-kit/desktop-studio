@@ -15,6 +15,8 @@ public:
     QList<QPair<QString, QJsonObject>> pendingTools;
     bool callTool = true;
     int failureRequest = 0;
+    int failureAdvanceRequest = 0;
+    int advanceRequests = 0;
     int summaryRequests = 0;
     QString answer = "SDK table completed";
     std::function<void()> beforeToolReply;
@@ -37,7 +39,8 @@ public:
                     const auto request = requests.last();
                     const bool summary = request.value("stream") == false && !request.contains("tools");
                     if (summary) ++summaryRequests;
-                    if (requests.size() == failureRequest || summary) {
+                    else ++advanceRequests;
+                    if (requests.size() == failureRequest || (!summary && advanceRequests == failureAdvanceRequest) || summary) {
                         const QByteArray body = R"({"error":{"code":"no_available_channel","message":"private-fixture-provider-body"}})";
                         socket->write("HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: "
                             + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);

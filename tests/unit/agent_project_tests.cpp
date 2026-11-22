@@ -34,6 +34,78 @@ using ToolProvider = cavo::test::ToolProvider;
 class AgentProjectTests : public QObject {
     Q_OBJECT
 private slots:
+    void generationRecoveryAndBoundTextStyleUseAuthoritativeResults() {
+        ToolProvider provider; QVERIFY(provider.listen(QHostAddress::LocalHost)); provider.callTool = false;
+        QTemporaryDir dir; AppController app;
+        QVERIFY(app.agentSettings()->save(provider.endpoint(), "fake-tool-model", "fake-tool-key", false));
+        QVERIFY(app.createProject("execution facts", dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto design = readObject(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT)
+            + "/contracts/fixtures/control-v1/generate-finger-joint-box.json").value("design").toObject();
+        design.insert("lid", QJsonObject{{"kind", "removable"}});
+        const auto revision = app.project()->revision();
+        QJsonObject args{{"expected_revision", qint64(revision)}, {"scope", "whole_project"}, {"action", "proposal"}, {"design", design}};
+        provider.pendingTools.append({"mako__furniture__generate", args});
+        design.insert("lid", QJsonObject{{"kind", "removable"}, {"clearanceMm", 0.2}}); args.insert("design", design);
+        provider.pendingTools.append({"mako__furniture__generate", args});
+        auto *session = app.agent(); QSignalSpy completions(session, &cavo::agent::AgentSession::toolCompletionRequested);
+        QVERIFY(session->submit("生成活动盖盒候选"));
+        QTRY_VERIFY_WITH_TIMEOUT(session->state() != "running", 15000);
+        QVERIFY2(session->state() == "ready", qPrintable(session->statusLabel()));
+        QCOMPARE(completions.size(), 2); QCOMPARE(session->toolSteps().size(), 2);
+        QVERIFY(!completions.first()[1].toJsonObject().value("ok").toBool());
+        QVERIFY(completions.first()[1].toJsonObject().value("error").toObject().value("message").toString().contains("design.lid.clearanceMm"));
+        QCOMPARE(session->outcome().value("execution"), "candidate_ready");
+        QCOMPARE(session->outcome().value("recovered_count"), 1); QCOMPARE(session->outcome().value("unresolved_count"), 0);
+        QVERIFY(!session->toolSteps().first().toMap().value("recoveredBy").toString().isEmpty());
+        QCOMPARE(app.project()->revision(), revision); QVERIFY(app.scene3d()->nodes().isEmpty());
+        const auto id = app.furnitureProposals().last().toMap().value("id").toString();
+        QVERIFY(app.openFurnitureProposal(id, dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        QCOMPARE(session->outcome().value("execution"), "candidate_applied");
+        QString front, lid;
+        for (const auto &node : app.scene3d()->renderNodes()) {
+            if (node.furnitureRole == "front") front = node.id;
+            if (node.furnitureRole == "lid") lid = node.id;
+        }
+        app.scene3d()->selectNode(front); QVERIFY(app.scene3d()->beginSurfaceEdit());
+        app.addText("MAKE ROOM"); QTRY_VERIFY(!app.project()->busy() && app.scene3d()->surfaceObjects().size() == 1);
+        const auto before = app.scene3d()->surfaceObjects().first().toMap(); const auto textId = before.value("id").toString();
+        const auto styleRevision = app.project()->revision();
+        // Compact model metadata does not weaken host-side field validation.
+        const auto previousCount = completions.size();
+        emit session->hostToolRequested("invalid-style", "mako__project__apply", {{"expected_revision", qint64(styleRevision)},
+            {"object_id", textId}, {"text_style", QJsonObject{{"sizeMm", -1}}}});
+        QCOMPARE(completions.size(), previousCount + 1);
+        QCOMPARE(completions.last()[1].toJsonObject().value("error").toObject().value("code"), "invalid_argument");
+        QCOMPARE(app.project()->revision(), styleRevision);
+        const QJsonArray placement{1,0,0,1,30,70};
+        provider.pendingTools.append({"mako__project__apply", {{"expected_revision", qint64(styleRevision)}, {"object_id", textId},
+            {"text_style", QJsonObject{{"sizeMm", before.value("sizeMm").toDouble()*2}, {"letterSpacingMm", 1}}}, {"transform", placement}}});
+        QVERIFY(session->submit("同一文字放大一倍并调整位置"));
+        QTRY_VERIFY_WITH_TIMEOUT(session->state() != "running", 15000);
+        QVERIFY2(session->state() == "ready", qPrintable(session->statusLabel()));
+        QCOMPARE(session->outcome().value("execution"), "modified");
+        const auto enlarged = app.scene3d()->surfaceObjects().first().toMap();
+        QCOMPARE(enlarged.value("id"), textId); QCOMPARE(enlarged.value("content"), "MAKE ROOM");
+        QCOMPARE(enlarged.value("sizeMm").toDouble(), before.value("sizeMm").toDouble()*2);
+        QCOMPARE(QJsonArray::fromVariantList(enlarged.value("transform").toList()), placement);
+        QVERIFY(enlarged.value("outlineD") != before.value("outlineD"));
+        QCOMPARE(app.scene3d()->surfaceObjects().size(), 1);
+        // An unselected object on a different plate must still be refused.
+        app.selectSceneObject({}); app.scene3d()->endSurfaceEdit(); app.scene3d()->selectNode(lid);
+        QVERIFY(app.scene3d()->beginSurfaceEdit()); const auto unchanged = app.project()->revision();
+        provider.pendingTools.append({"mako__project__apply", {{"expected_revision", qint64(unchanged)}, {"object_id", textId},
+            {"text_style", QJsonObject{{"sizeMm", 48}}}}});
+        provider.pendingTools.append({"mako__project__check", QJsonObject{}});
+        QVERIFY(session->submit("尝试改其他板面的文字"));
+        QTRY_VERIFY_WITH_TIMEOUT(session->state() != "running", 15000);
+        QCOMPARE(session->outcome().value("execution"), "unresolved");
+        QCOMPARE(app.project()->revision(), unchanged); QVERIFY(app.scene3d()->surfaceObjects().isEmpty());
+        QVERIFY(session->messages().last().toMap().value("toolSteps").toList().size() == 2);
+        app.scene3d()->endSurfaceEdit(); app.scene3d()->selectNode(front); QVERIFY(app.scene3d()->beginSurfaceEdit());
+        QCOMPARE(app.scene3d()->surfaceObjects().first().toMap(), enlarged);
+    }
     void homePromptWithoutModelKeepsDraftAndManualCreation() {
         AppController app; QTemporaryDir dir;
         QVERIFY(app.agentSettings()->save("http://127.0.0.1:1/v1", "", "fake-unconfigured-key", false));
@@ -145,7 +217,15 @@ private slots:
         QVERIFY(!app.openFurnitureProposal(proposalId, dir.path())); // Already applying; no second project.
         QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
         QVERIFY(!app.aiDraft()); QVERIFY(!app.proposalScene()); QVERIFY(app.project() != source);
-        QCOMPARE(app.agent(), session); QCOMPARE(session->messages(), transcript);
+        QCOMPARE(app.agent(), session); QCOMPARE(session->messages().size(), transcript.size());
+        for (int i = 0; i < transcript.size(); ++i) {
+            auto before = transcript[i].toMap(), after = session->messages()[i].toMap();
+            before.remove("outcome"); after.remove("outcome");
+            before.remove("toolSteps"); after.remove("toolSteps");
+            QCOMPARE(after, before); // Apply preserves IDs, roles, text and turn association.
+        }
+        QCOMPARE(session->messages()[1].toMap().value("outcome").toMap().value("execution"), "candidate_applied");
+        QCOMPARE(session->messages().last().toMap().value("outcome").toMap().value("execution"), "candidate_rejected");
         QCOMPARE(app.projectTabs().size(), 1); QCOMPARE(app.furnitureProposals().size(), 2);
         QCOMPARE(app.furnitureProposals().first().toMap().value("state"), "opened");
         QCOMPARE(app.furnitureProposals().last().toMap().value("state"), "discarded");
@@ -197,7 +277,7 @@ private slots:
     }
     void releasedCore503AfterSuccessfulWriteRecoversWithoutReplay() {
         ToolProvider provider;
-        provider.failureRequest = 2;
+        provider.failureAdvanceRequest = 2;
         QVERIFY(provider.listen(QHostAddress::LocalHost));
         QTemporaryDir dir;
         qputenv("CAVO_USER_MCP_URL", ""); qputenv("CAVO_DEVICE_API_ORIGIN", "");
@@ -218,7 +298,7 @@ private slots:
         QVERIFY(session->submit("Generate the whole table using the supplied dimensions."));
         QTRY_VERIFY_WITH_TIMEOUT(session->state() == "error" || session->state() == "ready", 15000);
         QCOMPARE(session->state(), "error");
-        QCOMPARE(provider.requests.size(), 2); // A service error must not trigger immediate nonstream replay.
+        QCOMPARE(provider.advanceRequests, 2); // A service error must not trigger immediate nonstream replay.
         QVERIFY(provider.requests.last().value("stream").toBool());
         QCOMPARE(session->outcome().value("code"), "service_unavailable");
         QCOMPARE(session->outcome().value("runtime_code"), "endpoint_unreachable");
@@ -232,18 +312,22 @@ private slots:
         QCOMPARE(dispatched.size(), 1); QCOMPARE(completed.size(), 1);
         QVERIFY(completed.first().at(1).toJsonObject().value("ok").toBool());
         QCOMPARE(session->toolSteps().first().toMap().value("state").toString(), "done");
+        QCOMPARE(session->outcome().value("execution"), "modified");
+        QVERIFY(session->outcome().value("execution_summary").toString().contains(QStringLiteral("修改已确认")));
+        const auto summariesAtFailure = provider.summaryRequests;
+        QVERIFY(summariesAtFailure <= 1);
         const auto writtenRevision = app.project()->revision();
         QVERIFY(writtenRevision > initialRevision);
         const auto writtenScene = app.project()->space3d();
         const auto writtenObjects = app.project()->sceneObjects();
         QCOMPARE(app.scene3d()->furnitureParams().value("tableLengthMm").toInt(), 1250);
         QTest::qWait(80);
-        QCOMPARE(provider.requests.size(), 2); QCOMPARE(dispatched.size(), 1);
+        QCOMPARE(provider.advanceRequests, 2); QCOMPARE(dispatched.size(), 1);
         QVERIFY(session->submit(session->lastPrompt()));
         QTRY_VERIFY_WITH_TIMEOUT(session->state() == "ready" || session->state() == "error", 15000);
         QVERIFY2(session->state() == "ready", qPrintable(session->statusLabel()));
-        QCOMPARE(provider.requests.size(), 3 + provider.summaryRequests);
-        QVERIFY(provider.summaryRequests <= 1);
+        QCOMPARE(provider.advanceRequests, 3);
+        QVERIFY(provider.summaryRequests - summariesAtFailure <= 1);
         if (provider.summaryRequests) QVERIFY(stages.contains(QString::fromUtf8("整理上下文…")));
         QCOMPARE(dispatched.size(), 1); QCOMPARE(completed.size(), 1);
         QCOMPARE(app.project()->revision(), writtenRevision);
@@ -252,10 +336,23 @@ private slots:
         QCOMPARE(session->turnContext().value("revision").toInteger(), qint64(writtenRevision));
         QCOMPARE(session->messages().last().toMap().value("text").toString(), provider.answer);
         bool retainedResult = false;
-        // The write result is paired on its next request; later compaction may summarize that closed history.
-        for (const auto &value : provider.requests.at(1).value("messages").toArray()) {
+        // A tight view can replace a closed pair with Core's durable succeeded
+        // fact. Both forms must retain the actual operation/call and revision.
+        QJsonObject failedAdvance;
+        int advanceIndex = 0;
+        for (const auto &request : provider.requests)
+            if (request.contains("tools") && ++advanceIndex == 2) { failedAdvance = request; break; }
+        QVERIFY(!failedAdvance.isEmpty());
+        for (const auto &value : failedAdvance.value("messages").toArray()) {
             const auto message = value.toObject();
             if (message.value("role") == "tool" && message.value("tool_call_id") == "call-table") retainedResult = true;
+            if (message.value("role") == "system") {
+                auto fact = message.value("content").toString();
+                for (const auto &part : message.value("content").toArray()) fact += part.toObject().value("text").toString();
+                retainedResult |= fact.contains("Succeeded mako__furniture__generate (")
+                    && fact.contains("/call-table); do not repeat.")
+                    && fact.contains(QStringLiteral("\"revision\":%1").arg(writtenRevision));
+            }
         }
         QVERIFY(retainedResult);
         QVERIFY(session->activityLabel().isEmpty());
