@@ -60,7 +60,7 @@ export class WorkspaceService {
     const base = join(this.storageRoot, 'projects'); await mkdir(base, { recursive: true });
     const root = await mkdtemp(join(base, 'project-'));
     await this.open(root, true);
-    this.current().apply([{ kind: 'setProjectTitle', title }]); this.publish(); return this.snapshot();
+    this.current().apply([{ kind: 'setProjectTitle', title }]); await this.remember(this.current()); this.publish(); return this.snapshot();
   }
   async examples() {
     const entries = await readdir(this.examplesRoot, { withFileTypes: true });

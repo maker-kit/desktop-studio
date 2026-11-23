@@ -99,7 +99,13 @@ async function closeProject(item) {
     { label: '关闭', run: async close => { try { const value = await request('studio.close', { ...frozen, confirmed: true }); close(); workspace = value; value ? showWorkspace(value) : showHome(); } catch (error) { onError(error); } } }
   ]);
 }
-function showHome() { page = 'home'; renderLayout(); }
+async function showHome() {
+  try {
+    const current = await request('app.bootstrap');
+    boot.recent = current.recent; boot.tabs = current.tabs;
+    page = 'home'; renderLayout();
+  } catch (error) { onError(error); }
+}
 function renderLayout() {
   body.replaceChildren(rail); rail.replaceChildren();
   rail.append(toolButton('home', '首页', showHome));

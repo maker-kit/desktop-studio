@@ -2,6 +2,7 @@
 module.exports = async function smokeCheck({ window, app, initialized }) {
   try {
     await initialized;
+    const flow = await require('./electron-flow.cjs')(window);
     const result = await window.webContents.executeJavaScript(`(async () => {
       if (typeof require !== 'undefined' || typeof process !== 'undefined') throw new Error('renderer Node access');
       const until = Date.now() + 10000;
@@ -94,7 +95,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
         ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount,
         sdkBatchAlignment: true, calibratedJpegBackground: true, photoExcludedFromCam: true, fixedCloudTransport: true };
     })()`);
-    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...result }));
+    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...flow, ...result }));
     app.exitCode = 0; app.quit();
   } catch (error) { console.error('CAVO_SMOKE_FAILED ' + error.stack); app.exitCode = 1; app.quit(); }
 };

@@ -34,6 +34,7 @@ export class ProposalService {
       entry.context = await workspace.openContext(entry.root, true);
       signal?.throwIfAborted(); workspace.guard(source, frozen);
       const generated = entry.context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params });
+      entry.context.apply([{ kind: 'setProjectTitle', title: entry.title }]);
       signal?.throwIfAborted(); workspace.guard(source, frozen);
       entry.context.request('save');
       entry.state = 'ready'; entry.partCount = generated.partCount;

@@ -111,7 +111,7 @@ export class Application {
   async mutation(method, args, context, signal) {
     const w = this.workspace, scope = context.snapshot();
     switch (method) {
-      case 'studio.save': return context.request('save');
+      case 'studio.save': { const result = context.request('save'); await w.remember(context); return result; }
       case 'studio.cover': {
         if (!args.hostPath) return null;
         const before = context.read(), bytes = await readFile(args.hostPath); signal.throwIfAborted(); context.assertRevision(before.revision);
