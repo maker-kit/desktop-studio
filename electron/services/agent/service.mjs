@@ -86,7 +86,8 @@ export class AgentService {
     const config = structuredClone(this.config);
     const options = runOptions(config, input);
     const scope = structuredClone({ id: snapshot.id, epoch: snapshot.epoch, root: snapshot.root, revision: snapshot.revision,
-      selection: snapshot.selection || {}, view: snapshot.view || {} });
+      selection: snapshot.selection || {}, view: snapshot.view || {}, authority: { selection: snapshot.selection || {}, view: snapshot.view || {} } });
+    if (snapshot.readOnly || ['ready', 'opening', 'generating'].includes(snapshot.proposal?.state)) throw fault('conflict', '请先应用或拒绝候选，或结束当前操作');
     const controller = new AbortController();
     const token = { id: randomUUID(), controller, scope, config, context: null, run: null, promise: null };
     this.active = token;

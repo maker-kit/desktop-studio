@@ -64,7 +64,7 @@ export class ChatPanel {
       if (this.current?.text) this.fact({ type: 'previous_attempt', text: this.current.text, message: '上一轮输出' });
       this.current = this.append('assistant');
     } else if (['done', 'stopped', 'cancelled', 'error'].includes(type)) {
-      this.setBusy(false); this.status.textContent = type === 'done' ? '已完成' : type === 'error' ? '本轮未完成' : '已停止';
+      this.setBusy(false); this.status.textContent = type === 'done' ? '回复已结束 · 修改见执行记录' : type === 'error' ? '本轮未完成' : '已停止';
       if (type === 'error') this.fact(event);
       if (event.text && !this.current?.text) { if (!this.current) this.current = this.append('assistant'); this.current.content.replaceChildren(markdown(event.text)); this.current.text = event.text; }
     } else if (['action_result', 'tool_result', 'tool_error', 'action_request', 'host_tool', 'execution_fact'].includes(type)) this.fact(event);

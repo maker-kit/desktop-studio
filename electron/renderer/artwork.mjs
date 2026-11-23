@@ -1,6 +1,23 @@
 import { assetBytes } from './geometry.mjs';
 
 const paths = new Map();
+const filters = new Map();
+function imageFilter(adjustment = {}) {
+  const key = JSON.stringify(adjustment);
+  if (filters.has(key)) return filters.get(key);
+  if (!adjustment.brightness && !adjustment.contrast && (!adjustment.gamma || adjustment.gamma === 1) && !adjustment.grayscale && !adjustment.invert) return 'none';
+  const ns = 'http://www.w3.org/2000/svg', node = (name, attrs = {}) => { const element = document.createElementNS(ns, name); for (const [k, v] of Object.entries(attrs)) element.setAttribute(k, v); return element; };
+  let svg = document.getElementById('cavo-image-filters');
+  if (!svg) { svg = node('svg', { id: 'cavo-image-filters', width: 0, height: 0, 'aria-hidden': 'true', style: 'position:absolute;pointer-events:none' }); document.body.append(svg); }
+  const id = `image-adjust-${filters.size}`, filter = node('filter', { id, 'color-interpolation-filters': 'sRGB', x: '0%', y: '0%', width: '100%', height: '100%' });
+  if (adjustment.grayscale) filter.append(node('feColorMatrix', { type: 'saturate', values: '0' }));
+  const transfer = attrs => { const stage = node('feComponentTransfer'); for (const channel of ['R', 'G', 'B']) stage.append(node(`feFunc${channel}`, attrs)); filter.append(stage); };
+  if (adjustment.brightness) transfer({ type: 'linear', slope: 1, intercept: adjustment.brightness });
+  if (adjustment.contrast) transfer({ type: 'linear', slope: 1 + adjustment.contrast, intercept: -.5 * adjustment.contrast });
+  if (adjustment.gamma && adjustment.gamma !== 1) transfer({ type: 'gamma', amplitude: 1, exponent: 1 / adjustment.gamma, offset: 0 });
+  if (adjustment.invert) transfer({ type: 'linear', slope: -1, intercept: 1 });
+  svg.append(filter); const value = `url(#${id})`; filters.set(key, value); return value;
+}
 export function objectPath(object) {
   const source = object.kind === 'text' ? object.outlineD : object.d || object.pathData;
   if (!source) return null;
@@ -43,7 +60,7 @@ export function paintArtwork(context, objects, { scale = 1, assets, source, alph
       const image = assets?.image(object.assetHash, source);
       if (image) {
         const adjustment = object.adjustments || {};
-        context.filter = `brightness(${1 + (adjustment.brightness || 0)}) contrast(${1 + (adjustment.contrast || 0)}) grayscale(${adjustment.grayscale ? 1 : 0}) invert(${adjustment.invert ? 1 : 0})`;
+        context.filter = imageFilter(adjustment);
         const crop = adjustment.cropNormalized;
         if (crop) {
           const [x, y, width, height] = Array.isArray(crop) ? crop : [crop.x, crop.y, crop.width, crop.height];

@@ -103,9 +103,9 @@ function renderLayout() {
 }
 function imageMenu() {
   const object = workspace?.scene.objects.find(o => o.id === workspace.selection?.objectId);
-  showDialog('图片', el('div', { className: 'stack' }, button('导入图片', () => { document.querySelector('dialog')?.close(); act('artwork.image'); }),
-    button('新建手绘', () => { document.querySelector('dialog')?.close(); inkEditor({ workspace, request, onError, drafts: inkDrafts }).catch(onError); }),
-    ...(object?.extensions?.cavoInkDrawing ? [button('继续编辑手绘', () => { document.querySelector('dialog')?.close(); inkEditor({ workspace, objectId: object.id, request, onError, drafts: inkDrafts }).catch(onError); })] : [])));
+  showDialog('图片', close => el('div', { className: 'stack' }, button('导入图片', () => { close(); act('artwork.image'); }),
+    button('新建手绘', () => { close(); inkEditor({ workspace, request, onError, drafts: inkDrafts }).catch(onError); }),
+    ...(object?.extensions?.cavoInkDrawing ? [button('继续编辑手绘', () => { close(); inkEditor({ workspace, objectId: object.id, request, onError, drafts: inkDrafts }).catch(onError); })] : [])));
 }
 function textDialog(object) {
   if (!workspace || workspace.readOnly) return;
@@ -117,8 +117,10 @@ function textDialog(object) {
 }
 function shapeDialog() {
   if (!workspace || workspace.readOnly) return;
-  showDialog('图形', el('div', { className: 'row' }, button('矩形', () => { canvas2d.tool = 'rectangle'; document.querySelector('dialog').close(); }),
-    button('椭圆', () => { canvas2d.tool = 'ellipse'; document.querySelector('dialog').close(); })), []);
+  const frozen = stamp(workspace);
+  showDialog('图形', close => el('div', { className: 'stack' }, el('div', { className: 'row' }, button('绘制矩形', () => { canvas2d.tool = 'rectangle'; close(); }),
+    button('绘制椭圆', () => { canvas2d.tool = 'ellipse'; close(); })),
+    ...(boot.artwork?.patterns || []).map(pattern => button(pattern.label, () => { close(); act('artwork.pattern', { ...frozen, key: pattern.key }); }))), []);
 }
 function bindSplitter() {
   const width = value => { const clamped = Math.max(275, Math.min(450, value, innerWidth - 850)); document.documentElement.style.setProperty('--chat-width', `${clamped}px`); };
@@ -149,6 +151,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => { if (event.code === 'Space') canvas2d.space = false; });
 async function initialize() {
   boot = await request('app.bootstrap'); workspace = boot.workspace;
+  inspector.catalog = boot.artwork;
   theme(boot.settings);
   topbar.append(button('cavo', showHome, 'brand', { 'aria-label': 'Cavo 首页' }), tabs,
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),

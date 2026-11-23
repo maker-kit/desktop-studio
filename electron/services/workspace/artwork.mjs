@@ -8,7 +8,23 @@ const laser = (mode = 'engraveFill') => ({ mode, powerPercent: 18, feedMmMin: 12
 const mimeFor = path => /\.png$/i.test(path) ? 'image/png' : /\.jpe?g$/i.test(path) ? 'image/jpeg' : 'image/svg+xml';
 
 export class ArtworkService {
-  constructor(workspace) { this.workspace = workspace; }
+  constructor(workspace) { this.workspace = workspace; this.traces = new Map(); }
+  replace(context, object) {
+    const previous = context.raw.scene.objects.find(o => o.id === object.id);
+    if (!previous) throw failure('invalid_arguments', '对象已不存在');
+    const bindings = (context.raw.scene.space3d?.surfaceBindings || []).filter(b => b.objectIds.includes(object.id));
+    return context.apply([{ kind: 'deleteObjects', ids: [object.id] }, { kind: 'addObject', object },
+      ...bindings.map(({ id, ...binding }) => ({ kind: 'setSurfaceBinding', id, binding }))]);
+  }
+  properties(context, args) {
+    const object = context.raw.scene.objects.find(o => o.id === args.id);
+    if (!object) throw failure('invalid_arguments', '对象已不存在');
+    const next = structuredClone(object);
+    if (typeof args.output === 'boolean') next.output = args.output;
+    if (args.laser) next.laser = args.laser;
+    if (args.adjustments && object.kind === 'image') next.adjustments = args.adjustments;
+    return this.replace(context, next);
+  }
   surface(context, scope) {
     const view = scope?.view || context.view;
     const selection = scope?.selection || context.selection;
@@ -33,13 +49,14 @@ export class ArtworkService {
     }
   }
   async text(context, args, { scope, signal } = {}) {
-    const content = args.content ?? args.text;
+    const content = args.content ?? args.text ?? context.raw.scene.objects.find(o => o.id === (args.objectId || args.object_id))?.content;
     if (typeof content !== 'string' || !content.trim()) throw failure('invalid_arguments', '请输入文字');
     const before = context.read(); const imports = [];
     const objectId = args.objectId || args.object_id;
     const original = objectId ? before.scene.objects.find(value => value.id === objectId) : null;
     if (objectId && original?.kind !== 'text') throw failure('invalid_arguments', '请选择可编辑文字对象');
     const surface = this.surface(context, scope);
+    if (scope && !surface && context.raw.scene.space3d?.nodes?.length) throw failure('permission_denied', '三维工程文字需要先进入板面编辑');
     if (scope?.view.mode === 'surface' && objectId && !surface.binding.objectIds.includes(objectId))
       throw failure('permission_denied', '当前文字不在冻结的板面范围内');
     try {
@@ -107,21 +124,36 @@ export class ArtworkService {
       adjustments: source.adjustments, threshold: args.settings?.threshold ?? 128, filterSpeckle: args.settings?.filterSpeckle ?? 4 }, undefined, { signal });
     this.workspace.guard(context, frozen);
     const pathD = traced.path?.d;
-    if (typeof pathD !== 'string') throw failure('failed', 'SDK 没有返回可编辑路径');
+    if (typeof pathD !== 'string' || traced.sourceRevision !== frozen.revision || traced.sourceAssetHash !== source.assetHash
+      || traced.tracedWidthMm !== source.widthMm || traced.tracedHeightMm !== source.heightMm) throw failure('failed', 'SDK 描摹结果与冻结源图不一致');
     const id = `trace-${randomUUID()}`;
     const object = { id, layerId: source.layerId, name: `${source.name} · 描摹`, ...traced.path,
-      transform: traced.transform || source.transform, output: true, laser: laser('engraveLine'), extensions: {} };
+      transform: source.transform, output: true, laser: laser('engraveLine'), extensions: { cavoImageTrace: { schemaVersion: 1,
+        sourceObjectId: source.id, sourceAssetHash: source.assetHash, sourceRevision: frozen.revision, widthMm: source.widthMm, heightMm: source.heightMm,
+        adjustments: source.adjustments, threshold: args.settings?.threshold ?? 128, filterSpeckle: args.settings?.filterSpeckle ?? 4 } } };
+    const preview = { id, frozen, source: structuredClone(source), object, scope };
+    this.traces.set(context.id, preview);
+    return { state: 'preview', id, path: traced.path, sourceObjectId: source.id, sourceRevision: frozen.revision, modified: false };
+  }
+  commitTrace(context, args) {
+    const preview = this.traces.get(context.id);
+    if (!preview || preview.id !== args.id) throw failure('conflict', '描摹预览已失效或已加入');
+    this.workspace.guard(context, preview.frozen);
+    const { source, object, scope, frozen } = preview, id = object.id;
+    if (JSON.stringify(context.raw.scene.objects.find(o => o.id === source.id)) !== JSON.stringify(source)) throw failure('conflict', '源图已变化，请重新描摹');
     const surface = this.surface(context, scope);
     const bindings = context.raw.scene.space3d?.surfaceBindings?.filter(b => b.objectIds.includes(source.id)) || [];
-    const edits = [{ kind: 'deleteObjects', ids: [source.id] }, { kind: 'addObject', object: { ...source, output: false } },
+    const edits = [{ kind: 'deleteObjects', ids: [source.id] }, { kind: 'addObject', object: { ...source, output: false, ...(source.border && { border: { ...source.border, output: false } }) } },
       ...bindings.map(({ id, ...binding }) => ({ kind: 'setSurfaceBinding', id, binding })), ...objectCreationEdits(object, surface)];
-    context.apply(edits, { expectedRevision: frozen.revision }); return { sceneObjectId: id, revision: context.raw.revision };
+    context.apply(edits, { expectedRevision: frozen.revision }); this.traces.delete(context.id); context.selection.objectId = id;
+    return { sceneObjectId: id, revision: context.raw.revision };
   }
   addPath(context, args, options = {}) {
     if (typeof args.pathD !== 'string' || !args.pathD.trim()) throw failure('invalid_arguments', '需要有效路径');
     const id = `path-${randomUUID()}`;
     const object = { id, layerId: 'layer-default', name: args.name || '图形', kind: 'path', d: args.pathD,
-      transform: args.transform || [1, 0, 0, 1, 0, 0], output: true, laser: { ...laser('engraveLine'), ...args.laser }, extensions: {} };
-    return context.apply(objectCreationEdits(object, this.surface(context, options.scope)), { expectedRevision: args.expectedRevision ?? context.raw.revision });
+      transform: args.transform || [1, 0, 0, 1, 0, 0], output: true, laser: { ...laser(args.mode || 'engraveLine'), ...args.laser }, extensions: args.extensions || {} };
+    const result = context.apply(objectCreationEdits(object, this.surface(context, options.scope)), { expectedRevision: args.expectedRevision ?? context.raw.revision });
+    context.selection.objectId = id; return { ...result, sceneObjectId: id };
   }
 }

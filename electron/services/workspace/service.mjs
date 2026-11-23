@@ -8,6 +8,7 @@ import { ProposalService, copyProject } from './proposals.mjs';
 import { surfaceTarget } from './surfaces.mjs';
 import { CamService } from './cam.mjs';
 import { GlassService } from './glass.mjs';
+import { sceneOverview, frozenAuthority, assertObjectScope, assertFurnitureScope } from './authority.mjs';
 
 export class WorkspaceService {
   constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
@@ -130,33 +131,42 @@ export class WorkspaceService {
     const context = this.current(); this.guard(context, scope); signal.throwIfAborted();
     if (args.expected_revision !== undefined && args.expected_revision !== scope.revision) throw failure('conflict', '工具使用了过期的工程版本');
     if (name === 'mako__studio__status') return { project_id: context.id, revision: context.raw.revision, selection: context.selection, view: context.view };
-    if (name === 'mako__project__scene') return context.read();
+    if (name === 'mako__project__scene') return sceneOverview(context.read(), args.detail === true);
     if (name === 'mako__project__check') return context.request('check');
     if (name === 'mako__cam__status') return context.cam || { state: 'missing' };
-    if (name === 'mako__furniture__generate' && args.action !== 'edit') return this.proposals.generate(args, scope, signal);
+    if (name === 'mako__cam__cancel') { for (const task of this.tasks.pending.values()) if (task.project === context.handle) this.native.invoke('maker', 'cancelTask', task.handle); return { stopping: true }; }
+    if (name === 'mako__furniture__generate') { assertFurnitureScope(context, args, scope); if (args.action !== 'edit') return this.proposals.generate(args, scope, signal); }
     if (name === 'mako__scene__view') {
+      const authority = frozenAuthority(scope), selected = authority.selection.nodeId;
+      if (authority.view.mode === 'surface' && args.mode !== 'surface') throw failure('permission_denied', '本轮不能离开提交时的板面范围');
+      if (args.mode === 'surface' && selected && args.node_id && args.node_id !== selected) throw failure('permission_denied', '板面与提交时选中部件不一致');
       this.view({ mode: args.mode, nodeId: args.node_id, explosion: args.explosion, assemblyStep: args.assembly_step });
       scope.selection = structuredClone(context.selection); scope.view = structuredClone(context.view); return { view: context.view, selection: context.selection };
     }
     return this.mutate({}, async current => {
       if (name === 'mako__project__apply') {
-        if (args.ink) return this.ink.store(current, args.ink, { signal, scope });
-        if (args.text) return this.artwork.text(current, args, { signal, scope });
-        if (scope.view.mode === 'surface') {
-          const surface = surfaceTarget(current.raw.scene, scope.selection.nodeId);
-          if (!Array.isArray(args.edits) || args.edits.some(edit => !surface.binding.objectIds.includes(edit.id))) throw failure('permission_denied', '修改超出当前板面范围');
+        if (args.ink) { if (args.ink.id) assertObjectScope(current, scope, args.ink.id); return this.ink.store(current, args.ink, { signal, scope }); }
+        if (args.text !== undefined || args.object_id) {
+          if (args.object_id) assertObjectScope(current, scope, args.object_id);
+          else if (frozenAuthority(scope).selection.objectId) throw failure('permission_denied', '请使用提交时选中文字的 object_id');
+          return this.artwork.text(current, args, { signal, scope });
         }
-        if (!Array.isArray(args.edits) || args.edits.some(e => /delete/i.test(e.kind))) throw failure('permission_denied', '删除操作请使用界面确认');
+        const allowed = new Set(['setObjectTransform', 'setObjectBorder', 'replacePath', 'offsetPath', 'setRoundedRectangleGeometry', 'adoptRoundedRectangle', 'translateObjects']);
+        if (!Array.isArray(args.edits) || !args.edits.length || args.edits.some(e => !allowed.has(e.kind))) throw failure('permission_denied', '此编辑需要专用 SDK 工具或界面确认');
+        for (const edit of args.edits) for (const id of edit.kind === 'translateObjects' ? edit.ids || [] : [edit.id]) assertObjectScope(current, scope, id);
         return current.apply(args.edits, { expectedRevision: scope.revision });
       }
       if (name === 'mako__project__history') {
         if (args.action === 'save') return current.request('save');
         await current.history.replay(args.action === 'undo'); return { revision: current.raw.revision };
       }
-      if (name === 'mako__furniture__generate') return current.request('generateFurniture', args.design ? { design: args.design } : { params: args.params }, { history: true });
+      if (name === 'mako__furniture__generate') {
+        const generator = current.raw.scene.space3d.definitions.map(d => d.extensions?.generator).find(g => g?.params);
+        return current.request('generateFurniture', args.design ? { design: args.design } : { params: { ...generator.params, ...args.params } }, { history: true });
+      }
       if (name === 'mako__project__checkout') return current.request('checkout');
       if (name === 'mako__project__refresh') return current.request('refresh', { workspaceBaseToken: args.workspace_base_token }, { history: true });
-      if (name === 'mako__image__trace') return this.artwork.trace(current, args, { signal, scope });
+      if (name === 'mako__image__trace') { assertObjectScope(current, scope, args.object_id); return this.artwork.trace(current, args, { signal, scope }); }
       if (name === 'mako__image__import') {
         const path = this.assets.get(args.asset_id); if (!path) throw failure('permission_denied', '请先通过系统选择器选择图片');
         return this.artwork.image(current, { path, widthMm: args.width_mm, heightMm: args.height_mm }, { signal, scope });

@@ -1,5 +1,7 @@
 import { button, el, field, notice, showDialog } from './dom.mjs';
 import { glassProperties, materialFields, nodeProperties, pointControls } from './glass.mjs';
+import { boxDetails } from './furniture.mjs';
+import { imageProperties, laserProperties } from './object-properties.mjs';
 
 export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
 const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
@@ -50,9 +52,16 @@ export class Inspector {
           const radians = Number(rotation.value) * Math.PI / 180, nx = Number(width.value) / bounds.width, ny = Number(height.value) / bounds.height;
           return run('artwork.transform', { id: object.id, transform: [Math.cos(radians) * nx, Math.sin(radians) * nx, -Math.sin(radians) * ny, Math.cos(radians) * ny, Number(x.value), Number(y.value)] });
         }));
-      if (object.kind === 'image') this.content.append(button('提取轮廓', () => run('artwork.trace', { id: object.id })));
+      if (object.kind === 'image') imageProperties(this.content, object, run, (method, args) => this.request(method, { ...stamp(workspace), ...args }), this.onError);
+      laserProperties(this.content, object, run);
+      if (this.catalog?.borderPreviews) {
+        const styles = el('select', {}, this.catalog.borderPreviews.map(style => el('option', { value: style.key }, style.label))), padding = numeric(3, 0, 100);
+        this.content.append(field('边框样式', styles), field('边框留距 · mm', padding), button('应用边框', () => run('artwork.border', { id: object.id,
+          border: { style: this.catalog.borderPreviews.find(s => s.key === styles.value).style, paddingMm: Number(padding.value), output: true,
+            laser: { mode: 'engraveLine', powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false } } })), button('移除边框', () => run('artwork.border', { id: object.id, border: null })));
+      }
       this.content.append(button('添加边框', () => run('artwork.border', { id: object.id,
-        border: { style: 'rectangle', paddingMm: 3, output: true, laser: { mode: 'engraveLine', powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false } } })),
+        border: { style: { kind: 'solid' }, paddingMm: 3, output: true, laser: { mode: 'engraveLine', powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false } } })),
       button('删除对象', () => showDialog('删除对象', notice(`删除“${object.name || '选中对象'}”后，可以通过撤销恢复。`), [
         { label: '取消', cancel: true, run: close => close() }, { label: '删除', run: close => { close(); run('artwork.delete', { id: object.id, confirmed: true }); } }
       ]), 'danger'));
@@ -90,6 +99,7 @@ export class Inspector {
       const lid = el('select', {}, el('option', { value: 'none' }, '无盖'), el('option', { value: 'removable' }, '活动盖'));
       lid.value = params.lid?.kind || 'none'; lid.addEventListener('change', () => { params.lid = lid.value === 'none' ? { kind: 'none' } : { kind: 'removable', clearanceMm: 0.2 }; });
       this.content.append(field('盒盖', lid));
+      boxDetails(this.content, params);
     }
     this.content.append(button('更新作品', () => run('furniture.edit', box ? { design: { ...params, kind: 'fingerJointBox' } } : { params }), 'primary'));
   }

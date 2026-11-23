@@ -48,6 +48,8 @@ test('real Core host tools generate candidate, adopt conversation and continue e
     assert.equal(source.proposal?.state, 'ready');
     const applied = await application.workspace.proposals.apply(source.proposal.id);
     assert.notEqual(applied.id, source.id);
+    const front = application.workspace.current().raw.scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+    await application.request('studio.view', { mode: 'surface', nodeId: front.id });
     const edited = await application.agent.send({ text: 'Add HELLO 世界' });
     assert.equal(edited.state, 'done');
     assert.ok(application.workspace.current().raw.scene.objects.some(o => o.kind === 'text' && o.content === 'HELLO 世界'));

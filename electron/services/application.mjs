@@ -23,6 +23,7 @@ export class Application {
     this.workspace = new WorkspaceService({ native: this.native, storageRoot: this.storageRoot,
       examplesRoot: resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
     this.workspace.ink = new InkService(this.workspace, this.renderInk);
+    this.artworkCatalog = JSON.parse(await readFile(resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json'), 'utf8'));
     this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit });
     this.workspace.agentBusy = () => Boolean(this.agent.active);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
@@ -49,7 +50,7 @@ export class Application {
     const w = this.workspace;
     switch (method) {
       case 'app.bootstrap': return { workspace: w.snapshot(), tabs: w.tabs(), settings: this.publicSettings(),
-        examples: await w.examples(), recent: w.recent, capabilities: w.capabilities };
+        examples: await w.examples(), recent: w.recent, capabilities: w.capabilities, artwork: this.artworkCatalog };
       case 'settings.update': this.updatePreferences(args); await this.saveSettings(); return this.publicSettings();
       case 'agent.configure': {
         if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合');
@@ -111,6 +112,13 @@ export class Application {
         return w.artwork.image(context, { ...args, path: args.hostPath }, { signal, scope });
       case 'artwork.addPath': return w.artwork.addPath(context, args, { scope });
       case 'artwork.transform': return context.apply([{ kind: 'setObjectTransform', id: args.id, transform: args.transform }]);
+      case 'artwork.properties': return w.artwork.properties(context, args);
+      case 'artwork.traceApply': return w.artwork.commitTrace(context, args);
+      case 'artwork.pattern': {
+        const pattern = this.artworkCatalog.patterns.find(p => p.key === args.key);
+        if (!pattern) throw failure('invalid_arguments', '未找到图案');
+        return w.artwork.addPath(context, { pathD: pattern.d, name: pattern.label, transform: args.transform || [.4, 0, 0, .4, 52, 52], mode: 'engraveFill', extensions: { cavoPattern: pattern.key } }, { scope });
+      }
       case 'artwork.border': return context.apply([{ kind: 'setObjectBorder', id: args.id, border: args.border }]);
       case 'artwork.delete': {
         if (args.confirmed !== true) throw failure('permission_denied', '删除需要明确确认');
