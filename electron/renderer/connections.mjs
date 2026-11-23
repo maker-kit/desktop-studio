@@ -5,14 +5,22 @@ export function accountDialog({ request, onError, state, changed = () => {} }) {
   const config = account.config || {}, endpoints = ['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin'].map(key => [key, el('input', { type: 'url', value: config[key] || '', placeholder: 'https://…', autocomplete: 'off' })]);
   const sessionOnly = el('input', { type: 'checkbox', checked: config.sessionOnly }), status = notice('Electron 使用独立设备客户端；密钥不与 Qt 共用。');
   const name = el('input', { autocomplete: 'username', value: account.name || '' }), password = el('input', { type: 'password', autocomplete: 'current-password' });
-  const devices = el('div', { className: 'stack' }), identity = notice('');
+  const devices = el('div', { className: 'stack' }), identity = notice(''), recovery = el('div', { className: 'stack' });
+  let deviceState = state?.device;
   const run = async (method, args = {}) => {
     if (busy) return; busy = true; status.textContent = '正在处理…';
-    try { const result = await request(method, args); changed(result); const fresh = await request('connections.status'); account = fresh.account; render(); status.textContent = '操作已确认'; return result; }
+    try { const result = await request(method, args); changed(result); const fresh = await request('connections.status'); account = fresh.account; deviceState = fresh.device; render(); status.textContent = '操作已确认'; return result; }
     catch (error) { status.textContent = error.message; onError(error); }
     finally { busy = false; password.value = ''; }
   };
   const render = () => {
+    recovery.replaceChildren();
+    if (deviceState?.recoveryError) recovery.append(notice(deviceState.recoveryError, 'error-message'));
+    if (deviceState?.recoveryRequired) recovery.append(el('h3', {}, '上次未结束的作业'),
+      notice(`${deviceState.deviceId} · ${deviceState.preparation.projectTitle || '原工程'} · ${deviceState.preparation.message}`),
+      notice('先恢复已保存登录并刷新账户设备，再恢复原作业观察。恢复不会重放下载、装载、回零或启动。'),
+      button('恢复原作业观察', () => run('device.recover')), button('读取恢复状态', () => run('connections.status')),
+      button('请求停止原作业', () => run('device.stop'), 'danger', { disabled: !deviceState.preparation.canStop }));
     identity.textContent = account.authenticated ? `${account.name} · ${account.sessionOnly ? '仅本次会话' : '系统加密凭据'}` : '尚未登录';
     devices.replaceChildren(...(account.devices || []).map(device => el('div', { className: 'device-row' }, el('strong', {}, device.device_name),
       notice(`${device.device_id} · ${device.presence} · ${device.claim_state}`), button('连接', () => run('device.connect', { deviceId: device.device_id }), '',
@@ -21,7 +29,7 @@ export function accountDialog({ request, onError, state, changed = () => {} }) {
   const deviceId = el('input', { placeholder: '设备 ID', autocomplete: 'off' }), pin = el('input', { inputmode: 'numeric', pattern: '[0-9]{8}', maxlength: 8, type: 'password', autocomplete: 'off' });
   const content = el('div', { className: 'stack' }, el('details', { open: !config.userMcp }, el('summary', {}, '服务配置'), endpoints.map(([key, input]) => field(({ userMcp: '账户 MCP', communityMcp: '社区 MCP', iotOrigin: 'IoT 服务', assetOrigin: '对象存储服务' })[key], input)),
     field('仅本次会话；关闭后丢弃登录和设备身份', sessionOnly), button('保存服务配置', () => run('account.configure', { ...Object.fromEntries(endpoints.map(([key, input]) => [key, input.value])), sessionOnly: sessionOnly.checked }))),
-    identity, field('账号', name), field('密码', password), el('div', { className: 'row' }, button('登录', () => run('account.login', { name: name.value, password: password.value })),
+    recovery, identity, field('账号', name), field('密码', password), el('div', { className: 'row' }, button('登录', () => run('account.login', { name: name.value, password: password.value })),
       button('注册', () => run('account.login', { name: name.value, password: password.value, register: true })), button('恢复已保存登录', () => run('account.restore')), button('退出登录', () => run('account.logout'))),
     el('h3', {}, '我的设备'), button('刷新账户设备', () => run('account.devices')), devices,
     el('details', {}, el('summary', {}, '认领设备'), field('设备 ID', deviceId), field('八位 PIN', pin), button('认领', async () => { await run('account.claim', { deviceId: deviceId.value.trim(), pin: pin.value }); pin.value = ''; })), status);
@@ -35,6 +43,7 @@ export function devicePanel(container, { state, cam, request, onError, account }
   const device = state || { connection: 'disconnected' }, preparation = device.preparation;
   const run = (method, args) => request(method, args).catch(onError);
   container.append(el('h3', {}, '设备'), notice(device.deviceId ? `${device.deviceId} · ${device.connection}` : '尚未连接设备'), button('账户与设备…', account));
+  if (device.recoveryError) container.append(notice(device.recoveryError, 'error-message'));
   if (!device.deviceId) return;
   container.append(button('同步权威状态', () => run('device.sync')));
   if (device.job) container.append(notice(`设备作业：${device.job.phase}${device.job.simulated ? ' · 虚拟设备' : ''}`));
@@ -50,7 +59,7 @@ export function devicePanel(container, { state, cam, request, onError, account }
       { label: '取消', cancel: true, run: close => close() }, { label: '确认启动', primary: true, run: async close => { close(); await run('device.start', { ...frozen, confirmed: true }); } }
     ]);
   }, 'primary', { 'data-device-start': 'true' }));
-  if (preparation.locked) container.append(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || preparation.stage === 'unknown' }));
+  if (preparation.locked) container.append(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || (preparation.stage === 'unknown' && !preparation.canStop) }));
 }
 
 export function communityDialog({ request, onError, onWorkspace, workspace, account }) {

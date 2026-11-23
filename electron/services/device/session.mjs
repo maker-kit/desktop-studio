@@ -2,23 +2,51 @@ import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { failure } from '../workspace/tasks.mjs';
 import { NativeDeviceTransport } from './transport.mjs';
+import { JobRecovery } from './recovery.mjs';
 
 const terminal = new Set(['finished', 'failed', 'cancelled']);
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
 export class DeviceSession {
-  constructor({ native, workspace, assets, emit = () => {}, transport, now = Date.now }) {
+  constructor({ native, workspace, assets, storageRoot, emit = () => {}, transport, now = Date.now }) {
     Object.assign(this, { workspace, assets, emit, now });
     this.transport = transport || new NativeDeviceTransport(native, (message, channel) => this.receive(message, channel), channel => channel === 'camera' ? this.camera?.disconnected() : this.disconnected());
     this.connection = 'disconnected'; this.pending = new Map(); this.retired = new Set(); this.runtime = ''; this.jobSeq = this.positionSeq = -1;
+    this.recovery = new JobRecovery(storageRoot);
+    try {
+      const saved = this.recovery.load();
+      if (saved && !saved.owner.terminal) {
+        this.owner = { ...saved.owner, recovered: true, observationOnly: true, stage: 'unknown', message: saved.owner.jobId
+          ? '上次进程未确认作业终态；恢复原账户与 Electron 身份后仅观察，不重放命令'
+          : '上次下载缺少作业身份回执，现有设备状态不能按产物 hash 关联，归属保持未知' };
+        this.deviceId = this.owner.deviceId; this.runtime = saved.observedRuntime || '';
+        this.retired = new Set(saved.retired); this.workspace.setWorkflowLock(true);
+      }
+    } catch (error) { this.recoveryError = error.message; this.workspace.setWorkflowLock(true); }
     this.timer = setInterval(() => this.tick(), 100); this.timer.unref?.();
   }
   public() {
-    return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, job: this.job, position: this.position, camera: this.camera?.public(),
+    return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, recoveryError: this.recoveryError,
+      recoveryRequired: Boolean(this.owner?.recovered && !this.owner.terminal), job: this.job, position: this.position, camera: this.camera?.public(),
       preparation: this.owner ? { id: this.owner.id, stage: this.owner.stage, projectId: this.owner.frozen.id, revision: this.owner.frozen.revision,
         planHash: this.owner.planHash, artifactHash: this.owner.hash, sizeBytes: this.owner.size, jobId: this.owner.jobId || '', runtimeId: this.owner.runtime,
-        message: this.owner.message || '', canStart: this.canStart(), startSent: Boolean(this.owner.startSent), cancelSent: Boolean(this.owner.cancelSent), locked: !this.owner.terminal } : null };
+        message: this.owner.message || '', projectTitle: this.owner.project?.title, recovered: Boolean(this.owner.recovered), canStop: this.canStopRecovered(), canStart: this.canStart(), startSent: Boolean(this.owner.startSent), cancelSent: Boolean(this.owner.cancelSent), locked: !this.owner.terminal } : null };
   }
-  publish() { this.emit({ type: 'device', payload: this.public() }); }
+  persist() {
+    if (this.recoveryError) throw failure('unavailable', this.recoveryError);
+    try { this.recovery.save(this.owner, this.runtime, this.retired); }
+    catch { this.recoveryError = '设备作业归属记录无法持久保存；已阻止新命令，请保留当前进程并检查应用数据目录'; this.unknown(this.recoveryError); throw failure('unavailable', this.recoveryError); }
+  }
+  publish() { try { this.persist(); } catch { this.workspace.setWorkflowLock(true); } this.emit({ type: 'device', payload: this.public() }); }
+  recover(access) {
+    const owner = this.owner, principal = access.principal;
+    if (this.recoveryError) throw failure('unavailable', this.recoveryError);
+    if (!owner?.recovered || owner.terminal || access.deviceId !== owner.deviceId || !principal
+      || ['appId', 'userId', 'accountKey'].some(key => principal[key] !== owner.principal[key]))
+      throw failure('permission_denied', '恢复需要原账户、服务配置与已保存的独立 Electron App 身份');
+    this.transport.close(); this.pending.clear(); this.access = access;
+    this.jobSeq = this.positionSeq = -1; this.job = this.position = null; this.haveJob = this.havePosition = false;
+    this.transport.connect(access); return this.sync();
+  }
   connect(access) {
     if (this.owner && !this.owner.terminal) throw failure('conflict', '原作业尚无权威终态，不能切换设备');
     this.camera?.reset();
@@ -28,6 +56,7 @@ export class DeviceSession {
     return this.public();
   }
   send(method, params = {}) {
+    this.persist();
     const id = this.transport.send(method, params);
     if (!Number.isSafeInteger(id) || this.pending.has(id)) throw failure('failed', 'IoT 请求标识无效');
     this.pending.set(id, { method, deadline: this.now() + 15000 }); return id;
@@ -118,13 +147,20 @@ export class DeviceSession {
       && this.haveJob && this.havePosition && this.job?.job_id === o.jobId && this.job.phase === 'loaded' && this.position?.homing === 'homed'
       && this.positionSeq > o.homeAfterSeq && this.identityValid());
   }
+  canStopRecovered() {
+    const o = this.owner;
+    return Boolean(o?.recovered && !o.terminal && !o.cancelSent && !this.recoveryError && o.jobId && o.deviceId === this.deviceId
+      && o.runtime === this.runtime && this.connection === 'connected' && this.haveJob && this.havePosition && this.job?.job_id === o.jobId);
+  }
   async prepare(context, signal) {
     if (this.owner && !this.owner.terminal) throw failure('conflict', '原作业尚未结束，不能重复准备');
     if (this.connection !== 'connected' || !this.haveJob || !this.havePosition) throw failure('unavailable', '请先取得同一运行时的作业与位置快照');
     if (['downloading', 'running', 'paused'].includes(this.job.phase)) throw failure('conflict', '设备已有活动作业');
     const artifact = this.workspace.camService.artifact(context);
     if (!artifact.job || (!artifact.plan.physicalMachine && this.job.simulated !== true)) throw failure('permission_denied', '当前 SDK 作业仅支持权威状态明确的虚拟设备；板面、桌 router 和玻璃只支持预览');
+    if (!this.access?.principal) throw failure('unavailable', '设备连接缺少持久归属身份');
     const owner = { id: randomUUID(), frozen: { ...artifact.frozen }, artifactId: artifact.id, planHash: artifact.plan.planHash,
+      project: { root: context.root, title: context.raw.projectTitle || '未命名作品', headToken: context.raw.headToken }, principal: this.access.principal,
       hash: createHash('sha256').update(artifact.job).digest('hex'), size: artifact.job.length, deviceId: this.deviceId, runtime: this.runtime, stage: 'uploading' };
     this.owner = owner; this.workspace.setWorkflowLock(true); this.publish();
     try {
@@ -149,7 +185,7 @@ export class DeviceSession {
   advance() {
     const o = this.owner;
     if (!o || o.terminal || !o.jobId || o.runtime !== this.runtime) return;
-    if (this.job?.job_id === o.jobId && terminal.has(this.job.phase)) {
+    if (this.job?.job_id === o.jobId && terminal.has(this.job.phase) && (!o.recovered || (this.connection === 'connected' && this.haveJob && this.havePosition))) {
       this.workspace.layout.invalidatePhotos();
       o.stage = this.job.phase; o.terminal = true; o.deadline = null; this.workspace.setWorkflowLock(false); return;
     }
@@ -175,8 +211,15 @@ export class DeviceSession {
   }
   stop() {
     if (!this.owner || this.owner.terminal) return this.public();
+    if (this.owner.observationOnly) {
+      if (!this.canStopRecovered()) throw failure('conflict', '作业归属未知，请先同步权威状态；未向其他作业发送停止');
+      this.owner.cancelRequested = this.owner.cancelSent = true; this.transition('awaiting_cancelled');
+      try { this.send('device.job.cancel', { job_id: this.owner.jobId }); }
+      catch (error) { this.unknown('停止命令未确认，请同步权威终态'); throw error; }
+      finally { this.publish(); }
+      return this.public();
+    }
     this.owner.cancelRequested = true;
-    if (this.owner.observationOnly) throw failure('conflict', '作业归属未知，请先同步权威状态；未向其他作业发送停止');
     this.advance(); this.publish(); return this.public();
   }
   disconnect() {

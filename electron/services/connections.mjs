@@ -12,7 +12,7 @@ export class Connections {
       changed: () => { if (this.account) application.emit({ type: 'account', payload: this.account.public() }); } });
     this.assets = new AssetService(this.account);
     this.community = new CommunityService({ account: this.account, assets: this.assets, workspace: application.workspace, storageRoot: application.storageRoot });
-    this.device = new DeviceSession({ native: application.native, workspace: application.workspace, assets: this.assets, emit: application.emit, transport });
+    this.device = new DeviceSession({ native: application.native, workspace: application.workspace, assets: this.assets, storageRoot: application.storageRoot, emit: application.emit, transport });
     this.camera = new CameraSession({ device: this.device, workspace: application.workspace, assets: this.assets, inspectImage: application.inspectImage }); this.device.camera = this.camera;
     this.requests = new Set(); this.busy = false;
   }
@@ -27,7 +27,9 @@ export class Connections {
     if (method === 'camera.cancel') return this.camera.cancel();
     if (method === 'connections.cancel') { for (const request of this.requests) request.abort(failure('cancelled', '连接操作已停止')); return { stopping: true }; }
     if (method === 'community.list' || method === 'community.detail') return this.run(signal => method === 'community.list' ? this.community.list(args, signal) : this.community.detail(args.id, signal));
-    if (w.workflowLocked || this.busy || this.account.busy || app.agent.active || w.hasWork()) throw failure('conflict', '请先结束当前工程、连接或设备操作');
+    const recovering = this.device.owner?.recovered && !this.device.owner.terminal;
+    const recoveryAction = recovering && ['account.restore', 'account.devices', 'device.recover'].includes(method);
+    if ((w.workflowLocked && !recoveryAction) || this.busy || this.account.busy || app.agent.active || w.hasWork()) throw failure('conflict', '请先结束当前工程、连接或设备操作');
     if (this.camera.active && !this.camera.active.terminal) throw failure('conflict', '相机拍摄终态未知，请先同步或取消相机');
     this.busy = true;
     try {
@@ -37,11 +39,14 @@ export class Connections {
           app.settings.cloud = result.config; await app.saveSettings(); return result;
         }
         case 'account.login': this.device.disconnect(); return await this.run(signal => this.account.login(args, signal));
-        case 'account.restore': this.device.disconnect(); return await this.run(signal => this.account.restore(signal));
+        case 'account.restore': if (!recovering) this.device.disconnect(); return await this.run(signal => this.account.restore(signal));
         case 'account.logout': this.device.disconnect(); return await this.account.logout();
         case 'account.devices': return await this.run(signal => this.account.refresh(signal));
         case 'account.claim': await this.run(signal => this.account.access(args.deviceId, { pin: args.pin, claimToken: args.claimToken, claim: true }, signal)); return this.account.public();
         case 'device.connect': return this.device.connect(await this.run(signal => this.account.access(args.deviceId, {}, signal)));
+        case 'device.recover':
+          if (!recovering) throw failure('conflict', '没有待恢复的原设备作业');
+          return this.device.recover(await this.run(signal => this.account.access(this.device.owner.deviceId, {}, signal)));
         case 'device.disconnect': return this.device.disconnect();
         case 'device.prepare': app.requireScope(args); return await this.run(signal => this.device.prepare(w.current(), signal));
         case 'camera.list': return await this.run(signal => this.camera.list(signal));
