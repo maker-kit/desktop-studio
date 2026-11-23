@@ -32,6 +32,7 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 - 工程创建、系统选择器打开、范例独立副本、保存、checkout/refresh、归档导出/导入；SDK checkpoint 与宿主事务历史串联撤销/重做。
 - SDK 字体导入/塑形、文字编辑、图片导入/描摹、基本路径、变换与删除确认、规则盒/单板桌参数编辑、GLB 导入与 SDK mesh 采样入口。板面使用正式 y-down frame，精确识别旧 frame，不猜自定义绑定、不自动保存迁移。
 - 可编辑手绘源、压力笔画、橡皮擦、笔画撤销/重做与透明 PNG；源和派生图由 SDK 资产事务保存，更新保留对象变换与图片设置，可撤销。关闭保留会话内草稿，生成失败不丢草稿。
+- 玻璃点集材料范围/边距持久化、模型位置/缩放/旋转、SDK 点序计划与 CBOR reader，三维点序比例和 Z 切片。严格核验工程版本、setup、点资产和计划；越界由 SDK 明确失败。玻璃始终为软件预览，无设备作业。
 - SDK CAM 表面/整盒排版/铭牌计划；验证 revision、planHash、机型、坐标系和审计对象。整盒 sheet-layout 有既有虚拟作业产物；板面、桌 router 不产生设备下发。模型 done 先核对执行结果，宿主工具排空后才结束回合；Stop/deadline 保留已确认修改事实。
 - renderer sandbox/contextIsolation 开、nodeIntegration 关；CSP 禁止 renderer 网络，原生选择器限定文件入口，IPC 固定白名单，不暴露任意 FS、native 方法或 exec。独立 userData，不占用 Qt 身份。API Key 只在内存。
 
@@ -49,6 +50,6 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 
 ## 剩余范围
 
-玻璃体精确属性与点集计划、规则孔/分隔板完整表单、完整图片调整/图案/排版交互、社区账户与独立设备身份、OSS 上传及设备下载/装载/回零/唯一启动确认/权威运行终态尚待实现。设备检查器明确未连接，不伪造成功、ACK 完成或计时进度。关闭取消排空已接线，故障恢复与打包仍需检查。
+规则孔/分隔板完整表单、完整图片调整/图案/排版交互、社区账户与独立设备身份、OSS 上传及设备下载/装载/回零/唯一启动确认/权威运行终态尚待实现。设备检查器明确未连接，不伪造成功、ACK 完成或计时进度。关闭取消排空已接线，故障恢复与打包仍需检查。
 
 测试通过不代表 Qt 功能已经对齐；继续以现有 Qt 实际代码与同一份 SDK 契约推进。

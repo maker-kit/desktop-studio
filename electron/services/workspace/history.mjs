@@ -13,6 +13,8 @@ function restoreEdits(from, to) {
     if (previous.has(node.id) && !equal(previous.get(node.id).localTransform, node.localTransform))
       edits.push({ kind: 'set3dNodeTransform', id: node.id, localTransform: node.localTransform });
   }
+  for (const setup of before.space3d?.pointEngravingSetups || [])
+    if (!target.space3d?.pointEngravingSetups?.some(s => s.id === setup.id)) edits.push({ kind: 'setPointEngravingSetup', id: setup.id, setup: null });
   for (const { id, ...setup } of target.space3d?.pointEngravingSetups || []) edits.push({ kind: 'setPointEngravingSetup', id, setup });
   if (from.projectTitle !== to.projectTitle) edits.push({ kind: 'setProjectTitle', title: to.projectTitle });
   return edits;
@@ -31,6 +33,9 @@ export class ProjectHistory {
     const entry = source.at(-1);
     if (!entry) throw failure('unavailable', undo ? '没有可撤销的修改' : '没有可重做的修改');
     const context = this.context;
+    const current = context.read(), expected = undo ? entry.after : entry.before;
+    if (!equal(current.scene, expected.scene) || current.projectTitle !== expected.projectTitle)
+      throw failure('conflict', '当前内容与历史记录不一致，未覆盖外部修改');
     const steps = undo ? [null, ...entry.assets.toReversed()] : [...entry.assets, null];
     const completed = [];
     const replay = (checkpoint, direction) => {
@@ -58,6 +63,6 @@ export class ProjectHistory {
       throw error;
     }
     destination.push(source.pop());
-    return context.read();
+    context.cam = undefined; return context.read();
   }
 }

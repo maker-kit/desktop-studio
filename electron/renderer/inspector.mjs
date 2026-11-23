@@ -1,4 +1,5 @@
 import { button, el, field, notice, showDialog } from './dom.mjs';
+import { glassProperties, materialFields, nodeProperties, pointControls } from './glass.mjs';
 
 export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
 const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
@@ -11,8 +12,8 @@ function objectBounds(object) {
   try { const { width, height } = path.getBBox(); return { width, height }; } finally { svg.remove(); }
 }
 export class Inspector {
-  constructor(container, { request, onError }) {
-    this.request = request; this.onError = onError; this.mode = 'edit'; this.content = el('div', { className: 'panel-content' });
+  constructor(container, { request, onError, pointView = () => {} }) {
+    this.request = request; this.onError = onError; this.pointView = pointView; this.mode = 'edit'; this.content = el('div', { className: 'panel-content' });
     this.editButton = button('编辑', () => this.setMode('edit'), 'inspector-tab active');
     this.processButton = button('加工', () => this.setMode('process'), 'inspector-tab');
     container.append(el('header', { className: 'panel-header' }, this.editButton, this.processButton), this.content);
@@ -58,12 +59,16 @@ export class Inspector {
     } else this.content.append(notice('点选画布中的内容，调整位置、尺寸与样式。'));
     const nodes = workspace.scene.space3d?.nodes?.filter(n => n.definitionId) || [];
     if (nodes.length) {
-      const node = nodes.find(n => n.id === workspace.selection?.nodeId), definition = workspace.scene.space3d.definitions.find(d => d.id === node?.definitionId);
+      const node = nodes.find(n => n.id === workspace.selection?.nodeId) || (nodes.length === 1 ? nodes[0] : null), definition = workspace.scene.space3d.definitions.find(d => d.id === node?.definitionId);
       const parts = el('select', { 'aria-label': '选中板件' }, el('option', { value: '' }, '选择板件 / 模型'), nodes.map(n => el('option', { value: n.id }, n.name)));
       parts.value = node?.id || ''; parts.addEventListener('change', () => run('studio.select', { nodeId: parts.value }));
       this.content.append(el('h3', {}, '板件与模型'), parts);
       if (node) {
-        this.content.append(button('编辑板面', () => run('studio.view', { mode: 'surface', nodeId: node.id })));
+        const role = node.extensions?.furnitureRole || definition?.extensions?.generator?.role;
+        if (['front', 'lid', 'top'].includes(role) || workspace.scene.space3d.surfaceBindings?.some(b => b.nodeId === node.id))
+          this.content.append(button('编辑板面', () => run('studio.view', { mode: 'surface', nodeId: node.id })));
+        nodeProperties(this.content, node, run);
+        if (definition?.kind === 'pointSet') glassProperties(this.content, workspace, node, run);
         if (definition?.kind === 'mesh' && !definition.extensions?.generator) this.content.append(button('生成内雕候选点', () => this.sampleDialog(workspace, node, run)));
       }
     }
@@ -89,11 +94,9 @@ export class Inspector {
     this.content.append(button('更新作品', () => run('furniture.edit', box ? { design: { ...params, kind: 'fingerJointBox' } } : { params }), 'primary'));
   }
   sampleDialog(workspace, node, run) {
-    const spacing = numeric(1, 0.1, 10), margin = numeric(1, 0.1, 20);
-    const dims = ['宽', '深', '高'].map((title, index) => [title, numeric([100, 80, 60][index], 1, 500)]);
-    showDialog('玻璃内雕候选点', el('div', { className: 'stack' }, field('点间距 · mm', spacing), field('安全边距 · mm', margin), dims.map(([label, input]) => field(`${label} · mm`, input)), notice('生成软件预览点集，暂不支持设备下发。')), [
-      { label: '取消', cancel: true, run: close => close() }, { label: '生成', primary: true, run: close => { close(); run('model.sample', { nodeId: node.id, targetSpacingMm: Number(spacing.value), marginMm: Number(margin.value),
-        materialBoundsMm: { min: [0, 0, 0], max: dims.map(([,input]) => Number(input.value)) } }); } }
+    const spacing = numeric(1, .2, 2), material = materialFields(workspace, node);
+    showDialog('玻璃内雕候选点', el('div', { className: 'stack' }, field('点间距 · mm', spacing), material.container, notice('SDK 网格表面采样会保存真实候选点与材料范围，暂不支持设备下发。')), [
+      { label: '取消', cancel: true, run: close => close() }, { label: '生成', primary: true, run: close => { close(); run('model.sample', { ...material.value(), targetSpacingMm: Number(spacing.value) }); } }
     ]);
   }
   process(workspace, run) {
@@ -101,6 +104,8 @@ export class Inspector {
     this.content.append(el('h3', {}, '加工预览'), notice(cam?.message || '按当前工程、材料与加工范围生成预览。'));
     if (cam?.state === 'running') { this.content.append(button('停止生成', () => this.request('cam.cancel').catch(this.onError), '', { 'data-cancel-cam': 'true' })); return; }
     const generator = generatorFor(workspace);
+    const space = workspace.scene.space3d, pointNode = space?.nodes?.find(n => n.id === workspace.selection?.nodeId && space.definitions.some(d => d.id === n.definitionId && d.kind === 'pointSet'))
+      || (!generator && space?.nodes?.find(n => space.definitions.some(d => d.id === n.definitionId && d.kind === 'pointSet')));
     let router;
     if (generator?.id === 'single-sheet-table' && workspace.view.mode !== 'surface') {
       const diameter = numeric(3, 1, 8), depth = numeric(2, 1, 5);
@@ -108,9 +113,11 @@ export class Inspector {
       router = () => ({ toolDiameterMm: Number(diameter.value), stockThicknessMm: generator.params.materialThicknessMm,
         stepDownMm: Number(depth.value), stockAllowanceMm: 0, insideCornerRelief: 'dogbone', tabs: { widthMm: 8, heightMm: 2, countPerOuterContour: 4 } });
     }
-    this.content.append(button('生成加工预览', () => run('cam.generate', router ? { router: router() } : {}), 'primary'));
+    this.content.append(button('生成加工预览', () => run('cam.generate', pointNode ? { target: 'glass', nodeId: pointNode.id } : router ? { router: router() } : {}), 'primary'));
     if (cam?.state === 'ready') {
-      this.content.append(notice(`${cam.plan.operations?.length || 0} 项加工操作`), button('导出计划', () => run('cam.export')),
+      if (cam.target === 'glass') pointControls(this.content, cam, this.pointView);
+      else this.content.append(notice(`${cam.plan.operations?.length || 0} 项加工操作`));
+      this.content.append(button('导出计划', () => run('cam.export')),
         button('查看原始计划', () => showDialog('SDK 加工计划', el('pre', { className: 'error-message' }, JSON.stringify(cam.plan, null, 2)))));
     }
     this.content.append(el('h3', {}, '设备'), notice('尚未连接设备。加工启动必须在完成下载、装载与回零后明确确认。'));

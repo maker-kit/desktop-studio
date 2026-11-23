@@ -7,6 +7,7 @@ import { ArtworkService } from './artwork.mjs';
 import { ProposalService, copyProject } from './proposals.mjs';
 import { surfaceTarget } from './surfaces.mjs';
 import { CamService } from './cam.mjs';
+import { GlassService } from './glass.mjs';
 
 export class WorkspaceService {
   constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
@@ -14,6 +15,7 @@ export class WorkspaceService {
     this.contexts = new Map(); this.activeId = null; this.workflowLocked = false;
     this.tasks = new TaskPool(native); this.artwork = new ArtworkService(this); this.proposals = new ProposalService(this);
     this.camService = new CamService(this);
+    this.glass = new GlassService(this);
     this.recent = []; this.assets = new Map();
     this.capabilities = native.invoke('maker', 'capabilities').value;
   }

@@ -10,7 +10,7 @@ export class CamService {
     const scene = context.raw.scene;
     const layout = scene.layers?.map(l => l.cavoFurnitureLayout).find(Boolean);
     const target = input.target || ({ selected_surface: 'surface', box_virtual: 'layout', table_router: 'layout', nameplate: 'canvas' })[input.kind] || (context.view.mode === 'surface' ? 'surface' : layout ? 'layout' : 'canvas');
-    if (input.kind === 'glass_points') throw failure('unavailable', '玻璃点集预览请使用内雕入口');
+    if (input.kind === 'glass_points' || input.target === 'glass') return workspace.glass.generate(context, input, signal);
     const router = target === 'layout' && layout?.generator?.id === 'single-sheet-table';
     const request = { schemaVersion: 1, sourceRevision: frozen.revision, toleranceMm: 0.05,
       machineProfile: { id: router ? 'cavo-virtual-router-v1' : 'cavo-virtual-c-v1', version: '1' } };

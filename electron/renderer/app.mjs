@@ -30,7 +30,7 @@ const act = (method, args = {}) => request(method, args).catch(onError);
 const theme = settings => { const selected = settings.dark ? settings.darkTheme : settings.lightTheme; applyTheme({ dark: settings.dark, theme: selected }); canvas2d?.draw(); viewport3d?.draw(); };
 const settings = () => settingsDialog({ settings: boot.settings, request, changed: theme, onError });
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.rebuildArtworks(); viewport3d?.draw(); }, onError);
-const inspector = new Inspector(inspectorHost, { request, onError });
+const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
 const toolButton = (name, label, action) => button(icon(name), action, 'icon-button', { title: label, 'aria-label': label });
 function chatFor(id) {
   if (!chats.has(id)) {

@@ -81,7 +81,11 @@ export class Application {
       case 'proposal.apply': return w.proposals.apply(args.id);
       case 'proposal.reject': return w.proposals.reject(args.id);
       case 'cam.cancel': this.operation?.abort(failure('cancelled', '加工预览已停止')); return { stopping: Boolean(this.operation) };
-      case 'cam.preview': return w.camService.artifact(w.current()).preview;
+      case 'cam.preview': {
+        const artifact = w.camService.artifact(w.current());
+        if (args.artifactId && artifact.id !== args.artifactId) throw failure('conflict', '加工预览已变化');
+        return artifact.preview;
+      }
       case 'studio.import': return this.importArchive(args);
     }
     this.requireScope(args);
@@ -129,12 +133,15 @@ export class Application {
         context.read(); context.history.record(before, result, context.raw); return result;
       }
       case 'model.transform': return context.apply([{ kind: 'set3dNodeTransform', id: args.id, localTransform: args.localTransform }]);
+      case 'glass.setup': return w.glass.setup(context, args);
       case 'model.sample': {
         const before = context.read();
         const result = await w.tasks.run(context.handle, 'startSampleMeshPoints', { schemaVersion: 1, expectedRevision: before.revision,
           id: `points-${randomUUID()}`, sourceNodeId: args.nodeId, targetSpacingMm: args.targetSpacingMm,
           materialBoundsMm: args.materialBoundsMm, marginMm: args.marginMm }, undefined, { signal });
-        context.read(); context.history.record(before, result, context.raw); return result;
+        context.read(); context.history.record(before, result, context.raw); context.cam = undefined;
+        if (result.nodeId) context.selection = { nodeId: result.nodeId };
+        return result;
       }
       case 'cam.generate': return w.generateCam(context, args, signal);
       case 'cam.export': {

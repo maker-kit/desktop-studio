@@ -1,4 +1,5 @@
 import { artworkTexture, surfaceObjects } from './artwork.mjs';
+import { pointPreview } from './cbor.mjs';
 import { add, cross, decodeMesh, decodePoints, dot, identity, inverse, lookAt, multiply, normalize, perspective, scale, sceneNodes, subtract, transform } from './geometry.mjs';
 
 const vertexSource = `#version 300 es
@@ -7,10 +8,10 @@ out vec3 worldPosition; out vec2 textureUv;
 void main(){vec4 p=model*vec4(position,1.);worldPosition=p.xyz;textureUv=uv;gl_Position=viewProjection*p;gl_PointSize=2.5;}`;
 const fragmentSource = `#version 300 es
 precision highp float; in vec3 worldPosition; in vec2 textureUv;
-uniform vec4 color; uniform int mode; uniform sampler2D artwork; out vec4 outputColor;
+uniform vec4 color; uniform int mode; uniform sampler2D artwork; uniform float sliceHeight; out vec4 outputColor;
 void main(){
  if(mode==1){vec4 t=texture(artwork,textureUv);if(t.a<.02)discard;outputColor=t;return;}
- if(mode==2){if(length(gl_PointCoord-vec2(.5))>.5)discard;outputColor=color;return;}
+ if(mode==2){if(worldPosition.z>sliceHeight||length(gl_PointCoord-vec2(.5))>.5)discard;outputColor=color;return;}
  vec3 normal=normalize(cross(dFdx(worldPosition),dFdy(worldPosition)));
  float lighting=mode==3?1.:.50+.38*abs(dot(normal,normalize(vec3(-.4,-.5,1.))));
  outputColor=vec4(color.rgb*lighting,color.a);
@@ -73,7 +74,7 @@ export class Viewport3d {
     this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: false });
     if (!this.gl) throw new Error('此设备未提供 WebGL2 三维视口');
     const gl = this.gl; this.program = program(gl);
-    this.locations = Object.fromEntries(['model', 'viewProjection', 'color', 'mode', 'artwork'].map(key => [key, gl.getUniformLocation(this.program, key)]));
+    this.locations = Object.fromEntries(['model', 'viewProjection', 'color', 'mode', 'artwork', 'sliceHeight'].map(key => [key, gl.getUniformLocation(this.program, key)]));
     this.attributes = { position: gl.getAttribLocation(this.program, 'position'), uv: gl.getAttribLocation(this.program, 'uv') };
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.CULL_FACE);
     this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas);
@@ -89,10 +90,39 @@ export class Viewport3d {
     this.workspace = workspace; this.source = { id: workspace?.id, proposalId: workspace?.proposalId };
     try { this.authorNodes = sceneNodes(workspace?.scene?.space3d); this.nodes = viewNodes(this.authorNodes, workspace?.view); }
     catch (error) { this.nodes = []; this.onError(error); }
+    this.updateGlass(workspace);
     const key = `${workspace?.id}:${workspace?.epoch}:${workspace?.proposalId || ''}`;
     if (key !== this.key) { this.key = key; this.fit(); }
     for (const node of this.nodes) this.loadMesh(node);
+    this.updatePointPreview(workspace);
     this.rebuildArtworks(); this.draw();
+  }
+  pointView(value) { this.pointSettings = { ...this.pointSettings, ...value }; this.draw(); }
+  async updatePointPreview(workspace) {
+    const cam = workspace?.cam, key = cam?.state === 'ready' && cam.target === 'glass' && cam.sourceRevision === workspace.revision ? `${workspace.id}:${cam.id}` : '';
+    if (key === this.pointKey) return;
+    this.pointKey = key; this.pointSettings = { fraction: 1, sliceHeight: Infinity };
+    delete this.canvas.dataset.pointPreview;
+    if (this.pointGpu) { this.deleteGpu(this.pointGpu); this.pointGpu = null; }
+    if (!key) return;
+    try {
+      const value = await this.request('cam.preview', { artifactId: cam.id });
+      const data = pointPreview(value, cam.plan);
+      if (this.pointKey !== key) return;
+      this.pointGpu = this.upload(data); this.canvas.dataset.pointPreview = cam.id; this.draw();
+    } catch (error) { if (this.pointKey === key) this.onError(error); }
+  }
+  updateGlass(workspace) {
+    const space = workspace?.scene?.space3d, setup = space?.pointEngravingSetups?.find(s => s.nodeId === workspace.selection?.nodeId)
+      || space?.pointEngravingSetups?.[0];
+    const key = JSON.stringify(setup?.materialBoundsMm || null);
+    if (key === this.glassKey) return;
+    this.glassKey = key; if (this.glassGpu) this.deleteGpu(this.glassGpu); this.glassGpu = null; this.glassBounds = setup?.materialBoundsMm;
+    if (!setup) return;
+    const { min, max } = setup.materialBoundsMm;
+    const corners = Array.from({ length: 8 }, (_, i) => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]), positions = [];
+    for (let i = 0; i < 8; i++) for (const bit of [1, 2, 4]) if (!(i & bit)) positions.push(...corners[i], ...corners[i | bit]);
+    this.glassGpu = this.upload({ positions: Float32Array.from(positions), lines: true }); this.glassGpu.lines = true;
   }
   async loadMesh(node) {
     const { assetHash, kind } = node.definition;
@@ -142,6 +172,7 @@ export class Viewport3d {
   }
   fit() {
     const points = (this.nodes || []).flatMap(cornerBounds);
+    if (this.glassBounds) points.push(this.glassBounds.min, this.glassBounds.max);
     if (!points.length) { this.draw(); return; }
     const min = [0, 1, 2].map(axis => Math.min(...points.map(point => point[axis]))), max = [0, 1, 2].map(axis => Math.max(...points.map(point => point[axis])));
     this.camera.center = scale(add(min, max), 0.5); this.camera.distance = Math.max(1, Math.hypot(...subtract(max, min)) * 1.8); this.draw();
@@ -160,18 +191,24 @@ export class Viewport3d {
   drawGpu(gpu, world, color, mode = 0) {
     const gl = this.gl; gl.bindVertexArray(gpu.vao); gl.uniformMatrix4fv(this.locations.model, false, new Float32Array(world));
     gl.uniform4fv(this.locations.color, color); gl.uniform1i(this.locations.mode, mode);
-    if (gpu.points) gl.drawArrays(gl.POINTS, 0, gpu.count); else gl.drawElements(gl.TRIANGLES, gpu.count, gl.UNSIGNED_INT, 0);
+    if (gpu.lines) gl.drawArrays(gl.LINES, 0, gpu.count);
+    else if (gpu.points) gl.drawArrays(gl.POINTS, 0, gpu === this.pointGpu ? Math.floor(gpu.count * (this.pointSettings?.fraction ?? 1)) : gpu.count);
+    else gl.drawElements(gl.TRIANGLES, gpu.count, gl.UNSIGNED_INT, 0);
   }
   draw() {
     if (!this.gl || !this.canvas.width) return;
     const gl = this.gl, dark = document.documentElement.dataset.mode === 'dark';
     gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(...(dark ? [0.11, 0.12, 0.15] : [0.91, 0.93, 0.95]), 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.program); this.viewProjection = this.matrices(); gl.uniformMatrix4fv(this.locations.viewProjection, false, new Float32Array(this.viewProjection));
+    gl.uniform1f(this.locations.sliceHeight, Number.isFinite(this.pointSettings?.sliceHeight) ? this.pointSettings.sliceHeight : 1e30);
     for (const node of this.nodes || []) {
       const mesh = this.meshes.get(node.definition.assetHash); if (!mesh) continue;
+      if (this.pointGpu && node.id === this.workspace?.cam?.plan?.sourceNodeId) continue;
       const selected = node.id === this.workspace?.selection?.nodeId;
       this.drawGpu(mesh.gpu, node.world, selected ? [0.52, 0.65, 1, 1] : mesh.data.points ? [0.28, 0.65, 0.91, 0.85] : [0.88, 0.78, 0.59, 1], mesh.data.points ? 2 : 0);
     }
+    if (this.pointGpu) this.drawGpu(this.pointGpu, identity(), [0.18, 0.58, 0.92, 1], 2);
+    if (this.glassGpu) this.drawGpu(this.glassGpu, identity(), [0.25, 0.65, 0.82, 0.6], 3);
     gl.depthMask(false);
     for (const item of this.textures) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, item.texture); gl.uniform1i(this.locations.artwork, 0); for (const world of item.worlds) this.drawGpu(item.gpu, world, [1, 1, 1, 1], 1); }
     gl.depthMask(true); gl.bindVertexArray(null);
@@ -204,5 +241,5 @@ export class Viewport3d {
     }
     this.request('studio.select', { nodeId: selected?.id || '', objectId: '' }).catch(this.onError);
   }
-  dispose() { this.observer.disconnect(); for (const value of this.meshes.values()) this.deleteGpu(value.gpu); for (const value of this.textures) { this.gl.deleteTexture(value.texture); this.deleteGpu(value.gpu); } this.gl.deleteProgram(this.program); }
+  dispose() { this.observer.disconnect(); for (const value of this.meshes.values()) this.deleteGpu(value.gpu); for (const value of this.textures) { this.gl.deleteTexture(value.texture); this.deleteGpu(value.gpu); } if (this.pointGpu) this.deleteGpu(this.pointGpu); if (this.glassGpu) this.deleteGpu(this.glassGpu); this.gl.deleteProgram(this.program); }
 }

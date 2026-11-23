@@ -154,8 +154,13 @@ async function smokeCheck() {
       if (!viewport) throw new Error('example workspace did not mount');
       const gl = viewport.getContext('webgl2');
       if (viewport.hidden || !gl || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL2 viewport failed');
+      const glass = await call('studio.openExample', { id: 'glass-engraving' });
+      const points = await call('cam.generate', { workspaceId: glass.id, epoch: glass.epoch, expectedRevision: glass.revision, target: 'glass' });
+      const previewUntil = Date.now() + 5000;
+      while (viewport.dataset.pointPreview !== points.id && Date.now() < previewUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      if (viewport.dataset.pointPreview !== points.id || gl.getError() !== gl.NO_ERROR) throw new Error('SDK point stream did not reach WebGL2');
       return { sandbox: true, bridge: true, examples: boot.examples.length, revision: edited.revision, nativeEditSaved: true,
-        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true };
+        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkPointPreview: points.plan.pointCount };
     })()`);
     console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...result }));
     app.exitCode = 0; app.quit();
