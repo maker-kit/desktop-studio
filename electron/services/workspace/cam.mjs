@@ -38,7 +38,7 @@ export class CamService {
           if (poll.sourceRevision !== frozen.revision || plan.sourceRevision !== frozen.revision
             || plan.planHash !== poll.planHash || !/^sha256:[0-9a-f]{64}$/.test(plan.planHash || '')
             || plan.machineProfile?.id !== request.machineProfile.id || plan.machineProfile?.version !== request.machineProfile.version || plan.schemaVersion !== expectedSchema
-            || plan.unit !== 'mm' || plan.physicalMachine !== false || poll.physicalMachine !== false
+            || (!router && plan.unit !== 'mm') || plan.physicalMachine !== false || poll.physicalMachine !== false
             || plan.validation !== validation || poll.validation !== validation)
             throw failure('conflict', 'SDK 计划与冻结工程、机型或任务不一致');
           if (binding && (!same(plan.surfaceBinding, binding) || plan.coordinateSpace !== 'surface-local' || poll.surfaceBindingId !== binding.id))

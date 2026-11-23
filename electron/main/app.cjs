@@ -166,13 +166,26 @@ async function smokeCheck() {
       if (!viewport) throw new Error('example workspace did not mount');
       const gl = viewport.getContext('webgl2');
       if (viewport.hidden || !gl || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL2 viewport failed');
+      const box = (await call('app.bootstrap')).workspace;
+      const paths = await call('cam.generate', { workspaceId: box.id, epoch: box.epoch, expectedRevision: box.revision, target: 'layout' });
+      [...document.querySelectorAll('.inspector-tab')].find(b => b.textContent === '加工').click();
+      const readyUntil = Date.now() + 5000;
+      while (document.querySelector('[data-cam-view]')?.disabled && Date.now() < readyUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      document.querySelector('[data-cam-view]').click();
+      const plane = document.querySelector('canvas[aria-label="二维画布"]'), pathUntil = Date.now() + 5000;
+      while ((plane.hidden || plane.dataset.camPreview !== paths.id) && Date.now() < pathUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      if (plane.hidden || plane.dataset.camPreview !== paths.id) throw new Error('SDK toolpaths did not reach Canvas2D: ' + JSON.stringify({ hidden: plane.hidden, preview: plane.dataset.camPreview, errors: document.querySelector('#notifications').textContent }));
+      const fraction = document.querySelector('input[aria-label="软件刀路查看比例"]');
+      fraction.value = .35; fraction.dispatchEvent(new Event('input'));
+      await new Promise(resolve => setTimeout(resolve, 30));
+      if (fraction !== document.querySelector('input[aria-label="软件刀路查看比例"]') || plane.dataset.camFraction !== '0.35') throw new Error('toolpath view reset controls');
       const glass = await call('studio.openExample', { id: 'glass-engraving' });
       const points = await call('cam.generate', { workspaceId: glass.id, epoch: glass.epoch, expectedRevision: glass.revision, target: 'glass' });
       const previewUntil = Date.now() + 5000;
       while (viewport.dataset.pointPreview !== points.id && Date.now() < previewUntil) await new Promise(resolve => setTimeout(resolve, 20));
       if (viewport.dataset.pointPreview !== points.id || gl.getError() !== gl.NO_ERROR) throw new Error('SDK point stream did not reach WebGL2');
       return { sandbox: true, bridge: true, examples: boot.examples.length, revision: edited.revision, nativeEditSaved: true,
-        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkPointPreview: points.plan.pointCount };
+        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount };
     })()`);
     console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...result }));
     app.exitCode = 0; app.quit();

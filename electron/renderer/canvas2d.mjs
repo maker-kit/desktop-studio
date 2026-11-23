@@ -1,5 +1,6 @@
 import { objectPath, objectTransform, paintArtwork, surfaceObjects } from './artwork.mjs';
 import { decodeMesh, inverse, surfaceFor, transform } from './geometry.mjs';
+import { toolpathPreview } from './cbor.mjs';
 
 export class Canvas2d {
   constructor(canvas, { request, assets, onError, onSelection }) {
@@ -18,6 +19,9 @@ export class Canvas2d {
   update(workspace) {
     const key = `${workspace?.id}:${workspace?.epoch}:${workspace?.proposalId || ''}:${workspace?.view?.mode === 'surface' ? workspace?.selection?.nodeId : 'canvas'}`;
     this.workspace = workspace;
+    if (this.camPreview && (this.camPreview.id !== workspace?.cam?.id || workspace?.cam?.sourceRevision !== workspace?.revision)) {
+      this.camPreview = null; delete this.canvas.dataset.camPreview;
+    }
     this.surface = workspace?.view?.mode === 'surface' ? surfaceFor(workspace) : null;
     this.source = { id: workspace?.id, proposalId: workspace?.proposalId };
     const scene = workspace?.scene || {};
@@ -25,9 +29,32 @@ export class Canvas2d {
     const visibleLayers = new Set((scene.layers || []).filter(layer => layer.visible !== false).map(layer => layer.id));
     this.objects = (this.surface ? surfaceObjects(scene, this.surface) : (scene.objects || []).filter(value => !bound.has(value.id)))
       .filter(value => !scene.layers?.length || visibleLayers.has(value.layerId));
-    this.bounds = this.surface?.boundsMm || { min: [0, 0], max: [scene.canvas?.width || 500, scene.canvas?.height || 300] };
+    this.bounds = this.camPreview?.data.bounds || this.surface?.boundsMm || { min: [0, 0], max: [scene.canvas?.width || 500, scene.canvas?.height || 300] };
     if (key !== this.key) { this.key = key; this.fit(); }
     this.loadSurface(); this.draw();
+  }
+  async showCam(enabled, fraction = 1) {
+    this.camSequence = (this.camSequence || 0) + 1;
+    const sequence = this.camSequence;
+    if (!enabled) { this.camPreview = null; delete this.canvas.dataset.camPreview; this.update(this.workspace); this.needsCamFit = true; return; }
+    if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) throw new Error('软件路径比例无效');
+    const cam = this.workspace.cam;
+    if (cam?.state !== 'ready' || cam.target === 'glass' || cam.sourceRevision !== this.workspace.revision) throw new Error('SDK 路径预览已过期');
+    const first = this.camPreview?.id !== cam.id;
+    if (first) {
+      const source = `${this.workspace.id}:${this.workspace.epoch}:${this.workspace.revision}`;
+      const data = toolpathPreview(await this.request('cam.preview', { artifactId: cam.id }), cam.plan);
+      if (sequence !== this.camSequence) return;
+      if (source !== `${this.workspace.id}:${this.workspace.epoch}:${this.workspace.revision}` || this.workspace.cam?.id !== cam.id) throw new Error('读取期间工程或加工计划已变化');
+      this.camPreview = { id: cam.id, data };
+    }
+    const groups = new Map(), preview = this.camPreview;
+    for (const segment of preview.data.segments.slice(0, Math.floor(preview.data.segments.length * fraction))) {
+      const key = `${segment.motion}:${segment.operation}`, path = groups.get(key) || new Path2D();
+      path.moveTo(...segment.from); path.lineTo(...segment.to); groups.set(key, path);
+    }
+    this.drag = null; preview.groups = groups; this.bounds = preview.data.bounds; this.canvas.dataset.camPreview = cam.id;
+    this.canvas.dataset.camFraction = String(fraction); this.needsCamFit = first; this.draw();
   }
   async loadSurface() {
     if (!this.surface) { this.surfaceMesh = null; this.surfaceMeshKey = ''; return; }
@@ -75,14 +102,22 @@ export class Canvas2d {
     c.translate(x, y); c.scale(scale, scale);
     const { min, max } = this.bounds || { min: [0, 0], max: [500, 300] };
     c.fillStyle = this.workspace?.scene?.canvas?.background || '#f7f4ee'; c.shadowColor = '#20273320'; c.shadowBlur = 16 / scale;
-    if (this.surfaceMesh) c.fill(this.surfaceMesh); else c.fillRect(min[0], min[1], max[0] - min[0], max[1] - min[1]);
+    const surfaceMesh = this.camPreview ? null : this.surfaceMesh;
+    if (surfaceMesh) c.fill(surfaceMesh); else c.fillRect(min[0], min[1], max[0] - min[0], max[1] - min[1]);
     c.shadowBlur = 0;
-    if (this.surfaceMesh) { c.strokeStyle = '#b1a692'; c.lineWidth = 0.7 / scale; c.stroke(this.surfaceMesh); }
+    if (surfaceMesh) { c.strokeStyle = '#b1a692'; c.lineWidth = 0.7 / scale; c.stroke(surfaceMesh); }
     const objects = this.drag?.object && this.drag.moved ? this.objects.map(object => object.id === this.drag.object.id
       ? { ...object, transform: this.drag.transform } : object) : this.objects || [];
-    paintArtwork(c, objects, { scale, assets: this.assets, source: this.source });
+    if (this.camPreview) {
+      for (const [key, path] of this.camPreview.groups) {
+        const [motion, operation] = key.split(':'); c.setLineDash(motion === 'move' ? [3 / scale, 3 / scale] : []);
+        c.strokeStyle = motion === 'move' ? '#8e9aaa' : ({ cut: '#d15a3f', engraveLine: '#327baf', engraveFill: '#239986', raster: '#52545f', router: '#a457ac' })[operation];
+        c.lineWidth = (motion === 'move' ? .7 : 1.3) / scale; c.stroke(path);
+      }
+      c.setLineDash([]);
+    } else paintArtwork(c, objects, { scale, assets: this.assets, source: this.source });
     const selected = objects.find(value => value.id === this.workspace?.selection?.objectId);
-    if (selected) this.paintSelection(c, selected);
+    if (selected && !this.camPreview) this.paintSelection(c, selected);
     if (this.drag?.ink?.length > 1) {
       c.beginPath(); this.drag.ink.forEach((point, index) => index ? c.lineTo(...point) : c.moveTo(...point));
       c.strokeStyle = '#253a52'; c.lineWidth = 0.8; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
@@ -140,7 +175,7 @@ export class Canvas2d {
     const pixel = this.point(event), point = this.world(pixel);
     this.canvas.setPointerCapture(event.pointerId);
     if (event.button === 1 || event.button === 2 || this.space || this.tool === 'pan') { this.drag = { pan: true, pixel, view: { ...this.view } }; return; }
-    if (this.workspace.readOnly || this.workspace.proposalId) return;
+    if (this.workspace.readOnly || this.workspace.proposalId || this.camPreview) return;
     if (this.tool === 'ink') { this.drag = { ink: [[...point, event.pressure || 0.5]], workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
     if (['rectangle', 'ellipse'].includes(this.tool)) { this.drag = { shapeStart: point, pixel, tool: this.tool, workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
     const object = this.hit(point);
@@ -176,6 +211,6 @@ export class Canvas2d {
       } else if (drag.shape) await this.request('artwork.addPath', { pathD: drag.shape, workspaceId: drag.workspaceId, epoch: drag.epoch, expectedRevision: drag.revision });
     } catch (error) { this.onError(error); }
   }
-  doubleClick(event) { const object = this.hit(this.world(this.point(event))); if (object?.kind === 'text') this.onSelection?.(object, true); }
+  doubleClick(event) { if (this.camPreview) return; const object = this.hit(this.world(this.point(event))); if (object?.kind === 'text') this.onSelection?.(object, true); }
   dispose() { this.observer.disconnect(); }
 }

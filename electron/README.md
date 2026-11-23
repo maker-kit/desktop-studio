@@ -34,7 +34,7 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 - 可编辑手绘源、压力笔画、橡皮擦、笔画撤销/重做与透明 PNG；源和派生图由 SDK 资产事务保存，更新保留对象变换与图片设置，可撤销。关闭保留会话内草稿，生成失败不丢草稿。
 - 玻璃点集材料范围/边距持久化、模型位置/缩放/旋转、SDK 点序计划与 CBOR reader，三维点序比例和 Z 切片。严格核验工程版本、setup、点资产和计划；越界由 SDK 明确失败。玻璃始终为软件预览，无设备作业。
 - 规则孔阵列、分隔板和板材排版参数表单；图片裁剪/亮度/对比度/Gamma/灰度/反色与加工意图，SDK 描摹只读预览后显式加入、一次撤销。图案与六类 SDK 边框只读复用 Qt 现有目录。AI 语义场景摘要省略轮廓/字形，冻结提交时选区；前板局部编辑不能修改其他孔或整盒尺寸。
-- SDK CAM 表面/整盒排版/铭牌计划；验证 revision、planHash、机型、坐标系和审计对象。整盒 sheet-layout 有既有虚拟作业产物；板面、桌 router 不产生设备下发。模型 done 先核对执行结果，宿主工具排空后才结束回合；Stop/deadline 保留已确认修改事实。
+- SDK CAM 表面/整盒排版/铭牌计划及中央 Canvas2D 刀路查看，直接读取 SDK CBOR 路径、栅格和 router 深度批次，软件比例控制不代表设备进度；核验 revision、planHash、机型、坐标系、批次完整性和审计对象。整盒 sheet-layout 有既有虚拟作业产物；板面、桌 router 不产生设备下发。模型 done 先核对执行结果，宿主工具排空后才结束回合；Stop/deadline 保留已确认修改事实。
 - renderer sandbox/contextIsolation 开、nodeIntegration 关；CSP 禁止 renderer 网络，原生选择器限定文件入口，IPC 固定白名单，不暴露任意 FS、native 方法或 exec。独立 userData，不占用 Qt 身份。API Key 只在内存。
 - 账户 MCP 登录/注册/服务校验恢复，独立 Electron App 身份、账户设备/认领/授权、社区分页/详情/独立工程导入与发布。真实 SDK 归档和 PNG 封面通过短期 OSS 票据传输，校验大小/SHA256，账号 bearer 不转发对象 URL。Electron safeStorage 仅保存加密凭据；不可用时明确失败，可显式选择仅本次会话，不借用 Qt 凭据。
 - 隔离宿主通过正式 IoT App ABI 连接；真实 SDK 作业→OSS→设备下载/装载/回零→唯一用户确认→权威运行/停止/终态。冻结工程身份、epoch/revision、planHash、作业 hash/size、device/runtime/job；双快照、分域 sequence、退休 runtime 和重复启动保护。ACK 不视为完成，超时/断线/归属冲突保留 unknown 与工程锁，恢复只观察不重放。当前虚拟 SDK 产物要求设备权威状态明确 simulated，板面/桌 router/玻璃不下发。
@@ -53,6 +53,6 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 
 ## 剩余范围
 
-批量排版交互、CAM 中央画布完整展示、设备照片链与部分 Qt 交互细节仍待对齐。账户/OSS/设备测试使用固定内存 HTTP 与权威事件，不代表真实服务、钥匙串授权或设备验收。真实网络与设备需在允许的独立环境另行验证。关闭取消排空已接线，未保存工程整窗关闭保护、进程故障持久恢复与打包仍需检查。
+批量排版交互、设备照片链与部分 Qt 交互细节仍待对齐。账户/OSS/设备测试使用固定内存 HTTP 与权威事件，不代表真实服务、钥匙串授权或设备验收。真实网络与设备需在允许的独立环境另行验证。关闭取消排空已接线，未保存工程整窗关闭保护、进程故障持久恢复与打包仍需检查。
 
 测试通过不代表 Qt 功能已经对齐；继续以现有 Qt 实际代码与同一份 SDK 契约推进。

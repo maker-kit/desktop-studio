@@ -55,3 +55,39 @@ export function pointPreview(bytes, plan) {
   if (index !== header.pointCount) throw new Error('SDK 点序预览不完整');
   return { positions, points: true };
 }
+
+export function toolpathPreview(bytes, plan) {
+  const sequence = cborSequence(bytes), header = sequence.next().value;
+  if (!header || header.planHash !== plan.planHash || header.sourceRevision !== plan.sourceRevision || header.unit !== 'mm'
+    || header.schemaVersion !== 1 || !Array.isArray(header.bounds) || header.bounds.length !== 4 || header.bounds.some(n => !Number.isFinite(n))
+    || JSON.stringify(header.bounds) !== JSON.stringify(plan.bounds) || (plan.process && header.process !== plan.process))
+    throw new Error('SDK 路径预览与冻结计划不一致');
+  const segments = []; let batchIndex = 0;
+  const append = segment => {
+    if (segments.length >= 2_000_000 || !['move', 'work'].includes(segment.motion) || !['cut', 'engraveLine', 'engraveFill', 'raster', 'router'].includes(segment.operation)
+      || !Array.isArray(segment.from) || !Array.isArray(segment.to) || segment.from.length !== 2 || segment.to.length !== 2 || [...segment.from, ...segment.to].some(n => !Number.isFinite(n)))
+      throw new Error('SDK 路径预览坐标或规模无效');
+    segments.push(segment);
+  };
+  for (const batch of sequence) {
+    if (batch.batchIndex !== batchIndex++) throw new Error('SDK 路径预览批次不连续');
+    if (plan.process === 'router2.5d') {
+      const operation = plan.operations?.[batch.operationIndex];
+      if (!Array.isArray(batch.path) || !Number.isFinite(batch.depthMm) || !operation?.depthPassesMm?.includes(batch.depthMm)) throw new Error('SDK 刀路预览缺少加工深度或操作');
+      for (let i = 1; i < batch.path.length; i++) append({ from: batch.path[i - 1], to: batch.path[i], motion: 'work', operation: 'router', depthMm: batch.depthMm, tabLimited: batch.tabLimited });
+    } else {
+      if (!Array.isArray(batch.segments) || !plan.operations?.[batch.batchIndex]) throw new Error('SDK 路径预览缺少片段或操作');
+      for (const segment of batch.segments) append(segment);
+      for (const row of batch.rasterRows || []) {
+        if (!Array.isArray(row.segments) || !Number.isFinite(row.yMm)) throw new Error('SDK 栅格预览行无效');
+        for (const segment of row.segments) {
+          if (!Array.isArray(segment) || segment.length !== 3 || !Number.isFinite(segment[2]) || segment[2] < 0 || segment[2] > 100) throw new Error('SDK 栅格预览功率无效');
+          append({ from: [segment[0], row.yMm], to: [segment[1], row.yMm], motion: 'work', operation: 'raster', powerPercent: segment[2] });
+        }
+      }
+    }
+  }
+  const expectedBatches = plan.process === 'router2.5d' ? plan.operations.reduce((n, op) => n + op.depthPassesMm.length, 0) : plan.operations.length;
+  if (batchIndex !== expectedBatches) throw new Error('SDK 路径预览不完整');
+  return { bounds: { min: header.bounds.slice(0, 2), max: header.bounds.slice(2) }, segments };
+}

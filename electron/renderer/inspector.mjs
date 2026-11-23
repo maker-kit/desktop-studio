@@ -21,7 +21,7 @@ export class Inspector {
     this.processButton = button('加工', () => this.setMode('process'), 'inspector-tab');
     container.append(el('header', { className: 'panel-header' }, this.editButton, this.processButton), this.content);
   }
-  setMode(mode) { this.mode = mode; this.update(this.workspace); }
+  setMode(mode) { this.mode = mode; if (mode === 'edit') this.camView?.(false); this.update(this.workspace); }
   update(workspace) {
     this.workspace = workspace; this.content.replaceChildren();
     this.editButton.classList.toggle('active', this.mode === 'edit'); this.processButton.classList.toggle('active', this.mode === 'process');
@@ -127,7 +127,12 @@ export class Inspector {
     this.content.append(button('生成加工预览', () => run('cam.generate', pointNode ? { target: 'glass', nodeId: pointNode.id } : router ? { router: router() } : {}), 'primary'));
     if (cam?.state === 'ready') {
       if (cam.target === 'glass') pointControls(this.content, cam, this.pointView);
-      else this.content.append(notice(`${cam.plan.operations?.length || 0} 项加工操作`));
+      else {
+        const progress = el('input', { type: 'range', min: 0, max: 1, step: .001, value: 1, 'aria-label': '软件刀路查看比例' });
+        progress.addEventListener('input', () => this.camView?.(true, Number(progress.value)));
+        this.content.append(notice(`${cam.plan.operations?.length || 0} 项加工操作`), button('在画布查看路径', () => this.camView?.(true, Number(progress.value)), '', { 'data-cam-view': 'true' }),
+          button('返回作品视图', () => this.camView?.(false)), field('软件路径比例', progress), notice('虚线为空移，彩色为 SDK 加工路径；比例仅控制显示，不表示设备进度。'));
+      }
       this.content.append(button('导出计划', () => run('cam.export')),
         button('查看原始计划', () => showDialog('SDK 加工计划', el('pre', { className: 'error-message' }, JSON.stringify(cam.plan, null, 2)))));
     }

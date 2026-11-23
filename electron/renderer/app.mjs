@@ -34,6 +34,15 @@ const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.reb
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
 const account = () => accountDialog({ request, onError, state: connections });
 inspector.onAccount = account;
+inspector.camView = async (enabled, fraction = 1) => {
+  try {
+    await canvas2d.showCam(enabled, fraction);
+    const three = uses3d(); canvas.hidden = three; glCanvas.hidden = !three;
+    if (three) viewport3d?.update(workspace);
+    else { canvas2d.resize(); if (canvas2d.needsCamFit) { canvas2d.fit(); canvas2d.needsCamFit = false; } }
+  } catch (error) { onError(error); }
+};
+const uses3d = () => !canvas2d.camPreview && workspace.view.mode !== 'surface' && workspace.view.mode !== 'layout' && Boolean(workspace.scene.space3d?.nodes?.length);
 const toolButton = (name, label, action) => button(icon(name), action, 'icon-button', { title: label, 'aria-label': label });
 function chatFor(id) {
   if (!chats.has(id)) {
@@ -49,9 +58,9 @@ function showWorkspace(value) {
 }
 function updateWorkspace() {
   if (!workspace || page !== 'workspace') return;
-  const three = workspace.view.mode !== 'surface' && workspace.view.mode !== 'layout' && Boolean(workspace.scene.space3d?.nodes?.length);
-  canvas.hidden = three; glCanvas.hidden = !three;
   canvas2d.update(workspace);
+  const three = uses3d();
+  canvas.hidden = three; glCanvas.hidden = !three;
   if (three) {
     if (!viewport3d) { try { viewport3d = new Viewport3d(glCanvas, { request, assets, onError }); } catch (error) { onError(error); } }
     viewport3d?.update(workspace);
