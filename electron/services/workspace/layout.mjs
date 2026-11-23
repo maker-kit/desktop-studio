@@ -47,7 +47,8 @@ export class LayoutService {
     const object = photoObject(context); if (!object) return { removed: false };
     context.placementLock = null; return context.apply([{ kind: 'deleteObjects', ids: [object.id] }]);
   }
-  invalidatePhotos(all = false) {
+  invalidatePhotos({ all = false, freshCapture = false } = {}) {
+    if (!freshCapture) this.invalidateAuthority?.();
     for (const context of this.workspace.contexts.values()) if (all || photoObject(context)) { context.placementLock = null; context.cam = undefined; }
     this.workspace.publish();
   }

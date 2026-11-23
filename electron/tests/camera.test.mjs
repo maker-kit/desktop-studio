@@ -47,6 +47,12 @@ test('authoritative camera JPEG → cloud registration → integrity → SDK bac
   await call('studio.undo'); await call('studio.save');
   await call('studio.close', { confirmed: true }); await call('studio.open', { hostPath: root });
   assert.equal(app.workspace.snapshot().layout.photo.capture_id, result.captureId); assert.equal(app.workspace.snapshot().layout.locked, false);
+  await call('layout.lock'); await call('cam.generate'); await call('device.prepare');
+  t.ackLast({ accepted: 'download', job_id: 'camera-job' }); t.job('cancelled', 'camera-job');
+  assert.equal(app.workspace.snapshot().layout.photo.valid, false);
+  await assert.rejects(call('layout.lock'), { code: 'conflict' });
+  // A repeated old calibration/placement snapshot cannot revive a pre-machining image.
+  t.camera('idle'); await assert.rejects(call('layout.lock'), { code: 'conflict' });
   const previous = t.cameraRuntime; t.cameraRuntime = 'camera-runtime-2'; t.camera('idle');
   assert.equal(app.workspace.snapshot().layout.photo.valid, false);
   t.session.receive({ type: 'event', method: 'device.camera.state', params: { ...t.last, runtime_id: previous, device_seq: 99999, phase: 'ready' } }, 'camera');

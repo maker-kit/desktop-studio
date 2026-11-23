@@ -7,7 +7,9 @@ import { photoObject } from '../workspace/layout.mjs';
 export class CameraSession {
   constructor({ device, workspace, assets, inspectImage }) {
     Object.assign(this, { device, workspace, assets, inspectImage }); this.cameras = []; this.pending = new Map(); this.retired = new Set(); this.seq = -1;
+    this.authorityEpoch = randomUUID();
     workspace.layout.authority = photo => this.isCurrent(photo);
+    workspace.layout.invalidateAuthority = () => { this.authorityEpoch = randomUUID(); };
   }
   public() { return { cameras: this.cameras, connected: Boolean(this.haveState), cameraId: this.binding?.camera_id || '',
     available: Boolean(this.haveState && this.state?.available !== false), phase: this.state?.phase || 'unavailable',
@@ -70,11 +72,15 @@ export class CameraSession {
         active.terminal = true; active.outcome = structuredClone(p); active.resolve?.(active.outcome);
       }
     }
-    for (const context of this.workspace.contexts.values()) if (photoObject(context) && !this.isCurrent(photoObject(context).extensions.cavoPhotoContext)) { context.placementLock = null; context.cam = undefined; }
+    const invalidPhoto = [...this.workspace.contexts.values()].some(context => {
+      const photo = photoObject(context)?.extensions.cavoPhotoContext;
+      return photo?.authority_epoch === this.authorityEpoch && !this.isCurrent(photo);
+    });
+    if (invalidPhoto) this.workspace.layout.invalidatePhotos();
     this.workspace.publish(); this.publish();
   }
   isCurrent(photo) {
-    if (!this.haveState || !this.binding || photo.device_id !== this.device.deviceId || photo.camera_runtime_id !== this.runtime
+    if (photo.authority_epoch !== this.authorityEpoch || !this.haveState || !this.binding || photo.device_id !== this.device.deviceId || photo.camera_runtime_id !== this.runtime
       || photo.camera_id !== this.binding.camera_id || photo.binding_revision !== this.binding.binding_revision || this.state.placement_revision !== photo.placement_revision
       || !isDeepStrictEqual(this.state.calibration, photo.calibration)) return false;
     try { photoCalibration(photo, this.binding, { unit: 'mm' }); return true; } catch { return false; }
@@ -136,17 +142,19 @@ export class CameraSession {
       const decoded = await this.inspectImage(bytes, signal);
       if (decoded.width !== image.width_px || decoded.height !== image.height_px) throw failure('conflict', '实际 JPEG 尺寸与权威照片元数据不一致');
       this.workspace.guard(context, frozen); signal?.throwIfAborted();
-      const photo = { ...metadata, camera_runtime_id: this.runtime, binding_revision: this.binding.binding_revision, received_at: new Date().toISOString() };
+      const photo = { ...metadata, authority_epoch: this.authorityEpoch, camera_runtime_id: this.runtime, binding_revision: this.binding.binding_revision, received_at: new Date().toISOString() };
       if (!this.isCurrent(photo)) throw failure('conflict', '下载期间标定、摆放或相机运行时已变化');
       active.phase = 'importing'; this.publish();
       imported = await this.workspace.tasks.run(context.handle, 'startImportAsset', { schemaVersion: 1, expectedRevision: frozen.revision,
         name: `${active.id}.jpg`, mime: 'image/jpeg', purpose: 'source-image' }, bytes, { signal });
       context.read(); signal?.throwIfAborted();
+      if (!this.isCurrent(photo)) throw failure('conflict', '导入期间照片权威状态已失效，请重新拍照');
+      this.authorityEpoch = photo.authority_epoch = randomUUID();
       const previous = photoObject(context), object = { id: `photo-${randomUUID()}`, layerId: 'layer-default', kind: 'image', name: photo.simulated ? '模拟定位样本' : '设备定位照片',
         assetHash: imported.assetHash, widthMm: image.width_px, heightMm: image.height_px, transform, output: false, laser: null,
         adjustments: { cropNormalized: null, brightness: 0, contrast: 0, gamma: 1, grayscale: false, invert: false }, extensions: { cavoPhotoContext: photo } };
       context.apply([...(previous ? [{ kind: 'deleteObjects', ids: [previous.id] }] : []), { kind: 'addObject', object }], { before, assets: [imported] });
-      this.workspace.layout.invalidatePhotos(true); active.phase = 'applied'; this.publish(); return { captureId: active.id, photoId: object.id };
+      this.workspace.layout.invalidatePhotos({ all: true, freshCapture: true }); active.phase = 'applied'; this.publish(); return { captureId: active.id, photoId: object.id };
     } catch (error) {
       if (imported) await this.workspace.artwork.rollback(context, [imported]);
       if (!active.sent) active.terminal = true;
