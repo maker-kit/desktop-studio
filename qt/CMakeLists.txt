@@ -10,11 +10,12 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(CAVO_BUILD_TESTS "Build Cavo Studio tests" ON)
-get_filename_component(CAVO_IOT_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../iot-kit/sdk" ABSOLUTE)
+get_filename_component(CAVO_DESKTOP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+get_filename_component(CAVO_IOT_SDK_ROOT "${CAVO_DESKTOP_ROOT}/../../iot-kit/sdk" ABSOLUTE)
 set(CAVO_IOT_SDK_ROOT "${CAVO_IOT_SDK_ROOT}" CACHE PATH "iot-kit SDK source root")
-get_filename_component(CAVO_MAKO_CORE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../mako-kit/mako-core" ABSOLUTE)
+get_filename_component(CAVO_MAKO_CORE_ROOT "${CAVO_DESKTOP_ROOT}/../../mako-kit/mako-core" ABSOLUTE)
 set(CAVO_MAKO_CORE_ROOT "${CAVO_MAKO_CORE_ROOT}" CACHE PATH "mako-core source root")
-get_filename_component(CAVO_MAKER_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../maker-sdk" ABSOLUTE)
+get_filename_component(CAVO_MAKER_SDK_ROOT "${CAVO_DESKTOP_ROOT}/../maker-sdk" ABSOLUTE)
 set(CAVO_MAKER_SDK_ROOT "${CAVO_MAKER_SDK_ROOT}" CACHE PATH "maker-sdk source root")
 set(CAVO_MAKER_SDK_LIBRARY "${CAVO_MAKER_SDK_ROOT}/target/release/libmaker_sdk.dylib"
     CACHE FILEPATH "maker-sdk dynamic library used by local builds")
@@ -288,7 +289,7 @@ target_include_directories(cavo-studio PRIVATE
 )
 target_compile_definitions(cavo-studio PRIVATE
     CAVO_DEFAULT_MAKER_SDK_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
-    CAVO_DEFAULT_EXAMPLES_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/example/proj"
+    CAVO_DEFAULT_EXAMPLES_ROOT="${CAVO_DESKTOP_ROOT}/example/proj"
     CAVO_MAKER_SDK_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}maker_sdk${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
@@ -321,10 +322,12 @@ if(APPLE)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CAVO_MAKER_SDK_LIBRARY}" "${CAVO_IOT_APP_LIBRARY}" "${CAVO_MAKO_CORE_LIBRARY}"
             "$<TARGET_BUNDLE_DIR:cavo-studio>/Contents/Frameworks"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CAVO_DESKTOP_ROOT}/example/proj"
+            "$<TARGET_BUNDLE_DIR:cavo-studio>/Contents/Resources/example/proj"
         VERBATIM)
     set(CAVO_BUNDLE_FRAMEWORKS "cavo-studio.app/Contents/Frameworks")
     set(CAVO_BUNDLE_RESOURCES "cavo-studio.app/Contents/Resources")
-    install(DIRECTORY example/proj DESTINATION "${CAVO_BUNDLE_RESOURCES}/example")
+    install(DIRECTORY "${CAVO_DESKTOP_ROOT}/example/proj" DESTINATION "${CAVO_BUNDLE_RESOURCES}/example")
     install(FILES
         "${CAVO_MAKER_SDK_LIBRARY}"
         "${CAVO_IOT_APP_LIBRARY}"
@@ -332,7 +335,7 @@ if(APPLE)
         DESTINATION "${CAVO_BUNDLE_FRAMEWORKS}"
         OPTIONAL
     )
-    install(FILES LICENSE README.md THIRD_PARTY_NOTICES.md
+    install(FILES "${CAVO_DESKTOP_ROOT}/LICENSE" README.md THIRD_PARTY_NOTICES.md
         "${CMAKE_CURRENT_BINARY_DIR}/runtime-manifest.txt"
         DESTINATION "${CAVO_BUNDLE_RESOURCES}/licenses"
     )

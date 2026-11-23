@@ -134,7 +134,7 @@ target_compile_definitions(cavo-unit-tests PRIVATE
     CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
     CAVO_TEST_MAKER_SDK_ROOT="${CAVO_MAKER_SDK_ROOT}"
     CAVO_DEFAULT_MAKER_SDK_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}"
-    CAVO_DEFAULT_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj"
+    CAVO_DEFAULT_EXAMPLES_ROOT="${CAVO_DESKTOP_ROOT}/example/proj"
     CAVO_MAKER_SDK_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}maker_sdk${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_MAKO_CORE_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}mako_core${CMAKE_SHARED_LIBRARY_SUFFIX}"
     CAVO_IOT_APP_LIBRARY_NAME="${CMAKE_SHARED_LIBRARY_PREFIX}iot_app_ffi${CMAKE_SHARED_LIBRARY_SUFFIX}"
@@ -225,7 +225,7 @@ qt_add_executable(cavo-scene3d-tests
     ../app/project/project_session_image.cpp
 )
 target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
-target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj" CAVO_TEST_MAKER_SDK_ROOT="${CAVO_MAKER_SDK_ROOT}")
+target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CAVO_DESKTOP_ROOT}/example/proj" CAVO_TEST_MAKER_SDK_ROOT="${CAVO_MAKER_SDK_ROOT}")
 target_link_libraries(cavo-scene3d-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
 if(CAVO_FILAMENT_ROOT)
     target_sources(cavo-scene3d-tests PRIVATE unit/surface_render_probe.mm)
@@ -267,7 +267,7 @@ qt_add_executable(cavo-community-tests
     ../app/community/asset_service.cpp
 )
 target_include_directories(cavo-community-tests PRIVATE ${CMAKE_SOURCE_DIR})
-target_compile_definitions(cavo-community-tests PRIVATE CAVO_DEFAULT_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj")
+target_compile_definitions(cavo-community-tests PRIVATE CAVO_DEFAULT_EXAMPLES_ROOT="${CAVO_DESKTOP_ROOT}/example/proj")
 target_link_libraries(cavo-community-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Test)
 add_test(NAME cavo-community-tests COMMAND cavo-community-tests)
 
@@ -332,6 +332,7 @@ add_test(
     NAME cavo-prototype-contract
     COMMAND ${CMAKE_COMMAND}
         -DPROJECT_ROOT=${CMAKE_SOURCE_DIR}
+        -DDESKTOP_ROOT=${CAVO_DESKTOP_ROOT}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/prototype_contract.cmake
 )
 

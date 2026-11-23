@@ -2,7 +2,10 @@ if(NOT DEFINED PROJECT_ROOT)
     message(FATAL_ERROR "PROJECT_ROOT is required")
 endif()
 
-set(PROTOTYPE_FILE "${PROJECT_ROOT}/docs/design/ui/prototype-v2.html")
+if(NOT DEFINED DESKTOP_ROOT)
+    get_filename_component(DESKTOP_ROOT "${PROJECT_ROOT}/.." ABSOLUTE)
+endif()
+set(PROTOTYPE_FILE "${DESKTOP_ROOT}/docs/design/ui/prototype-v2.html")
 set(MAIN_QML_FILE "${PROJECT_ROOT}/app/shell/qml/Main.qml")
 set(THEME_QML_FILE "${PROJECT_ROOT}/app/shell/qml/Theme.qml")
 

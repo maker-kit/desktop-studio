@@ -8,9 +8,19 @@ test-results/
 playwright-report/
 out/
 
-# 新版 Qt 构建目录只允许在根目录生成。
+# 保留旧版体验产物；Qt 从 qt/ 配置到自己的构建目录。
 /build/
 /cmake-build-*/
+/qt/build/
+/qt/cmake-build-*/
+/qt/CMakeUserPresets.json
+/qt/config/*.local.json
+
+# Electron 实现的本机构建产物。
+/electron/build/
+/electron/dist/
+/electron/out/
+/electron/release/
 
 native/iot-bridge/target/
 native/iot-bridge/*.node

@@ -2,7 +2,7 @@
 
 更新时间：2026-11-23。目标：先录制 Agent 修改真实 Maker 工程与 CAM，再由用户手动准备，经真实 Cloud / OSS / MQTT → 虚拟设备完成加工。
 
-本文是这条演示链路的唯一操作文档：主案例的提示词、点击步骤、画面与讲解在下一节；四场景入口、启动连接、验证记录和故障排查也统一在本文维护，不另建演示提纲。
+本文是这条演示链路的唯一操作文档：主案例的提示词、点击步骤、画面与讲解在下一节；四场景入口、启动连接、验证记录和故障排查也统一在本文维护，不另建演示提纲。Qt 源码与脚本现位于仓根 `qt/`，新构建在 `qt/build/`；共享文档与范例仍在根 `docs/`、`example/`。迁移前根 `build/cavo-studio.app` 保留供继续体验，不搬用其 CMake cache。
 
 ## 主案例操作与讲解
 
@@ -140,7 +140,7 @@
 
 空白起步定向验证：`realCoreBlankProjectLiddedBoxProposalOpensEditableProject` 使用生产 AppController／Core、localhost 模型协议替身与真实 SDK，从空白工程创建完整 300×200×120mm 活动盖盒候选，验证原空白工程及修订不变、正常打开独立工程、六板与完整参数／工艺、六板排版，再用现有工具将同一盒子宽度改为 320mm。单一用例通过（含初始化／清理共 3 passed／0 failed）。生成回合由本地替身正常结束；改宽使用宿主工具契约。这不是上述自然语言提示词的真实模型理解或整线性能验收。
 
-首页／Apply 定向验证：此前六个相关用例共 8 passed／0 failed（含初始化／清理），覆盖缺模型保留输入、失败／取消不重发、首页立即导航且发送一次、独立真实网格、按回合关联多候选、按指定卡采纳及重复点击、同一 Core 会话改宽与前板加字改字、旧来源关闭／迟到回执、来源修订过期。本轮按最终“自动预览＋明确采纳／拒绝”重跑 `homePromptPreviewApplyRetainsConversationAndEditableBox`、`proposalsStayIsolatedAndOpenNewProjects`、`proposalExpiresWhileGeneratingAndDuringOpen`，共 5 passed／0 failed（含初始化／清理），验证拒绝当前候选后来源修订不变、重复拒绝不影响其他候选预览、保留已拒绝卡片及同会话采纳编辑。`python3 tests/run_home_proposal_ui_test.py` 将当前生产宿主、打包 QML、既有自绘三维视口与 localhost 替身／真实 Core／SDK 连接，隐藏 Main 56 项检查通过、零 QML 警告；覆盖画布“尚未应用”标记与拒绝／应用按钮、拒绝恢复原画布、再次生成、实际首页 submit、只读保存入口、采纳后编辑、保存重开、3D 回显、爆炸／装配／整盒排版及真实虚拟切割 CAM。没有显示／激活用户窗口、截图、真实模型或设备请求；探针仅清理自身唯一测试工程与测试配置。复跑前先 `cmake --build build --target cavo-studio cavo-agent-project-tests`，本地模型替身需要允许监听 localhost。
+首页／Apply 定向验证：此前六个相关用例共 8 passed／0 failed（含初始化／清理），覆盖缺模型保留输入、失败／取消不重发、首页立即导航且发送一次、独立真实网格、按回合关联多候选、按指定卡采纳及重复点击、同一 Core 会话改宽与前板加字改字、旧来源关闭／迟到回执、来源修订过期。本轮按最终“自动预览＋明确采纳／拒绝”重跑 `homePromptPreviewApplyRetainsConversationAndEditableBox`、`proposalsStayIsolatedAndOpenNewProjects`、`proposalExpiresWhileGeneratingAndDuringOpen`，共 5 passed／0 failed（含初始化／清理），验证拒绝当前候选后来源修订不变、重复拒绝不影响其他候选预览、保留已拒绝卡片及同会话采纳编辑。`python3 qt/tests/run_home_proposal_ui_test.py` 将当前生产宿主、打包 QML、既有自绘三维视口与 localhost 替身／真实 Core／SDK 连接，隐藏 Main 56 项检查通过、零 QML 警告；覆盖画布“尚未应用”标记与拒绝／应用按钮、拒绝恢复原画布、再次生成、实际首页 submit、只读保存入口、采纳后编辑、保存重开、3D 回显、爆炸／装配／整盒排版及真实虚拟切割 CAM。没有显示／激活用户窗口、截图、真实模型或设备请求；探针仅清理自身唯一测试工程与测试配置。复跑前先 `cmake --build qt/build --target cavo-studio cavo-agent-project-tests`，本地模型替身需要允许监听 localhost。
 
 附带工程 Tab 检查：`realHandlesHistoryAndCanonicalReuse`、`retainedCloseSaveAndExit` 通过；旧 `agentIsolationAndSourceTools` 在第 311 行等待 fixture 收到两个回执时失败（实际 0）。它先取消两个回合再直接注入 host 信号，宿主回执与 A／B 源工程校验已通过，但无活动 run 时 Worker 不送 Core；`6620f32` 中已有相同 `MakoWorker::completeTool` 的 `!m_run` 保护。本轮保留该用例和既有 Worker 行为，没有修改断言或扩大修复，也未运行已知失败的全量 Agent 套件。
 
@@ -181,7 +181,7 @@ Agent 目前只提供设备状态读取，没有“准备加工／启动加工�
 
 设备范围继续独立记录：MAKE ROOM 为前板雕刻 CAM 软件预览；设备侧承接整盒 `sheet-layout` 排版切割，不含板面文字。2026-11-19 的 IoT 用户验收保留；本次主线体验不能扩称本轮又逐项复验了上传、下载、回零、启动、完成或实体机加工。正常方案采纳和应用原有“准备加工／启动加工”入口不变，Agent 不自动启动设备。
 
-2026-11-22 本轮执行反馈修复的本地验证：`python3 tests/run_home_proposal_ui_test.py` 为生产 Main 隐藏检查，69 项／0 失败、零 QML warning；真实 Core／SDK 配合 localhost 模型替身，覆盖预览／拒绝／Apply 隔离、错误格式先于范围检查、失败后只读 check 不冒充成功、下一轮历史保留、同一前板文字字号翻倍及位置更新、返回三维、保存重开、拆装、排版及整盒虚拟切割 CAM，未下发设备作业。项目定向用例 `generationRecoveryAndBoundTextStyleUseAuthoritativeResults homePromptPreviewApplyRetainsConversationAndEditableBox releasedCore503AfterSuccessfulWriteRecoversWithoutReplay frozenSelectionCannotBeWidenedToAnotherPanel` 为 6 passed／0 failed（含 init／cleanup）；设置定向 `executionHistorySurvivesStreamResetAndNextTurn structuredTerminalAndLocalDiagnostics` 为 4 passed／0 failed。后者还验证 `terminal=completed + execution=unresolved + unresolved_count=1` 与真实修改的 `execution=modified` 确实写入脱敏日志，`scope` 阶段也已加入日志白名单。
+2026-11-22 本轮执行反馈修复的本地验证：`python3 qt/tests/run_home_proposal_ui_test.py` 为生产 Main 隐藏检查，69 项／0 失败、零 QML warning；真实 Core／SDK 配合 localhost 模型替身，覆盖预览／拒绝／Apply 隔离、错误格式先于范围检查、失败后只读 check 不冒充成功、下一轮历史保留、同一前板文字字号翻倍及位置更新、返回三维、保存重开、拆装、排版及整盒虚拟切割 CAM，未下发设备作业。项目定向用例 `generationRecoveryAndBoundTextStyleUseAuthoritativeResults homePromptPreviewApplyRetainsConversationAndEditableBox releasedCore503AfterSuccessfulWriteRecoversWithoutReplay frozenSelectionCannotBeWidenedToAnotherPanel` 为 6 passed／0 failed（含 init／cleanup）；设置定向 `executionHistorySurvivesStreamResetAndNextTurn structuredTerminalAndLocalDiagnostics` 为 4 passed／0 failed。后者还验证 `terminal=completed + execution=unresolved + unresolved_count=1` 与真实修改的 `execution=modified` 确实写入脱敏日志，`scope` 阶段也已加入日志白名单。
 
 本地数字探针对实际请求按现有 `compat_bytes_v1` 公式复算：隐藏流程最大已发送视图 7164／7168；工具 schema 4958 字节，消息分别为 system 313／user 813／assistant 63／tool 0 字节，共 4 条，另含数组、消息开销、估算不确定量及原有安全余量。工具／宿主字段校验与 CAM／视图原有 min／max／enum 未放宽，未增预算；宿主冻结的选择和表面绑定完整保留，只去掉发给模型的重复提示。Core 会按可用预算保留更多可收缩历史／结果预览，因此这不是对任意更长需求的余量保证；固定模型默认 8K 的旧配置缺口仍存在。真实模型的本轮生成、字号修改与自然结束尚待用户复验，不填写新的线上耗时。模型写后 503 定向用例确认成功调用及权威修订仍在可用事实中，`execution=modified` 保留，显式重试未重放 SDK 写入。
 
@@ -257,10 +257,10 @@ SDK 后续提交 `b246d7f` 补充下载进度节流：首次有效进度立即�
 如果当前已打开新版且设备已连接，继续使用，不用重启。需要更新旧窗口时，先保存工程并通过 `⌘Q` 退出，再执行：
 
 ```bash
-/Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/build/cavo-studio.app/Contents/MacOS/cavo-studio
+/Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/qt/build/cavo-studio.app/Contents/MacOS/cavo-studio
 ```
 
-这次使用账号绑定设备，直接运行应用。`run-device-demo.sh` 属于旧预配 App B → 设备 A 的路径，不用于本次绑定体验。
+这次使用账号绑定设备，直接运行应用。仓根的 `qt/run-device-demo.sh` 属于旧预配 App B → 设备 A 的路径，不用于本次绑定体验。
 
 ## 2. 打开设备主控面板
 

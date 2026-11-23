@@ -2,6 +2,8 @@
 
 状态：开发中。视觉与交互基线为 `ba8caa9` 的原型和 `33e0460` 的实施分工；本文件只记录桌面接线、依赖与实际缺口，不复制 SDK 的领域规格。
 
+目录入口（2026-11-23）：当前源码在仓根 `qt/`，新构建为 `qt/build/`；共享文档与范例留在根 `docs/`、`example/`，历史产物记录保持原路径。
+
 ## 当前体验确认（2026-11-15）
 
 用户体验当前 macOS 版本后确认：“3d的流畅度好看很多”，要求提交固化。本轮实现已分别提交：`31064ca`（持续输入下的帧调度）、`d71212b`（相机与 Retina 点大小）、`361b645`（边缘视角拖动与原生目标抗锯齿）、`570193a`（原型材质与保留面色的选中反馈）。以上提交作为本次改善的实现基线。
@@ -36,7 +38,7 @@
 
 既定渲染器为 Filament，只属于桌面应用。总架构已批准固定 Filament 1.80.0，commit `c26a2a880bec5862522af18dcaead96910719fb0`，官方 macOS 包 SHA-256 `b514ec6dc8d6026e70f6e0dc9673b1c5748060a4be5137aea8502a46d740fb6b`。构建通过显式 `CAVO_FILAMENT_ROOT` 使用外部依赖，校验全部静态库、Engine 头文件及同版本 matc 的哈希；不自动下载或 vendor。未配置或环境不支持时明确显示渲染不可用。
 
-依赖来源、哈希与最终链接闭包见 `app/scene3d/filament-provenance.json`，完整 Filament/传递依赖及 compiler-rt 许可保存在 `filament-notices.txt`，随配置后的分发安装。GLB 导入属于 SDK，不接 gltfio，不引入移动端打包。
+依赖来源、哈希与最终链接闭包见 `qt/app/scene3d/filament-provenance.json`，完整 Filament/传递依赖及 compiler-rt 许可保存在同目录 `filament-notices.txt`，随配置后的分发安装。GLB 导入属于 SDK，不接 gltfio，不引入移动端打包。
 
 正式生产接缝为 Filament 离屏原生 Metal 纹理经公开 `QSGMetalTexture` 合成到 Qt Quick。禁止 native 子窗口、Qt Quick 3D、自制软件渲染或 CPU 读回替代。两侧使用同一 Metal device、各自 command queue；三槽纹理分别跟踪 Filament 完成、Qt Scene Graph 持有和 Qt GPU 完成，在全部释放后才复用。工程 root/revision 与输入 generation 隔离旧帧。Objective-C++ 仅封装 Metal 接缝，不泄漏到工程领域。
 

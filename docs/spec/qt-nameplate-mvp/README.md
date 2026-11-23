@@ -2,6 +2,8 @@
 
 状态：总架构已整份审核并放行实现。本文是新版 maker-desktop 一期的唯一产品与 Qt 宿主规格。旧 Electron 版本已归档到 [`past/v1/`](../../../past/v1/README.md)，仅作行为、测试和 IoT 闭环参考。
 
+目录入口（2026-11-23）：当前实现已整体迁至仓根 `qt/`；下文源码树和 Qt 内部相对路径以 `qt/` 为基准，新构建为 `qt/build/`。共享 `docs/`、`example/` 仍在仓根；历史构建记录保留原时间与路径。
+
 2026-11-09 UI 实施边界：当前实现称为 maker-desktop v3.1。首页、整体交互骨架和最小铭牌竖向闭环已经完成原型确认并获准实现。本期按“新建空白铭牌或打开真实社区工程 -> 设备底板照片与毫米画布 -> 文字/图案/图片编辑 -> 材料与 CAM 参数 -> maker-sdk 同源预览和产物 -> IoT 下载/装载/启动 -> 单一设备权威进度与结果”推进。两个 3D 场景仍只作设计示意，不进入本期实现或验收。重构前完整旧 Qt 实现已废弃并归档于 [`past/v2/`](../../../past/v2/README.md)，不参与当前构建或验收。
 
 共享视觉规则统一引用 [`docs/design/ui/视觉与交互准则.md`](../../design/ui/视觉与交互准则.md)，本文只写 maker-desktop 专属布局和技术边界，不复制共享 token。
@@ -240,7 +242,7 @@ Desktop 已消费 iot-app C ABI 的通用 send/recv；响应成功值读取 `res
 
 2026-11-17 验证：27 项设备专项、9 项宿主归属/确认/取消/产物篡改检查、6 项相关单元检查通过。生产 Main offscreen 实际生成 15130 B 激光 G-code，经真实 Cloud/OSS（8080）和 MQTT（1883）到 C 虚拟设备，完成 download/load/home → 等待确认且零 start → 取消不启动不重弹 → 主动重开/显式确认 → 单次 start → 权威 running/finished100%；31 项检查通过、零 QML 警告。该结果是 simulated 虚拟设备证据，不是物理设备验收。
 
-本机体验使用仓库根 `run-device-demo.sh`，运行时私密加载 Cloud owner 提供的开发环境，进程内构造 App B 配置，只连接 main A，不配置 camera。脚本不保存或打印凭据。该预配置开发身份仅用于联调，不当作真实登录/绑定；账户登录、认领与设备选择使用下述独立入口。
+本机体验使用仓库的 `qt/run-device-demo.sh`，运行时私密加载 Cloud owner 提供的开发环境，进程内构造 App B 配置，只连接 main A，不配置 camera。脚本不保存或打印凭据。该预配置开发身份仅用于联调，不当作真实登录/绑定；账户登录、认领与设备选择使用下述独立入口。
 
 连接诊断区分启动未配置、SDK 加载/配置错误、MQTT 连接/鉴权失败，以及 MQTT 成功但主设备未返回快照。等待两份快照超过 10 秒或 get_status 失败后退出 recovering，关闭回调保留首个安全错误原因；recovering 期间可主动“重新同步”重发 get_status，设备恢复或更换 runtime 后重新同步独立的 job/position 水位，未知作业不重放任何加工副作用。Cloud/对象存储错误单独显示，不当成 MQTT 连接错误。
 
@@ -451,10 +453,10 @@ pixel_to_workspace_mm transform
 
 ### 6.2 目标代码组织
 
-旧 Electron 已归档，代码阶段直接在仓库根建立单一 Qt application source 目录和根 CMake 入口；新版不得从 `past/v1` 链接源码、依赖或生成物。目标领域组织如下，不按技术消息类型堆文件：
+旧实现保留在 `past/`，当前 Qt 源码及 CMake 入口统一在 `qt/`，新 Electron 实现独立在 `electron/`；新版不得从 `past/v1` 链接源码、依赖或生成物。Qt 领域组织如下，不按技术消息类型堆文件：
 
 ```text
-app/
+qt/app/
   project/       # 工程会话、revision、check/refresh
   canvas/        # QQuickItem、输入、渲染批次
   layout/        # 照片、材料与布局

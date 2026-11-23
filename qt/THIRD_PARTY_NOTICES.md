@@ -67,5 +67,5 @@ also manifest-listed assets so SDK archive export retains them with the font.
 This font is used for editable example artwork; interface fonts remain system
 fonts matching the prototype.
 
-Cavo Studio itself is licensed under the MIT license in the adjacent `LICENSE`
-file.
+Cavo Studio itself is licensed under the MIT license in the repository's
+`../LICENSE` file, installed alongside this notice as `LICENSE` in the bundle.

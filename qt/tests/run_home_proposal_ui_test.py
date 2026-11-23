@@ -26,7 +26,7 @@ qt = shlex.split(subprocess.check_output(
 ))
 with tempfile.TemporaryDirectory(prefix="cavo-home-proposal-test-") as scratch:
     binary = Path(scratch) / "home-proposal-ui-test"
-    subprocess.run(["c++", "-std=c++20", "-I", str(root), "-I", str(root.parent / "maker-sdk/include"),
+    subprocess.run(["c++", "-std=c++20", "-I", str(root), "-I", str(root.parent.parent / "maker-sdk/include"),
                     str(root / "tests/unit/home_proposal_ui_test.cpp"),
                     *objects, *qt, *libraries, "-o", str(binary)], check=True)
     env = os.environ.copy()
@@ -36,5 +36,5 @@ with tempfile.TemporaryDirectory(prefix="cavo-home-proposal-test-") as scratch:
                CAVO_RUNTIME_CONFIG=str(Path(scratch) / "no-runtime.json"),
                CAVO_MAKO_CORE_LIBRARY=str(build / "cavo-studio.app/Contents/Frameworks/libmako_core.dylib"),
                CAVO_MAKER_SDK_LIBRARY=str(build / "cavo-studio.app/Contents/Frameworks/libmaker_sdk.dylib"),
-               CAVO_HOME_TEST_DESIGN=str(root.parent / "maker-sdk/contracts/fixtures/control-v1/generate-finger-joint-box.json"))
+               CAVO_HOME_TEST_DESIGN=str(root.parent.parent / "maker-sdk/contracts/fixtures/control-v1/generate-finger-joint-box.json"))
     subprocess.run([str(binary)], cwd=root, env=env, check=True)
