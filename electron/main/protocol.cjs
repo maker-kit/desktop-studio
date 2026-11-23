@@ -5,7 +5,10 @@ const methods = new Set([
   'studio.select', 'studio.view', 'studio.save', 'studio.undo', 'studio.redo', 'studio.checkout', 'studio.refresh', 'studio.export', 'studio.import',
   'artwork.text', 'artwork.image', 'artwork.addPath', 'artwork.transform', 'artwork.delete', 'artwork.trace', 'artwork.border', 'artwork.ink', 'artwork.inkSource',
   'artwork.properties', 'artwork.traceApply', 'artwork.pattern', 'furniture.generate', 'furniture.edit', 'model.import', 'model.sample', 'model.transform', 'glass.setup',
-  'cam.generate', 'cam.cancel', 'cam.preview', 'cam.export', 'asset.read', 'proposal.apply', 'proposal.reject'
+  'cam.generate', 'cam.cancel', 'cam.preview', 'cam.export', 'asset.read', 'proposal.apply', 'proposal.reject', 'studio.cover',
+  'connections.status', 'connections.cancel', 'account.configure', 'account.login', 'account.restore', 'account.logout', 'account.devices', 'account.claim',
+  'device.connect', 'device.disconnect', 'device.sync', 'device.prepare', 'device.start', 'device.stop',
+  'community.list', 'community.detail', 'community.open', 'community.publish'
 ]);
 function validate(method, args) {
   if (!methods.has(method)) throw Object.assign(new Error('未开放的应用操作'), { code: 'permission_denied' });

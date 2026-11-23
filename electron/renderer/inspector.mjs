@@ -2,6 +2,7 @@ import { button, el, field, notice, showDialog } from './dom.mjs';
 import { glassProperties, materialFields, nodeProperties, pointControls } from './glass.mjs';
 import { boxDetails } from './furniture.mjs';
 import { imageProperties, laserProperties } from './object-properties.mjs';
+import { devicePanel } from './connections.mjs';
 
 export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
 const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
@@ -31,7 +32,7 @@ export class Inspector {
     else this.edit(workspace, run);
     if (workspace.readOnly) {
       this.content.prepend(notice(workspace.proposalId ? '生成预览 · 尚未应用' : '正在处理工程操作'));
-      for (const control of this.content.querySelectorAll('input,textarea,select,button')) control.disabled = true;
+      for (const control of this.content.querySelectorAll('input,textarea,select,button')) if (!control.closest('.device-panel')) control.disabled = true;
       this.content.querySelector('[data-cancel-cam]')?.removeAttribute('disabled');
     }
   }
@@ -130,6 +131,8 @@ export class Inspector {
       this.content.append(button('导出计划', () => run('cam.export')),
         button('查看原始计划', () => showDialog('SDK 加工计划', el('pre', { className: 'error-message' }, JSON.stringify(cam.plan, null, 2)))));
     }
-    this.content.append(el('h3', {}, '设备'), notice('尚未连接设备。加工启动必须在完成下载、装载与回零后明确确认。'));
+    const device = el('div', { className: 'device-panel' });
+    devicePanel(device, { state: this.deviceState, cam, request: this.request, onError: this.onError, account: () => this.onAccount?.() });
+    this.content.append(device);
   }
 }

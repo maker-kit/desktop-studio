@@ -2,9 +2,13 @@
 let application, ready, closing = false;
 const pending = new Set();
 const renders = new Map(); let renderSequence = 0;
+const credentials = new Map(); let credentialSequence = 0;
 const post = value => process.parentPort.postMessage(value);
 const errorValue = error => ({ code: error.code || 'failed', message: error.message || '原生宿主操作失败', details: error.details });
 process.parentPort.on('message', ({ data: message }) => {
+  if (message.type === 'credentialsResult') {
+    const item = credentials.get(message.id); if (item) { credentials.delete(message.id); message.error ? item.reject(Object.assign(new Error(message.error.message), message.error)) : item.resolve(message.value); } return;
+  }
   if (message.type === 'inkRendered') {
     const item = renders.get(message.id);
     if (item) { renders.delete(message.id); message.error ? item.reject(Object.assign(new Error(message.error.message), message.error)) : item.resolve(message.data); }
@@ -14,7 +18,12 @@ process.parentPort.on('message', ({ data: message }) => {
     ready = (async () => {
       const { NativeRuntime } = await import('../services/native-runtime.mjs');
       const { Application } = await import('../services/application.mjs');
-      application = new Application({ native: new NativeRuntime(), storageRoot: message.storageRoot, renderInk: (source, signal) => new Promise((resolve, reject) => {
+      application = new Application({ native: new NativeRuntime(), storageRoot: message.storageRoot,
+        secureStore: (operation, key, value) => new Promise((resolve, reject) => {
+          const id = ++credentialSequence, timeout = setTimeout(() => { credentials.delete(id); reject(new Error('系统安全凭据操作超时')); }, 60000);
+          credentials.set(id, { resolve: value => { clearTimeout(timeout); resolve(value); }, reject: error => { clearTimeout(timeout); reject(error); } });
+          post({ type: 'credentials', id, operation, key, value });
+        }), renderInk: (source, signal) => new Promise((resolve, reject) => {
         const id = ++renderSequence;
         const cleanup = () => { clearTimeout(timeout); signal?.removeEventListener('abort', abort); renders.delete(id); };
         const abort = () => { cleanup(); reject(signal.reason || new Error('手绘渲染已取消')); };
@@ -32,6 +41,7 @@ process.parentPort.on('message', ({ data: message }) => {
     closing = true;
     (async () => {
       try { await ready; application.operation?.abort(new Error('应用正在关闭')); application.agent.stop();
+        application.connections.stop();
         await Promise.allSettled([...pending]); await application.shutdown(); post({ type: 'stopped' }); }
       catch (error) { post({ type: 'fatal', error: errorValue(error) }); }
     })(); return;

@@ -43,6 +43,7 @@ export class WorkspaceService {
     catch (error) { this.native.invoke('maker', 'releaseProject', handle); throw error; }
   }
   async open(root, create = false) {
+    if (this.workflowLocked) throw failure('conflict', '设备作业尚无权威终态，请保留当前工程');
     if (this.agentBusy?.() || [...this.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先停止当前操作');
     const existing = [...this.contexts.values()].find(c => c.root === root);
     const context = existing || await this.openContext(root, create);
@@ -80,6 +81,7 @@ export class WorkspaceService {
   }
   async loadRecent() { try { this.recent = JSON.parse(await readFile(join(this.storageRoot, 'recent.json'), 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; } }
   switch(id) {
+    if (this.workflowLocked) throw failure('conflict', '设备作业尚无权威终态，不能切换工程');
     if (!this.contexts.has(id)) throw failure('invalid_arguments', '工程已关闭');
     if (this.agentBusy?.() || [...this.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先停止当前操作');
     this.activeId = id; this.publish(); return this.snapshot();
@@ -102,7 +104,7 @@ export class WorkspaceService {
   }
   select(args) {
     const context = this.current();
-    if (context.busy || context.proposal?.state === 'ready') return this.snapshot();
+    if (context.busy || this.workflowLocked || context.proposal?.state === 'ready') return this.snapshot();
     if (args.objectId && !context.raw.scene.objects.some(o => o.id === args.objectId)) throw failure('invalid_arguments', '对象不存在');
     if (args.nodeId && !context.raw.scene.space3d?.nodes.some(n => n.id === args.nodeId)) throw failure('invalid_arguments', '板件不存在');
     context.selection = { objectId: args.objectId || '', nodeId: context.view.mode === 'surface' ? context.selection.nodeId : args.nodeId || '',
@@ -111,6 +113,7 @@ export class WorkspaceService {
   }
   view(args) {
     const context = this.current();
+    if (context.busy || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
     if (!['whole', 'explode', 'layout', 'assembly', 'surface'].includes(args.mode)) throw failure('invalid_arguments', '视图无效');
     if (args.mode === 'surface') { const surface = surfaceTarget(context.raw.scene, args.nodeId || context.selection.nodeId);
       context.selection = { nodeId: surface.nodeId, surfaceBindingId: surface.id, objectId: '' }; }

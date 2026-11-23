@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, utilityProcess, ipcMain, dialog, protocol, net, session } = require('electron');
+const { app, BrowserWindow, utilityProcess, ipcMain, dialog, protocol, net, session, safeStorage } = require('electron');
 const { join, resolve, sep } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { mkdtempSync, rmSync } = require('node:fs');
@@ -12,6 +12,7 @@ const smoke = process.argv.includes('--cavo-smoke');
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
 app.setPath('userData', temporary || join(app.getPath('appData'), 'CavoElectron'));
+const credentials = require('./credentials.cjs')({ safeStorage, directory: app.getPath('userData') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'cavo', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window, host, sequence = 0, initialized, quitting = false, shutdownResolve;
 const pending = new Map();
@@ -28,6 +29,16 @@ function initializeHost() {
     host = utilityProcess.fork(join(__dirname, 'worker.cjs'), [], { serviceName: 'Cavo Native Host', stdio: 'pipe' });
     host.on('message', message => {
       if (message.type === 'ready') resolveReady();
+      else if (message.type === 'credentials') {
+        const current = host;
+        (async () => {
+          try {
+            if (smoke) throw new Error('隐藏检查不访问系统凭据');
+            const value = await credentials(message.operation, message.key, message.value);
+            if (host === current) current.postMessage({ type: 'credentialsResult', id: message.id, value });
+          } catch { if (host === current) current.postMessage({ type: 'credentialsResult', id: message.id, error: { code: 'unavailable', message: '系统安全凭据不可用，请检查系统授权，或明确选择仅本次会话' } }); }
+        })();
+      }
       else if (message.type === 'renderInk') {
         const current = host;
         (async () => {
@@ -59,6 +70,7 @@ const pickers = {
   'studio.import': { properties: ['openFile'], filters: [{ name: 'Cavo 工程归档', extensions: ['cavo', 'zip'] }] },
   'artwork.image': { properties: ['openFile'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] },
   'model.import': { properties: ['openFile'], filters: [{ name: 'GLB 模型', extensions: ['glb'] }] },
+  'studio.cover': { properties: ['openFile'], filters: [{ name: 'PNG 作品封面', extensions: ['png'] }] },
   'studio.export': { save: true, defaultPath: '作品.cavo', filters: [{ name: 'Cavo 工程归档', extensions: ['cavo'] }] },
   'cam.export': { save: true, defaultPath: '加工预览.json', filters: [{ name: 'SDK 加工计划', extensions: ['json'] }] }
 };

@@ -9,8 +9,9 @@ import { homeView } from './home.mjs';
 import { settingsDialog } from './settings.mjs';
 import { nativeRequest } from './bridge.mjs';
 import { inkEditor } from './ink.mjs';
+import { accountDialog, communityDialog } from './connections.mjs';
 
-let boot, workspace, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
+let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
 const chats = new Map();
 const inkDrafts = new Map();
 const root = document.querySelector('#app'), body = el('div', { className: 'body' }), tabs = el('nav', { className: 'tabs', 'aria-label': '工程' });
@@ -31,6 +32,8 @@ const theme = settings => { const selected = settings.dark ? settings.darkTheme 
 const settings = () => settingsDialog({ settings: boot.settings, request, changed: theme, onError });
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.rebuildArtworks(); viewport3d?.draw(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
+const account = () => accountDialog({ request, onError, state: connections });
+inspector.onAccount = account;
 const toolButton = (name, label, action) => button(icon(name), action, 'icon-button', { title: label, 'aria-label': label });
 function chatFor(id) {
   if (!chats.has(id)) {
@@ -98,7 +101,8 @@ function renderLayout() {
   } else body.append(homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace,
     onPrompt: async text => { const result = await request('studio.startFromPrompt', { text }); showWorkspace(result.workspace); chatVisible = true; renderLayout(); await chatFor(workspace.id).panel.send(text); } }));
   rail.append(el('div', { className: 'rail-spacer' }), toolButton('open', '打开工程', () => request('studio.open').then(showWorkspace).catch(onError)),
-    toolButton('save', '保存 · ⌘S', () => act('studio.save')), toolButton('settings', '设置', settings));
+    toolButton('save', '保存 · ⌘S', () => act('studio.save')), toolButton('community', '社区', () => communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account })),
+    toolButton('device', '账户与设备', account), toolButton('settings', '设置', settings));
   renderTabs();
 }
 function imageMenu() {
@@ -135,6 +139,8 @@ window.cavo.onEvent(event => {
   else if (event.type === 'tabs') renderTabs(event.payload);
   else if (event.type === 'agent') { const chat = chats.get(event.payload.projectId); chat?.panel.event(event.payload); }
   else if (event.type === 'conversation_adopted') { const source = chats.get(event.payload.sourceId); if (source) chatFor(event.payload.targetId).panel.restore(source.panel.exportState()); }
+  else if (event.type === 'account') { if (connections) connections.account = event.payload; }
+  else if (event.type === 'device') { if (connections) connections.device = event.payload; inspector.deviceState = event.payload; if (workspace && inspector.mode === 'process') inspector.update(workspace); }
   else if (event.type === 'host_error') { onError(event.payload); for (const { panel } of chats.values()) panel.setBusy(false); }
 });
 document.addEventListener('keydown', event => {
@@ -151,6 +157,7 @@ document.addEventListener('keydown', event => {
 document.addEventListener('keyup', event => { if (event.code === 'Space') canvas2d.space = false; });
 async function initialize() {
   boot = await request('app.bootstrap'); workspace = boot.workspace;
+  connections = boot.connections; inspector.deviceState = connections.device;
   inspector.catalog = boot.artwork;
   theme(boot.settings);
   topbar.append(button('cavo', showHome, 'brand', { 'aria-label': 'Cavo 首页' }), tabs,

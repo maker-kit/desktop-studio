@@ -7,11 +7,12 @@ import { failure } from './workspace/tasks.mjs';
 import { workspaceRoot, electronRoot } from './native-runtime.mjs';
 import { surfaceTarget } from './workspace/surfaces.mjs';
 import { InkService } from './workspace/ink.mjs';
+import { Connections } from './connections.mjs';
 
 const palettes = new Set(['laser', 'gradient', 'lavender', 'tiffany', 'orange', 'apricot', 'yellow', 'cabernet', 'glacier', 'blue', 'teal', 'green', 'coral']);
 export class Application {
-  constructor({ native, storageRoot, emit = () => {}, renderInk }) {
-    Object.assign(this, { native, storageRoot, emit, renderInk });
+  constructor({ native, storageRoot, emit = () => {}, renderInk, secureStore, fetchImpl, deviceTransport }) {
+    Object.assign(this, { native, storageRoot, emit, renderInk, secureStore, fetchImpl, deviceTransport });
     this.settings = { dark: false, lightTheme: 'laser', darkTheme: 'laser', font: {
       path: resolve(workspaceRoot, 'maker-kit/maker-sdk/target/mobile/ios-simulator-arm64/assets/NotoSansCJKsc-Regular.otf'),
       postscriptName: 'NotoSansCJKsc-Regular', mime: 'font/otf' } };
@@ -27,12 +28,14 @@ export class Application {
     this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit });
     this.workspace.agentBusy = () => Boolean(this.agent.active);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
+    this.connections = new Connections(this, this.secureStore, this.fetchImpl, this.deviceTransport);
     await this.workspace.loadRecent();
   }
   updatePreferences(args) {
     if (typeof args.dark === 'boolean') this.settings.dark = args.dark;
     for (const key of ['lightTheme', 'darkTheme']) if (palettes.has(args[key])) this.settings[key] = args[key];
     if (args.agent && typeof args.agent.baseUrl === 'string') this.settings.agent = { baseUrl: args.agent.baseUrl, model: String(args.agent.model || '') };
+    if (args.cloud && typeof args.cloud === 'object') this.settings.cloud = Object.fromEntries(['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin', 'sessionOnly'].filter(k => Object.hasOwn(args.cloud, k)).map(k => [k, args.cloud[k]]));
   }
   async saveSettings() {
     const path = join(this.storageRoot, `.settings-${randomUUID()}.json`);
@@ -48,9 +51,12 @@ export class Application {
   }
   async request(method, args = {}) {
     const w = this.workspace;
+    if (/^(connections|account|device|community)\./.test(method)) return this.connections.request(method, args);
+    if (this.connections.busy && !['app.bootstrap', 'asset.read', 'cam.preview', 'cam.cancel', 'agent.stop'].includes(method))
+      throw failure('conflict', '账户、社区或设备操作尚未结束');
     switch (method) {
       case 'app.bootstrap': return { workspace: w.snapshot(), tabs: w.tabs(), settings: this.publicSettings(),
-        examples: await w.examples(), recent: w.recent, capabilities: w.capabilities, artwork: this.artworkCatalog };
+        examples: await w.examples(), recent: w.recent, capabilities: w.capabilities, artwork: this.artworkCatalog, connections: this.connections.public() };
       case 'settings.update': this.updatePreferences(args); await this.saveSettings(); return this.publicSettings();
       case 'agent.configure': {
         if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合');
@@ -101,6 +107,15 @@ export class Application {
     const w = this.workspace, scope = context.snapshot();
     switch (method) {
       case 'studio.save': return context.request('save');
+      case 'studio.cover': {
+        if (!args.hostPath) return null;
+        const before = context.read(), bytes = await readFile(args.hostPath); signal.throwIfAborted(); context.assertRevision(before.revision);
+        if (before.dirty || !before.headToken) throw failure('conflict', '请先保存当前工程，再选择与已保存内容对应的 PNG 封面');
+        if (bytes.length > 16 * 1024 * 1024) throw failure('invalid_arguments', '封面超过 16 MiB');
+        const result = await w.tasks.run(context.handle, 'startSetCover', { schemaVersion: 1, sourceRevision: before.revision, sourceHeadToken: before.headToken,
+          capture: { kind: '2d', scope: 'completeArtwork' } }, bytes, { signal });
+        context.read(); context.history.record(before, result, context.raw); return result;
+      }
       case 'studio.undo': return context.history.replay(true);
       case 'studio.redo': return context.history.replay(false);
       case 'studio.checkout': return context.request('checkout');
@@ -174,5 +189,5 @@ export class Application {
     await this.workspace.tasks.run(0, 'startImportArchive', { schemaVersion: 1, archive: args.hostPath, root }, undefined, { consume: (_task, poll) => poll });
     return this.workspace.open(root);
   }
-  async shutdown() { this.operation?.abort(failure('cancelled', '应用正在关闭')); await this.agent.shutdown(); await this.workspace.shutdown(); }
+  async shutdown() { this.operation?.abort(failure('cancelled', '应用正在关闭')); this.connections.shutdown(); await this.agent.shutdown(); await this.workspace.shutdown(); }
 }
