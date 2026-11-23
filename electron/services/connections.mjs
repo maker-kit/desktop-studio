@@ -22,12 +22,13 @@ export class Connections {
     if (method === 'connections.status') return this.public();
     if (method === 'device.start') return this.device.confirm(args);
     if (method === 'device.stop') return this.device.stop();
+    if (method === 'device.abandon') return this.device.abandon(args);
     if (method === 'device.sync') return this.device.retry();
     if (method === 'camera.sync') return this.camera.sync();
     if (method === 'camera.cancel') return this.camera.cancel();
     if (method === 'connections.cancel') { for (const request of this.requests) request.abort(failure('cancelled', '连接操作已停止')); return { stopping: true }; }
     if (method === 'community.list' || method === 'community.detail') return this.run(signal => method === 'community.list' ? this.community.list(args, signal) : this.community.detail(args.id, signal));
-    const recovering = this.device.owner?.recovered && !this.device.owner.terminal;
+    const recovering = this.device.owner?.recovered && !this.device.owner.terminal && !this.device.owner.abandoned;
     const recoveryAction = recovering && ['account.restore', 'account.devices', 'device.recover'].includes(method);
     if ((w.workflowLocked && !recoveryAction) || this.busy || this.account.busy || app.agent.active || w.hasWork()) throw failure('conflict', '请先结束当前工程、连接或设备操作');
     if (this.camera.active && !this.camera.active.terminal) throw failure('conflict', '相机拍摄终态未知，请先同步或取消相机');

@@ -41,6 +41,8 @@ test('authoritative camera JPEG → cloud registration → integrity → SDK bac
   assert.equal(plan.plan.operations.some(op => op.sourceObjectId === photo.id), false);
   const material = c.raw.scene.objects.find(o => o.extensions?.cavoRole === 'nameplate');
   await assert.rejects(call('artwork.transform', { id: material.id, transform: [1,0,0,1,1,1] }), { code: 'conflict' });
+  await assert.rejects(app.workspace.executeTool('mako__project__apply', { edits: [{ kind: 'translateObjects', ids: [material.id], dxMm: 1, dyMm: 0 }] },
+    { id: c.id, epoch: c.epoch, revision: c.raw.revision, selection: { objectId: material.id }, view: c.view }, new AbortController().signal), { code: 'conflict' });
   await call('studio.save'); const root = c.root;
   await call('layout.unlock'); await call('artwork.transform', { id: material.id, transform: [1,0,0,1,2,3] });
   assert.equal(app.workspace.snapshot().layout.locked, false); await assert.rejects(call('cam.generate'), { code: 'conflict' });

@@ -43,6 +43,7 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 - 隔离宿主通过正式 IoT App ABI 连接；真实 SDK 作业→OSS→设备下载/装载/回零→唯一用户确认→权威运行/停止/终态。冻结工程身份、epoch/revision、planHash、作业 hash/size、device/runtime/job；双快照、分域 sequence、退休 runtime 和重复启动保护。ACK 不视为完成，超时/断线/归属冲突保留 unknown 与工程锁，恢复只观察不重放。当前虚拟 SDK 产物要求设备权威状态明确 simulated，板面/桌 router/玻璃不下发。
 - 设备照片和材料定位已接编辑面板：读取云端 main-camera 绑定，同一 App principal 的独立相机句柄，JPEG PUT 票据→权威 ready→云端登记→GET/大小/hash/实际图像尺寸核验→SDK 非加工背景资产。照片、标定、摆放与运行时身份随工程保存；明确固定布局后才能使用照片定位生成 CAM，移动、照片变化、断线或加工终态使锁和计划失效。标定矩阵直接映射毫米坐标，绝不铺满拉伸后宣称已标定。当前接通 device_rectified 仿射标定；client rectification、透视标定及未声明坐标轴的真机 profile 明确失败。
 - 设备命令发出前原子持久化工程/计划/产物摘要、device/runtime/job 与账户/App 身份，不写入密钥或下载 URL。进程重启保留 unknown 锁，通过账户页面恢复原安全凭据与原作业观察；不会重放下载、装载、回零或启动。双快照核验到同一原作业后，用户可明确请求一次停止，权威终态才解锁。旧照片的权威会话随进程或加工变化失效，重启必须重新拍照。
+- 对齐 Qt 已有的旧准备处理：同一进程中，仅模拟设备 runtime 已变化、旧准备从未发出启动、工程/产物仍匹配且新双快照非活动时，允许用户显式放弃本地旧准备。确认绑定 preparation/runtime/两域 sequence，状态明确为 abandoned，绝不伪造 cancelled/finished 或自动重放；之后重新准备和显式启动仍分开执行。
 
 ## 检查
 

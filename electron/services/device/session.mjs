@@ -14,7 +14,7 @@ export class DeviceSession {
     this.recovery = new JobRecovery(storageRoot);
     try {
       const saved = this.recovery.load();
-      if (saved && !saved.owner.terminal) {
+      if (saved && !saved.owner.terminal && !saved.owner.abandoned) {
         this.owner = { ...saved.owner, recovered: true, observationOnly: true, stage: 'unknown', message: saved.owner.jobId
           ? '上次进程未确认作业终态；恢复原账户与 Electron 身份后仅观察，不重放命令'
           : '上次下载缺少作业身份回执，现有设备状态不能按产物 hash 关联，归属保持未知' };
@@ -26,10 +26,10 @@ export class DeviceSession {
   }
   public() {
     return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, recoveryError: this.recoveryError,
-      recoveryRequired: Boolean(this.owner?.recovered && !this.owner.terminal), job: this.job, position: this.position, camera: this.camera?.public(),
+      recoveryRequired: Boolean(this.owner?.recovered && !this.owner.terminal && !this.owner.abandoned), job: this.job, position: this.position, camera: this.camera?.public(),
       preparation: this.owner ? { id: this.owner.id, stage: this.owner.stage, projectId: this.owner.frozen.id, revision: this.owner.frozen.revision,
         planHash: this.owner.planHash, artifactHash: this.owner.hash, sizeBytes: this.owner.size, jobId: this.owner.jobId || '', runtimeId: this.owner.runtime,
-        message: this.owner.message || '', projectTitle: this.owner.project?.title, recovered: Boolean(this.owner.recovered), canStop: this.canStopRecovered(), canStart: this.canStart(), startSent: Boolean(this.owner.startSent), cancelSent: Boolean(this.owner.cancelSent), locked: !this.owner.terminal } : null };
+        message: this.owner.message || '', projectTitle: this.owner.project?.title, recovered: Boolean(this.owner.recovered), canStop: this.canStopRecovered(), canAbandon: this.canAbandon(), canStart: this.canStart(), startSent: Boolean(this.owner.startSent), cancelSent: Boolean(this.owner.cancelSent), locked: !this.owner.terminal && !this.owner.abandoned } : null };
   }
   persist() {
     if (this.recoveryError) throw failure('unavailable', this.recoveryError);
@@ -40,7 +40,7 @@ export class DeviceSession {
   recover(access) {
     const owner = this.owner, principal = access.principal;
     if (this.recoveryError) throw failure('unavailable', this.recoveryError);
-    if (!owner?.recovered || owner.terminal || access.deviceId !== owner.deviceId || !principal
+    if (!owner?.recovered || owner.terminal || owner.abandoned || access.deviceId !== owner.deviceId || !principal
       || ['appId', 'userId', 'accountKey'].some(key => principal[key] !== owner.principal[key]))
       throw failure('permission_denied', '恢复需要原账户、服务配置与已保存的独立 Electron App 身份');
     this.transport.close(); this.pending.clear(); this.access = access;
@@ -48,7 +48,7 @@ export class DeviceSession {
     this.transport.connect(access); return this.sync();
   }
   connect(access) {
-    if (this.owner && !this.owner.terminal) throw failure('conflict', '原作业尚无权威终态，不能切换设备');
+    if (this.owner && !this.owner.terminal && !this.owner.abandoned) throw failure('conflict', '原作业尚无权威终态，不能切换设备');
     this.camera?.reset();
     this.transport.close(); this.pending.clear(); this.retired.clear(); this.runtime = ''; this.jobSeq = this.positionSeq = -1; this.job = this.position = null;
     this.access = access; this.deviceId = access.deviceId; this.connection = 'connecting'; this.publish();
@@ -73,7 +73,7 @@ export class DeviceSession {
   }
   disconnected() { this.connection = 'disconnected'; this.haveJob = this.havePosition = false; this.camera?.disconnected(); this.unknown('连接中断，尚未收到作业终态'); this.publish(); }
   unknown(message) {
-    if (this.owner && !this.owner.terminal) { this.owner.stage = 'unknown'; this.owner.observationOnly = true; this.owner.message = message; this.owner.deadline = null; this.workspace.setWorkflowLock(true); }
+    if (this.owner && !this.owner.terminal && !this.owner.abandoned) { this.owner.stage = 'unknown'; this.owner.observationOnly = true; this.owner.message = message; this.owner.deadline = null; this.workspace.setWorkflowLock(true); }
   }
   transition(stage) { this.owner.stage = stage; this.owner.deadline = ['ready', 'running', 'unknown'].includes(stage) ? null : this.now() + 15000; }
   tick() {
@@ -132,12 +132,12 @@ export class DeviceSession {
       this.advance(); this.publish();
     } catch { this.unknown('设备事件处理未完成，未重放命令'); this.publish(); }
   }
-  identityValid() {
+  identityValid({ allowRuntimeChange = false } = {}) {
     const owner = this.owner; if (!owner) return false;
     try {
       const context = this.workspace.current(), artifact = this.workspace.camService.artifact(context);
       this.workspace.guard(context, owner.frozen);
-      return owner.deviceId === this.deviceId && owner.runtime === this.runtime && artifact.id === owner.artifactId && artifact.plan.planHash === owner.planHash
+      return owner.deviceId === this.deviceId && (allowRuntimeChange || owner.runtime === this.runtime) && artifact.id === owner.artifactId && artifact.plan.planHash === owner.planHash
         && artifact.job?.length === owner.size && createHash('sha256').update(artifact.job).digest('hex') === owner.hash;
     } catch { return false; }
   }
@@ -152,8 +152,24 @@ export class DeviceSession {
     return Boolean(o?.recovered && !o.terminal && !o.cancelSent && !this.recoveryError && o.jobId && o.deviceId === this.deviceId
       && o.runtime === this.runtime && this.connection === 'connected' && this.haveJob && this.havePosition && this.job?.job_id === o.jobId);
   }
+  canAbandon() {
+    const o = this.owner;
+    return Boolean(o && !o.recovered && !o.terminal && !o.abandoned && o.stage === 'unknown' && !o.startSent && !this.recoveryError
+      && this.connection === 'connected' && this.haveJob && this.havePosition && this.runtime && o.runtime !== this.runtime
+      && this.job?.simulated === true && this.position?.homing !== 'homing'
+      && ['empty', 'downloaded', 'loaded', 'finished', 'failed', 'cancelled'].includes(this.job.phase) && this.identityValid({ allowRuntimeChange: true }));
+  }
+  abandon(args) {
+    if (!this.canAbandon() || args.confirmed !== true || args.preparationId !== this.owner.id || args.runtimeId !== this.runtime
+      || args.jobSequence !== this.jobSeq || args.positionSequence !== this.positionSeq)
+      throw failure('conflict', '工程、产物或新运行时快照已变化，未放弃旧准备');
+    this.owner.stage = 'abandoned'; this.owner.abandoned = true; this.owner.deadline = null;
+    this.owner.message = '用户已放弃本地旧准备；原作业终态仍未知，未接管设备作业';
+    try { this.persist(); } catch (error) { this.owner.abandoned = false; this.owner.stage = 'unknown'; throw error; }
+    this.workspace.setWorkflowLock(false); this.publish(); return this.public();
+  }
   async prepare(context, signal) {
-    if (this.owner && !this.owner.terminal) throw failure('conflict', '原作业尚未结束，不能重复准备');
+    if (this.owner && !this.owner.terminal && !this.owner.abandoned) throw failure('conflict', '原作业尚未结束，不能重复准备');
     if (this.connection !== 'connected' || !this.haveJob || !this.havePosition) throw failure('unavailable', '请先取得同一运行时的作业与位置快照');
     if (['downloading', 'running', 'paused'].includes(this.job.phase)) throw failure('conflict', '设备已有活动作业');
     const artifact = this.workspace.camService.artifact(context);
@@ -184,7 +200,7 @@ export class DeviceSession {
   }
   advance() {
     const o = this.owner;
-    if (!o || o.terminal || !o.jobId || o.runtime !== this.runtime) return;
+    if (!o || o.terminal || o.abandoned || !o.jobId || o.runtime !== this.runtime) return;
     if (this.job?.job_id === o.jobId && terminal.has(this.job.phase) && (!o.recovered || (this.connection === 'connected' && this.haveJob && this.havePosition))) {
       this.workspace.layout.invalidatePhotos();
       o.stage = this.job.phase; o.terminal = true; o.deadline = null; this.workspace.setWorkflowLock(false); return;
@@ -210,7 +226,7 @@ export class DeviceSession {
     return this.public();
   }
   stop() {
-    if (!this.owner || this.owner.terminal) return this.public();
+    if (!this.owner || this.owner.terminal || this.owner.abandoned) return this.public();
     if (this.owner.observationOnly) {
       if (!this.canStopRecovered()) throw failure('conflict', '作业归属未知，请先同步权威状态；未向其他作业发送停止');
       this.owner.cancelRequested = this.owner.cancelSent = true; this.transition('awaiting_cancelled');
@@ -223,7 +239,7 @@ export class DeviceSession {
     this.advance(); this.publish(); return this.public();
   }
   disconnect() {
-    if (this.owner && !this.owner.terminal) throw failure('conflict', '请先等待作业权威终态');
+    if (this.owner && !this.owner.terminal && !this.owner.abandoned) throw failure('conflict', '请先等待作业权威终态');
     this.camera?.reset(); this.transport.close(); this.pending.clear(); this.connection = 'disconnected'; this.access = null; this.job = this.position = null; this.publish(); return this.public();
   }
   shutdown() { clearInterval(this.timer); this.disconnected(); this.transport.close(); }

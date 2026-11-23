@@ -65,3 +65,20 @@ test('physical device, retired runtimes, ACK-only timeout and recovery never rep
   assert.deepEqual(d.job, accepted); assert.equal(app.workspace.workflowLocked, true);
   assert.equal(t.sent.filter(r => r.method === 'device.job.start').length, 0);
 }));
+
+test('only an unstarted simulated preparation on a changed runtime can be explicitly abandoned', () => fixture(async ({ app, call, transport: t, device: d }) => {
+  await call('device.prepare'); t.ackLast({ accepted: 'download', job_id: 'old-preparation' });
+  t.runtime = 'runtime-new-attempt'; t.job('empty', ''); t.position('unhomed');
+  assert.equal(d.canAbandon(), true);
+  const confirmation = () => ({ confirmed: true, preparationId: d.owner.id, runtimeId: d.runtime, jobSequence: d.jobSeq, positionSequence: d.positionSeq });
+  const stale = confirmation(); t.position('unhomed');
+  await assert.rejects(call('device.abandon', stale), { code: 'conflict' });
+  t.simulated = false; t.job('empty', ''); assert.equal(d.canAbandon(), false);
+  await assert.rejects(call('device.abandon', confirmation()), { code: 'conflict' });
+  t.simulated = true; t.job('empty', ''); d.owner.startSent = true; assert.equal(d.canAbandon(), false); d.owner.startSent = false;
+  const sent = t.sent.length; await call('device.abandon', confirmation());
+  assert.equal(d.owner.stage, 'abandoned'); assert.notEqual(d.owner.terminal, true); assert.equal(app.workspace.workflowLocked, false);
+  assert.equal(t.sent.length, sent); // Local release never sends cancellation or a new download.
+  await call('device.prepare'); assert.equal(d.owner.runtime, t.runtime);
+  assert.equal(t.sent.filter(r => r.method === 'device.job.start').length, 0);
+}));

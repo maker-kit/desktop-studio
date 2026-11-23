@@ -192,6 +192,8 @@ export class WorkspaceService {
         const allowed = new Set(['setObjectTransform', 'setObjectBorder', 'replacePath', 'offsetPath', 'setRoundedRectangleGeometry', 'adoptRoundedRectangle', 'translateObjects']);
         if (!Array.isArray(args.edits) || !args.edits.length || args.edits.some(e => !allowed.has(e.kind))) throw failure('permission_denied', '此编辑需要专用 SDK 工具或界面确认');
         for (const edit of args.edits) for (const id of edit.kind === 'translateObjects' ? edit.ids || [] : [edit.id]) assertObjectScope(current, scope, id);
+        for (const edit of args.edits) if (['translateObjects', 'setObjectTransform'].includes(edit.kind))
+          this.batchArtwork.objects(current, edit.kind === 'translateObjects' ? edit.ids : [edit.id]);
         return current.apply(args.edits, { expectedRevision: scope.revision });
       }
       if (name === 'mako__project__history') {

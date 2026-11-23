@@ -51,8 +51,14 @@ export function devicePanel(container, { state, cam, request, onError, account }
   if (Number.isSafeInteger(device.job?.bytesReceived)) container.append(notice(`实际下载：${device.job.bytesReceived}${device.job.bytesTotal ? ` / ${device.job.bytesTotal}` : ''} B`));
   if (cam?.state === 'ready' && cam.jobAvailable && !preparation?.locked) container.append(button('准备加工', () => run('device.prepare'), 'primary'));
   if (!preparation) return;
-  const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待下载接受', awaiting_downloaded: '等待下载完成', awaiting_loaded: '等待装载', awaiting_homed: '等待回零', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属' };
+  const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待下载接受', awaiting_downloaded: '等待下载完成', awaiting_loaded: '等待装载', awaiting_homed: '等待回零', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
   container.append(notice(labels[preparation.stage] || preparation.stage), notice(preparation.message || ''));
+  if (preparation.canAbandon) container.append(button('放弃旧准备…', () => {
+    const frozen = { preparationId: preparation.id, runtimeId: device.runtimeId, jobSequence: device.job.device_seq, positionSequence: device.position.device_seq };
+    showDialog('放弃本地旧准备', notice('模拟设备运行实例已变化，且旧准备尚未发送启动。确认仅放弃本地准备，不会把原作业标记为已停止或接管当前设备作业。之后需要重新准备；启动仍需单独确认。'), [
+      { label: '取消', cancel: true, run: close => close() }, { label: '确认放弃', run: close => { close(); run('device.abandon', { ...frozen, confirmed: true }); } }
+    ]);
+  }));
   if (preparation.canStart) container.append(button('确认启动…', () => {
     const frozen = { preparationId: preparation.id, jobId: preparation.jobId };
     showDialog('启动加工', notice(`已核对工程 revision ${preparation.revision}、计划、作业 ${preparation.jobId} 和设备回零。确认后发送一次启动命令。`), [
