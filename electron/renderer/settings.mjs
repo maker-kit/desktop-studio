@@ -1,18 +1,30 @@
-import { el, field, button, showDialog, notice } from './dom.mjs';
+import { el, field, button, showDialog, notice, icon } from './dom.mjs';
 import { palettes } from './themes.mjs';
 
 export function settingsDialog({ settings, request, changed, onError }) {
-  const content = el('div', { className: 'stack' });
-  const dark = el('input', { type: 'checkbox', checked: settings.dark });
-  const swatches = el('div', { className: 'theme-grid' });
-  const update = async patch => { try { const result = await request('settings.update', patch); Object.assign(settings, result); changed(settings); renderThemes(); } catch (error) { onError(error); } };
-  const renderThemes = () => {
-    const key = dark.checked ? 'darkTheme' : 'lightTheme';
-    swatches.replaceChildren(...Object.entries(palettes).map(([id, palette]) => button([
-      el('span', { className: 'theme-dot', style: `background:${palette.fill || palette.button}` }), palette.name
-    ], () => update({ [key]: id }), `theme-swatch${settings[key] === id ? ' selected' : ''}`)));
+  const existing = document.querySelector('.settings-popover');
+  if (existing) { existing.dispatchEvent(new Event('cavo-dismiss')); return; }
+  const popover = el('section', { className: 'settings-popover', role: 'dialog', 'aria-label': '设置' });
+  const close = () => { popover.remove(); document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', keyboard); };
+  const outside = event => { if (!popover.contains(event.target) && !event.target.closest('[aria-label="设置"]')) close(); };
+  const keyboard = event => { if (event.key === 'Escape') { close(); document.querySelector('.rail [aria-label="设置"]')?.focus(); } };
+  const update = async patch => { try { Object.assign(settings, await request('settings.update', patch)); changed(settings); render(); } catch (error) { onError(error); } };
+  const render = () => {
+    const select = key => {
+      const input = el('select', { 'aria-label': key === 'lightTheme' ? '浅色主题' : '深色主题' }, Object.entries(palettes).map(([id, palette]) => el('option', { value: id }, palette.name)));
+      input.value = settings[key]; input.addEventListener('change', () => update({ [key]: input.value })); return input;
+    };
+    popover.replaceChildren(el('header', {}, el('strong', {}, '设置'), button(icon('close'), close, 'icon-button', { 'aria-label': '关闭设置' })),
+      button(['AI 模型', settings.agent?.model || '未配置'], () => { close(); modelSettings({ settings, request, changed, onError }); }, '', { 'aria-label': 'AI 模型设置' }),
+      el('div', { className: 'settings-mode' }, button('Light', () => update({ dark: false }), settings.dark ? '' : 'active', { 'aria-pressed': String(!settings.dark) }),
+        button('Dark', () => update({ dark: true }), settings.dark ? 'active' : '', { 'aria-pressed': String(settings.dark) })),
+      field('Light 主题', select('lightTheme')), field('Dark 主题', select('darkTheme')));
   };
-  dark.addEventListener('change', () => update({ dark: dark.checked })); renderThemes();
+  popover.addEventListener('cavo-dismiss', close);
+  render(); document.body.append(popover); document.addEventListener('pointerdown', outside); document.addEventListener('keydown', keyboard);
+}
+
+function modelSettings({ settings, request, changed }) {
   const agent = settings.agent || {};
   const baseUrl = el('input', { type: 'url', value: agent.baseUrl || '', placeholder: 'https://…/v1', autocomplete: 'off' });
   const model = el('input', { value: agent.model || '', placeholder: '模型 ID', autocomplete: 'off' });
@@ -28,7 +40,5 @@ export function settingsDialog({ settings, request, changed, onError }) {
     } catch (error) { status.textContent = error.message; }
     finally { save.disabled = false; }
   }, 'primary');
-  content.append(el('h3', {}, '外观'), field('深色模式', dark), swatches, el('h3', {}, 'AI 连接'),
-    field('Base URL', baseUrl), field('模型', model), field('API Key', apiKey), field('上下文窗口 · 最大 128K', context), status, save);
-  return showDialog('设置', content);
+  return showDialog('AI 模型设置', el('div', { className: 'stack' }, field('Base URL', baseUrl), field('模型', model), field('API Key', apiKey), field('上下文窗口 · 最大 128K', context), status, save));
 }

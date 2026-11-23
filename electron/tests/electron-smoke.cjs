@@ -2,7 +2,9 @@
 module.exports = async function smokeCheck({ window, app, initialized }) {
   try {
     await initialized;
+    const layout = await require('./electron-layout.cjs')(window);
     const flow = await require('./electron-flow.cjs')(window);
+    if (process.argv.includes('--cavo-ui-check')) { console.log('CAVO_UI_CHECK ' + JSON.stringify({ electron: process.versions.electron, ...layout, ...flow })); app.exitCode = 0; app.quit(); return; }
     const result = await window.webContents.executeJavaScript(`(async () => {
       if (typeof require !== 'undefined' || typeof process !== 'undefined') throw new Error('renderer Node access');
       const until = Date.now() + 10000;
@@ -81,13 +83,16 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       const waitFor = async (predicate, message) => { const until = Date.now() + 8000; while (Date.now() < until) { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(message + ': ' + document.querySelector('#notifications').textContent); };
       const clickText = (text, root = document) => { const button = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text); if (!button || button.disabled) throw new Error('missing/enabled UI action ' + text); button.click(); };
       const accountField = label => [...document.querySelectorAll('dialog label.field')].find(n => n.firstChild.textContent === label).querySelector('input');
-      document.querySelector('[aria-label="账户与设备"]').click();
+      document.querySelector('[aria-label="我的"]').click();
+      clickText('服务配置', document.querySelector('.account-nav'));
       accountField('账户 MCP').value = 'https://cloud.invalid/user'; accountField('社区 MCP').value = 'https://cloud.invalid/community';
       accountField('IoT 服务').value = accountField('对象存储服务').value = 'https://cloud.invalid';
       accountField('仅本次会话；关闭后丢弃登录和设备身份').checked = true;
       clickText('保存服务配置'); await waitFor(() => document.querySelector('dialog').textContent.includes('操作已确认'), 'cloud configuration');
+      clickText('我的账户', document.querySelector('.account-nav'));
       accountField('账号').value = 'contract'; accountField('密码').value = 'test-only-password'; clickText('登录');
       await waitFor(() => document.querySelector('dialog').textContent.includes('contract · 仅本次会话'), 'production account login');
+      clickText('我的设备', document.querySelector('.account-nav'));
       clickText('刷新账户设备'); await waitFor(() => document.querySelector('dialog .device-row'), 'production device list');
       clickText('连接', document.querySelector('dialog .device-row'));
       const cameraUntil = Date.now() + 8000;
@@ -103,7 +108,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       await scoped('layout.lock');
       const locatedPlan = await scoped('cam.generate');
       if (locatedPlan.plan.operations.some(op => op.sourceObjectId === captured.photoId)) throw new Error('photo leaked into SDK machining');
-      clickText('加工'); clickText('准备加工');
+      clickText('加工'); await waitFor(() => [...document.querySelectorAll('.panel-content button')].some(b => b.textContent === '准备加工' && !b.disabled), 'CAM readiness did not reach Process UI'); clickText('准备加工');
       await waitFor(() => document.querySelector('[data-device-start]'), 'production device preparation did not reach explicit confirmation');
       if (document.querySelector('[aria-label="权威设备作业进度"]')) throw new Error('device progress before authoritative running');
       clickText('确认启动…'); await waitFor(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'start confirmation missing');
@@ -117,7 +122,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
         sdkBatchAlignment: true, calibratedJpegBackground: true, photoExcludedFromCam: true, productionDevicePrepareStartStop: true, fixedCloudTransport: true };
     })()`);
     const models = await require('./electron-models.cjs')(window);
-    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...flow, ...result, ...models }));
+    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...layout, ...flow, ...result, ...models }));
     app.exitCode = 0; app.quit();
   } catch (error) { console.error('CAVO_SMOKE_FAILED ' + error.stack); app.exitCode = 1; app.quit(); }
 };

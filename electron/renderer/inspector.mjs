@@ -34,7 +34,6 @@ export class Inspector {
     }
   }
   edit(workspace, run) {
-    layoutTools(this.content, workspace, this.deviceState, run);
     if (batchProperties(this.content, workspace, run)) return;
     const object = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
     if (object) {
@@ -53,16 +52,8 @@ export class Inspector {
           return run('artwork.transform', { id: object.id, transform: [Math.cos(radians) * nx, Math.sin(radians) * nx, -Math.sin(radians) * ny, Math.cos(radians) * ny, Number(x.value), Number(y.value)] });
         }));
       if (object.kind === 'image') imageProperties(this.content, object, run, (method, args) => this.request(method, { ...stamp(workspace), ...args }), this.onError);
-      laserProperties(this.content, object, run);
-      if (this.catalog?.borderPreviews) {
-        const styles = el('select', {}, this.catalog.borderPreviews.map(style => el('option', { value: style.key }, style.label))), padding = numeric(3, 0, 100);
-        this.content.append(field('边框样式', styles), field('边框留距 · mm', padding), button('应用边框', () => run('artwork.border', { id: object.id,
-          border: { style: this.catalog.borderPreviews.find(s => s.key === styles.value).style, paddingMm: Number(padding.value), output: true,
-            laser: { mode: 'engraveLine', powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false } } })), button('移除边框', () => run('artwork.border', { id: object.id, border: null })));
-      }
-      this.content.append(button('添加边框', () => run('artwork.border', { id: object.id,
-        border: { style: { kind: 'solid' }, paddingMm: 3, output: true, laser: { mode: 'engraveLine', powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false } } })),
-      button('删除对象', () => showDialog('删除对象', notice(`删除“${object.name || '选中对象'}”后，可以通过撤销恢复。`), [
+
+      this.content.append(button('删除对象', () => showDialog('删除对象', notice(`删除“${object.name || '选中对象'}”后，可以通过撤销恢复。`), [
         { label: '取消', cancel: true, run: close => close() }, { label: '删除', run: close => { close(); run('artwork.delete', { id: object.id, confirmed: true }); } }
       ]), 'danger'));
     } else this.content.append(notice('点选画布中的内容，调整位置、尺寸与样式。'));
@@ -112,6 +103,9 @@ export class Inspector {
     ]);
   }
   process(workspace, run) {
+    layoutTools(this.content, workspace, this.deviceState, run);
+    const selectedObject = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
+    if (selectedObject) laserProperties(this.content, selectedObject, run);
     const cam = workspace.cam;
     this.content.append(el('h3', {}, '加工预览'), notice(cam?.message || '按当前工程、材料与加工范围生成预览。'));
     if (cam?.state === 'running') { this.content.append(button('停止生成', () => this.request('cam.cancel').catch(this.onError), '', { 'data-cancel-cam': 'true' })); return; }

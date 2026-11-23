@@ -1,7 +1,7 @@
 import { button, el, field, notice, showDialog } from './dom.mjs';
 import { stamp } from './inspector.mjs';
 
-export function projectDialog({ workspace, request, onWorkspace, onError }) {
+export function projectDialog({ workspace, request, onWorkspace, onError, onModel }) {
   const frozen = workspace && stamp(workspace);
   const status = notice(''), actions = el('div', { className: 'stack' });
   let busy = false, checkout = workspace?.checkout;
@@ -21,6 +21,7 @@ export function projectDialog({ workspace, request, onWorkspace, onError }) {
     status.textContent = result.changed ? '工作区修改已通过 SDK 校验并读入，可撤销；请保存。' : '工作区内容没有变化';
   }), '', { disabled: !checkout });
   actions.append(button('新建作品', () => open('studio.new')), button('打开工程目录', () => open('studio.open')), button('导入工程归档', () => open('studio.import')));
+  if (workspace && onModel) actions.append(button('导入 GLB 模型', () => { modal.close(); onModel(); }, '', { 'aria-label': '导入 GLB 模型' }));
   if (workspace) {
     const name = el('input', { value: workspace.title || '', maxlength: 160 });
     actions.append(field('作品名称', name), button('重命名', () => run('studio.rename', { title: name.value }, () => { busy = false; modal.close(); })),

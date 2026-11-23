@@ -10,17 +10,24 @@ import { settingsDialog } from './settings.mjs';
 import { nativeRequest } from './bridge.mjs';
 import { inkEditor } from './ink.mjs';
 import { accountDialog, communityDialog } from './connections.mjs';
-import { selectedIds } from './selection.mjs';
+import { selectedIds, artworkBounds } from './selection.mjs';
 import { projectDialog } from './projects.mjs';
+import { CreationPanel } from './creation.mjs';
+import { inlineTextEditor } from './inline-text.mjs';
 import { modelImportDialog } from './models.mjs';
 
-let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
+let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = false, studio;
 const chats = new Map();
 const inkDrafts = new Map();
+const chatOpen = new Map();
 const root = document.querySelector('#app'), body = el('div', { className: 'body' }), tabs = el('nav', { className: 'tabs', 'aria-label': '工程' });
+const creationHost = el('aside', { id: 'creation-panel', className: 'creation-panel', 'aria-label': '创作图形', hidden: true });
+let chatToggle, renderedId;
 const topbar = el('header', { className: 'topbar' }), rail = el('nav', { className: 'rail', 'aria-label': '工具' });
 const viewport = el('div', { className: 'viewport-wrap' }), canvas = el('canvas', { 'aria-label': '二维画布' }), glCanvas = el('canvas', { 'aria-label': '三维画布', hidden: true });
 const tools = el('div', { className: 'canvas-tools', role: 'toolbar', 'aria-label': '画布工具' });
+const canvasLoading = el('div', { className: 'canvas-loading', hidden: true }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在更新作品')));
+const canvasContext = el('div', { className: 'canvas-context' });
 const banner = el('div', { className: 'preview-banner', hidden: true });
 const inspectorHost = el('aside', { className: 'inspector', 'aria-label': '编辑与加工' });
 const chatHost = el('aside', { className: 'chat-host', 'aria-label': 'AI 助手' });
@@ -32,11 +39,12 @@ const onError = error => {
 const request = (method, args = {}) => nativeRequest(method, { ...(workspace ? stamp(workspace) : {}), ...args });
 const act = (method, args = {}) => request(method, args).catch(onError);
 const theme = settings => { const selected = settings.dark ? settings.darkTheme : settings.lightTheme; applyTheme({ dark: settings.dark, theme: selected }); canvas2d?.draw(); viewport3d?.draw(); };
-const settings = () => settingsDialog({ settings: boot.settings, request, changed: theme, onError });
+const settings = () => settingsDialog({ settings: boot.settings, request, changed: theme, onError, anchor: rail });
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.rebuildArtworks(); viewport3d?.draw(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
-const account = () => accountDialog({ request, onError, state: connections });
-inspector.onAccount = account;
+const community = () => { page = 'community'; renderLayout(); };
+const account = (initial = 'account') => accountDialog({ request, onError, state: connections, initial });
+inspector.onAccount = () => account('devices');
 inspector.camView = async (enabled, fraction = 1) => {
   try {
     await canvas2d.showCam(enabled, fraction);
@@ -50,17 +58,22 @@ const toolButton = (name, label, action) => button(icon(name), action, 'icon-but
 function chatFor(id) {
   if (!chats.has(id)) {
     const container = el('section', { className: 'chat-container' });
-    const panel = new ChatPanel(container, { request, onError, onSettings: settings });
+    const panel = new ChatPanel(container, { request, onError, onSettings: settings, onClose: () => setChat(false), onStart: text => startPrompt(text, id === 'global' ? { container, panel } : null) });
+    if (id === 'global') panel.scope.textContent = '全局对话';
     chats.set(id, { container, panel });
   }
   return chats.get(id);
 }
 function showWorkspace(value) {
   if (!value) return;
-  workspace = value; page = 'workspace'; renderLayout(); updateWorkspace();
+  if (page === 'workspace' && renderedId !== value.id) chatOpen.set(renderedId, chatVisible);
+  if (page !== 'workspace' || renderedId !== value.id) chatVisible = chatOpen.get(value.id) ?? false;
+  workspace = value; renderedId = value.id; page = 'workspace'; renderLayout(); updateWorkspace();
 }
 function updateWorkspace() {
   if (!workspace || page !== 'workspace') return;
+  const editing = viewport.querySelector('.inline-text-editor');
+  if (editing && (editing.dataset.workspace !== workspace.id || editing.dataset.revision !== String(workspace.revision) || workspace.readOnly)) editing.remove();
   canvas2d.update(workspace);
   const three = uses3d();
   canvas.hidden = three; glCanvas.hidden = !three;
@@ -68,9 +81,11 @@ function updateWorkspace() {
     if (!viewport3d) { try { viewport3d = new Viewport3d(glCanvas, { request, assets, onError }); } catch (error) { onError(error); } }
     viewport3d?.update(workspace);
   }
-  inspector.update(workspace);
-  const chat = chatFor(workspace.id); if (chatHost.firstChild !== chat.container) chatHost.replaceChildren(chat.container);
+  inspectorHost.hidden = Boolean(workspace.proposalId);
+  inspector.update(workspace); creation.update(); constrainChat();
+  const chat = chatFor(workspace.id); if (!chatHost.contains(chat.container)) chatHost.replaceChildren(splitter, chat.container);
   chat.panel.updateWorkspace(workspace);
+  canvasLoading.hidden = !workspace.busy || Boolean(workspace.proposalId);
   banner.hidden = !workspace.proposalId;
   if (workspace.proposalId) banner.replaceChildren(el('strong', {}, '生成预览 · 尚未应用'), button('拒绝', () => act('proposal.reject', { id: workspace.proposalId })),
     button('应用到画布', () => act('proposal.apply', { id: workspace.proposalId }), 'primary', { disabled: workspace.busy || chat.panel.busy }));
@@ -80,6 +95,20 @@ function updateWorkspace() {
     button(icon('undo'), () => act('studio.undo'), 'icon-button', { 'aria-label': '撤销', title: '撤销 · ⌘Z', disabled: !workspace.canUndo || workspace.readOnly }),
     button(icon('redo'), () => act('studio.redo'), 'icon-button', { 'aria-label': '重做', title: '重做 · ⇧⌘Z', disabled: !workspace.canRedo || workspace.readOnly }),
     ...views.map(mode => button(({ whole: '整体', layout: '排版', explode: '爆炸', assembly: '装配' })[mode], () => act('studio.view', { mode }), workspace.view.mode === mode ? 'active' : '')));
+  const primary = [...tools.children]; tools.replaceChildren(el('div', { className: 'toolbar-group' }, primary.slice(0, 3)), el('div', { className: 'toolbar-group' }, primary.slice(3, 5)), el('div', { className: 'toolbar-group' }, primary.slice(5)));
+  const object = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
+  if (object && !three) {
+    const bounds = artworkBounds(object), angle = Math.atan2(object.transform[1], object.transform[0]) * 180 / Math.PI;
+    const properties = el('details', { className: 'canvas-dimensions' }, el('summary', {}, '尺寸'),
+      el('div', { className: 'canvas-dimension-popover' }, el('span', {}, `W ${bounds.width.toFixed(1)} mm`), el('span', {}, `H ${bounds.height.toFixed(1)} mm`),
+        el('span', {}, `旋转 ${angle.toFixed(1)}°`), button('编辑属性', () => { inspector.setMode('edit'); properties.open = false; inspectorHost.querySelector('input,textarea')?.focus(); })));
+    tools.append(properties);
+  }
+  canvasContext.replaceChildren();
+  if (!three) {
+    canvasContext.append(button(workspace.layout?.locked ? '材料已固定' : '材料定位', () => { inspector.setMode('process'); const photo = inspector.content.querySelector('.photo-controls'); if (photo) { photo.open = true; photo.scrollIntoView({ block: 'start' }); } }, 'text-button'));
+    if (workspace.layout?.photo) canvasContext.append(button(icon('image'), () => { canvas2d.photoVisible = canvas2d.photoVisible === false; canvas2d.draw(); updateWorkspace(); }, 'icon-button', { 'aria-label': '显示定位照片', 'aria-pressed': String(canvas2d.photoVisible !== false) }));
+  }
   if (workspace.view.mode === 'explode' || workspace.view.mode === 'assembly') {
     const explode = workspace.view.mode === 'explode';
     const range = el('input', { type: 'range', min: 0, max: explode ? 1 : 5, step: explode ? .05 : 1, value: explode ? workspace.view.explosion : workspace.view.assemblyStep, 'aria-label': explode ? '爆炸程度' : '装配步骤', style: 'width:75px' });
@@ -88,8 +117,8 @@ function updateWorkspace() {
 }
 function renderTabs(items = boot?.tabs || []) {
   if (boot) boot.tabs = items;
-  tabs.replaceChildren(...items.map(item => el('div', { className: `project-tab${workspace?.id === item.id && page === 'workspace' ? ' active' : ''}` },
-    button(`${item.dirty ? '• ' : ''}${item.title || '未命名作品'}`, () => request('studio.switch', { id: item.id }).then(showWorkspace).catch(onError)),
+  tabs.replaceChildren(...items.map(item => el('div', { 'data-project-id': item.id, className: `project-tab${workspace?.id === item.id && page === 'workspace' ? ' active' : ''}` },
+    button([...(item.dirty ? [el('span', { className: 'project-dot', 'aria-label': '未保存' })] : []), el('span', {}, item.title || '未命名作品')], () => request('studio.switch', { id: item.id }).then(showWorkspace).catch(onError)),
     button(icon('close'), () => closeProject(item), 'tab-close', { 'aria-label': `关闭 ${item.title}` }))));
 }
 async function closeProject(item) {
@@ -102,61 +131,82 @@ async function closeProject(item) {
   ]);
 }
 async function showHome() {
+  if (document.querySelector('.community-view')?.dataset.busy === 'true') { onError(new Error('社区操作正在处理，请先取消并等待结束。')); return; }
   try {
     const current = await request('app.bootstrap');
     boot.recent = current.recent; boot.tabs = current.tabs;
-    page = 'home'; renderLayout();
+    if (page === 'workspace' && workspace) chatOpen.set(workspace.id, chatVisible);
+    viewport.querySelector('.inline-text-editor')?.remove();
+    page = 'home'; chatVisible = chatOpen.get('global') ?? false; renderLayout();
   } catch (error) { onError(error); }
 }
-function renderLayout() {
-  body.replaceChildren(rail); rail.replaceChildren();
-  rail.append(toolButton('home', '首页', showHome));
-  if (page === 'workspace') {
-    rail.append(toolButton('text', '添加文字 · T', () => textDialog()), toolButton('image', '图片与手绘', imageMenu),
-      toolButton('shape', '图形', shapeDialog), toolButton('model', '导入 GLB 模型', () => modelImportDialog({ workspace, capabilities: boot.capabilities, request, onError })));
-    body.append(studio);
-    chatHost.hidden = !chatVisible; splitter.hidden = !chatVisible;
-  } else body.append(homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace,
-    onPrompt: async text => { const result = await request('studio.startFromPrompt', { text }); showWorkspace(result.workspace); chatVisible = true; renderLayout(); await chatFor(workspace.id).panel.send(text); } }));
-  rail.append(el('div', { className: 'rail-spacer' }), toolButton('open', '打开工程', () => request('studio.open').then(showWorkspace).catch(onError)),
-    toolButton('save', '保存 · ⌘S', () => act('studio.save')), toolButton('community', '社区', () => communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account })),
-    toolButton('device', '账户与设备', account), toolButton('settings', '设置', settings));
-  renderTabs();
+const creation = new CreationPanel({ rail, host: creationHost, workspace: () => workspace, catalog: () => boot.artwork,
+  request, onError, draw: tool => { canvas2d.tool = tool; }, text: () => textDialog(), image: () => act('artwork.image'),
+  ink: editing => { const object = workspace?.scene.objects.find(o => o.id === workspace.selection?.objectId);
+    inkEditor({ workspace, ...(editing ? { objectId: object?.id } : {}), request, onError, drafts: inkDrafts }).catch(onError); },
+  model: () => modelImportDialog({ workspace, capabilities: boot.capabilities, request, onError }), changed: () => { constrainChat(); canvas2d?.resize(); } });
+async function startPrompt(text, globalChat) {
+  const result = await request('studio.startFromPrompt', { text });
+  if (globalChat) { chats.set(result.workspace.id, globalChat); chats.delete('global'); }
+  chatOpen.set(result.workspace.id, true); showWorkspace(result.workspace); setChat(true);
+  await chatFor(workspace.id).panel.send(text);
 }
-function imageMenu() {
-  const object = workspace?.scene.objects.find(o => o.id === workspace.selection?.objectId);
-  showDialog('图片', close => el('div', { className: 'stack' }, button('导入图片', () => { close(); act('artwork.image'); }),
-    button('新建手绘', () => { close(); inkEditor({ workspace, request, onError, drafts: inkDrafts }).catch(onError); }),
-    ...(object?.extensions?.cavoInkDrawing ? [button('继续编辑手绘', () => { close(); inkEditor({ workspace, objectId: object.id, request, onError, drafts: inkDrafts }).catch(onError); })] : [])));
+function setChat(value) {
+  chatVisible = value; chatOpen.set(page === 'workspace' ? workspace.id : 'global', value);
+  chatHost.hidden = !value; chatToggle?.setAttribute('aria-expanded', String(value)); chatToggle?.classList.toggle('active', value);
+  constrainChat();
+}
+function renderLayout() {
+  creation.closeMenu(); body.replaceChildren(rail); rail.replaceChildren();
+  if (page === 'workspace') {
+    rail.append(...creation.buttons(toolButton));
+    body.append(creationHost, studio); creationHost.hidden = !creation.open;
+  } else {
+    rail.append(toolButton('home', '首页', showHome), toolButton('community', '社区', community), toolButton('device', '账户与设备', () => account('devices')));
+    if (page === 'community') {
+      const host = el('section'); body.append(host); communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account: () => account('services'), host, onBack: showHome });
+    } else body.append(homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt }));
+    creationHost.hidden = true;
+    const global = chatFor('global'); chatHost.replaceChildren(splitter, global.container);
+  }
+  rail.append(el('div', { className: 'rail-spacer' }), toolButton('user', '我的', () => account('account')), toolButton('settings', '设置', settings));
+  body.append(chatHost); setChat(chatVisible); renderTabs();
 }
 function textDialog(object) {
   if (!workspace || workspace.readOnly) return;
-  const frozen = stamp(workspace), text = el('textarea', { rows: 3, value: object?.content || '', placeholder: '输入文字', autofocus: true });
-  showDialog(object ? '编辑文字' : '添加文字', text, [
-    { label: '取消', cancel: true, run: close => close() },
-    { label: object ? '更新' : '添加', primary: true, run: async close => { try { await request('artwork.text', { ...frozen, objectId: object?.id, text: text.value }); close(); } catch (error) { onError(error); } } }
-  ]);
+  inlineTextEditor({ viewport, canvas2d, object, workspace, request, onError });
 }
-function shapeDialog() {
-  if (!workspace || workspace.readOnly) return;
-  const frozen = stamp(workspace);
-  showDialog('图形', close => el('div', { className: 'stack' }, el('div', { className: 'row' }, button('绘制矩形', () => { canvas2d.tool = 'rectangle'; close(); }),
-    button('绘制椭圆', () => { canvas2d.tool = 'ellipse'; close(); })),
-    ...(boot.artwork?.patterns || []).map(pattern => button(pattern.label, () => { close(); act('artwork.pattern', { ...frozen, key: pattern.key }); }))), []);
+function constrainChat(preferred) {
+  let stored = 320; try { stored = Number(localStorage.getItem('cavo-assistant-width')) || 320; } catch {}
+  const reserved = 64 + (page === 'workspace' ? (inspectorHost.hidden ? 0 : 236) + (creation.open ? 244 : 0) + 320 : 420);
+  const max = Math.max(280, Math.min(560, body.clientWidth - reserved));
+  const value = Math.max(280, Math.min(max, preferred ?? stored));
+  document.documentElement.style.setProperty('--chat-width', `${value}px`);
+  splitter.setAttribute('aria-valuemin', '280'); splitter.setAttribute('aria-valuemax', String(max)); splitter.setAttribute('aria-valuenow', String(value));
+  splitter.setAttribute('aria-valuetext', `AI 助手宽度 ${value} 像素`);
+  return value;
 }
 function bindSplitter() {
-  const width = value => { const clamped = Math.max(275, Math.min(450, value, innerWidth - 850)); document.documentElement.style.setProperty('--chat-width', `${clamped}px`); };
+  const commit = value => { constrainChat(value); try { localStorage.setItem('cavo-assistant-width', String(value)); } catch {} };
   let drag;
-  splitter.addEventListener('pointerdown', event => { drag = { x: event.clientX, width: chatHost.getBoundingClientRect().width }; splitter.setPointerCapture(event.pointerId); });
-  splitter.addEventListener('pointermove', event => { if (drag) width(drag.width + drag.x - event.clientX); });
-  splitter.addEventListener('pointerup', () => { drag = null; }); splitter.addEventListener('pointercancel', () => { if (drag) width(drag.width); drag = null; });
-  splitter.addEventListener('dblclick', () => width(320)); splitter.addEventListener('keydown', event => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); width(chatHost.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? 10 : -10)); } if (event.key === 'Escape' && drag) { width(drag.width); drag = null; } });
+  const end = cancelled => { if (!drag) return; cancelled ? constrainChat(drag.width) : commit(chatHost.getBoundingClientRect().width); drag = null; document.body.classList.remove('splitter-active'); };
+  splitter.addEventListener('pointerdown', event => { drag = { x: event.clientX, width: chatHost.getBoundingClientRect().width }; splitter.focus({ preventScroll: true }); splitter.setPointerCapture(event.pointerId); document.body.classList.add('splitter-active'); });
+  splitter.addEventListener('pointermove', event => { if (drag) constrainChat(drag.width + drag.x - event.clientX); });
+  splitter.addEventListener('lostpointercapture', () => end(true));
+  splitter.addEventListener('pointerup', () => end(false)); splitter.addEventListener('pointercancel', () => end(true));
+  splitter.addEventListener('dblclick', () => commit(320)); splitter.addEventListener('keydown', event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); commit(chatHost.getBoundingClientRect().width + (event.key === 'ArrowLeft' ? 10 : -10)); }
+    if (event.key === 'Escape') { event.preventDefault(); end(true); }
+    if (event.key === 'Home') { event.preventDefault(); commit(280); }
+    if (event.key === 'End') { event.preventDefault(); commit(Number(splitter.getAttribute('aria-valuemax'))); }
+  });
+  window.addEventListener('resize', () => constrainChat());
 }
 window.cavo.onEvent(event => {
-  if (event.type === 'workspace') { workspace = event.payload; if (page === 'workspace' && workspace) updateWorkspace(); }
+  if (event.type === 'workspace') { if (page === 'workspace' && event.payload && renderedId !== event.payload.id) showWorkspace(event.payload); else { workspace = event.payload; if (page === 'workspace' && workspace) updateWorkspace(); } }
   else if (event.type === 'tabs') renderTabs(event.payload);
   else if (event.type === 'agent') { const chat = chats.get(event.payload.projectId); chat?.panel.event(event.payload); }
-  else if (event.type === 'conversation_adopted') { const source = chats.get(event.payload.sourceId); if (source) chatFor(event.payload.targetId).panel.restore(source.panel.exportState()); }
+  else if (event.type === 'conversation_adopted') { chatOpen.set(event.payload.targetId, chatOpen.get(event.payload.sourceId) ?? chatVisible); const source = chats.get(event.payload.sourceId); if (source) chatFor(event.payload.targetId).panel.restore(source.panel.exportState()); }
   else if (event.type === 'account') { if (connections) connections.account = event.payload; }
   else if (event.type === 'device') {
     const cameraChanged = JSON.stringify(inspector.deviceState?.camera) !== JSON.stringify(event.payload.camera);
@@ -168,6 +218,7 @@ window.cavo.onEvent(event => {
 document.addEventListener('keydown', event => {
   const typing = event.target.closest('input,textarea,select,[contenteditable=true]');
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (workspace) act('studio.save'); }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); setChat(!chatVisible); return; }
   if (typing || page !== 'workspace') return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && glCanvas.hidden && !canvas2d.camPreview && !workspace.readOnly) {
     event.preventDefault(); act('studio.select', { objectIds: canvas2d.objects.slice(0, 256).map(o => o.id) });
@@ -184,15 +235,16 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('keyup', event => { if (event.code === 'Space') canvas2d.space = false; });
 async function initialize() {
+  root.replaceChildren(el('div', { className: 'canvas-loading' }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在打开创作空间'))));
   boot = await request('app.bootstrap'); workspace = boot.workspace;
   connections = boot.connections; inspector.deviceState = connections.device;
   inspector.catalog = boot.artwork;
   theme(boot.settings);
-  topbar.append(button('cavo', showHome, 'brand', { 'aria-label': 'Cavo 首页' }), tabs,
-    button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError }), '', { 'aria-label': '工程菜单' }),
+  topbar.append(button(['ca', el('span', {}, 'v'), 'o'], showHome, 'brand', { 'aria-label': '首页' }), tabs,
+    button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError, onModel: creation.model }), '', { 'aria-label': '工程菜单' }),
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),
-    toolButton('chat', 'AI 助手', () => { chatVisible = !chatVisible; chatHost.hidden = !chatVisible; splitter.hidden = !chatVisible; }));
-  viewport.append(canvas, glCanvas, tools, banner); studio = el('section', { className: 'workspace' }, viewport, inspectorHost, splitter, chatHost);
+    chatToggle = toolButton('chat', 'AI 助手', () => setChat(!chatVisible)));
+  viewport.append(canvas, glCanvas, tools, canvasContext, banner, canvasLoading); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
   root.replaceChildren(topbar, body);
   canvas2d = new Canvas2d(canvas, { request, assets, onError, onSelection: (object, editing) => { if (editing) textDialog(object); } });
   bindSplitter(); renderLayout(); if (workspace) showWorkspace(workspace);

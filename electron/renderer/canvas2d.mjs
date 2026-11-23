@@ -99,6 +99,7 @@ export class Canvas2d {
   }
   draw() {
     if (!this.context || !this.width) return;
+    this.accent = getComputedStyle(this.canvas).getPropertyValue('--primary').trim();
     const c = this.context, ratio = window.devicePixelRatio || 1, { scale, x, y } = this.view;
     c.setTransform(ratio, 0, 0, ratio, 0, 0); c.clearRect(0, 0, this.width, this.height);
     c.fillStyle = getComputedStyle(this.canvas).getPropertyValue('--canvas').trim() || '#e9edf2'; c.fillRect(0, 0, this.width, this.height);
@@ -120,7 +121,7 @@ export class Canvas2d {
       }
       c.setLineDash([]);
     } else {
-      if (this.photo) {
+      if (this.photo && this.photoVisible !== false) {
         const image = this.assets.image(this.photo.assetHash, this.source), metadata = this.photo.extensions.cavoPhotoContext;
         if (image?.width === metadata.width_px && image?.height === metadata.height_px) {
           paintArtwork(c, [this.photo], { scale, assets: this.assets, source: this.source, alpha: this.workspace.layout?.photo?.valid ? .85 : .35 });
@@ -131,18 +132,18 @@ export class Canvas2d {
     }
     if (this.workspace && !this.camPreview) for (const selected of objects.filter(value => selectedIds(this.workspace).includes(value.id))) this.paintSelection(c, selected);
     if (this.drag?.marquee) {
-      const [start, end] = this.drag.marquee; c.strokeStyle = '#6c8cff'; c.lineWidth = 1 / scale; c.fillStyle = '#6c8cff22';
+      const [start, end] = this.drag.marquee; c.strokeStyle = this.accent; c.lineWidth = 1 / scale; c.fillStyle = this.accent + '22';
       c.fillRect(start[0], start[1], end[0] - start[0], end[1] - start[1]); c.strokeRect(start[0], start[1], end[0] - start[0], end[1] - start[1]);
     }
     if (this.drag?.ink?.length > 1) {
       c.beginPath(); this.drag.ink.forEach((point, index) => index ? c.lineTo(...point) : c.moveTo(...point));
       c.strokeStyle = '#253a52'; c.lineWidth = 0.8; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
     }
-    if (this.drag?.shape) { c.strokeStyle = '#6c8cff'; c.lineWidth = 1 / scale; c.stroke(new Path2D(this.drag.shape)); }
+    if (this.drag?.shape) { c.strokeStyle = this.accent; c.lineWidth = 1 / scale; c.stroke(new Path2D(this.drag.shape)); }
     c.restore(); this.rulers(c);
   }
   paintSelection(c, object) {
-    c.save(); c.transform(...objectTransform(object)); c.strokeStyle = '#6c8cff'; c.lineWidth = 1.7 / this.view.scale;
+    c.save(); c.transform(...objectTransform(object)); c.strokeStyle = this.accent; c.lineWidth = 1.7 / this.view.scale;
     if (object.kind === 'image') c.strokeRect(0, 0, object.widthMm, object.heightMm);
     else if (objectPath(object)) { c.setLineDash([4 / this.view.scale, 2 / this.view.scale]); c.stroke(objectPath(object)); }
     c.restore();

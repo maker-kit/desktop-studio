@@ -1,8 +1,8 @@
 import { button, el, icon, markdown, notice } from './dom.mjs';
 
 export class ChatPanel {
-  constructor(container, { request, onError, onSettings }) {
-    this.request = request; this.onError = onError; this.messages = []; this.proposals = new Map(); this.busy = false;
+  constructor(container, { request, onError, onSettings, onClose, onStart }) {
+    this.onStart = onStart; this.onClose = onClose; this.request = request; this.onError = onError; this.messages = []; this.proposals = new Map(); this.busy = false;
     this.list = el('div', { className: 'chat-messages', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions text' });
     this.scope = el('span', { className: 'scope-label' }, '当前工程');
     this.status = el('span', { className: 'agent-status' });
@@ -16,8 +16,8 @@ export class ChatPanel {
     this.models.addEventListener('change', () => { this.model = this.models.value; });
     this.model = 'auto';
     const newChat = button('+', () => this.newConversation(), 'icon-button', { title: '开启新对话', 'aria-label': '开启新对话' });
-    container.replaceChildren(el('header', { className: 'panel-header' }, el('strong', {}, 'Cavo'), this.scope, newChat),
-      this.list, el('div', { className: 'chat-composer' }, el('div', { className: 'chat-status-line' }, this.status), this.draft,
+    container.replaceChildren(el('header', { className: 'panel-header' }, el('strong', {}, 'AI 助手'), newChat, button(icon('close'), onClose, 'icon-button', { 'aria-label': '收起 AI 助手' })),
+      el('div', { className: 'chat-context' }, this.scope), this.list, this.quotePreview = el('div', { className: 'quote-preview', hidden: true }), el('div', { className: 'chat-composer' }, el('div', { className: 'chat-status-line' }, this.status), this.draft,
         el('div', { className: 'composer-actions' }, this.models, this.refresh, button('设置', onSettings, 'text-button'), this.sendButton)));
     this.list.append(notice('在画布中预览生成方案，确认后应用。你可以随时继续修改。'));
   }
@@ -31,16 +31,30 @@ export class ChatPanel {
   append(role, text = '') {
     const content = el('div', { className: 'message-content' });
     const node = el('article', { className: `chat-message ${role}` }, el('div', { className: 'message-role' }, role === 'user' ? '你' : 'Cavo'), content);
-    this.list.append(node); const entry = { node, content, text, role, facts: [] }; this.messages.push(entry); content.append(markdown(text)); this.scroll(); return entry;
+    const actions = el('footer', { className: 'message-actions' });
+    const pending = el('div', { className: 'chat-pending', hidden: true, 'aria-label': '正在回复' }, el('span', { className: 'thinking-dots', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('span'))));
+    node.append(pending, actions);
+    this.list.append(node); const entry = { node, content, text, role, facts: [], pending };
+    actions.append(button(icon('copy'), () => navigator.clipboard.writeText(entry.text).catch(this.onError), 'icon-button', { 'aria-label': '复制消息', title: '复制' }),
+      button(icon('quote'), () => this.quote(entry), 'icon-button', { 'aria-label': '引用消息', title: '引用' }));
+    this.messages.push(entry); content.append(markdown(text)); this.scroll(); return entry;
   }
   scroll() { if (this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 160 || this.busy) this.list.scrollTop = this.list.scrollHeight; }
   async send(text = this.draft.value, { recorded = false } = {}) {
     const goal = text.trim(); if (!goal || this.busy) return;
-    if (!recorded) this.append('user', goal);
+    if (!this.workspace && this.onStart) {
+      if (this.starting) return;
+      this.starting = true; this.sendButton.disabled = true;
+      try { return await this.onStart(goal); } catch (error) { this.onError(error); }
+      finally { this.starting = false; this.sendButton.disabled = false; }
+      return;
+    }
+    const quoted = this.quoted;
+    if (!recorded) { const entry = this.append('user', goal); if (quoted) entry.content.prepend(el('blockquote', {}, quoted)); }
     this.current = this.append('assistant'); this.setBusy(true); this.status.textContent = '正在准备';
     try {
-      const result = await this.request('agent.send', { text: goal, model: this.models.value });
-      if (this.draft.value.trim() === goal) this.draft.value = '';
+      const result = await this.request('agent.send', { text: quoted ? `引用：\n${quoted}\n\n${goal}` : goal, model: this.models.value });
+      if (this.draft.value.trim() === goal) this.draft.value = ''; this.clearQuote();
       if (result?.text && !this.current.text) { this.current.text = result.text; this.current.content.replaceChildren(markdown(result.text)); }
       if (['done', 'failed', 'cancelled', 'stopped'].includes(result?.state)) this.setBusy(false);
     } catch (error) {
@@ -62,7 +76,8 @@ export class ChatPanel {
       this.setBusy(true);
     } else if (type === 'stream_reset') {
       if (this.current?.text) this.fact({ type: 'previous_attempt', text: this.current.text, message: '上一轮输出' });
-      this.current = this.append('assistant');
+      if (this.current?.pending) this.current.pending.hidden = true;
+      this.current = this.append('assistant'); this.current.pending.hidden = !this.busy;
     } else if (['done', 'stopped', 'cancelled', 'error'].includes(type)) {
       this.setBusy(false); this.status.textContent = type === 'done' ? '回复已结束 · 修改见执行记录' : type === 'error' ? '本轮未完成' : '已停止';
       if (type === 'error') this.fact(event);
@@ -95,7 +110,10 @@ export class ChatPanel {
       el('div', { className: 'row' }, reject, entry.apply));
     this.scroll();
   }
+  quote(entry) { this.quoted = entry.text; this.quotePreview.hidden = false; this.quotePreview.replaceChildren(el('span', {}, entry.text), button(icon('close'), () => this.clearQuote(), 'icon-button', { 'aria-label': '取消引用' })); this.draft.focus(); }
+  clearQuote() { this.quoted = ''; this.quotePreview.hidden = true; }
   setBusy(busy) {
+    if (this.current?.pending) this.current.pending.hidden = !busy;
     this.busy = busy; this.sendButton.replaceChildren(icon(busy ? 'stop' : 'send')); this.sendButton.setAttribute('aria-label', busy ? '停止' : '发送');
     this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = busy; this.refresh.disabled = busy;
     for (const entry of this.proposals.values()) if (entry.apply) entry.apply.disabled = busy || entry.proposal.state !== 'ready';
@@ -121,12 +139,13 @@ export class ChatPanel {
   }
   async newConversation() {
     if (this.busy) return;
-    try { await this.request('agent.newConversation'); this.list.replaceChildren(); this.messages = []; this.current = null; this.proposals.clear(); this.status.textContent = ''; }
+    try { if (this.workspace) await this.request('agent.newConversation'); this.list.replaceChildren(); this.messages = []; this.current = null; this.proposals.clear(); this.clearQuote(); this.status.textContent = ''; }
     catch (error) { this.onError(error); }
   }
-  exportState() { return { messages: this.messages.map(({ role, text, facts }) => ({ role, text, facts })), draft: this.draft.value,
+  exportState() { return { messages: this.messages.map(({ role, text, facts }) => ({ role, text, facts })), draft: this.draft.value, quoted: this.quoted,
     proposals: [...this.proposals.values()].map(entry => entry.proposal) }; }
   restore(state) {
+    if (state.quoted) this.quote({ text: state.quoted });
     this.list.replaceChildren(); this.messages = []; this.current = null;
     for (const message of state.messages) { this.current = this.append(message.role, message.text); for (const fact of message.facts) this.fact(fact); }
     for (const proposal of state.proposals) this.proposal(proposal);

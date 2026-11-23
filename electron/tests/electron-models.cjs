@@ -12,11 +12,11 @@ async function rendererModels() {
   const field = (label, root = document) => [...root.querySelectorAll('label.field')].find(n => n.firstChild.textContent === label)?.querySelector('input,select');
   const previous = (await state()).id; aria('新建作品').click(); await wait(async () => (await state()).id !== previous, 'new project failed');
   click('编辑');
-  aria('导入 GLB 模型').click(); await wait(() => aria('模型导入方式'), 'model options missing');
+  aria('工程菜单').click(); aria('导入 GLB 模型').click(); await wait(() => aria('模型导入方式'), 'model options missing');
   const revision = (await state()).revision; click('选择 GLB 文件并导入');
   await wait(async () => document.querySelector('#notifications').textContent.includes('glTF') && !(await state()).readOnly, 'strict mode did not reject unsupported appearance');
   if ((await state()).revision !== revision) throw new Error('strict import mutated project');
-  aria('导入 GLB 模型').click(); await wait(() => aria('模型导入方式'), 'second model options missing');
+  aria('工程菜单').click(); aria('导入 GLB 模型').click(); await wait(() => aria('模型导入方式'), 'second model options missing');
   aria('模型导入方式').value = 'geometryOnly'; aria('模型导入方式').dispatchEvent(new Event('change')); click('选择 GLB 文件并导入');
   let current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.space3d?.nodes.length === 3 && s; }, 'geometry import missing');
   if (!document.querySelector('.inspector').textContent.includes('gltf-materials-omitted')) throw new Error('SDK warning did not reach UI');
@@ -32,7 +32,7 @@ async function rendererModels() {
   click('删除所选模型'); await wait(() => document.querySelector('dialog'), 'model delete confirmation missing'); click('删除模型', document.querySelector('dialog footer'));
   current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.space3d.nodes.length === 0 && s; }, 'SDK subtree delete failed');
   aria('撤销').click(); await wait(async () => (await state()).scene.space3d.nodes.length === 3, 'SDK subtree undo failed');
-  aria('社区').click(); await wait(() => document.querySelector('dialog h2')?.textContent === '社区', 'community missing'); click('加载作品');
+  aria('首页').click(); await wait(() => document.querySelector('.home'), 'home entry'); aria('社区').click(); await wait(() => document.querySelector('.community-view h1')?.textContent === '社区灵感', 'community missing'); click('加载作品');
   await wait(() => document.querySelector('.community-card'), 'community list missing'); click('查看作品', document.querySelector('.community-card'));
   await wait(() => aria('社区模型导入方式'), 'community model options missing'); aria('社区模型导入方式').value = 'geometryOnly'; click('导入为独立工程');
   current = await wait(async () => { const s = await state(); return s.title === '社区模型素材验收' && !s.readOnly && s; }, 'community model import failed');

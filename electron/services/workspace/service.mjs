@@ -1,3 +1,4 @@
+import { coverData } from './covers.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, writeFile, rename, stat } from 'node:fs/promises';
 import { join, basename } from 'node:path';
@@ -70,7 +71,7 @@ export class WorkspaceService {
     for (const item of entries) {
       if (!item.isDirectory()) continue;
       try { const meta = JSON.parse(await readFile(join(this.examplesRoot, item.name, 'example.json'), 'utf8'));
-        if (meta.support === 'editable') result.push({ id: item.name, title: meta.title, description: meta.description, order: meta.sort_order || 0, mediaKind: meta.media_kind });
+        if (meta.support === 'editable') result.push({ id: item.name, title: meta.title, description: meta.description, order: meta.sort_order || 0, mediaKind: meta.media_kind, coverData: await coverData(join(this.examplesRoot, item.name), meta.cover || 'thumbnails/cover.png') });
       } catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
     return result.sort((a, b) => a.order - b.order);
@@ -96,7 +97,7 @@ export class WorkspaceService {
       try {
         const present = (await stat(entry.root)).isDirectory(), active = [...this.contexts.values()].some(c => c.root === entry.root);
         const [head, manifest, scene] = await Promise.all(['HEAD', 'manifest.json', 'scene.json'].map(name => file(join(entry.root, name))));
-        return { ...entry, missing: !present || !(active || head || (manifest && scene)) };
+        return { ...entry, missing: !present || !(active || head || (manifest && scene)), coverData: await coverData(entry.root) };
       }
       catch (error) { if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return { ...entry, missing: true }; throw error; }
     }));

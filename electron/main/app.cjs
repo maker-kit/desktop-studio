@@ -9,7 +9,7 @@ const { validate } = require('./protocol.cjs');
 const { confirmClose } = require('./closing.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
-const smoke = process.argv.includes('--cavo-smoke');
+const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check');
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
 app.setPath('userData', temporary || join(app.getPath('appData'), 'CavoElectron'));
@@ -134,7 +134,7 @@ async function createWindow() {
     callback({ cancel: !['cavo:', 'blob:', 'data:', 'devtools:'].includes(url.protocol) });
   });
   initializeHost();
-  window = new BrowserWindow({ width: 1440, height: 900, minWidth: 1140, minHeight: 700, show: !smoke,
+  window = new BrowserWindow({ width: 1440, height: 900, minWidth: 1144, minHeight: 700, show: !smoke,
     backgroundColor: '#f1f3f6', title: 'Cavo', webPreferences: { preload: join(__dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true,
       ...(smoke ? { offscreen: true } : {}) } });

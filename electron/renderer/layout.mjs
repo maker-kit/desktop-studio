@@ -4,7 +4,7 @@ export function layoutTools(container, workspace, device, run) {
   if (workspace.scene.space3d?.nodes?.length) return;
   const layout = workspace.layout || {}, camera = device?.camera || {}, photo = layout.photo;
   const width = el('input', { type: 'number', min: 1, max: 3000, value: 82 }), height = el('input', { type: 'number', min: 1, max: 3000, value: 46 });
-  const section = el('details', { open: true, className: 'stack' }, el('summary', {}, '材料与设备照片'),
+  const section = el('details', { className: 'stack photo-controls' }, el('summary', {}, '材料与设备照片'),
     el('div', { className: 'field-grid' }, field('材料宽 · mm', width), field('材料高 · mm', height)),
     button('添加铭牌材料', () => run('layout.addMaterial', { widthMm: Number(width.value), heightMm: Number(height.value) })),
     notice(`${layout.materialCount || 0} 块材料 · ${layout.locked ? '布局已固定' : '可调整位置'}`),

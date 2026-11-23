@@ -1,6 +1,6 @@
-import { button, el, field, notice, showDialog } from './dom.mjs';
+import { button, el, field, notice, showDialog, icon } from './dom.mjs';
 
-export function accountDialog({ request, onError, state, changed = () => {} }) {
+export function accountDialog({ request, onError, state, changed = () => {}, initial = 'account' }) {
   let account = state?.account || {}, busy = false;
   const config = account.config || {}, endpoints = ['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin'].map(key => [key, el('input', { type: 'url', value: config[key] || '', placeholder: 'https://…', autocomplete: 'off' })]);
   const sessionOnly = el('input', { type: 'checkbox', checked: config.sessionOnly }), status = notice('Electron 使用独立设备客户端；密钥不与 Qt 共用。');
@@ -33,7 +33,16 @@ export function accountDialog({ request, onError, state, changed = () => {} }) {
       button('注册', () => run('account.login', { name: name.value, password: password.value, register: true })), button('恢复已保存登录', () => run('account.restore')), button('退出登录', () => run('account.logout'))),
     el('h3', {}, '我的设备'), button('刷新账户设备', () => run('account.devices')), devices,
     el('details', {}, el('summary', {}, '认领设备'), field('设备 ID', deviceId), field('八位 PIN', pin), button('认领', async () => { await run('account.claim', { deviceId: deviceId.value.trim(), pin: pin.value }); pin.value = ''; })), status);
-  render(); const modal = showDialog('账户与设备', content);
+  const sections = [...content.children];
+  const accountSection = el('section', { className: 'account-section' }, sections[2], sections[3], sections[4], sections[5]);
+  const deviceSection = el('section', { className: 'account-section' }, sections[1], sections[6], sections[7], sections[8], sections[9]);
+  const serviceSection = el('section', { className: 'account-section' }, sections[0]); sections[0].open = true;
+  const navigation = el('nav', { className: 'account-nav', 'aria-label': '账户与设备分组' });
+  const groups = [['account','我的账户',accountSection],['devices','我的设备',deviceSection],['services','服务配置',serviceSection]];
+  const select = key => { for (const [id,, section] of groups) section.hidden = id !== key; for (const tab of navigation.children) tab.classList.toggle('active', tab.dataset.page === key); };
+  navigation.append(...groups.map(([id,label]) => button(label, () => select(id), '', { 'data-page': id })));
+  content.className = 'account-layout'; content.replaceChildren(navigation, el('main', { className: 'account-main' }, accountSection, deviceSection, serviceSection, status));
+  select(initial); render(); const modal = showDialog('账户与设备', content); modal.dialog.classList.add('account-dialog');
   modal.dialog.addEventListener('cavo-close-request', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
   modal.dialog.addEventListener('cancel', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
   return modal;
@@ -68,14 +77,15 @@ export function devicePanel(container, { state, cam, request, onError, account }
   if (preparation.locked) container.append(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || (preparation.stage === 'unknown' && !preparation.canStop) }));
 }
 
-export function communityDialog({ request, onError, onWorkspace, workspace, account }) {
+export function communityDialog({ request, onError, onWorkspace, workspace, account, host, onBack }) {
   let offset = 0, busy = false;
-  const items = el('div', { className: 'stack' }), status = notice('配置社区服务后读取真实作品。');
+  const setBusy = value => { busy = value; if (host) host.dataset.busy = String(value); return value; };
+  const items = el('div', { className: 'community-grid' }), status = notice('配置社区服务后读取真实作品。');
   const load = async () => {
-    if (busy) return; busy = true;
+    if (busy) return; setBusy(true);
     try {
       const page = await request('community.list', { offset, limit: 24 }); offset = page.nextOffset;
-      for (const item of page.items) items.append(el('article', { className: 'community-card' }, el('strong', {}, item.title || item.work_id), notice(item.description || ''), button('查看作品', async () => {
+      for (const item of page.items) items.append(el('article', { className: 'community-card' }, el('div', { className: 'community-cover' }, icon('community'), el('small', {}, '暂无封面')), el('strong', {}, item.title || item.work_id), notice(item.description || ''), button('查看作品', async () => {
         try {
           const detail = await request('community.detail', { id: item.work_id });
           const model = detail.support === 'asset', artifact = detail.artifacts.find(a => a.kind === 'model');
@@ -84,9 +94,9 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
           let opening = false;
           const detailModal = showDialog(detail.title || '社区作品', description, [
             { label: '关闭', cancel: true, run: close => close() }, { label: model ? '导入为独立工程' : '打开独立工程', primary: true, run: async close => {
-              if (opening) return; opening = busy = true;
-              try { const result = await request('community.open', { id: item.work_id, ...(model ? { mode: mode.value, artifactHash: artifact?.sha256 } : {}) }); opening = busy = false; close(); modal.close(); onWorkspace(result); }
-              catch (error) { onError(error); } finally { opening = busy = false; }
+              if (opening) return; opening = setBusy(true);
+              try { const result = await request('community.open', { id: item.work_id, ...(model ? { mode: mode.value, artifactHash: artifact?.sha256 } : {}) }); opening = setBusy(false); close(); modal.close(); onWorkspace(result); }
+              catch (error) { onError(error); } finally { opening = setBusy(false); }
             } }
           ]);
           detailModal.dialog.addEventListener('cavo-close-request', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
@@ -94,17 +104,23 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
         } catch (error) { onError(error); }
       })));
       more.hidden = !page.hasMore; status.textContent = offset ? `已读取 ${offset} 件作品` : '社区暂无作品';
-    } catch (error) { status.textContent = error.message; } finally { busy = false; }
+    } catch (error) { status.textContent = error.message; } finally { setBusy(false); }
   };
   const more = button('加载作品', load), title = el('input', { value: workspace?.title || '' }), description = el('textarea', { rows: 3 });
-  const content = el('div', { className: 'stack' }, button('账户与服务配置…', account), items, status, more);
+  const content = el('div', { className: 'stack' }, button('账户与服务配置…', account), items, status, more, button('取消当前操作', () => request('connections.cancel').catch(onError)));
   if (workspace) content.append(el('details', {}, el('summary', {}, '发布当前作品'), notice('发布完整 SDK 工程归档和所选 PNG 封面。请先保存工程；发布内容会提交到已配置社区。'),
     button('选择已保存作品的 PNG 封面', () => request('studio.cover').catch(onError)), field('名称', title), field('介绍', description), button('发布到社区', async () => {
-      if (busy) return; busy = true; status.textContent = '正在导出并上传…';
+      if (busy) return; setBusy(true); status.textContent = '正在导出并上传…';
       try { const result = await request('community.publish', { title: title.value, description: description.value }); status.textContent = `已发布：${result.workId}`; }
-      catch (error) { status.textContent = error.message; } finally { busy = false; }
+      catch (error) { status.textContent = error.message; } finally { setBusy(false); }
     }, 'primary')));
-  const modal = showDialog('社区', content);
+  let modal;
+  if (host) {
+    host.className = 'community-view';
+    host.replaceChildren(el('main', { className: 'community-content' }, button([icon('back'), '返回首页'], onBack, 'text-button'),
+      el('header', { className: 'row spread' }, el('h1', {}, '社区灵感')), content));
+    modal = { dialog: host, close: () => {} };
+  } else modal = showDialog('社区', content);
   modal.dialog.addEventListener('cavo-close-request', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
   return modal;
 }
