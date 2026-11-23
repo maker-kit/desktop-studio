@@ -6,28 +6,34 @@ const { resolve } = require('node:path');
 // Real production renderer + Core + SDK; the only model endpoint is this local fixture.
 module.exports = async function productionFlow(window) {
   const fixture = JSON.parse(await readFile(resolve(__dirname, '../../../maker-sdk/contracts/fixtures/control-v1/generate-finger-joint-box.json')));
+  fixture.design = { ...fixture.design, heightMm: 120, lid: { kind: 'removable', clearanceMm: .2 } };
   const requests = [];
-  let turn = 0;
+  let turn = 0, firstRequest, releaseFirst;
+  const arrived = new Promise(resolve => { firstRequest = resolve; });
+  const responseGate = new Promise(resolve => { releaseFirst = resolve; });
   const server = createServer(async (request, response) => {
     try {
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       const payload = JSON.parse(Buffer.concat(chunks).toString()); requests.push(payload);
+      if (requests.length === 1) { firstRequest(); await responseGate; }
       const user = [...payload.messages].reverse().find(m => m.role === 'user')?.content;
       const match = /<maker_context>(.*?)<\/maker_context>/.exec(typeof user === 'string' ? user : JSON.stringify(user));
       const scope = match ? JSON.parse(match[1]) : {};
       let delta, finish_reason;
-      if (turn >= 6) {
+      if (turn >= 10) {
         response.writeHead(200, { 'Content-Type': 'text/event-stream' });
         response.write('data: {"choices":[{"delta":{"content":"正在处理"}}]}\n\n'); return;
       }
       if (turn % 2 === 0) {
-        const generate = turn < 4;
+        const generate = turn < 4, parameters = turn === 4, updateText = turn === 8;
         delta = { tool_calls: [{ index: 0, id: `ui-local-${turn}`, type: 'function', function: {
-          name: generate ? 'mako__furniture__generate' : 'mako__project__apply',
-          arguments: JSON.stringify(generate ? { expected_revision: scope.project_revision, scope: 'whole_project', design: fixture.design }
-            : { expected_revision: scope.project_revision, text: 'HELLO 世界', text_style: { sizeMm: 8 } }) } }] };
+          name: generate || parameters ? 'mako__furniture__generate' : 'mako__project__apply',
+          arguments: JSON.stringify(generate || parameters ? { expected_revision: scope.project_revision, scope: 'whole_project',
+            ...(parameters ? { action: 'edit' } : {}), design: { ...fixture.design, ...(parameters ? { widthMm: 310 } : {}) } }
+            : { expected_revision: scope.project_revision, ...(updateText ? { object_id: scope.selected_object_id } : {}),
+              text: updateText ? 'MAKE ROOM STUDIO' : 'MAKE ROOM', text_style: { sizeMm: 8 } }) } }] };
         finish_reason = 'tool_calls';
-      } else { delta = { content: turn < 4 ? '方案已生成，请在画布应用。' : '文字已经写入当前板面。' }; finish_reason = 'stop'; }
+      } else { delta = { content: turn < 4 ? '方案已生成，请在画布应用。' : turn === 5 ? '已修改盒宽。' : '文字已经写入当前板面。' }; finish_reason = 'stop'; }
       turn++;
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\ndata: [DONE]\n\n`);
@@ -35,14 +41,38 @@ module.exports = async function productionFlow(window) {
   });
   await new Promise((yes, no) => { server.once('error', no); server.listen(0, '127.0.0.1', yes); });
   try {
-    const result = await window.webContents.executeJavaScript(`(${rendererFlow})(${JSON.stringify(`http://127.0.0.1:${server.address().port}/v1`)})`);
-    if (turn !== 6 || !JSON.stringify(requests[4].messages).includes('再生成一次规则盒')) throw new Error('Core conversation did not survive Apply');
-    return { ...result, localModelRequests: requests.length };
-  } finally { server.closeAllConnections(); await new Promise(resolveClosed => server.close(resolveClosed)); }
+    const flow = window.webContents.executeJavaScript(`(${rendererFlow})(${JSON.stringify(`http://127.0.0.1:${server.address().port}/v1`)})`);
+    let timeout;
+    try {
+      await Promise.race([arrived, flow.then(() => { throw new Error('flow ended before model request'); }),
+        new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('first model request missing')), 15000); })]);
+      await window.webContents.executeJavaScript(`(() => {
+        if (document.querySelector('.home-prompt') || !document.querySelector('.workspace') || document.querySelector('.chat-host').hidden
+          || document.querySelectorAll('.chat-message.user').length !== 1 || document.querySelector('.preview-banner')?.hidden !== true
+          || !document.querySelector('.chat-pending:not([hidden])')) throw new Error('canvas/same Chat not visible before model response');
+      })()`);
+    } finally { clearTimeout(timeout); releaseFirst(); }
+    const result = await flow;
+    if (turn !== 10 || !JSON.stringify(requests[4].messages).includes('再生成一次规则盒')) throw new Error('Core conversation did not survive Apply');
+    return { ...result, localModelRequests: requests.length, workspaceBeforeModelResponse: true };
+  } finally { releaseFirst(); server.closeAllConnections(); await new Promise(resolveClosed => server.close(resolveClosed)); }
 };
 
 async function rendererFlow(baseUrl) {
   const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
+  // Observe actual drawing calls without reading pixels or exposing production
+  // test hooks. Restore the prototypes when this isolated flow finishes.
+  let meshDraws = 0, artworkDraws = 0, planePaths = 0;
+  const drawElements = WebGL2RenderingContext.prototype.drawElements, fill = CanvasRenderingContext2D.prototype.fill, stroke = CanvasRenderingContext2D.prototype.stroke;
+  WebGL2RenderingContext.prototype.drawElements = function (...args) {
+    drawElements.apply(this, args);
+    const program = this.getParameter(this.CURRENT_PROGRAM), mode = this.getUniform(program, this.getUniformLocation(program, 'mode'));
+    if (mode === 1) artworkDraws++; else meshDraws++;
+  };
+  const observePlane = context => { if (context.canvas === document.querySelector('canvas[aria-label="二维画布"]')) planePaths++; };
+  CanvasRenderingContext2D.prototype.fill = function (...args) { fill.apply(this, args); if (args[0] instanceof Path2D) observePlane(this); };
+  CanvasRenderingContext2D.prototype.stroke = function (...args) { stroke.apply(this, args); if (args[0] instanceof Path2D) observePlane(this); };
+  try {
   const sleep = () => new Promise(resolve => setTimeout(resolve, 20));
   const check = (value, message) => { if (!value) throw new Error(message + ' · ' + document.querySelector('#notifications').textContent); return value; };
   const wait = async (predicate, message, timeout = 15000) => {
@@ -50,7 +80,7 @@ async function rendererFlow(baseUrl) {
     while (Date.now() < until) { const value = await predicate(); if (value) return value; await sleep(); }
     throw new Error(message + ' · ' + document.body.textContent.slice(-5000));
   };
-  const click = (text, root = document) => check([...root.querySelectorAll('button')].find(b => b.textContent.trim() === text), `missing button ${text}`).click();
+  const click = (text, root = document) => { const b = check([...root.querySelectorAll('button')].find(b => b.textContent.trim() === text), `missing button ${text}`); check(!b.disabled, `disabled button ${text}`); b.click(); };
   const aria = label => check(document.querySelector(`[aria-label="${label}"]`), `missing control ${label}`);
   const field = (label, root = document) => check([...root.querySelectorAll('label.field')].find(n => n.firstChild.textContent === label)?.querySelector('input,textarea,select'), `missing field ${label}`);
   const input = (element, value) => { element.value = value; element.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -63,9 +93,13 @@ async function rendererFlow(baseUrl) {
   click('连接模型');
   await wait(() => document.querySelector('dialog').textContent.includes('连接配置已保存'), 'model configuration failed');
   document.querySelector('dialog button[aria-label="关闭"]').click();
-  input(aria('今天想做点儿什么？'), '生成一个规则盒'); aria('开始创作').click();
+  const homeInput = aria('今天想做点儿什么？'), homeSend = aria('开始创作');
+  input(homeInput, '生成一个规则盒');
+  homeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); homeSend.click();
+  check(!document.querySelector('.home-prompt') && document.querySelector('.workspace') && !document.querySelector('.chat-host').hidden, 'nonempty submit awaited native/model response');
   const candidate = await wait(async () => { const s = await state(); return s?.proposal?.state === 'ready' && document.querySelector('[aria-label="发送"]') && !s.busy && s; }, 'home submit did not produce candidate');
   check(candidate.readOnly && candidate.proposalId && candidate.scene.space3d.nodes.length, 'candidate not readonly in canvas');
+  await wait(() => meshDraws > 0 && !aria('三维画布').hidden, 'candidate SDK meshes did not draw');
   const candidateBanner=document.querySelector('.preview-banner').getBoundingClientRect(), candidateCanvas=document.querySelector('.viewport-wrap').getBoundingClientRect();
   check(document.querySelector('.inspector').hidden && candidateBanner.left>=candidateCanvas.left && candidateBanner.right<=candidateCanvas.right && candidateBanner.bottom<=candidateCanvas.bottom,'candidate layout not central/readonly');
   check(document.querySelectorAll('.chat-host .chat-message.user').length === 1, 'home prompt duplicated or Chat missing');
@@ -90,6 +124,12 @@ async function rendererFlow(baseUrl) {
   userMessage.querySelector('[aria-label="引用消息"]').click(); check(!document.querySelector('.quote-preview').hidden,'quote preview');
   aria('收起 AI 助手').click(); aria('AI 助手').click(); check(document.querySelector('.quote-preview').textContent.includes('生成一个规则盒'),'quote lost on collapse'); aria('取消引用').click();
   let current = applied;
+  const nodeIds = current.scene.space3d.nodes.map(n => n.id).sort();
+  send('把盒宽改成310毫米');
+  current = await wait(async () => { const s = await state(); return !s.readOnly && s.revision > applied.revision && s; }, 'same Chat parameter edit did not finish');
+  check(current.id === applied.id && JSON.stringify(current.scene.space3d.nodes.map(n => n.id).sort()) === JSON.stringify(nodeIds)
+    && current.scene.space3d.definitions.some(d => d.extensions?.generator?.params?.widthMm === 310)
+    && document.querySelector('.preview-banner').hidden, 'parameter edit replaced project/IDs or required another Apply');
   const width = field('宽 · mm'); input(width, Number(width.value) + 10); click('更新作品'); current = await changed(current.revision);
   click('添加孔阵列'); click('更新作品'); current = await changed(current.revision);
   check(current.scene.space3d.definitions.some(d => d.extensions?.generator?.params?.holeArrays?.length), 'hole array edit not in SDK scene');
@@ -97,19 +137,33 @@ async function rendererFlow(baseUrl) {
   const parts = aria('选中板件'); parts.value = front.id; parts.dispatchEvent(new Event('change', { bubbles: true }));
   await wait(() => [...document.querySelectorAll('button')].find(b => b.textContent === '编辑板面'), 'part selection failed');
   click('编辑板面'); await wait(async () => (await state()).view.mode === 'surface', 'surface did not open');
-  send('在这块板面添加 HELLO 世界');
-  current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.objects.some(o => o.content === 'HELLO 世界') && s; }, 'continued Chat did not edit board');
-  check(current.scene.space3d.surfaceBindings.some(b => b.nodeId === front.id && b.objectIds.some(id => current.scene.objects.find(o => o.id === id)?.content === 'HELLO 世界')), 'surface text binding missing');
-  const text = current.scene.objects.find(o => o.content === 'HELLO 世界');
-  await call('studio.select', { objectId: text.id });
+  const pathsBefore = planePaths;
+  send('在这块板面添加 MAKE ROOM');
+  current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.objects.some(o => o.content === 'MAKE ROOM') && s; }, 'continued Chat did not edit board');
+  check(current.scene.space3d.surfaceBindings.some(b => b.nodeId === front.id && b.objectIds.some(id => current.scene.objects.find(o => o.id === id)?.content === 'MAKE ROOM')), 'surface text binding missing');
+  const text = current.scene.objects.find(o => o.content === 'MAKE ROOM');
+  check(text.outlineD?.length > 0 && planePaths > pathsBefore && !aria('二维画布').hidden, 'SDK text outline did not reach local 2D drawing');
+  const { sceneNodes, multiply } = await import('cavo://desktop/geometry.mjs');
+  const binding = current.scene.space3d.surfaceBindings.find(b => b.nodeId === front.id);
+  const world = multiply(sceneNodes(current.scene.space3d).find(n => n.id === front.id).world, binding.planeToDefinition);
+  check(JSON.stringify(world.slice(0, 3)) === '[1,0,0]' && JSON.stringify(world.slice(4, 7)) === '[0,0,-1]'
+    && JSON.stringify(world.slice(8, 11)) === '[0,-1,0]', 'front world U/V/outward normal mismatch');
+  check(current.selection.objectId === text.id, 'new surface text not selected for continued editing');
   await wait(() => [...document.querySelectorAll('button')].find(b => b.textContent === '更新文字'), 'text inspector missing');
-  input(field('文字'), 'UI 已更新'); click('更新文字'); current = await changed(current.revision);
-  aria('撤销').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'HELLO 世界'), 'UI undo failed');
-  aria('重做').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'UI 已更新'), 'UI redo failed');
-  click('整体'); await wait(() => !aria('三维画布').hidden, '3D not displayed');
+  const beforeText = current;
+  send('把选中的文字改成 MAKE ROOM STUDIO');
+  current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.objects.find(o => o.id === text.id)?.content === 'MAKE ROOM STUDIO' && s; }, 'same object Chat text edit failed');
+  check(current.id === beforeText.id && current.scene.objects.length === beforeText.scene.objects.length && document.querySelector('.preview-banner').hidden, 'same object text edit created a duplicate/proposal');
+  input(field('文字'), 'MAKE ROOM · 已更新'); click('更新文字'); current = await changed(current.revision);
+  aria('撤销').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'MAKE ROOM STUDIO'), 'UI undo failed');
+  aria('重做').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'MAKE ROOM · 已更新'), 'UI redo failed');
+  const texturesBefore = artworkDraws;
+  click('整体'); await wait(() => !aria('三维画布').hidden && artworkDraws > texturesBefore, 'front artwork did not draw in 3D');
+  const gl = aria('三维画布').getContext('webgl2'); check(gl.getError() === gl.NO_ERROR, 'WebGL error drawing front artwork');
   click('爆炸'); await wait(() => document.querySelector('[aria-label="爆炸程度"]'), 'explode not displayed');
   click('装配'); await wait(() => document.querySelector('[aria-label="装配步骤"]'), 'assembly not displayed');
-  click('排版'); await wait(() => !aria('二维画布').hidden, 'layout not displayed');
+  const layoutPathsBefore = planePaths;
+  click('排版'); await wait(() => !aria('二维画布').hidden && planePaths > layoutPathsBefore, 'sheet layout paths did not draw');
   aria('工程菜单').click(); input(field('作品名称'), '本机规则盒验收'); click('重命名'); current = await changed(current.revision);
   await wait(() => !document.querySelector('dialog'), 'rename dialog did not close');
   aria('工程菜单').click(); click('签出当前工作区');
@@ -132,7 +186,7 @@ async function rendererFlow(baseUrl) {
   await wait(() => [...document.querySelectorAll('.work-card')].some(c => c.textContent.includes(savedTitle)), 'saved project absent from home recents');
   [...document.querySelectorAll('.work-card')].find(c => c.textContent.includes(savedTitle)).click();
   current = await wait(async () => { const s = await state(); return s?.root === savedRoot && s.id !== applied.id && s; }, 'recent project did not reopen');
-  check(current.scene.objects.some(o => o.content === 'UI 已更新') && !current.dirty, 'reopen lost saved edit');
+  check(current.scene.objects.some(o => o.content === 'MAKE ROOM · 已更新') && !current.dirty, 'reopen lost saved edit');
   click('加工');
   click('生成加工预览');
   current = await wait(async () => { const s = await state(); return s.cam?.target === 'layout' && !s.readOnly && s; }, 'layout CAM failed');
@@ -152,6 +206,11 @@ async function rendererFlow(baseUrl) {
   check(document.querySelectorAll('.recent-card').length === recentCount, 'full recent list missing');
   click('移除记录', document.querySelector('.recent-card')); await wait(() => document.querySelector('dialog'), 'recent remove confirmation missing');
   click('移除', document.querySelector('dialog footer')); await wait(async () => (await call('app.bootstrap')).recent.length === recentCount - 1, 'recent removal failed');
-  return { productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
+  return { candidateMeshDrawn: true, frontArtworkDrawn3d: true, frontTextDrawn2d: true, sheetLayoutDrawn: true, frontYDownFrame: true,
+    sameChatParameterEdit: true, sameObjectTextEdit: true, makeRoomFrontSurface: true, productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
     viewModes: true, undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
+  } finally {
+    WebGL2RenderingContext.prototype.drawElements = drawElements;
+    CanvasRenderingContext2D.prototype.fill = fill; CanvasRenderingContext2D.prototype.stroke = stroke;
+  }
 }

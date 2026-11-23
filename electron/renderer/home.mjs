@@ -1,16 +1,18 @@
 import { el, button, icon, notice, showDialog } from './dom.mjs';
+import { homeSuggestionsFor } from './home-suggestions.mjs';
 
 export function homeView({ examples, recent, onPrompt, request, onError, onWorkspace, onCommunity }) {
-  const input = el('textarea', { rows: 2, maxlength: 2000, placeholder: '为工作室设计一块铭牌…', 'aria-label': '今天想做点儿什么？' });
-  let sending = false;
+  const input = el('textarea', { rows: 2, maxlength: 2000, 'aria-label': '今天想做点儿什么？' });
+  const suggestion = homeSuggestionsFor(input);
+  let sending = false, disposed = false;
   const send = async () => {
-    if (sending) return;
+    if (sending || disposed || suggestion.composing) return;
     const text = input.value.trim();
-    if (!text) { input.value = input.placeholder; input.focus(); return; }
+    if (!text) { suggestion.fill(); return; }
     sending = true;
     try { await onPrompt(text); } catch (error) { onError(error); } finally { sending = false; }
   };
-  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); } });
+  input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !suggestion.composing && event.keyCode !== 229) { event.preventDefault(); send(); } });
   const open = (method, args) => request(method, args).then(onWorkspace).catch(onError);
   const recentCards = el('div', { className: 'cards recents' }); let allRecent = false;
   const cover = (item, className) => el('span', { className }, item.coverData
@@ -28,7 +30,7 @@ export function homeView({ examples, recent, onPrompt, request, onError, onWorks
   renderRecent();
   const greeting = el('h1', { className: 'greeting', 'aria-label': 'hi cavor' },
     ['hi ', 'c', 'a', 'v', 'o', 'r'].map((letter, i) => el('span', { className: `greeting-${i}`, 'aria-hidden': 'true' }, letter)));
-  return el('section', { className: 'home', 'aria-label': 'Cavo 首页' }, el('div', { className: 'home-content' },
+  const view = el('section', { className: 'home', 'aria-label': 'Cavo 首页' }, el('div', { className: 'home-content' },
     el('div', { className: 'home-top-actions' }, button([icon('add'), '新建作品'], () => open('studio.new')), button([icon('open'), '打开工程'], () => open('studio.open'))),
     el('div', { className: 'home-hero' }, greeting, el('p', { className: 'home-question' }, '今天想做点儿什么？')),
     el('div', { className: 'home-prompt' }, input, el('div', { className: 'home-prompt-footer' }, button(['开始创作', icon('send')], send, 'primary', { 'aria-label': '开始创作' }))),
@@ -39,4 +41,6 @@ export function homeView({ examples, recent, onPrompt, request, onError, onWorks
       el('div', { className: 'cards templates' }, examples.map(item => button([cover(item, 'template-art'),
         el('span', { className: 'template-caption' }, el('strong', {}, item.title), el('small', {}, item.description))],
       () => open('studio.openExample', { id: item.id }), 'work-card template-card'))))));
+  view.dispose = () => { disposed = true; suggestion.dispose(); };
+  return view;
 }

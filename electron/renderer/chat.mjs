@@ -51,7 +51,8 @@ export class ChatPanel {
     }
     const quoted = this.quoted;
     if (!recorded) { const entry = this.append('user', goal); if (quoted) entry.content.prepend(el('blockquote', {}, quoted)); }
-    this.current = this.append('assistant'); this.setBusy(true); this.status.textContent = '正在准备';
+    if (!recorded || !this.current) this.current = this.append('assistant');
+    this.setBusy(true); this.status.textContent = '正在准备';
     try {
       const result = await this.request('agent.send', { text: quoted ? `引用：\n${quoted}\n\n${goal}` : goal, model: this.models.value });
       if (this.draft.value.trim() === goal) this.draft.value = ''; this.clearQuote();
@@ -62,8 +63,14 @@ export class ChatPanel {
       if (!this.draft.value) this.draft.value = goal;
     }
   }
-  initialPrompt(text) { this.append('user', text); this.current = this.append('assistant'); this.setBusy(true); this.status.textContent = '正在创建创作空间'; }
-  failedInitial(text, error) { this.setBusy(false); this.draft.value = text; this.fact({ type: 'error', message: error.message }); }
+  initialPrompt(text) {
+    if (this.initialText !== text || !this.current) { this.append('user', text); this.current = this.append('assistant'); }
+    this.initialText = text; this.setBusy(true); this.sendButton.disabled = true; this.status.textContent = '正在创建创作空间';
+  }
+  failedInitial(text, error) {
+    this.setBusy(false); this.scope.textContent = '尚未创建工程'; this.status.textContent = '创作空间未能创建';
+    this.draft.value = text; this.fact({ type: 'error', code: error.code, message: error.message });
+  }
   event(payload) {
     const event = payload?.event || payload || {}, type = event.type;
     if (type === 'text_delta') {
@@ -113,6 +120,7 @@ export class ChatPanel {
   quote(entry) { this.quoted = entry.text; this.quotePreview.hidden = false; this.quotePreview.replaceChildren(el('span', {}, entry.text), button(icon('close'), () => this.clearQuote(), 'icon-button', { 'aria-label': '取消引用' })); this.draft.focus(); }
   clearQuote() { this.quoted = ''; this.quotePreview.hidden = true; }
   setBusy(busy) {
+    this.sendButton.disabled = false;
     if (this.current?.pending) this.current.pending.hidden = !busy;
     this.busy = busy; this.sendButton.replaceChildren(icon(busy ? 'stop' : 'send')); this.sendButton.setAttribute('aria-label', busy ? '停止' : '发送');
     this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = busy; this.refresh.disabled = busy;
