@@ -15,7 +15,7 @@ npm install
 npm start
 ```
 
-固定依赖已有正式 npm registry 生成的 package-lock.json，记录 Electron 37.10.3 的 tarball integrity 及全部包解析。未拼装、复制或软链其他应用的 node_modules。开发也可显式使用本机已核实的 37.10.3 运行时：
+固定依赖已有正式 npm registry 生成的 package-lock.json，记录 Electron 37.10.3 的 tarball integrity 及全部包解析。本目录已独立安装并通过官方包内 checksums 校验运行时，准确包/缓存路径、摘要和声明见 docs/runtime-provenance.json。未拼装、复制或软链其他应用的 node_modules。开发也可显式使用本机已核实的 37.10.3 运行时：
 
 ```sh
 CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron npm start
