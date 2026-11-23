@@ -19,6 +19,7 @@ export class ArtworkService {
   properties(context, args) {
     const object = context.raw.scene.objects.find(o => o.id === args.id);
     if (!object) throw failure('invalid_arguments', '对象已不存在');
+    if (object.extensions?.cavoPhotoContext) throw failure('permission_denied', '设备照片不能启用加工或改写图像设置');
     const next = structuredClone(object);
     if (typeof args.output === 'boolean') next.output = args.output;
     if (args.laser) next.laser = args.laser;

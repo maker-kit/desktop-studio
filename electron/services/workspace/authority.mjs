@@ -24,6 +24,7 @@ export function sceneOverview(raw, detail = false) {
 
 export function frozenAuthority(scope) { return scope.authority || { selection: scope.selection || {}, view: scope.view || {} }; }
 export function assertObjectScope(context, scope, id) {
+  if (context.raw.scene.objects.find(o => o.id === id)?.extensions?.cavoPhotoContext) throw failure('permission_denied', '设备照片不能作为工程加工对象修改');
   const frozen = frozenAuthority(scope);
   const ids = selectedIds(frozen.selection);
   if (ids.length && !ids.includes(id)) throw failure('permission_denied', '修改超出提交时选中的对象');

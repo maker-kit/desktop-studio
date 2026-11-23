@@ -51,6 +51,17 @@ function initializeHost() {
           } catch (error) { if (host === current) current.postMessage({ type: 'inkRendered', id: message.id, error: errorValue(error) }); }
         })();
       }
+      else if (message.type === 'inspectImage') {
+        const current = host;
+        (async () => {
+          try {
+            const bytes = Buffer.from(message.bytes);
+            if (!window || window.isDestroyed() || window.webContents.getURL() !== 'cavo://desktop/index.html' || bytes.length > 16 * 1024 * 1024) throw new Error('照片检查当前不可用');
+            const value = await window.webContents.executeJavaScript(`import('cavo://desktop/image.mjs').then(module => module.inspectImage(${JSON.stringify(bytes.toString('base64'))}))`);
+            if (host === current) current.postMessage({ type: 'imageInspected', id: message.id, value });
+          } catch (error) { if (host === current) current.postMessage({ type: 'imageInspected', id: message.id, error: errorValue(error) }); }
+        })();
+      }
       else if (message.type === 'fatal') { const error = Object.assign(new Error(message.error.message), message.error); rejectReady(error); failPending(error); }
       else if (message.type === 'event') { if (window && !window.isDestroyed()) window.webContents.send('cavo:event', message.event); }
       else if (message.type === 'stopped') shutdownResolve?.();
@@ -62,7 +73,7 @@ function initializeHost() {
       rejectReady(error); failPending(error); host = null; shutdownResolve?.();
       if (window && !window.isDestroyed()) window.webContents.send('cavo:event', { type: 'host_error', payload: errorValue(error) });
     });
-    host.postMessage({ type: 'initialize', storageRoot: app.getPath('userData') });
+    host.postMessage({ type: 'initialize', storageRoot: app.getPath('userData'), smoke });
   });
   initialized.catch(() => {});
 }
@@ -124,92 +135,9 @@ async function createWindow() {
   window.on('close', event => { if (!quitting) { event.preventDefault(); void closeApplication(); } });
   window.on('closed', () => { window = null; if (!quitting) void closeApplication(); });
   await window.loadURL('cavo://desktop/index.html');
-  if (smoke) await smokeCheck();
+  if (smoke) await require('../tests/electron-smoke.cjs')({ window, app, initialized });
 }
-async function smokeCheck() {
-  try {
-    await initialized;
-    const result = await window.webContents.executeJavaScript(`(async () => {
-      if (typeof require !== 'undefined' || typeof process !== 'undefined') throw new Error('renderer Node access');
-      const until = Date.now() + 10000;
-      while (!document.querySelector('h1') && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
-      if (!window.cavo || document.querySelectorAll('h1').length !== 1) throw new Error('renderer not mounted: ' + document.body.textContent.slice(0, 1000));
-      const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
-      const boot = await call('app.bootstrap');
-      const workspace = await call('studio.new');
-      const stamp = { workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision };
-      await call('artwork.addPath', { ...stamp, pathD: 'M10 10 L80 10 L80 40 L10 40 Z' });
-      const edited = (await call('app.bootstrap')).workspace;
-      if (!edited.scene.objects.some(o => o.d === 'M10 10 L80 10 L80 40 L10 40 Z')) throw new Error('native edit missing');
-      await call('studio.save', { workspaceId: edited.id, epoch: edited.epoch, expectedRevision: edited.revision });
-      const forbidden = await call('native.exec', {}).then(() => false, e => e.code === 'permission_denied');
-      if (!forbidden) throw new Error('IPC allowlist bypass');
-      const ink = { workspaceId: edited.id, epoch: edited.epoch, expectedRevision: edited.revision,
-        boundsMm: [0,0,40,25], dpi: 254, strokes: [{ widthMm: 2, eraser: false, rgba16: [12000,18000,22000,65535], points: [[5,5,1],[25,15,.5]] }] };
-      const drawing = await call('artwork.ink', ink);
-      let current = (await call('app.bootstrap')).workspace;
-      const source = await call('artwork.inkSource', { workspaceId: current.id, epoch: current.epoch, expectedRevision: current.revision, id: drawing.sceneObjectId });
-      if (source.source.strokes.length !== 1) throw new Error('editable ink source missing');
-      const originalObject = current.scene.objects.find(o => o.id === drawing.sceneObjectId);
-      await call('artwork.ink', { ...ink, expectedRevision: current.revision, id: drawing.sceneObjectId,
-        expectedSourceAssetHash: source.expectedSourceAssetHash, strokes: [...ink.strokes, { ...ink.strokes[0], eraser: true }] });
-      current = (await call('app.bootstrap')).workspace;
-      const replaced = current.scene.objects.find(o => o.id === drawing.sceneObjectId);
-      if (JSON.stringify(replaced.transform) !== JSON.stringify(originalObject.transform)) throw new Error('ink placement changed');
-      await call('studio.undo', { workspaceId: current.id, epoch: current.epoch, expectedRevision: current.revision });
-      current = (await call('app.bootstrap')).workspace;
-      const restored = current.scene.objects.find(o => o.id === drawing.sceneObjectId);
-      if (restored.assetHash !== originalObject.assetHash) throw new Error('ink undo failed');
-      const card = [...document.querySelectorAll('.work-card')].find(node => node.textContent.includes('活动盖收纳盒'));
-      if (!card) throw new Error('example entry missing'); card.click();
-      const loadedUntil = Date.now() + 5000;
-      let viewport;
-      while (!(viewport = document.querySelector('canvas[aria-label="三维画布"]')) && Date.now() < loadedUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      while (viewport?.hidden && Date.now() < loadedUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      if (!viewport) throw new Error('example workspace did not mount');
-      const gl = viewport.getContext('webgl2');
-      if (viewport.hidden || !gl || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL2 viewport failed');
-      const box = (await call('app.bootstrap')).workspace;
-      const paths = await call('cam.generate', { workspaceId: box.id, epoch: box.epoch, expectedRevision: box.revision, target: 'layout' });
-      [...document.querySelectorAll('.inspector-tab')].find(b => b.textContent === '加工').click();
-      const readyUntil = Date.now() + 5000;
-      while (document.querySelector('[data-cam-view]')?.disabled && Date.now() < readyUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      document.querySelector('[data-cam-view]').click();
-      const plane = document.querySelector('canvas[aria-label="二维画布"]'), pathUntil = Date.now() + 5000;
-      while ((plane.hidden || plane.dataset.camPreview !== paths.id) && Date.now() < pathUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      if (plane.hidden || plane.dataset.camPreview !== paths.id) throw new Error('SDK toolpaths did not reach Canvas2D: ' + JSON.stringify({ hidden: plane.hidden, preview: plane.dataset.camPreview, errors: document.querySelector('#notifications').textContent }));
-      const fraction = document.querySelector('input[aria-label="软件刀路查看比例"]');
-      fraction.value = .35; fraction.dispatchEvent(new Event('input'));
-      await new Promise(resolve => setTimeout(resolve, 30));
-      if (fraction !== document.querySelector('input[aria-label="软件刀路查看比例"]') || plane.dataset.camFraction !== '0.35') throw new Error('toolpath view reset controls');
-      const glass = await call('studio.openExample', { id: 'glass-engraving' });
-      const points = await call('cam.generate', { workspaceId: glass.id, epoch: glass.epoch, expectedRevision: glass.revision, target: 'glass' });
-      const previewUntil = Date.now() + 5000;
-      while (viewport.dataset.pointPreview !== points.id && Date.now() < previewUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      if (viewport.dataset.pointPreview !== points.id || gl.getError() !== gl.NO_ERROR) throw new Error('SDK point stream did not reach WebGL2');
-      await call('studio.new');
-      const scoped = async (method, args = {}) => { const current = (await call('app.bootstrap')).workspace; return call(method, { workspaceId: current.id, epoch: current.epoch, expectedRevision: current.revision, ...args }); };
-      const first = await scoped('artwork.addPath', { pathD: 'M0 0 L10 0 L10 5 L0 5 Z', transform: [1,0,0,1,20,20] });
-      const second = await scoped('artwork.addPath', { pathD: 'M0 0 L10 0 L10 5 L0 5 Z', transform: [1,0,0,1,50,40] });
-      await call('studio.select', { objectIds: [first.sceneObjectId, second.sceneObjectId] });
-      const selectedUntil = Date.now() + 5000;
-      [...document.querySelectorAll('.inspector-tab')].find(b => b.textContent === '编辑').click();
-      while (!document.querySelector('.panel-content h3')?.textContent.includes('2 个对象') && Date.now() < selectedUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      const alignButton = [...document.querySelectorAll('.panel-content button')].find(b => b.textContent === '应用排版');
-      if (!alignButton) throw new Error('multiselection inspector not mounted'); alignButton.click();
-      let aligned;
-      do { await new Promise(resolve => setTimeout(resolve, 20)); aligned = (await call('app.bootstrap')).workspace; }
-      while (aligned.scene.objects.some(o => o.transform[4] !== 20) && Date.now() < selectedUntil);
-      if (aligned.scene.objects.some(o => o.transform[4] !== 20)) throw new Error('browser alignment did not commit SDK transforms');
-      await scoped('studio.undo');
-      if ((await call('app.bootstrap')).workspace.scene.objects.find(o => o.id === second.sceneObjectId).transform[4] !== 50) throw new Error('batch alignment undo missing');
-      return { sandbox: true, bridge: true, examples: boot.examples.length, revision: edited.revision, nativeEditSaved: true,
-        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount, sdkBatchAlignment: true };
-    })()`);
-    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...result }));
-    app.exitCode = 0; app.quit();
-  } catch (error) { console.error('CAVO_SMOKE_FAILED ' + error.stack); app.exitCode = 1; app.quit(); }
-}
+
 app.whenReady().then(() => { if (smoke) app.dock?.hide(); return createWindow(); }).catch(error => {
   console.error(error.stack); app.exitCode = 1; app.quit();
 });

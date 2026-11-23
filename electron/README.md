@@ -11,7 +11,7 @@ Node >=22，固定 Electron **37.10.3**（MIT），Canvas2D / WebGL2，无新增
 ```sh
 cd /Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/electron
 node scripts/build-native.mjs
-npm install
+npm ci
 npm start
 ```
 
@@ -40,21 +40,29 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 - renderer sandbox/contextIsolation 开、nodeIntegration 关；CSP 禁止 renderer 网络，原生选择器限定文件入口，IPC 固定白名单，不暴露任意 FS、native 方法或 exec。独立 userData，不占用 Qt 身份。API Key 只在内存。
 - 账户 MCP 登录/注册/服务校验恢复，独立 Electron App 身份、账户设备/认领/授权、社区分页/详情/独立工程导入与发布。真实 SDK 归档和 PNG 封面通过短期 OSS 票据传输，校验大小/SHA256，账号 bearer 不转发对象 URL。Electron safeStorage 仅保存加密凭据；不可用时明确失败，可显式选择仅本次会话，不借用 Qt 凭据。
 - 隔离宿主通过正式 IoT App ABI 连接；真实 SDK 作业→OSS→设备下载/装载/回零→唯一用户确认→权威运行/停止/终态。冻结工程身份、epoch/revision、planHash、作业 hash/size、device/runtime/job；双快照、分域 sequence、退休 runtime 和重复启动保护。ACK 不视为完成，超时/断线/归属冲突保留 unknown 与工程锁，恢复只观察不重放。当前虚拟 SDK 产物要求设备权威状态明确 simulated，板面/桌 router/玻璃不下发。
+- 设备照片和材料定位已接编辑面板：读取云端 main-camera 绑定，同一 App principal 的独立相机句柄，JPEG PUT 票据→权威 ready→云端登记→GET/大小/hash/实际图像尺寸核验→SDK 非加工背景资产。照片、标定、摆放与运行时身份随工程保存；明确固定布局后才能使用照片定位生成 CAM，移动、照片变化、断线或加工终态使锁和计划失效。标定矩阵直接映射毫米坐标，绝不铺满拉伸后宣称已标定。当前接通 device_rectified 仿射标定；client rectification、透视标定及未声明坐标轴的真机 profile 明确失败。
 
 ## 检查
 
 ```sh
 node scripts/check.mjs
 node --test tests/*.test.mjs
-CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron npm run smoke
+npm run smoke
 ```
 
 真实 SDK 测试覆盖来源不变、Apply/reject/stale/重复保护、路径撤销重做、板面中文塑形与绑定、资产历史、表面预览、整盒切割 plan/job reader、保存及归档重开。真实 Core 测试仅用 127.0.0.1 随机端口的固定 SSE 服务，验证生成候选、Apply 继承会话及继续文字修改；不是付费模型能力测试。沙箱禁止本地 listen 时需要允许本地回环通信。
 
---cavo-smoke 使用临时 userData 与隐藏 offscreen 窗口，不显示或激活用户窗口、不截图。实际 Electron 37.10.3 已验证 renderer 无 Node、IPC 白名单、utilityProcess 内真实 SDK 编辑与保存。macOS 默认执行沙箱会在 RegisterApplication 处 SIGABRT，需正常桌面进程权限运行隐藏检查；未据此宣称 GPU 真机验收。
+--cavo-smoke 使用临时 userData 与隐藏 offscreen 窗口，不显示或激活用户窗口、不截图。实际 Electron 37.10.3 已验证 renderer 无 Node、IPC 白名单、utilityProcess 内真实 SDK 编辑与保存、Canvas2D 对齐/撤销与刀路、WebGL2 点序、相机 JPEG 解码及标定背景和 CAM 排除背景。相机/云使用固定内存服务和仓内正式模拟 JPEG；普通启动不加载替身。macOS 默认执行沙箱会在 RegisterApplication 处 SIGABRT，需正常桌面进程权限运行隐藏检查；未据此宣称 GPU 真机验收。
 
 ## 剩余范围
 
-设备照片链、材料定位锁定与部分 Qt 交互细节仍待对齐。账户/OSS/设备测试使用固定内存 HTTP 与权威事件，不代表真实服务、钥匙串授权或设备验收。真实网络与设备需在允许的独立环境另行验证。进程故障持久恢复与打包仍需检查。
+| 状态 | 收口内容 |
+| --- | --- |
+| 已实现并接生产 UI | 上述编辑、候选、CAM、账户社区设备、照片与材料定位；隐藏 Electron 37.10.3 已实际运行，用户可用本目录 npm start 交互启动，尚未进行用户验收 |
+| 已实现但入口未接全 | 工程 checkout/refresh、归档导入导出的操作入口；底层请求已具备，需要补生产入口并纳入整链检查 |
+| 仍需完成 | 生产页面首页提交→同 Chat 候选 Apply/拒绝→规则参数/板面编辑→视图切换→保存关闭重开→CAM/设备准备的连续检查；设备作业进程故障后的持久归属恢复；与 Qt 现有界面的遗漏核对 |
+| 已知能力边界 | 板面雕刻、桌 router、玻璃仅软件预览；相机透视/客户端校正不在当前接通能力中；不声称有真机坐标精度验收 |
+
+账户/OSS/设备测试使用固定内存 HTTP 与权威事件，不代表真实服务、钥匙串授权或设备验收。真实网络与设备需在允许的独立环境另行验证。签名打包分发尚未验证，不作为已有可交互开发入口的替代说法。
 
 测试通过不代表 Qt 功能已经对齐；继续以现有 Qt 实际代码与同一份 SDK 契约推进。

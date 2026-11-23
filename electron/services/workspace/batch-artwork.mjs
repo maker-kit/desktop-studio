@@ -14,6 +14,8 @@ export class BatchArtwork {
     return ids.map(id => {
       const object = scene.objects.find(o => o.id === id), layer = scene.layers.find(l => l.id === object?.layerId);
       if (!object || layer?.locked || layer?.visible === false) throw failure('permission_denied', '对象不存在、隐藏或图层已锁定');
+      if (object.extensions?.cavoPhotoContext) throw failure('permission_denied', '设备照片仅用于定位背景，请使用照片专用操作');
+      if (object.extensions?.cavoRole === 'nameplate' && this.workspace.layout.snapshot(context).locked) throw failure('conflict', '请先解除材料定位锁定');
       if (surface ? !surface.binding.objectIds.includes(id) : bound.has(id)) throw failure('permission_denied', '对象不在当前二维编辑范围');
       return object;
     });

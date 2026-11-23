@@ -8,12 +8,12 @@ const validId = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/
 export class DeviceSession {
   constructor({ native, workspace, assets, emit = () => {}, transport, now = Date.now }) {
     Object.assign(this, { workspace, assets, emit, now });
-    this.transport = transport || new NativeDeviceTransport(native, message => this.receive(message), () => this.disconnected());
+    this.transport = transport || new NativeDeviceTransport(native, (message, channel) => this.receive(message, channel), channel => channel === 'camera' ? this.camera?.disconnected() : this.disconnected());
     this.connection = 'disconnected'; this.pending = new Map(); this.retired = new Set(); this.runtime = ''; this.jobSeq = this.positionSeq = -1;
     this.timer = setInterval(() => this.tick(), 100); this.timer.unref?.();
   }
   public() {
-    return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, job: this.job, position: this.position,
+    return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, job: this.job, position: this.position, camera: this.camera?.public(),
       preparation: this.owner ? { id: this.owner.id, stage: this.owner.stage, projectId: this.owner.frozen.id, revision: this.owner.frozen.revision,
         planHash: this.owner.planHash, artifactHash: this.owner.hash, sizeBytes: this.owner.size, jobId: this.owner.jobId || '', runtimeId: this.owner.runtime,
         message: this.owner.message || '', canStart: this.canStart(), startSent: Boolean(this.owner.startSent), cancelSent: Boolean(this.owner.cancelSent), locked: !this.owner.terminal } : null };
@@ -21,6 +21,7 @@ export class DeviceSession {
   publish() { this.emit({ type: 'device', payload: this.public() }); }
   connect(access) {
     if (this.owner && !this.owner.terminal) throw failure('conflict', '原作业尚无权威终态，不能切换设备');
+    this.camera?.reset();
     this.transport.close(); this.pending.clear(); this.retired.clear(); this.runtime = ''; this.jobSeq = this.positionSeq = -1; this.job = this.position = null;
     this.access = access; this.deviceId = access.deviceId; this.connection = 'connecting'; this.publish();
     try { this.transport.connect(access); this.sync(); } catch (error) { this.connection = 'disconnected'; this.publish(); throw error; }
@@ -38,10 +39,10 @@ export class DeviceSession {
   }
   retry() {
     if (!this.access) throw failure('unavailable', '没有可恢复的 Electron 设备连接');
-    if (this.connection === 'disconnected') this.transport.connect(this.access);
+    if (this.connection === 'disconnected') { this.camera?.disconnected(); this.transport.connect(this.access); }
     return this.sync();
   }
-  disconnected() { this.connection = 'disconnected'; this.haveJob = this.havePosition = false; this.unknown('连接中断，尚未收到作业终态'); this.publish(); }
+  disconnected() { this.connection = 'disconnected'; this.haveJob = this.havePosition = false; this.camera?.disconnected(); this.unknown('连接中断，尚未收到作业终态'); this.publish(); }
   unknown(message) {
     if (this.owner && !this.owner.terminal) { this.owner.stage = 'unknown'; this.owner.observationOnly = true; this.owner.message = message; this.owner.deadline = null; this.workspace.setWorkflowLock(true); }
   }
@@ -67,7 +68,8 @@ export class DeviceSession {
     if (this.haveJob && this.havePosition) { this.connection = 'connected'; this.syncDeadline = null; }
     return true;
   }
-  receive(message) {
+  receive(message, channel = 'main') {
+    if (channel === 'camera') { this.camera?.receive(message); return; }
     try {
       if (message.type === 'failed' || message.type === 'response') {
         const pending = this.pending.get(message.request_id); if (!pending) return;
@@ -148,6 +150,7 @@ export class DeviceSession {
     const o = this.owner;
     if (!o || o.terminal || !o.jobId || o.runtime !== this.runtime) return;
     if (this.job?.job_id === o.jobId && terminal.has(this.job.phase)) {
+      this.workspace.layout.invalidatePhotos();
       o.stage = this.job.phase; o.terminal = true; o.deadline = null; this.workspace.setWorkflowLock(false); return;
     }
     if (o.observationOnly) return;
@@ -178,7 +181,7 @@ export class DeviceSession {
   }
   disconnect() {
     if (this.owner && !this.owner.terminal) throw failure('conflict', '请先等待作业权威终态');
-    this.transport.close(); this.pending.clear(); this.connection = 'disconnected'; this.access = null; this.job = this.position = null; this.publish(); return this.public();
+    this.camera?.reset(); this.transport.close(); this.pending.clear(); this.connection = 'disconnected'; this.access = null; this.job = this.position = null; this.publish(); return this.public();
   }
   shutdown() { clearInterval(this.timer); this.disconnected(); this.transport.close(); }
 }

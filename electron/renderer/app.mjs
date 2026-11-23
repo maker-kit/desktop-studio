@@ -150,7 +150,11 @@ window.cavo.onEvent(event => {
   else if (event.type === 'agent') { const chat = chats.get(event.payload.projectId); chat?.panel.event(event.payload); }
   else if (event.type === 'conversation_adopted') { const source = chats.get(event.payload.sourceId); if (source) chatFor(event.payload.targetId).panel.restore(source.panel.exportState()); }
   else if (event.type === 'account') { if (connections) connections.account = event.payload; }
-  else if (event.type === 'device') { if (connections) connections.device = event.payload; inspector.deviceState = event.payload; if (workspace && inspector.mode === 'process') inspector.update(workspace); }
+  else if (event.type === 'device') {
+    const cameraChanged = JSON.stringify(inspector.deviceState?.camera) !== JSON.stringify(event.payload.camera);
+    if (connections) connections.device = event.payload; inspector.deviceState = event.payload;
+    if (workspace && (inspector.mode === 'process' || cameraChanged)) inspector.update(workspace);
+  }
   else if (event.type === 'host_error') { onError(event.payload); for (const { panel } of chats.values()) panel.setBusy(false); }
 });
 document.addEventListener('keydown', event => {

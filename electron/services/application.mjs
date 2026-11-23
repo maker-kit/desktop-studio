@@ -12,8 +12,8 @@ import { ApplicationLifecycle } from './lifecycle.mjs';
 
 const palettes = new Set(['laser', 'gradient', 'lavender', 'tiffany', 'orange', 'apricot', 'yellow', 'cabernet', 'glacier', 'blue', 'teal', 'green', 'coral']);
 export class Application {
-  constructor({ native, storageRoot, emit = () => {}, renderInk, secureStore, fetchImpl, deviceTransport }) {
-    Object.assign(this, { native, storageRoot, emit, renderInk, secureStore, fetchImpl, deviceTransport });
+  constructor({ native, storageRoot, emit = () => {}, renderInk, inspectImage, secureStore, fetchImpl, deviceTransport }) {
+    Object.assign(this, { native, storageRoot, emit, renderInk, inspectImage, secureStore, fetchImpl, deviceTransport });
     this.settings = { dark: false, lightTheme: 'laser', darkTheme: 'laser', font: {
       path: resolve(workspaceRoot, 'maker-kit/maker-sdk/target/mobile/ios-simulator-arm64/assets/NotoSansCJKsc-Regular.otf'),
       postscriptName: 'NotoSansCJKsc-Regular', mime: 'font/otf' } };
@@ -56,7 +56,7 @@ export class Application {
     if (method === 'app.closeState') return this.lifecycle.state();
     if (method === 'app.prepareClose') return this.lifecycle.prepare(args);
     if (this.lifecycle.prepared) throw failure('conflict', '应用正在关闭');
-    if (/^(connections|account|device|community)\./.test(method)) return this.connections.request(method, args);
+    if (/^(connections|account|device|community|camera)\./.test(method)) return this.connections.request(method, args);
     if (this.connections.busy && !['app.bootstrap', 'asset.read', 'cam.preview', 'cam.cancel', 'agent.stop'].includes(method))
       throw failure('conflict', '账户、社区或设备操作尚未结束');
     switch (method) {
@@ -131,7 +131,7 @@ export class Application {
       case 'artwork.image': if (!args.hostPath) return null;
         return w.artwork.image(context, { ...args, path: args.hostPath }, { signal, scope });
       case 'artwork.addPath': return w.artwork.addPath(context, args, { scope });
-      case 'artwork.transform': return context.apply([{ kind: 'setObjectTransform', id: args.id, transform: args.transform }]);
+      case 'artwork.transform': return w.batchArtwork.apply(context, { ids: [args.id], action: 'transforms', transforms: [{ id: args.id, transform: args.transform }] });
       case 'artwork.batch': return w.batchArtwork.apply(context, args);
       case 'artwork.properties': return w.artwork.properties(context, args);
       case 'artwork.traceApply': return w.artwork.commitTrace(context, args);
@@ -158,6 +158,10 @@ export class Application {
       }
       case 'model.transform': return context.apply([{ kind: 'set3dNodeTransform', id: args.id, localTransform: args.localTransform }]);
       case 'glass.setup': return w.glass.setup(context, args);
+      case 'layout.addMaterial': return w.layout.addMaterial(context, args);
+      case 'layout.lock': return w.layout.lock(context);
+      case 'layout.unlock': return w.layout.unlock(context);
+      case 'layout.clearPhoto': return w.layout.clearPhoto(context);
       case 'model.sample': {
         const before = context.read();
         const result = await w.tasks.run(context.handle, 'startSampleMeshPoints', { schemaVersion: 1, expectedRevision: before.revision,

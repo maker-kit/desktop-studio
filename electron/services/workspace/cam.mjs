@@ -6,6 +6,7 @@ export class CamService {
   constructor(workspace) { this.workspace = workspace; this.artifacts = new Map(); }
   async generate(context, input = {}, signal) {
     const workspace = this.workspace;
+    workspace.layout.guard(context);
     const frozen = { id: context.id, epoch: context.epoch, revision: context.raw.revision };
     const scene = context.raw.scene;
     const layout = scene.layers?.map(l => l.cavoFurnitureLayout).find(Boolean);
@@ -33,6 +34,7 @@ export class CamService {
         consume: async (task, poll) => {
           workspace.guard(context, frozen); signal?.throwIfAborted();
           const plan = workspace.native.invoke('maker', 'takePlan', task).value;
+          workspace.layout.validatePlan(context, plan);
           const expectedSchema = request.panelLayoutId || router ? 3 : binding ? 2 : 1;
           const validation = router ? 'virtual-geometry-only' : 'virtual-runtime-only';
           if (poll.sourceRevision !== frozen.revision || plan.sourceRevision !== frozen.revision
@@ -67,6 +69,7 @@ export class CamService {
     } catch (error) { context.cam = { state: signal?.aborted ? 'cancelled' : 'error', message: error.message, sourceRevision: frozen.revision }; workspace.publish(); throw error; }
   }
   artifact(context) {
+    this.workspace.layout.guard(context);
     const value = this.artifacts.get(context.id);
     if (!value || context.cam?.state !== 'ready' || value.frozen.epoch !== context.epoch || value.frozen.revision !== context.read().revision)
       throw failure('conflict', '加工产物已过期，请重新生成');

@@ -10,6 +10,7 @@ import { CamService } from './cam.mjs';
 import { GlassService } from './glass.mjs';
 import { sceneOverview, frozenAuthority, assertObjectScope, assertFurnitureScope } from './authority.mjs';
 import { BatchArtwork } from './batch-artwork.mjs';
+import { LayoutService } from './layout.mjs';
 
 export class WorkspaceService {
   constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
@@ -18,6 +19,7 @@ export class WorkspaceService {
     this.tasks = new TaskPool(native); this.artwork = new ArtworkService(this); this.proposals = new ProposalService(this);
     this.camService = new CamService(this);
     this.batchArtwork = new BatchArtwork(this);
+    this.layout = new LayoutService(this);
     this.glass = new GlassService(this);
     this.recent = []; this.assets = new Map();
     this.capabilities = native.invoke('maker', 'capabilities').value;
@@ -32,7 +34,7 @@ export class WorkspaceService {
       const candidate = this.proposals.get(proposal.id).context;
       return { ...result, scene: candidate.raw.scene, proposalId: proposal.id, readOnly: true, view: { ...result.view, mode: 'whole' } };
     }
-    return { ...result, busy: this.contextBusy(context), readOnly: Boolean(this.contextBusy(context) || this.workflowLocked || this.agentBusy?.()) };
+    return { ...result, layout: this.layout.snapshot(context), busy: this.contextBusy(context), readOnly: Boolean(this.contextBusy(context) || this.workflowLocked || this.agentBusy?.()) };
   }
   tabs() { return [...this.contexts.values()].map(c => ({ id: c.id, title: c.raw.projectTitle || basename(c.root), dirty: c.raw.dirty })); }
   publish() { this.emit({ type: 'workspace', payload: this.snapshot() }); this.emit({ type: 'tabs', payload: this.tabs() }); }
@@ -111,6 +113,7 @@ export class WorkspaceService {
     if (this.contextBusy(context) || this.workflowLocked || context.proposal?.state === 'ready') return this.snapshot();
     const ids = args.objectIds || (args.objectId ? [args.objectId] : []);
     if (!Array.isArray(ids) || ids.length > 256 || new Set(ids).size !== ids.length || ids.some(id => !context.raw.scene.objects.some(o => o.id === id))) throw failure('invalid_arguments', '选择对象不存在或数量无效');
+    if (ids.some(id => context.raw.scene.objects.find(o => o.id === id)?.extensions?.cavoPhotoContext)) throw failure('permission_denied', '定位照片不能被选择为加工对象');
     if (args.nodeId && !context.raw.scene.space3d?.nodes.some(n => n.id === args.nodeId)) throw failure('invalid_arguments', '板件不存在');
     context.selection = { objectId: ids.at(-1) || '', objectIds: ids, nodeId: context.view.mode === 'surface' ? context.selection.nodeId : args.nodeId || '',
       surfaceBindingId: context.view.mode === 'surface' ? context.selection.surfaceBindingId : '' };

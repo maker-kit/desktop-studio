@@ -18,7 +18,7 @@ export class Canvas2d {
     canvas.addEventListener('contextmenu', event => event.preventDefault());
   }
   update(workspace) {
-    const key = `${workspace?.id}:${workspace?.epoch}:${workspace?.proposalId || ''}:${workspace?.view?.mode === 'surface' ? workspace?.selection?.nodeId : 'canvas'}`;
+    const key = `${workspace?.id}:${workspace?.epoch}:${workspace?.proposalId || ''}:${workspace?.layout?.photo?.id || ''}:${workspace?.view?.mode === 'surface' ? workspace?.selection?.nodeId : 'canvas'}`;
     this.workspace = workspace;
     if (this.camPreview && (this.camPreview.id !== workspace?.cam?.id || workspace?.cam?.sourceRevision !== workspace?.revision)) {
       this.camPreview = null; delete this.canvas.dataset.camPreview;
@@ -26,11 +26,14 @@ export class Canvas2d {
     this.surface = workspace?.view?.mode === 'surface' ? surfaceFor(workspace) : null;
     this.source = { id: workspace?.id, proposalId: workspace?.proposalId };
     const scene = workspace?.scene || {};
+    this.photo = !this.surface ? scene.objects?.find(o => o.extensions?.cavoPhotoContext) : null;
+    if (!this.photo) delete this.canvas.dataset.photoPreview;
     const bound = new Set((scene.space3d?.surfaceBindings || []).flatMap(value => value.objectIds || []));
     const visibleLayers = new Set((scene.layers || []).filter(layer => layer.visible !== false).map(layer => layer.id));
     this.objects = (this.surface ? surfaceObjects(scene, this.surface) : (scene.objects || []).filter(value => !bound.has(value.id)))
-      .filter(value => !scene.layers?.length || visibleLayers.has(value.layerId));
-    this.bounds = this.camPreview?.data.bounds || this.surface?.boundsMm || { min: [0, 0], max: [scene.canvas?.width || 500, scene.canvas?.height || 300] };
+      .filter(value => !value.extensions?.cavoPhotoContext && (!scene.layers?.length || visibleLayers.has(value.layerId)));
+    const photoWorkspace = this.photo?.extensions.cavoPhotoContext.calibration?.workspace;
+    this.bounds = this.camPreview?.data.bounds || this.surface?.boundsMm || { min: [0, 0], max: photoWorkspace ? [photoWorkspace.width_mm, photoWorkspace.height_mm] : [scene.canvas?.width || 500, scene.canvas?.height || 300] };
     if (key !== this.key) { this.key = key; this.fit(); }
     this.loadSurface(); this.draw();
   }
@@ -116,7 +119,16 @@ export class Canvas2d {
         c.lineWidth = (motion === 'move' ? .7 : 1.3) / scale; c.stroke(path);
       }
       c.setLineDash([]);
-    } else paintArtwork(c, objects, { scale, assets: this.assets, source: this.source });
+    } else {
+      if (this.photo) {
+        const image = this.assets.image(this.photo.assetHash, this.source), metadata = this.photo.extensions.cavoPhotoContext;
+        if (image?.width === metadata.width_px && image?.height === metadata.height_px) {
+          paintArtwork(c, [this.photo], { scale, assets: this.assets, source: this.source, alpha: this.workspace.layout?.photo?.valid ? .85 : .35 });
+          this.canvas.dataset.photoPreview = this.photo.id;
+        }
+      }
+      paintArtwork(c, objects, { scale, assets: this.assets, source: this.source });
+    }
     if (this.workspace && !this.camPreview) for (const selected of objects.filter(value => selectedIds(this.workspace).includes(value.id))) this.paintSelection(c, selected);
     if (this.drag?.marquee) {
       const [start, end] = this.drag.marquee; c.strokeStyle = '#6c8cff'; c.lineWidth = 1 / scale; c.fillStyle = '#6c8cff22';
@@ -183,6 +195,7 @@ export class Canvas2d {
     if (this.tool === 'ink') { this.drag = { ink: [[...point, event.pressure || 0.5]], workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
     if (['rectangle', 'ellipse'].includes(this.tool)) { this.drag = { shapeStart: point, pixel, tool: this.tool, workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
     const object = this.hit(point);
+    if (object?.extensions?.cavoRole === 'nameplate' && this.workspace.layout?.locked) return;
     this.onSelection?.(object);
     const selected = selectedIds(this.workspace), toggle = event.shiftKey || event.metaKey;
     const ids = object ? toggle ? selected.includes(object.id) ? selected.filter(id => id !== object.id) : [...selected, object.id]

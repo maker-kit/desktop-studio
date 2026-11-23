@@ -15,6 +15,7 @@ export class ApplicationLifecycle {
     if (w.workflowLocked) blockers.push('设备作业尚无权威终态，请在加工面板停止或同步设备状态。');
     if (w.tasks.pending.size) blockers.push('SDK 任务尚未释放，请等待停止排空。');
     if (app.agent.active) blockers.push('AI 回合仍在处理，请先停止并等待执行记录结束。');
+    if (app.connections.camera.active && !app.connections.camera.active.terminal) blockers.push('相机拍摄尚无权威终态，请先取消或同步相机。');
     if (app.operation || [...w.contexts.values()].some(c => c.busy)) blockers.push('工程操作尚未结束。');
     if (app.connections.busy || app.connections.requests.size || app.connections.account.busy) blockers.push('账户、社区或设备请求尚未结束。');
     const token = createHash('sha256').update(JSON.stringify({ projects, blockers })).digest('hex');

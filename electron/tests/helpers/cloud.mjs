@@ -4,6 +4,9 @@ import { createHash } from 'node:crypto';
 export const cloudConfig = { userMcp: 'https://cloud.invalid/user', communityMcp: 'https://cloud.invalid/community', iotOrigin: 'https://cloud.invalid', assetOrigin: 'https://cloud.invalid', sessionOnly: true };
 export function cloudFixture() {
   const objects = new Map(), publications = new Map(), calls = []; let objectId = 0;
+  const cameras = [{ camera_id: 'camera-test-1', device_id: 'simulated-1', status: 'active', binding_revision: 'binding-test-1',
+    capabilities: { capture_still: true, content_types: ['image/jpeg'], max_width_px: 1920, max_height_px: 1080 },
+    profile: { workspace_id: 'bed-main', width_mm: 500, height_mm: 300, origin: 'device_profile', axes: 'device_profile', device_config_revision: 'sim-config-v1' } }];
   const userId = 'local-test-user', name = 'contract', password = 'test-only-password';
   const token = `${Buffer.from(JSON.stringify({ alg: 'EdDSA' })).toString('base64url')}.${Buffer.from(JSON.stringify({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.test-signature`;
   const response = (value, status = 200) => new Response(value === undefined ? null : JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json', 'Mcp-Session-Id': 'contract-session' } });
@@ -15,7 +18,7 @@ export function cloudFixture() {
       return new Response(objects.get(key), { status: 200 });
     }
     assert.equal(url.hostname, 'cloud.invalid');
-    const body = JSON.parse(options.body);
+    const body = options.body === undefined ? undefined : JSON.parse(options.body);
     if (url.pathname === '/user' || url.pathname === '/community') {
       if (body.method === 'notifications/initialized') return new Response(null, { status: 202 });
       let result;
@@ -45,9 +48,15 @@ export function cloudFixture() {
       return response({ device_id: body.device_id, claim_state: 'ready', broker: { endpoint: 'mqtts://broker.invalid', username: `app:${body.app_id}`, publish_topic: `app/${body.app_id}/send`, subscribe_topic: `app/${body.app_id}/recv` } });
     }
     assert.equal(headers.get('Authorization'), `Bearer ${token}`);
+    if (url.pathname === '/v1/devices/simulated-1/cameras') { assert.equal(options.method, 'GET'); return response({ cameras }); }
+    if (url.pathname === '/v1/photos/complete') {
+      const bytes = objects.get(body.image_id); assert.ok(bytes);
+      assert.equal(bytes.length, body.size_bytes); assert.equal(createHash('sha256').update(bytes).digest('hex'), body.sha256);
+      return response({ ...body, status: 'ready' });
+    }
     if (url.pathname === '/v1/files/uploads') {
       const key = `owners/${createHash('sha256').update(userId).digest('hex')}/${(++objectId).toString(16).padStart(32, '0')}`;
-      return response({ method: 'PUT', object_key: key, url: `https://objects.invalid/${key}?signed=fixed`, headers: { 'Content-Type': body.content_type } });
+      return response({ method: 'PUT', object_key: key, url: `https://objects.invalid/${key}?signed=fixed`, headers: { 'Content-Type': body.content_type }, expires_at: new Date(Date.now() + 300000).toISOString() });
     }
     if (url.pathname === '/v1/files/downloads') return response({ method: 'GET', url: `https://objects.invalid/${body.object_key}?signed=fixed` });
     throw new Error('Unexpected test HTTP path');
@@ -55,7 +64,7 @@ export function cloudFixture() {
   const saved = new Map(), secureStore = async (operation, key, value) => {
     if (operation === 'write') saved.set(key, structuredClone(value)); if (operation === 'remove') saved.delete(key); return saved.get(key) || null;
   };
-  return { fetchImpl, secureStore, objects, publications, calls, credentials: { name, password }, token };
+  return { fetchImpl, secureStore, objects, publications, calls, cameras, credentials: { name, password }, token };
 }
 
 export class FixedDeviceTransport {

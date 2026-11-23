@@ -4,6 +4,7 @@ import { boxDetails } from './furniture.mjs';
 import { imageProperties, laserProperties } from './object-properties.mjs';
 import { devicePanel } from './connections.mjs';
 import { artworkBounds, batchProperties } from './selection.mjs';
+import { layoutTools } from './layout.mjs';
 
 export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
 const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
@@ -28,9 +29,11 @@ export class Inspector {
       this.content.prepend(notice(workspace.proposalId ? '生成预览 · 尚未应用' : '正在处理工程操作'));
       for (const control of this.content.querySelectorAll('input,textarea,select,button')) if (!control.closest('.device-panel')) control.disabled = true;
       this.content.querySelector('[data-cancel-cam]')?.removeAttribute('disabled');
+      for (const control of this.content.querySelectorAll('[data-cancel-camera],[data-camera-sync]')) control.removeAttribute('disabled');
     }
   }
   edit(workspace, run) {
+    layoutTools(this.content, workspace, this.deviceState, run);
     if (batchProperties(this.content, workspace, run)) return;
     const object = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
     if (object) {

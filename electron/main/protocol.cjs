@@ -8,6 +8,7 @@ const methods = new Set([
   'cam.generate', 'cam.cancel', 'cam.preview', 'cam.export', 'asset.read', 'proposal.apply', 'proposal.reject', 'studio.cover',
   'connections.status', 'connections.cancel', 'account.configure', 'account.login', 'account.restore', 'account.logout', 'account.devices', 'account.claim',
   'device.connect', 'device.disconnect', 'device.sync', 'device.prepare', 'device.start', 'device.stop',
+  'camera.list', 'camera.connect', 'camera.capture', 'camera.cancel', 'camera.sync', 'layout.addMaterial', 'layout.lock', 'layout.unlock', 'layout.clearPhoto',
   'community.list', 'community.detail', 'community.open', 'community.publish'
 ]);
 function validate(method, args) {

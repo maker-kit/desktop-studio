@@ -2,6 +2,7 @@ import { AccountService } from './cloud/account.mjs';
 import { AssetService } from './cloud/assets.mjs';
 import { CommunityService } from './cloud/community.mjs';
 import { DeviceSession } from './device/session.mjs';
+import { CameraSession } from './device/camera.mjs';
 import { failure } from './workspace/tasks.mjs';
 
 export class Connections {
@@ -12,6 +13,7 @@ export class Connections {
     this.assets = new AssetService(this.account);
     this.community = new CommunityService({ account: this.account, assets: this.assets, workspace: application.workspace, storageRoot: application.storageRoot });
     this.device = new DeviceSession({ native: application.native, workspace: application.workspace, assets: this.assets, emit: application.emit, transport });
+    this.camera = new CameraSession({ device: this.device, workspace: application.workspace, assets: this.assets, inspectImage: application.inspectImage }); this.device.camera = this.camera;
     this.requests = new Set(); this.busy = false;
   }
   public() { return { account: this.account.public(), device: this.device.public() }; }
@@ -21,9 +23,12 @@ export class Connections {
     if (method === 'device.start') return this.device.confirm(args);
     if (method === 'device.stop') return this.device.stop();
     if (method === 'device.sync') return this.device.retry();
+    if (method === 'camera.sync') return this.camera.sync();
+    if (method === 'camera.cancel') return this.camera.cancel();
     if (method === 'connections.cancel') { for (const request of this.requests) request.abort(failure('cancelled', '连接操作已停止')); return { stopping: true }; }
     if (method === 'community.list' || method === 'community.detail') return this.run(signal => method === 'community.list' ? this.community.list(args, signal) : this.community.detail(args.id, signal));
     if (w.workflowLocked || this.busy || this.account.busy || app.agent.active || w.hasWork()) throw failure('conflict', '请先结束当前工程、连接或设备操作');
+    if (this.camera.active && !this.camera.active.terminal) throw failure('conflict', '相机拍摄终态未知，请先同步或取消相机');
     this.busy = true;
     try {
       switch (method) {
@@ -39,6 +44,9 @@ export class Connections {
         case 'device.connect': return this.device.connect(await this.run(signal => this.account.access(args.deviceId, {}, signal)));
         case 'device.disconnect': return this.device.disconnect();
         case 'device.prepare': app.requireScope(args); return await this.run(signal => this.device.prepare(w.current(), signal));
+        case 'camera.list': return await this.run(signal => this.camera.list(signal));
+        case 'camera.connect': return this.camera.connect(args.id);
+        case 'camera.capture': app.requireScope(args); return await this.run(signal => w.mutate(args, context => this.camera.capture(context, signal), { signal }));
         case 'community.open': return await this.run(signal => this.community.open(args.id, signal));
         case 'community.publish': app.requireScope(args); return await this.run(signal => w.mutate(args, context => this.community.publish(context, args, signal), { signal }));
         default: throw failure('unavailable', '此账户或设备操作尚未接通');

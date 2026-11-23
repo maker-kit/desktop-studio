@@ -9,16 +9,27 @@ process.parentPort.on('message', ({ data: message }) => {
   if (message.type === 'credentialsResult') {
     const item = credentials.get(message.id); if (item) { credentials.delete(message.id); message.error ? item.reject(Object.assign(new Error(message.error.message), message.error)) : item.resolve(message.value); } return;
   }
-  if (message.type === 'inkRendered') {
+  if (message.type === 'inkRendered' || message.type === 'imageInspected') {
     const item = renders.get(message.id);
-    if (item) { renders.delete(message.id); message.error ? item.reject(Object.assign(new Error(message.error.message), message.error)) : item.resolve(message.data); }
+    if (item) { renders.delete(message.id); message.error ? item.reject(Object.assign(new Error(message.error.message), message.error)) : item.resolve(message.type === 'inkRendered' ? message.data : message.value); }
     return;
   }
   if (message.type === 'initialize') {
     ready = (async () => {
       const { NativeRuntime } = await import('../services/native-runtime.mjs');
       const { Application } = await import('../services/application.mjs');
+      const testConnections = message.smoke ? await (await import('../tests/helpers/smoke.mjs')).smokeConnections() : {};
       application = new Application({ native: new NativeRuntime(), storageRoot: message.storageRoot,
+        ...testConnections,
+        inspectImage: (bytes, signal) => new Promise((resolve, reject) => {
+          const id = ++renderSequence;
+          const cleanup = () => { clearTimeout(timeout); signal?.removeEventListener('abort', abort); renders.delete(id); };
+          const abort = () => { cleanup(); reject(signal.reason || new Error('照片检查已停止')); };
+          const timeout = setTimeout(() => { cleanup(); reject(new Error('照片解码检查超时')); }, 15000);
+          renders.set(id, { resolve: value => { cleanup(); resolve(value); }, reject: error => { cleanup(); reject(error); } });
+          signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) { abort(); return; }
+          post({ type: 'inspectImage', id, bytes });
+        }),
         secureStore: (operation, key, value) => new Promise((resolve, reject) => {
           const id = ++credentialSequence, timeout = setTimeout(() => { credentials.delete(id); reject(new Error('系统安全凭据操作超时')); }, 60000);
           credentials.set(id, { resolve: value => { clearTimeout(timeout); resolve(value); }, reject: error => { clearTimeout(timeout); reject(error); } });
@@ -33,7 +44,9 @@ process.parentPort.on('message', ({ data: message }) => {
         post({ type: 'renderInk', id, source });
       }),
         emit: event => post({ type: 'event', event }) });
-      await application.initialize(); post({ type: 'ready' });
+      await application.initialize();
+      if (message.smoke) testConnections.deviceTransport.session = application.connections.device;
+      post({ type: 'ready' });
     })().catch(error => { post({ type: 'fatal', error: errorValue(error) }); throw error; });
     ready.catch(() => {}); return;
   }
