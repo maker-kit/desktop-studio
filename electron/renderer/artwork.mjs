@@ -15,7 +15,7 @@ export class AssetCache {
   async read(hash, source = {}) {
     const key = this.key(hash, source);
     if (!this.bytes.has(key)) {
-      const pending = this.request('asset.read', { hash, proposalId: source.proposalId }).then(assetBytes);
+      const pending = this.request('asset.read', { hash, id: source.id, proposalId: source.proposalId }).then(assetBytes);
       this.bytes.set(key, pending);
       pending.catch(() => this.bytes.delete(key));
     }

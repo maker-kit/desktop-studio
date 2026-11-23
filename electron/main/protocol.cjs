@@ -1,0 +1,16 @@
+'use strict';
+const methods = new Set([
+  'app.bootstrap', 'settings.update', 'agent.configure', 'agent.models', 'agent.send', 'agent.stop', 'agent.newConversation',
+  'studio.startFromPrompt', 'studio.new', 'studio.open', 'studio.openRecent', 'studio.openExample', 'studio.switch', 'studio.close',
+  'studio.select', 'studio.view', 'studio.save', 'studio.undo', 'studio.redo', 'studio.checkout', 'studio.refresh', 'studio.export', 'studio.import',
+  'artwork.text', 'artwork.image', 'artwork.addPath', 'artwork.transform', 'artwork.delete', 'artwork.trace', 'artwork.border',
+  'furniture.generate', 'furniture.edit', 'model.import', 'model.sample', 'model.transform',
+  'cam.generate', 'cam.cancel', 'cam.preview', 'cam.export', 'asset.read', 'proposal.apply', 'proposal.reject'
+]);
+function validate(method, args) {
+  if (!methods.has(method)) throw Object.assign(new Error('未开放的应用操作'), { code: 'permission_denied' });
+  if (!args || typeof args !== 'object' || Array.isArray(args) || Buffer.byteLength(JSON.stringify(args)) > 4 * 1024 * 1024)
+    throw Object.assign(new Error('请求参数无效或过大'), { code: 'invalid_arguments' });
+  return true;
+}
+module.exports = { methods, validate };

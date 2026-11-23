@@ -15,9 +15,10 @@ export class ArtworkService {
     return view.mode === 'surface' ? surfaceTarget(context.raw.scene, selection.nodeId) : null;
   }
   async import(context, path, mime, purpose, { signal } = {}) {
-    const data = await readFile(path);
-    if (!data.length || data.length > 256 * 1024 * 1024) throw failure('invalid_arguments', '资产为空或超过 256 MiB');
     const frozen = { id: context.id, epoch: context.epoch, revision: context.raw.revision };
+    const data = await readFile(path);
+    signal?.throwIfAborted(); this.workspace.guard(context, frozen);
+    if (!data.length || data.length > 256 * 1024 * 1024) throw failure('invalid_arguments', '资产为空或超过 256 MiB');
     const value = await this.workspace.tasks.run(context.handle, 'startImportAsset', {
       schemaVersion: 1, expectedRevision: frozen.revision, name: basename(path), mime, purpose,
     }, data, { signal });
@@ -102,21 +103,24 @@ export class ArtworkService {
     if (source?.kind !== 'image') throw failure('invalid_arguments', '请选择图片');
     const frozen = { id: context.id, epoch: context.epoch, revision: context.raw.revision };
     const traced = await this.workspace.tasks.run(context.handle, 'startTraceImage', { schemaVersion: 1,
-      sourceRevision: frozen.revision, assetHash: source.assetHash, ...(args.settings || {}) }, undefined, { signal });
+      sourceRevision: frozen.revision, assetHash: source.assetHash, widthMm: source.widthMm, heightMm: source.heightMm,
+      adjustments: source.adjustments, threshold: args.settings?.threshold ?? 128, filterSpeckle: args.settings?.filterSpeckle ?? 4 }, undefined, { signal });
     this.workspace.guard(context, frozen);
-    const pathD = traced.path?.pathD || traced.pathD;
+    const pathD = traced.path?.d;
     if (typeof pathD !== 'string') throw failure('failed', 'SDK 没有返回可编辑路径');
     const id = `trace-${randomUUID()}`;
-    const object = { id, layerId: source.layerId, name: `${source.name} · 描摹`, kind: 'path', pathD,
+    const object = { id, layerId: source.layerId, name: `${source.name} · 描摹`, ...traced.path,
       transform: traced.transform || source.transform, output: true, laser: laser('engraveLine'), extensions: {} };
     const surface = this.surface(context, scope);
-    const edits = [{ kind: 'setObjectOutput', id: source.id, output: false }, ...objectCreationEdits(object, surface)];
+    const bindings = context.raw.scene.space3d?.surfaceBindings?.filter(b => b.objectIds.includes(source.id)) || [];
+    const edits = [{ kind: 'deleteObjects', ids: [source.id] }, { kind: 'addObject', object: { ...source, output: false } },
+      ...bindings.map(({ id, ...binding }) => ({ kind: 'setSurfaceBinding', id, binding })), ...objectCreationEdits(object, surface)];
     context.apply(edits, { expectedRevision: frozen.revision }); return { sceneObjectId: id, revision: context.raw.revision };
   }
   addPath(context, args, options = {}) {
     if (typeof args.pathD !== 'string' || !args.pathD.trim()) throw failure('invalid_arguments', '需要有效路径');
     const id = `path-${randomUUID()}`;
-    const object = { id, layerId: 'layer-default', name: args.name || '图形', kind: 'path', pathD: args.pathD,
+    const object = { id, layerId: 'layer-default', name: args.name || '图形', kind: 'path', d: args.pathD,
       transform: args.transform || [1, 0, 0, 1, 0, 0], output: true, laser: { ...laser('engraveLine'), ...args.laser }, extensions: {} };
     return context.apply(objectCreationEdits(object, this.surface(context, options.scope)), { expectedRevision: args.expectedRevision ?? context.raw.revision });
   }

@@ -69,8 +69,11 @@ export class NativeRun {
         }
         if (next.code !== 1 || !next.value?.event?.type) throw fault('failed', 'AI 返回了无效的事件格式');
         const event = next.value.event;
+        if (event.type === 'done' || event.type === 'error') {
+          this.terminal = event;
+          this.emit({ type: 'phase', state: 'settling', message: '正在核对执行结果', run_id: next.value.run_id }); break;
+        }
         this.emit({ ...event, run_id: next.value.run_id, event });
-        if (event.type === 'done' || event.type === 'error') { this.terminal = event; break; }
       }
       if (this.terminal) void this.finish();
     } catch (error) {
@@ -123,7 +126,15 @@ export class NativeRun {
             if (this.operations.size > 256) this.operations.delete(this.operations.keys().next().value);
           }
         }
-      } catch (error) { response = toolFailure(error); }
+      } catch (error) {
+        const fact = error.details?.execution;
+        if (fact?.projectId === this.scope.id && fact.epoch === this.scope.epoch && Number.isSafeInteger(fact.confirmedRevision)) {
+          this.scope.revision = fact.confirmedRevision;
+          this.emit({ type: 'execution_fact', tool, requestId: id, ...fact,
+            message: fact.partialMutation ? '操作未全部完成，已保留 SDK 确认的工程版本' : '操作未修改工程' });
+        }
+        response = toolFailure(error);
+      }
       this.emit({ type: 'tool_result', tool, requestId: id, operationId: operation, result: response });
       try { this.call('complete', this.engine, response, id); }
       catch (error) {
@@ -153,7 +164,8 @@ export class NativeRun {
       this.emit({ type: reason.code === 'timeout' ? 'error' : 'stopped', reason: reason.code, message: reason.message });
       this.resolve({ state: reason.code === 'timeout' ? 'timeout' : 'stopped', event: this.terminal });
     } else if (this.terminal?.type === 'error') {
+      this.emit(this.terminal);
       this.resolve({ state: 'failed', event: this.terminal });
-    } else this.resolve({ state: 'done', event: this.terminal });
+    } else { this.emit({ ...this.terminal, type: 'done', confirmedRevision: this.scope.revision }); this.resolve({ state: 'done', event: this.terminal }); }
   }
 }

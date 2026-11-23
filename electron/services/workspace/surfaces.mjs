@@ -22,7 +22,7 @@ export function surfaceTarget(scene, nodeId) {
   const id = existing?.id || `surface-${nodeId}-${surface}`;
   return { id, nodeId, name: node.name, role, binding: existing || {
     scope: 'instance', nodeId, surface, planeToDefinition: canvasFrame(low, high, surface === 'bottom'),
-    boundsMm: { min: [0, 0], max: [high[0] - low[0], high[1] - low[1]] }, objectIds: [], extensions: {},
+    boundsMm: { min: [0, 0], max: [high[0] - low[0], high[1] - low[1]] }, objectIds: [], applyToAllInstances: false,
   } };
 }
 

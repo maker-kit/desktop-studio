@@ -5,7 +5,7 @@ function restoreEdits(from, to) {
   const edits = [];
   const before = from.scene, target = to.scene;
   for (const binding of before.space3d?.surfaceBindings || []) edits.push({ kind: 'setSurfaceBinding', id: binding.id, binding: null });
-  for (const object of before.objects || []) edits.push({ kind: 'deleteObject', id: object.id });
+  if (before.objects?.length) edits.push({ kind: 'deleteObjects', ids: before.objects.map(object => object.id) });
   for (const object of target.objects || []) edits.push({ kind: 'addObject', object });
   for (const { id, ...binding } of target.space3d?.surfaceBindings || []) edits.push({ kind: 'setSurfaceBinding', id, binding });
   const previous = new Map((before.space3d?.nodes || []).map(node => [node.id, node]));

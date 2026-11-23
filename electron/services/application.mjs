@@ -1,0 +1,159 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { WorkspaceService } from './workspace/service.mjs';
+import { AgentService } from './agent/service.mjs';
+import { failure } from './workspace/tasks.mjs';
+import { workspaceRoot, electronRoot } from './native-runtime.mjs';
+import { surfaceTarget } from './workspace/surfaces.mjs';
+
+const palettes = new Set(['laser', 'gradient', 'lavender', 'tiffany', 'orange', 'apricot', 'yellow', 'cabernet', 'glacier', 'blue', 'teal', 'green', 'coral']);
+export class Application {
+  constructor({ native, storageRoot, emit = () => {} }) {
+    Object.assign(this, { native, storageRoot, emit });
+    this.settings = { dark: false, lightTheme: 'laser', darkTheme: 'laser', font: {
+      path: resolve(workspaceRoot, 'maker-kit/maker-sdk/target/mobile/ios-simulator-arm64/assets/NotoSansCJKsc-Regular.otf'),
+      postscriptName: 'NotoSansCJKsc-Regular', mime: 'font/otf' } };
+  }
+  async initialize() {
+    await mkdir(this.storageRoot, { recursive: true, mode: 0o700 });
+    try { const saved = JSON.parse(await readFile(join(this.storageRoot, 'settings.json'), 'utf8')); this.updatePreferences(saved); }
+    catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+    this.workspace = new WorkspaceService({ native: this.native, storageRoot: this.storageRoot,
+      examplesRoot: resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
+    this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit });
+    this.workspace.agentBusy = () => Boolean(this.agent.active);
+    this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
+    await this.workspace.loadRecent();
+  }
+  updatePreferences(args) {
+    if (typeof args.dark === 'boolean') this.settings.dark = args.dark;
+    for (const key of ['lightTheme', 'darkTheme']) if (palettes.has(args[key])) this.settings[key] = args[key];
+    if (args.agent && typeof args.agent.baseUrl === 'string') this.settings.agent = { baseUrl: args.agent.baseUrl, model: String(args.agent.model || '') };
+  }
+  async saveSettings() {
+    const path = join(this.storageRoot, `.settings-${randomUUID()}.json`);
+    const { font, ...settings } = this.settings;
+    await writeFile(path, JSON.stringify(settings), { mode: 0o600 }); await rename(path, join(this.storageRoot, 'settings.json'));
+  }
+  publicSettings() { const { font, ...settings } = this.settings; return { ...settings, agent: { ...settings.agent, ...this.agent.publicConfiguration() } }; }
+  requireScope(args) {
+    if (typeof args.workspaceId !== 'string' || typeof args.epoch !== 'string' || !Number.isSafeInteger(args.expectedRevision))
+      throw failure('invalid_arguments', '编辑请求缺少工程身份与版本');
+    this.workspace.guard(this.workspace.current(), { id: args.workspaceId, epoch: args.epoch, revision: args.expectedRevision });
+    if (this.agent.active) throw failure('conflict', '请等待或停止当前 AI 回合');
+  }
+  async request(method, args = {}) {
+    const w = this.workspace;
+    switch (method) {
+      case 'app.bootstrap': return { workspace: w.snapshot(), tabs: w.tabs(), settings: this.publicSettings(),
+        examples: await w.examples(), recent: w.recent, capabilities: w.capabilities };
+      case 'settings.update': this.updatePreferences(args); await this.saveSettings(); return this.publicSettings();
+      case 'agent.configure': {
+        if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合');
+        const result = this.agent.configure(args);
+        this.updatePreferences({ agent: result }); await this.saveSettings(); return result;
+      }
+      case 'agent.models': return this.agent.models();
+      case 'agent.send': return this.agent.send(args);
+      case 'agent.stop': return this.agent.stop();
+      case 'agent.newConversation': return this.agent.newConversation();
+      case 'studio.startFromPrompt': {
+        if (!String(args.text || '').trim()) throw failure('invalid_arguments', '请输入创作需求');
+        await w.newProject();
+        return { workspace: w.snapshot() };
+      }
+      case 'studio.new': return w.newProject();
+      case 'studio.open': if (!args.hostPath) return null; return w.open(args.hostPath);
+      case 'studio.openRecent': {
+        const recent = w.recent.find(entry => entry.root === args.root);
+        if (!recent) throw failure('permission_denied', '请使用系统选择器打开工程');
+        return w.open(recent.root);
+      }
+      case 'studio.openExample': return w.openExample(args.id);
+      case 'studio.switch': return w.switch(args.id);
+      case 'studio.select': if (this.agent.active) return w.snapshot(); return w.select(args);
+      case 'studio.view': if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合'); return w.view(args);
+      case 'asset.read': return w.asset(args);
+      case 'proposal.apply': return w.proposals.apply(args.id);
+      case 'proposal.reject': return w.proposals.reject(args.id);
+      case 'cam.cancel': this.operation?.abort(failure('cancelled', '加工预览已停止')); return { stopping: Boolean(this.operation) };
+      case 'cam.preview': return w.camService.artifact(w.current()).preview;
+      case 'studio.import': return this.importArchive(args);
+    }
+    this.requireScope(args);
+    if (method === 'studio.close') return this.close(args);
+    if (method === 'furniture.generate') return w.proposals.generate(args, w.snapshot(), new AbortController().signal);
+    const controller = new AbortController();
+    this.operation = controller;
+    try { return await w.mutate(args, context => this.mutation(method, args, context, controller.signal)); }
+    finally { if (this.operation === controller) this.operation = null; }
+  }
+  async mutation(method, args, context, signal) {
+    const w = this.workspace, scope = context.snapshot();
+    switch (method) {
+      case 'studio.save': return context.request('save');
+      case 'studio.undo': return context.history.replay(true);
+      case 'studio.redo': return context.history.replay(false);
+      case 'studio.checkout': return context.request('checkout');
+      case 'studio.refresh': return context.request('refresh', { workspaceBaseToken: args.workspaceBaseToken }, { history: true });
+      case 'studio.export': if (!args.hostPath) return null;
+        return w.tasks.run(context.handle, 'startExportArchive', { schemaVersion: 1, destination: args.hostPath }, undefined, { signal, consume: (_task, poll) => poll });
+      case 'artwork.text': return w.artwork.text(context, args, { signal, scope });
+      case 'artwork.image': if (!args.hostPath) return null;
+        return w.artwork.image(context, { ...args, path: args.hostPath }, { signal, scope });
+      case 'artwork.addPath': return w.artwork.addPath(context, args, { scope });
+      case 'artwork.transform': return context.apply([{ kind: 'setObjectTransform', id: args.id, transform: args.transform }]);
+      case 'artwork.border': return context.apply([{ kind: 'setObjectBorder', id: args.id, border: args.border }]);
+      case 'artwork.delete': {
+        if (args.confirmed !== true) throw failure('permission_denied', '删除需要明确确认');
+        const object = context.raw.scene.objects.find(o => o.id === args.id);
+        if (!object) throw failure('invalid_arguments', '对象已不存在');
+        const edits = (context.raw.scene.space3d?.surfaceBindings || []).filter(b => b.objectIds.includes(args.id)).map(({ id, ...binding }) =>
+          ({ kind: 'setSurfaceBinding', id, binding: { ...binding, objectIds: binding.objectIds.filter(value => value !== args.id) } }));
+        return context.apply([...edits, { kind: 'deleteObjects', ids: [args.id] }]);
+      }
+      case 'artwork.trace': return w.artwork.trace(context, args, { signal, scope });
+      case 'furniture.edit': return context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params }, { history: true });
+      case 'model.import': {
+        if (!args.hostPath) return null;
+        const frozen = context.raw.revision, before = context.read();
+        const data = await readFile(args.hostPath); signal.throwIfAborted(); context.assertRevision(frozen);
+        if (data.length > 64 * 1024 * 1024) throw failure('invalid_arguments', '模型超过 64 MiB');
+        const result = await w.tasks.run(context.handle, 'startImportGltf', { schemaVersion: 1, expectedRevision: frozen,
+          name: basename(args.hostPath), mode: 'geometryOnly' }, data, { signal });
+        context.read(); context.history.record(before, result, context.raw); return result;
+      }
+      case 'model.transform': return context.apply([{ kind: 'set3dNodeTransform', id: args.id, localTransform: args.localTransform }]);
+      case 'model.sample': {
+        const before = context.read();
+        const result = await w.tasks.run(context.handle, 'startSampleMeshPoints', { schemaVersion: 1, expectedRevision: before.revision,
+          id: `points-${randomUUID()}`, sourceNodeId: args.nodeId, targetSpacingMm: args.targetSpacingMm,
+          materialBoundsMm: args.materialBoundsMm, marginMm: args.marginMm }, undefined, { signal });
+        context.read(); context.history.record(before, result, context.raw); return result;
+      }
+      case 'cam.generate': return w.generateCam(context, args, signal);
+      case 'cam.export': {
+        if (!args.hostPath) return null;
+        const artifact = w.camService.artifact(context);
+        await writeFile(args.hostPath, JSON.stringify(artifact.plan, null, 2), { flag: 'wx', mode: 0o600 });
+        return { exported: true };
+      }
+      default: throw failure('unavailable', `尚未接通的应用操作：${method}`);
+    }
+  }
+  async close(args) {
+    const w = this.workspace, context = w.current();
+    if (args.confirmed !== true || context.busy || w.workflowLocked) throw failure('conflict', '请先确认关闭并结束当前操作');
+    this.native.invoke('maker', 'releaseProject', context.handle);
+    w.contexts.delete(context.id); w.activeId = [...w.contexts.keys()].at(-1) || null; w.publish(); return w.snapshot();
+  }
+  async importArchive(args) {
+    if (!args.hostPath) return null;
+    if (this.agent.active || [...this.workspace.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先结束当前操作');
+    const root = join(this.storageRoot, 'projects', randomUUID());
+    await this.workspace.tasks.run(0, 'startImportArchive', { schemaVersion: 1, archive: args.hostPath, root }, undefined, { consume: (_task, poll) => poll });
+    return this.workspace.open(root);
+  }
+  async shutdown() { this.operation?.abort(failure('cancelled', '应用正在关闭')); await this.agent.shutdown(); await this.workspace.shutdown(); }
+}

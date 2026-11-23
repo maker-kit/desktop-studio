@@ -2,7 +2,7 @@ import { button, el, icon, markdown, notice } from './dom.mjs';
 
 export class ChatPanel {
   constructor(container, { request, onError, onSettings }) {
-    this.request = request; this.onError = onError; this.messages = new Map(); this.proposals = new Map(); this.busy = false;
+    this.request = request; this.onError = onError; this.messages = []; this.proposals = new Map(); this.busy = false;
     this.list = el('div', { className: 'chat-messages', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions text' });
     this.scope = el('span', { className: 'scope-label' }, '当前工程');
     this.status = el('span', { className: 'agent-status' });
@@ -31,7 +31,7 @@ export class ChatPanel {
   append(role, text = '') {
     const content = el('div', { className: 'message-content' });
     const node = el('article', { className: `chat-message ${role}` }, el('div', { className: 'message-role' }, role === 'user' ? '你' : 'Cavo'), content);
-    this.list.append(node); const entry = { node, content, text }; content.append(markdown(text)); this.scroll(); return entry;
+    this.list.append(node); const entry = { node, content, text, role, facts: [] }; this.messages.push(entry); content.append(markdown(text)); this.scroll(); return entry;
   }
   scroll() { if (this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 160 || this.busy) this.list.scrollTop = this.list.scrollHeight; }
   async send(text = this.draft.value, { recorded = false } = {}) {
@@ -72,6 +72,7 @@ export class ChatPanel {
     this.scroll();
   }
   fact(event) {
+    if (this.current) this.current.facts.push(event);
     const failed = Boolean(event.is_error || event.ok === false || ['error', 'tool_error'].includes(event.type));
     const label = event.summary || event.message || event.tool_name || event.tool || event.name || (failed ? '操作未完成' : '执行记录');
     const raw = JSON.stringify(event, null, 2), details = el('details', { className: `execution-fact${failed ? ' attempt-failed' : ''}` }, el('summary', {}, label));
@@ -120,7 +121,15 @@ export class ChatPanel {
   }
   async newConversation() {
     if (this.busy) return;
-    try { await this.request('agent.newConversation'); this.list.replaceChildren(); this.current = null; this.proposals.clear(); this.status.textContent = ''; }
+    try { await this.request('agent.newConversation'); this.list.replaceChildren(); this.messages = []; this.current = null; this.proposals.clear(); this.status.textContent = ''; }
     catch (error) { this.onError(error); }
+  }
+  exportState() { return { messages: this.messages.map(({ role, text, facts }) => ({ role, text, facts })), draft: this.draft.value,
+    proposals: [...this.proposals.values()].map(entry => entry.proposal) }; }
+  restore(state) {
+    this.list.replaceChildren(); this.messages = []; this.current = null;
+    for (const message of state.messages) { this.current = this.append(message.role, message.text); for (const fact of message.facts) this.fact(fact); }
+    for (const proposal of state.proposals) this.proposal(proposal);
+    this.draft.value = state.draft; this.setBusy(false);
   }
 }

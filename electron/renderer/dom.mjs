@@ -21,8 +21,20 @@ export function field(label, input) { return el('label', { className: 'field' },
 export function notice(message, kind = 'muted') { return el('p', { className: `notice ${kind}` }, message); }
 export function emptyState(title, message) { return el('div', { className: 'empty-state' }, el('strong', {}, title), el('p', {}, message)); }
 export function icon(name) {
-  const symbols = { home: '⌂', community: '☁', device: '▱', settings: '⚙', image: '▧', text: 'T', shape: '◇', ink: '✎', model: '⬡', chat: '◌', add: '+', open: '↗', select: '↖', pan: '✥', fit: '⊡', undo: '↶', redo: '↷', close: '×', stop: '■', send: '↑', save: '↓', back: '←' };
-  return el('span', { className: `icon icon-${name}`, 'aria-hidden': 'true' }, symbols[name] || name);
+  const original = { community: 'M5 17 C0 17 0 10 5 10 C5 3 15 3 16 9 C23 7 25 17 19 17 Z',
+    ink: 'M5 19 L7 13 L17 3 L21 7 L11 17 Z M7 13 L11 17 M4 20 L8 19',
+    pan: 'M5 13 L5 8 Q7 6 8 8 L8 5 Q10 3 11 5 L11 8 L11 4 Q13 2 14 4 L14 8 L14 6 Q16 4 17 6 L17 13 L20 11 Q23 12 21 15 L16 21 L9 21 Z',
+    stop: 'M5 5 H19 V19 H5 Z', save: 'M5 3 H17 L21 7 V21 H3 V3 Z M7 3 V10 H17 V3 M7 21 V14 H17 V21' };
+  if (original[name]) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('fill', 'none'); svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.7'); svg.setAttribute('stroke-linejoin', 'round'); svg.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('d', original[name]); svg.append(path); return el('span', { className: 'icon', 'aria-hidden': 'true' }, svg);
+  }
+  const names = { home: 'house', community: 'cloud', device: 'printer', settings: 'settings-2', image: 'image', text: 'type',
+    shape: 'shapes', ink: 'pencil', model: 'box', chat: 'sparkles', add: 'plus', open: 'folder-open', select: 'mouse-pointer-2',
+    pan: 'hand', fit: 'scan-line', undo: 'undo-2', redo: 'redo-2', close: 'x', stop: 'square', send: 'arrow-up', save: 'save', back: 'arrow-left' };
+  return el('span', { className: `icon icon-${name}`, 'aria-hidden': 'true' }, el('img', { src: `/icons/${names[name] || 'info'}.svg`, alt: '', draggable: 'false' }));
 }
 
 export function showDialog(title, content, actions = []) {

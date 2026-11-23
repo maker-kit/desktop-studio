@@ -1,0 +1,167 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, writeFile, rename } from 'node:fs/promises';
+import { join, basename } from 'node:path';
+import { ProjectContext } from './context.mjs';
+import { TaskPool, failure } from './tasks.mjs';
+import { ArtworkService } from './artwork.mjs';
+import { ProposalService, copyProject } from './proposals.mjs';
+import { surfaceTarget } from './surfaces.mjs';
+import { CamService } from './cam.mjs';
+
+export class WorkspaceService {
+  constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
+    Object.assign(this, { native, storageRoot, examplesRoot, settings, emit });
+    this.contexts = new Map(); this.activeId = null; this.workflowLocked = false;
+    this.tasks = new TaskPool(native); this.artwork = new ArtworkService(this); this.proposals = new ProposalService(this);
+    this.camService = new CamService(this);
+    this.recent = []; this.assets = new Map();
+    this.capabilities = native.invoke('maker', 'capabilities').value;
+  }
+  current() { const context = this.contexts.get(this.activeId); if (!context) throw failure('unavailable', '请先新建或打开工程'); return context; }
+  snapshot() {
+    if (!this.activeId) return null;
+    const context = this.current(), result = context.snapshot(), proposal = context.proposal;
+    if (proposal?.state === 'ready' || proposal?.state === 'opening') {
+      const candidate = this.proposals.get(proposal.id).context;
+      return { ...result, scene: candidate.raw.scene, proposalId: proposal.id, readOnly: true, view: { ...result.view, mode: 'whole' } };
+    }
+    return { ...result, readOnly: Boolean(context.busy || this.workflowLocked) };
+  }
+  tabs() { return [...this.contexts.values()].map(c => ({ id: c.id, title: c.raw.projectTitle || basename(c.root), dirty: c.raw.dirty })); }
+  publish() { this.emit({ type: 'workspace', payload: this.snapshot() }); this.emit({ type: 'tabs', payload: this.tabs() }); }
+  guard(context, frozen = {}) {
+    if (this.activeId !== context.id || (frozen.id && frozen.id !== context.id) || (frozen.epoch && frozen.epoch !== context.epoch))
+      throw failure('conflict', '工程会话已变化，未写入其他工程');
+    context.assertRevision(frozen.revision ?? context.raw.revision);
+  }
+  async openContext(root, create) {
+    const { handle } = this.native.invoke('maker', 'open', 0, { schemaVersion: 1, root, create });
+    try { const context = new ProjectContext(this.native, handle, root); await context.upgradeLegacy(); return context; }
+    catch (error) { this.native.invoke('maker', 'releaseProject', handle); throw error; }
+  }
+  async open(root, create = false) {
+    if (this.agentBusy?.() || [...this.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先停止当前操作');
+    const existing = [...this.contexts.values()].find(c => c.root === root);
+    const context = existing || await this.openContext(root, create);
+    this.contexts.set(context.id, context); this.activeId = context.id;
+    await this.remember(context); this.publish(); return this.snapshot();
+  }
+  async newProject(title = '未命名作品') {
+    const base = join(this.storageRoot, 'projects'); await mkdir(base, { recursive: true });
+    const root = await mkdtemp(join(base, 'project-'));
+    await this.open(root, true);
+    this.current().apply([{ kind: 'setProjectTitle', title }]); this.publish(); return this.snapshot();
+  }
+  async examples() {
+    const entries = await readdir(this.examplesRoot, { withFileTypes: true });
+    const result = [];
+    for (const item of entries) {
+      if (!item.isDirectory()) continue;
+      try { const meta = JSON.parse(await readFile(join(this.examplesRoot, item.name, 'example.json'), 'utf8'));
+        if (meta.support === 'editable') result.push({ id: item.name, title: meta.title, description: meta.description, order: meta.sort_order || 0, mediaKind: meta.media_kind });
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    return result.sort((a, b) => a.order - b.order);
+  }
+  async openExample(id) {
+    if (!(await this.examples()).some(e => e.id === id)) throw failure('invalid_arguments', '未找到可编辑范例');
+    const destination = join(this.storageRoot, 'projects', randomUUID());
+    await mkdir(join(this.storageRoot, 'projects'), { recursive: true });
+    await copyProject(join(this.examplesRoot, id), destination); return this.open(destination);
+  }
+  async remember(context) {
+    this.recent = [{ root: context.root, title: context.raw.projectTitle || basename(context.root) }, ...this.recent.filter(c => c.root !== context.root)].slice(0, 24);
+    await mkdir(this.storageRoot, { recursive: true });
+    const pending = join(this.storageRoot, `.recent-${randomUUID()}.json`);
+    await writeFile(pending, JSON.stringify(this.recent), { mode: 0o600 }); await rename(pending, join(this.storageRoot, 'recent.json'));
+  }
+  async loadRecent() { try { this.recent = JSON.parse(await readFile(join(this.storageRoot, 'recent.json'), 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; } }
+  switch(id) {
+    if (!this.contexts.has(id)) throw failure('invalid_arguments', '工程已关闭');
+    if (this.agentBusy?.() || [...this.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先停止当前操作');
+    this.activeId = id; this.publish(); return this.snapshot();
+  }
+  async mutate(args, action, { allowPreview = false, scope, signal } = {}) {
+    const context = this.current();
+    this.guard(context, scope || { id: args.workspaceId, epoch: args.epoch, revision: args.expectedRevision });
+    if (context.busy || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
+    if (!allowPreview && ['ready', 'opening', 'generating'].includes(context.proposal?.state)) throw failure('conflict', '请先应用或拒绝生成预览');
+    signal?.throwIfAborted(); context.busy = true; this.publish();
+    const initialRevision = context.raw.revision;
+    try { const value = await action(context); context.read(); return { ...value, confirmedRevision: context.raw.revision }; }
+    catch (error) {
+      context.read();
+      error.details = { ...error.details, execution: { projectId: context.id, epoch: context.epoch, confirmedRevision: context.raw.revision,
+        partialMutation: context.raw.revision !== initialRevision } };
+      throw error;
+    }
+    finally { context.busy = false; context.read(); this.publish(); }
+  }
+  select(args) {
+    const context = this.current();
+    if (context.busy || context.proposal?.state === 'ready') return this.snapshot();
+    if (args.objectId && !context.raw.scene.objects.some(o => o.id === args.objectId)) throw failure('invalid_arguments', '对象不存在');
+    if (args.nodeId && !context.raw.scene.space3d?.nodes.some(n => n.id === args.nodeId)) throw failure('invalid_arguments', '板件不存在');
+    context.selection = { objectId: args.objectId || '', nodeId: context.view.mode === 'surface' ? context.selection.nodeId : args.nodeId || '',
+      surfaceBindingId: context.view.mode === 'surface' ? context.selection.surfaceBindingId : '' };
+    this.publish(); return this.snapshot();
+  }
+  view(args) {
+    const context = this.current();
+    if (!['whole', 'explode', 'layout', 'assembly', 'surface'].includes(args.mode)) throw failure('invalid_arguments', '视图无效');
+    if (args.mode === 'surface') { const surface = surfaceTarget(context.raw.scene, args.nodeId || context.selection.nodeId);
+      context.selection = { nodeId: surface.nodeId, surfaceBindingId: surface.id, objectId: '' }; }
+    context.view = { mode: args.mode, explosion: Math.max(0, Math.min(1, Number(args.explosion) || 0.5)), assemblyStep: Math.max(0, Math.min(5, Number(args.assemblyStep) || 0)) };
+    this.publish(); return this.snapshot();
+  }
+  setWorkflowLock(value) { this.workflowLocked = Boolean(value); this.publish(); }
+  async asset(args) {
+    const proposal = args.proposalId ? this.proposals.get(args.proposalId) : null;
+    if (proposal && (proposal.source !== this.current() || !['ready', 'opening'].includes(proposal.state))) throw failure('conflict', '生成预览已变化');
+    const context = proposal ? proposal.context : this.current();
+    if (args.id && args.id !== this.current().id) throw failure('conflict', '资产工程已切换');
+    if (!/^sha256:[a-f0-9]{64}$/.test(args.hash || '') && !/^[a-f0-9]{64}$/.test(args.hash || '')) throw failure('invalid_arguments', '资产摘要无效');
+    const { handle } = this.native.invoke('maker', 'openAsset', context.handle, { schemaVersion: 1, sourceRevision: context.raw.revision, assetHash: args.hash });
+    return this.tasks.read(handle);
+  }
+  async executeTool(name, args, scope, signal) {
+    const context = this.current(); this.guard(context, scope); signal.throwIfAborted();
+    if (args.expected_revision !== undefined && args.expected_revision !== scope.revision) throw failure('conflict', '工具使用了过期的工程版本');
+    if (name === 'mako__studio__status') return { project_id: context.id, revision: context.raw.revision, selection: context.selection, view: context.view };
+    if (name === 'mako__project__scene') return context.read();
+    if (name === 'mako__project__check') return context.request('check');
+    if (name === 'mako__cam__status') return context.cam || { state: 'missing' };
+    if (name === 'mako__furniture__generate' && args.action !== 'edit') return this.proposals.generate(args, scope, signal);
+    if (name === 'mako__scene__view') {
+      this.view({ mode: args.mode, nodeId: args.node_id, explosion: args.explosion, assemblyStep: args.assembly_step });
+      scope.selection = structuredClone(context.selection); scope.view = structuredClone(context.view); return { view: context.view, selection: context.selection };
+    }
+    return this.mutate({}, async current => {
+      if (name === 'mako__project__apply') {
+        if (args.text) return this.artwork.text(current, args, { signal, scope });
+        if (scope.view.mode === 'surface') {
+          const surface = surfaceTarget(current.raw.scene, scope.selection.nodeId);
+          if (!Array.isArray(args.edits) || args.edits.some(edit => !surface.binding.objectIds.includes(edit.id))) throw failure('permission_denied', '修改超出当前板面范围');
+        }
+        if (!Array.isArray(args.edits) || args.edits.some(e => /delete/i.test(e.kind))) throw failure('permission_denied', '删除操作请使用界面确认');
+        return current.apply(args.edits, { expectedRevision: scope.revision });
+      }
+      if (name === 'mako__project__history') {
+        if (args.action === 'save') return current.request('save');
+        await current.history.replay(args.action === 'undo'); return { revision: current.raw.revision };
+      }
+      if (name === 'mako__furniture__generate') return current.request('generateFurniture', args.design ? { design: args.design } : { params: args.params }, { history: true });
+      if (name === 'mako__project__checkout') return current.request('checkout');
+      if (name === 'mako__project__refresh') return current.request('refresh', { workspaceBaseToken: args.workspace_base_token }, { history: true });
+      if (name === 'mako__image__trace') return this.artwork.trace(current, args, { signal, scope });
+      if (name === 'mako__image__import') {
+        const path = this.assets.get(args.asset_id); if (!path) throw failure('permission_denied', '请先通过系统选择器选择图片');
+        return this.artwork.image(current, { path, widthMm: args.width_mm, heightMm: args.height_mm }, { signal, scope });
+      }
+      if (name === 'mako__cam__generate') return this.generateCam(current, args, signal);
+      throw failure('unavailable', `尚未接通的宿主工具：${name}`);
+    }, { scope, signal });
+  }
+  generateCam(context, args, signal) { return this.camService.generate(context, args, signal); }
+  async shutdown() { await this.tasks.shutdown(); await this.proposals.shutdown(); for (const context of this.contexts.values()) this.native.invoke('maker', 'releaseProject', context.handle); this.contexts.clear(); }
+}

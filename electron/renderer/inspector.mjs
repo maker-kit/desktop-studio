@@ -1,0 +1,118 @@
+import { button, el, field, notice, showDialog } from './dom.mjs';
+
+export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
+const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
+const generatorFor = workspace => workspace?.scene?.space3d?.definitions?.map(d => d.extensions?.generator).find(g => g?.params);
+function objectBounds(object) {
+  if (object.kind === 'image') return { width: object.widthMm, height: object.heightMm };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', object.d || object.outlineD || '');
+  svg.style.position = 'absolute'; svg.style.visibility = 'hidden'; svg.append(path); document.body.append(svg);
+  try { const { width, height } = path.getBBox(); return { width, height }; } finally { svg.remove(); }
+}
+export class Inspector {
+  constructor(container, { request, onError }) {
+    this.request = request; this.onError = onError; this.mode = 'edit'; this.content = el('div', { className: 'panel-content' });
+    this.editButton = button('编辑', () => this.setMode('edit'), 'inspector-tab active');
+    this.processButton = button('加工', () => this.setMode('process'), 'inspector-tab');
+    container.append(el('header', { className: 'panel-header' }, this.editButton, this.processButton), this.content);
+  }
+  setMode(mode) { this.mode = mode; this.update(this.workspace); }
+  update(workspace) {
+    this.workspace = workspace; this.content.replaceChildren();
+    this.editButton.classList.toggle('active', this.mode === 'edit'); this.processButton.classList.toggle('active', this.mode === 'process');
+    if (!workspace) return;
+    const frozen = stamp(workspace);
+    const run = (method, args = {}) => this.request(method, { ...frozen, ...args }).catch(this.onError);
+    if (this.mode === 'process') this.process(workspace, run);
+    else this.edit(workspace, run);
+    if (workspace.readOnly) {
+      this.content.prepend(notice(workspace.proposalId ? '生成预览 · 尚未应用' : '正在处理工程操作'));
+      for (const control of this.content.querySelectorAll('input,textarea,select,button')) control.disabled = true;
+      this.content.querySelector('[data-cancel-cam]')?.removeAttribute('disabled');
+    }
+  }
+  edit(workspace, run) {
+    const object = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
+    if (object) {
+      this.content.append(el('h3', {}, object.name || '选中对象'));
+      if (object.kind === 'text') {
+        const text = el('textarea', { rows: 3, value: object.content });
+        const size = numeric(object.sizeMm, 0.1, 500);
+        this.content.append(field('文字', text), field('字号 · mm', size), button('更新文字', () => run('artwork.text', { objectId: object.id, text: text.value, sizeMm: Number(size.value) })));
+      }
+      const [a, b, c, d, tx, ty] = object.transform;
+      const sx = Math.hypot(a, b), sy = Math.hypot(c, d), angle = Math.atan2(b, a), bounds = objectBounds(object);
+      const x = numeric(tx), y = numeric(ty), width = numeric(bounds.width * sx, 0.1), height = numeric(bounds.height * sy, 0.1), rotation = numeric(angle * 180 / Math.PI, -360, 360);
+      this.content.append(el('div', { className: 'field-grid' }, field('X · mm', x), field('Y · mm', y), field('W · mm', width), field('H · mm', height), field('旋转 · °', rotation)),
+        button('应用位置与尺寸', () => {
+          const radians = Number(rotation.value) * Math.PI / 180, nx = Number(width.value) / bounds.width, ny = Number(height.value) / bounds.height;
+          return run('artwork.transform', { id: object.id, transform: [Math.cos(radians) * nx, Math.sin(radians) * nx, -Math.sin(radians) * ny, Math.cos(radians) * ny, Number(x.value), Number(y.value)] });
+        }));
+      if (object.kind === 'image') this.content.append(button('提取轮廓', () => run('artwork.trace', { id: object.id })));
+      this.content.append(button('添加边框', () => run('artwork.border', { id: object.id,
+        border: { style: 'rectangle', paddingMm: 3, output: true, laser: { mode: 'engraveLine', powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false } } })),
+      button('删除对象', () => showDialog('删除对象', notice(`删除“${object.name || '选中对象'}”后，可以通过撤销恢复。`), [
+        { label: '取消', cancel: true, run: close => close() }, { label: '删除', run: close => { close(); run('artwork.delete', { id: object.id, confirmed: true }); } }
+      ]), 'danger'));
+    } else this.content.append(notice('点选画布中的内容，调整位置、尺寸与样式。'));
+    const nodes = workspace.scene.space3d?.nodes?.filter(n => n.definitionId) || [];
+    if (nodes.length) {
+      const node = nodes.find(n => n.id === workspace.selection?.nodeId), definition = workspace.scene.space3d.definitions.find(d => d.id === node?.definitionId);
+      const parts = el('select', { 'aria-label': '选中板件' }, el('option', { value: '' }, '选择板件 / 模型'), nodes.map(n => el('option', { value: n.id }, n.name)));
+      parts.value = node?.id || ''; parts.addEventListener('change', () => run('studio.select', { nodeId: parts.value }));
+      this.content.append(el('h3', {}, '板件与模型'), parts);
+      if (node) {
+        this.content.append(button('编辑板面', () => run('studio.view', { mode: 'surface', nodeId: node.id })));
+        if (definition?.kind === 'mesh' && !definition.extensions?.generator) this.content.append(button('生成内雕候选点', () => this.sampleDialog(workspace, node, run)));
+      }
+    }
+    const generator = generatorFor(workspace);
+    if (generator) this.furniture(generator, run);
+  }
+  furniture(generator, run) {
+    const params = structuredClone(generator.params), box = generator.id === 'finger-joint-box';
+    const fields = box ? [['widthMm', '宽'], ['depthMm', '深'], ['heightMm', '高'], ['materialThicknessMm', '板厚'], ['fingerWidthMm', '指接宽'], ['fitClearanceMm', '配合间隙']]
+      : [['tableLengthMm', '长'], ['tableWidthMm', '宽'], ['tableHeightMm', '高'], ['materialThicknessMm', '板厚'], ['tenonWidthMm', '榫宽'], ['layoutGapMm', '排版间距']];
+    this.content.append(el('h3', {}, box ? '规则盒' : '单板桌'));
+    const grid = el('div', { className: 'field-grid' });
+    for (const [key, title] of fields) {
+      const input = numeric(params[key], key === 'fitClearanceMm' ? 0 : 0.1);
+      input.addEventListener('input', () => { params[key] = Number(input.value); }); grid.append(field(`${title} · mm`, input));
+    }
+    this.content.append(grid);
+    if (box) {
+      const lid = el('select', {}, el('option', { value: 'none' }, '无盖'), el('option', { value: 'removable' }, '活动盖'));
+      lid.value = params.lid?.kind || 'none'; lid.addEventListener('change', () => { params.lid = lid.value === 'none' ? { kind: 'none' } : { kind: 'removable', clearanceMm: 0.2 }; });
+      this.content.append(field('盒盖', lid));
+    }
+    this.content.append(button('更新作品', () => run('furniture.edit', box ? { design: { ...params, kind: 'fingerJointBox' } } : { params }), 'primary'));
+  }
+  sampleDialog(workspace, node, run) {
+    const spacing = numeric(1, 0.1, 10), margin = numeric(1, 0.1, 20);
+    const dims = ['宽', '深', '高'].map((title, index) => [title, numeric([100, 80, 60][index], 1, 500)]);
+    showDialog('玻璃内雕候选点', el('div', { className: 'stack' }, field('点间距 · mm', spacing), field('安全边距 · mm', margin), dims.map(([label, input]) => field(`${label} · mm`, input)), notice('生成软件预览点集，暂不支持设备下发。')), [
+      { label: '取消', cancel: true, run: close => close() }, { label: '生成', primary: true, run: close => { close(); run('model.sample', { nodeId: node.id, targetSpacingMm: Number(spacing.value), marginMm: Number(margin.value),
+        materialBoundsMm: { min: [0, 0, 0], max: dims.map(([,input]) => Number(input.value)) } }); } }
+    ]);
+  }
+  process(workspace, run) {
+    const cam = workspace.cam;
+    this.content.append(el('h3', {}, '加工预览'), notice(cam?.message || '按当前工程、材料与加工范围生成预览。'));
+    if (cam?.state === 'running') { this.content.append(button('停止生成', () => this.request('cam.cancel').catch(this.onError), '', { 'data-cancel-cam': 'true' })); return; }
+    const generator = generatorFor(workspace);
+    let router;
+    if (generator?.id === 'single-sheet-table' && workspace.view.mode !== 'surface') {
+      const diameter = numeric(3, 1, 8), depth = numeric(2, 1, 5);
+      this.content.append(field('刀具直径 · mm', diameter), field('每层深度 · mm', depth));
+      router = () => ({ toolDiameterMm: Number(diameter.value), stockThicknessMm: generator.params.materialThicknessMm,
+        stepDownMm: Number(depth.value), stockAllowanceMm: 0, insideCornerRelief: 'dogbone', tabs: { widthMm: 8, heightMm: 2, countPerOuterContour: 4 } });
+    }
+    this.content.append(button('生成加工预览', () => run('cam.generate', router ? { router: router() } : {}), 'primary'));
+    if (cam?.state === 'ready') {
+      this.content.append(notice(`${cam.plan.operations?.length || 0} 项加工操作`), button('导出计划', () => run('cam.export')),
+        button('查看原始计划', () => showDialog('SDK 加工计划', el('pre', { className: 'error-message' }, JSON.stringify(cam.plan, null, 2)))));
+    }
+    this.content.append(el('h3', {}, '设备'), notice('尚未连接设备。加工启动必须在完成下载、装载与回零后明确确认。'));
+  }
+}

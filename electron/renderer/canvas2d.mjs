@@ -16,7 +16,7 @@ export class Canvas2d {
     canvas.addEventListener('contextmenu', event => event.preventDefault());
   }
   update(workspace) {
-    const key = `${workspace?.id}:${workspace?.epoch}:${workspace?.view?.mode === 'surface' ? workspace?.selection?.nodeId : 'canvas'}`;
+    const key = `${workspace?.id}:${workspace?.epoch}:${workspace?.proposalId || ''}:${workspace?.view?.mode === 'surface' ? workspace?.selection?.nodeId : 'canvas'}`;
     this.workspace = workspace;
     this.surface = workspace?.view?.mode === 'surface' ? surfaceFor(workspace) : null;
     this.source = { id: workspace?.id, proposalId: workspace?.proposalId };
@@ -30,15 +30,17 @@ export class Canvas2d {
     this.loadSurface(); this.draw();
   }
   async loadSurface() {
-    this.surfaceMesh = null;
-    if (!this.surface) return;
+    if (!this.surface) { this.surfaceMesh = null; this.surfaceMeshKey = ''; return; }
     const scene = this.workspace.scene, definition = scene.space3d?.definitions?.find(value => value.id === this.surface.definitionId)
       || scene.space3d?.definitions?.find(value => value.id === scene.space3d?.nodes?.find(value => value.id === this.surface.nodeId)?.definitionId);
     if (!definition?.assetHash) return;
+    const meshKey = `${this.key}:${definition.assetHash}:${JSON.stringify(this.surface.planeToDefinition)}`;
+    if (meshKey === this.surfaceMeshKey) return;
+    this.surfaceMeshKey = meshKey; this.surfaceMesh = null;
     const key = this.key, frame = this.surface.planeToDefinition;
     try {
       const mesh = decodeMesh(await this.assets.read(definition.assetHash, this.source));
-      if (key !== this.key) return;
+      if (key !== this.key || meshKey !== this.surfaceMeshKey) return;
       const intoPlane = inverse(frame), path = new Path2D();
       for (let index = 0; index < mesh.indices.length; index += 3) {
         const points = [...mesh.indices.subarray(index, index + 3)].map(i => transform(intoPlane, mesh.positions.subarray(i * 3, i * 3 + 3)));
@@ -134,12 +136,13 @@ export class Canvas2d {
     this.draw();
   }
   down(event) {
-    if (!this.workspace || this.workspace.readOnly || this.workspace.proposalId) return;
+    if (!this.workspace) return;
     const pixel = this.point(event), point = this.world(pixel);
     this.canvas.setPointerCapture(event.pointerId);
     if (event.button === 1 || event.button === 2 || this.space || this.tool === 'pan') { this.drag = { pan: true, pixel, view: { ...this.view } }; return; }
+    if (this.workspace.readOnly || this.workspace.proposalId) return;
     if (this.tool === 'ink') { this.drag = { ink: [[...point, event.pressure || 0.5]], workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
-    if (['rectangle', 'ellipse'].includes(this.tool)) { this.drag = { shapeStart: point, pixel, tool: this.tool }; return; }
+    if (['rectangle', 'ellipse'].includes(this.tool)) { this.drag = { shapeStart: point, pixel, tool: this.tool, workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
     const object = this.hit(point);
     this.onSelection?.(object);
     this.request('studio.select', { objectId: object?.id || '', nodeId: object?.extensions?.partId || '' }).catch(this.onError);
@@ -152,8 +155,9 @@ export class Canvas2d {
     else if (drag.ink) drag.ink.push([...point, event.pressure || 0.5]);
     else if (drag.shapeStart) {
       const [x, y] = drag.shapeStart, w = point[0] - x, h = point[1] - y;
-      drag.shape = drag.tool === 'rectangle' ? `M${x} ${y}h${w}v${h}h${-w}Z`
-        : `M${x} ${y + h / 2}a${Math.abs(w / 2)} ${Math.abs(h / 2)} 0 1 0 ${w} 0a${Math.abs(w / 2)} ${Math.abs(h / 2)} 0 1 0 ${-w} 0Z`;
+      const k = 0.5522847498307936, cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
+      drag.shape = drag.tool === 'rectangle' ? `M${x} ${y} L${x+w} ${y} L${x+w} ${y+h} L${x} ${y+h} Z`
+        : `M${cx+rx} ${cy} C${cx+rx} ${cy+k*ry} ${cx+k*rx} ${cy+ry} ${cx} ${cy+ry} C${cx-k*rx} ${cy+ry} ${cx-rx} ${cy+k*ry} ${cx-rx} ${cy} C${cx-rx} ${cy-k*ry} ${cx-k*rx} ${cy-ry} ${cx} ${cy-ry} C${cx+k*rx} ${cy-ry} ${cx+rx} ${cy-k*ry} ${cx+rx} ${cy} Z`;
     } else if (drag.object && Math.hypot(pixel[0] - drag.pixel[0], pixel[1] - drag.pixel[1]) > 2) {
       drag.moved = true; drag.transform = [...objectTransform(drag.object)]; drag.transform[4] += point[0] - drag.point[0]; drag.transform[5] += point[1] - drag.point[1];
     }
@@ -169,7 +173,7 @@ export class Canvas2d {
         if (drag.workspaceId !== this.workspace?.id || drag.epoch !== this.workspace?.epoch || drag.revision !== this.workspace?.revision) throw new Error('绘制期间工程已变化，请重新绘制');
         const { min, max } = this.bounds;
         await this.request('artwork.ink', { boundsMm: [min[0], min[1], max[0] - min[0], max[1] - min[1]], strokes: [{ points: drag.ink, widthMm: 0.8, rgba16: [9500, 14500, 21000, 65535], eraser: false }], expectedRevision: drag.revision });
-      } else if (drag.shape) await this.request('artwork.addPath', { pathD: drag.shape });
+      } else if (drag.shape) await this.request('artwork.addPath', { pathD: drag.shape, workspaceId: drag.workspaceId, epoch: drag.epoch, expectedRevision: drag.revision });
     } catch (error) { this.onError(error); }
   }
   doubleClick(event) { const object = this.hit(this.world(this.point(event))); if (object?.kind === 'text') this.onSelection?.(object, true); }

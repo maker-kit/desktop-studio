@@ -132,7 +132,7 @@ export class AgentService {
     return this.native.invoke('core', method, handle, request, data, extra);
   }
 
-  async context(scope, config, signal) {
+  async context(scope, config, signal, inherited = null) {
     const key = createHash('sha256').update(scope.root).digest('hex');
     const fingerprint = engineIdentity(config);
     let context = this.contexts.get(key);
@@ -140,14 +140,14 @@ export class AgentService {
     const root = join(this.storageRoot, 'agent', key);
     await mkdir(root, { recursive: true, mode: 0o700 }); signal.throwIfAborted();
     let directory;
-    if (!context) {
+    if (!context && !inherited) {
       try {
         const saved = JSON.parse(await readFile(join(root, 'active.json'), 'utf8'));
         if (typeof saved.directory === 'string' && saved.directory.startsWith(root + '/')) directory = saved.directory;
       } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
     }
     if (context) await this.reconcileInterrupted(context, signal);
-    const envelope = context ? this.call('export', context.engine).value : null;
+    const envelope = context ? this.call('export', context.engine).value : inherited;
     if (!directory || envelope) directory = await mkdtemp(join(root, 'conversation-'));
     signal.throwIfAborted(); await immediate(); signal.throwIfAborted();
     const selected = config.candidates.find(c => c.model === config.model) || config.candidates.find(c => c.capabilities.includes('chat') && c.capabilities.includes('tools'));
@@ -204,6 +204,15 @@ export class AgentService {
     if (!this.active) return { stopping: false };
     this.active.controller.abort(fault('cancelled', '已停止，已完成的工程修改保留'));
     return { stopping: true, turnId: this.active.id };
+  }
+
+  async adopt(source, target) {
+    if (this.active) throw fault('conflict', '请等待当前回合结束');
+    const key = createHash('sha256').update(source.root).digest('hex');
+    const original = this.contexts.get(key);
+    if (!original || !this.config) return;
+    const envelope = this.call('export', original.engine).value;
+    await this.context(target, this.config, new AbortController().signal, envelope);
   }
 
   async newConversation() {
