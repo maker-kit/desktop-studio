@@ -20,7 +20,7 @@ export class CommunityService {
   }
   async open(id, signal) {
     const w = this.workspace;
-    if (w.workflowLocked || w.agentBusy?.() || [...w.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先结束当前操作');
+    if (w.workflowLocked || w.agentBusy?.() || w.hasWork()) throw failure('conflict', '请先结束当前操作');
     const detail = await this.detail(id, signal), artifact = detail.artifacts.find(a => a.kind === 'project' && a.mime_type === 'application/zip' && Number.isInteger(a.format_version));
     if (!artifact) throw failure('unavailable', '此作品没有可编辑的 SDK 工程归档');
     const bytes = await this.assets.download(artifact, signal);

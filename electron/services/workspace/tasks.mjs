@@ -4,6 +4,7 @@ export const failure = (code, message, details) => Object.assign(new Error(messa
 
 export class TaskPool {
   constructor(native) { this.native = native; this.pending = new Map(); }
+  hasPending(project) { return project === undefined ? this.pending.size > 0 : [...this.pending.values()].some(task => task.project === project); }
   async run(project, method, request, data, { signal, timeoutMs = 60_000, consume } = {}) {
     if (signal?.aborted) throw failure('cancelled', '操作已停止');
     const { handle } = this.native.invoke('maker', method, project, request, data);
@@ -31,6 +32,7 @@ export class TaskPool {
           return consume ? await consume(handle, poll) : this.native.invoke('maker', 'takeJson', handle).value;
         }
         if (task.cancelled && Date.now() > task.drainDeadline) {
+          task.requiresWorkerRestart = true;
           throw failure('unavailable', 'SDK 尚未确认停止；请保留当前工程并重新打开应用', { requiresWorkerRestart: true });
         }
         await delay(5);

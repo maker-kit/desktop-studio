@@ -22,7 +22,7 @@ export class ProposalService {
   async generate(args, scope, signal) {
     const workspace = this.workspace, source = workspace.current();
     workspace.guard(source, scope);
-    if (source.busy || workspace.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
+    if (workspace.contextBusy(source) || workspace.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
     source.busy = true;
     const id = randomUUID(), frozen = { id: source.id, epoch: source.epoch, revision: source.raw.revision };
     const entry = { id, source, frozen, state: 'generating', title: args.design ? '规则盒方案' : '单板桌方案' };
@@ -56,7 +56,7 @@ export class ProposalService {
     if (entry.state === 'opened') throw failure('conflict', '该方案已经应用');
     if (entry.state !== 'ready') throw failure('conflict', '该方案当前无法应用');
     workspace.guard(entry.source, entry.frozen);
-    if (entry.source.busy || workspace.workflowLocked || workspace.agentBusy?.()) throw failure('conflict', '请等待当前操作结束后应用');
+    if (workspace.contextBusy(entry.source) || workspace.workflowLocked || workspace.agentBusy?.()) throw failure('conflict', '请等待当前操作结束后应用');
     entry.state = 'opening'; entry.source.busy = true;
     let context, destination;
     try {

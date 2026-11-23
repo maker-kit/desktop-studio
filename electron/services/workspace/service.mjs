@@ -21,6 +21,8 @@ export class WorkspaceService {
     this.capabilities = native.invoke('maker', 'capabilities').value;
   }
   current() { const context = this.contexts.get(this.activeId); if (!context) throw failure('unavailable', '请先新建或打开工程'); return context; }
+  contextBusy(context) { return context.busy || this.tasks.hasPending(context.handle); }
+  hasWork() { return this.tasks.hasPending() || [...this.contexts.values()].some(c => c.busy); }
   snapshot() {
     if (!this.activeId) return null;
     const context = this.current(), result = context.snapshot(), proposal = context.proposal;
@@ -28,7 +30,7 @@ export class WorkspaceService {
       const candidate = this.proposals.get(proposal.id).context;
       return { ...result, scene: candidate.raw.scene, proposalId: proposal.id, readOnly: true, view: { ...result.view, mode: 'whole' } };
     }
-    return { ...result, readOnly: Boolean(context.busy || this.workflowLocked || this.agentBusy?.()) };
+    return { ...result, busy: this.contextBusy(context), readOnly: Boolean(this.contextBusy(context) || this.workflowLocked || this.agentBusy?.()) };
   }
   tabs() { return [...this.contexts.values()].map(c => ({ id: c.id, title: c.raw.projectTitle || basename(c.root), dirty: c.raw.dirty })); }
   publish() { this.emit({ type: 'workspace', payload: this.snapshot() }); this.emit({ type: 'tabs', payload: this.tabs() }); }
@@ -39,12 +41,12 @@ export class WorkspaceService {
   }
   async openContext(root, create) {
     const { handle } = this.native.invoke('maker', 'open', 0, { schemaVersion: 1, root, create });
-    try { const context = new ProjectContext(this.native, handle, root); await context.upgradeLegacy(); return context; }
+    try { const context = new ProjectContext(this.native, handle, root); context.hasNativeTask = () => this.tasks.hasPending(handle); await context.upgradeLegacy(); return context; }
     catch (error) { this.native.invoke('maker', 'releaseProject', handle); throw error; }
   }
   async open(root, create = false) {
     if (this.workflowLocked) throw failure('conflict', '设备作业尚无权威终态，请保留当前工程');
-    if (this.agentBusy?.() || [...this.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先停止当前操作');
+    if (this.agentBusy?.() || this.hasWork()) throw failure('conflict', '请先停止当前操作并等待原生任务释放');
     const existing = [...this.contexts.values()].find(c => c.root === root);
     const context = existing || await this.openContext(root, create);
     this.contexts.set(context.id, context); this.activeId = context.id;
@@ -83,13 +85,13 @@ export class WorkspaceService {
   switch(id) {
     if (this.workflowLocked) throw failure('conflict', '设备作业尚无权威终态，不能切换工程');
     if (!this.contexts.has(id)) throw failure('invalid_arguments', '工程已关闭');
-    if (this.agentBusy?.() || [...this.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先停止当前操作');
+    if (this.agentBusy?.() || this.hasWork()) throw failure('conflict', '请先停止当前操作并等待原生任务释放');
     this.activeId = id; this.publish(); return this.snapshot();
   }
   async mutate(args, action, { allowPreview = false, scope, signal } = {}) {
     const context = this.current();
     this.guard(context, scope || { id: args.workspaceId, epoch: args.epoch, revision: args.expectedRevision });
-    if (context.busy || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
+    if (this.contextBusy(context) || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作或等待原生任务释放');
     if (!allowPreview && ['ready', 'opening', 'generating'].includes(context.proposal?.state)) throw failure('conflict', '请先应用或拒绝生成预览');
     signal?.throwIfAborted(); context.busy = true; this.publish();
     const initialRevision = context.raw.revision;
@@ -104,7 +106,7 @@ export class WorkspaceService {
   }
   select(args) {
     const context = this.current();
-    if (context.busy || this.workflowLocked || context.proposal?.state === 'ready') return this.snapshot();
+    if (this.contextBusy(context) || this.workflowLocked || context.proposal?.state === 'ready') return this.snapshot();
     if (args.objectId && !context.raw.scene.objects.some(o => o.id === args.objectId)) throw failure('invalid_arguments', '对象不存在');
     if (args.nodeId && !context.raw.scene.space3d?.nodes.some(n => n.id === args.nodeId)) throw failure('invalid_arguments', '板件不存在');
     context.selection = { objectId: args.objectId || '', nodeId: context.view.mode === 'surface' ? context.selection.nodeId : args.nodeId || '',
@@ -113,7 +115,7 @@ export class WorkspaceService {
   }
   view(args) {
     const context = this.current();
-    if (context.busy || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
+    if (this.contextBusy(context) || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作或等待原生任务释放');
     if (!['whole', 'explode', 'layout', 'assembly', 'surface'].includes(args.mode)) throw failure('invalid_arguments', '视图无效');
     if (args.mode === 'surface') { const surface = surfaceTarget(context.raw.scene, args.nodeId || context.selection.nodeId);
       context.selection = { nodeId: surface.nodeId, surfaceBindingId: surface.id, objectId: '' }; }

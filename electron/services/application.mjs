@@ -8,6 +8,7 @@ import { workspaceRoot, electronRoot } from './native-runtime.mjs';
 import { surfaceTarget } from './workspace/surfaces.mjs';
 import { InkService } from './workspace/ink.mjs';
 import { Connections } from './connections.mjs';
+import { ApplicationLifecycle } from './lifecycle.mjs';
 
 const palettes = new Set(['laser', 'gradient', 'lavender', 'tiffany', 'orange', 'apricot', 'yellow', 'cabernet', 'glacier', 'blue', 'teal', 'green', 'coral']);
 export class Application {
@@ -29,6 +30,7 @@ export class Application {
     this.workspace.agentBusy = () => Boolean(this.agent.active);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
     this.connections = new Connections(this, this.secureStore, this.fetchImpl, this.deviceTransport);
+    this.lifecycle = new ApplicationLifecycle(this);
     await this.workspace.loadRecent();
   }
   updatePreferences(args) {
@@ -51,6 +53,9 @@ export class Application {
   }
   async request(method, args = {}) {
     const w = this.workspace;
+    if (method === 'app.closeState') return this.lifecycle.state();
+    if (method === 'app.prepareClose') return this.lifecycle.prepare(args);
+    if (this.lifecycle.prepared) throw failure('conflict', '应用正在关闭');
     if (/^(connections|account|device|community)\./.test(method)) return this.connections.request(method, args);
     if (this.connections.busy && !['app.bootstrap', 'asset.read', 'cam.preview', 'cam.cancel', 'agent.stop'].includes(method))
       throw failure('conflict', '账户、社区或设备操作尚未结束');
@@ -178,13 +183,13 @@ export class Application {
   }
   async close(args) {
     const w = this.workspace, context = w.current();
-    if (args.confirmed !== true || context.busy || w.workflowLocked) throw failure('conflict', '请先确认关闭并结束当前操作');
+    if (args.confirmed !== true || w.contextBusy(context) || w.workflowLocked) throw failure('conflict', '请先确认关闭并结束当前操作');
     this.native.invoke('maker', 'releaseProject', context.handle);
     w.contexts.delete(context.id); w.activeId = [...w.contexts.keys()].at(-1) || null; w.publish(); return w.snapshot();
   }
   async importArchive(args) {
     if (!args.hostPath) return null;
-    if (this.agent.active || [...this.workspace.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先结束当前操作');
+    if (this.agent.active || this.workspace.hasWork()) throw failure('conflict', '请先结束当前操作');
     const root = join(this.storageRoot, 'projects', randomUUID());
     await this.workspace.tasks.run(0, 'startImportArchive', { schemaVersion: 1, archive: args.hostPath, root }, undefined, { consume: (_task, poll) => poll });
     return this.workspace.open(root);

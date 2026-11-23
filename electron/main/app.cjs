@@ -6,6 +6,7 @@ const { mkdtempSync, rmSync } = require('node:fs');
 const { readFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { validate } = require('./protocol.cjs');
+const { confirmClose } = require('./closing.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
 const smoke = process.argv.includes('--cavo-smoke');
@@ -14,7 +15,7 @@ app.setName('Cavo Electron');
 app.setPath('userData', temporary || join(app.getPath('appData'), 'CavoElectron'));
 const credentials = require('./credentials.cjs')({ safeStorage, directory: app.getPath('userData') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'cavo', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
-let window, host, sequence = 0, initialized, quitting = false, shutdownResolve;
+let window, host, sequence = 0, initialized, quitting = false, closeChecking = false, shutdownResolve;
 const pending = new Map();
 const failPending = error => { for (const item of pending.values()) item.reject(error); pending.clear(); };
 const errorValue = error => ({ code: error.code || 'failed', message: error.message, details: error.details });
@@ -78,7 +79,7 @@ ipcMain.handle('cavo:request', async (event, payload) => {
   try {
     if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || event.senderFrame.url !== 'cavo://desktop/index.html') throw Object.assign(new Error('请求来源无效'), { code: 'permission_denied' });
-    if (quitting) throw new Error('应用正在关闭');
+    if (quitting || closeChecking) throw new Error('应用正在确认关闭');
     const { method, params } = payload || {}; validate(method, params);
     // Paths only originate from native pickers. A renderer cannot supply paths,
     // native method names, process options, or filesystem capabilities.
@@ -88,6 +89,7 @@ ipcMain.handle('cavo:request', async (event, payload) => {
       const { save, ...options } = pickers[method];
       const selected = save ? await dialog.showSaveDialog(window, options) : await dialog.showOpenDialog(window, options);
       if (selected.canceled) return { ok: true, value: null };
+      if (quitting || closeChecking) throw new Error('应用正在确认关闭');
       args.hostPath = save ? selected.filePath : selected.filePaths[0];
     }
     return await request(method, args);
@@ -119,7 +121,8 @@ async function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
-  window.on('closed', () => { window = null; app.quit(); });
+  window.on('close', event => { if (!quitting) { event.preventDefault(); void closeApplication(); } });
+  window.on('closed', () => { window = null; if (!quitting) void closeApplication(); });
   await window.loadURL('cavo://desktop/index.html');
   if (smoke) await smokeCheck();
 }
@@ -194,10 +197,18 @@ async function smokeCheck() {
 app.whenReady().then(() => { if (smoke) app.dock?.hide(); return createWindow(); }).catch(error => {
   console.error(error.stack); app.exitCode = 1; app.quit();
 });
-app.on('before-quit', event => {
-  if (quitting) return;
-  event.preventDefault(); quitting = true;
-  (async () => {
+async function closeApplication() {
+  if (quitting || closeChecking) return;
+  closeChecking = true;
+  try {
+    if (!smoke) {
+      const choose = async options => (await dialog.showMessageBox(window || undefined, options)).response;
+      const report = (message, detail) => choose({ type: 'warning', title: 'Cavo', message, detail, buttons: ['返回工程'], defaultId: 0, cancelId: 0 });
+      const allowed = host ? await confirmClose({ request, choose, report }) : await choose({ type: 'warning', title: 'Cavo',
+        message: '原生宿主已退出', detail: '内存中的未保存修改无法从当前进程读取。已保存的工程文件仍保留。', buttons: ['返回', '关闭应用'], defaultId: 0, cancelId: 0 }) === 1;
+      if (!allowed) return;
+    }
+    quitting = true;
     if (host) {
       await new Promise(resolveStopped => {
         const timeout = setTimeout(() => { host?.kill(); resolveStopped(); }, 15000);
@@ -209,6 +220,8 @@ app.on('before-quit', event => {
     failPending(new Error('应用已关闭'));
     if (temporary) rmSync(temporary, { recursive: true, force: true });
     app.exit(app.exitCode || 0);
-  })().catch(error => { console.error(error.message); host?.kill(); app.exit(1); });
-});
-app.on('window-all-closed', () => app.quit());
+  } catch (error) { console.error(error.message); if (quitting) { host?.kill(); app.exit(1); } }
+  finally { closeChecking = false; }
+}
+app.on('before-quit', event => { if (!quitting) { event.preventDefault(); void closeApplication(); } });
+app.on('window-all-closed', () => { void closeApplication(); });

@@ -23,7 +23,7 @@ export class Connections {
     if (method === 'device.sync') return this.device.retry();
     if (method === 'connections.cancel') { for (const request of this.requests) request.abort(failure('cancelled', '连接操作已停止')); return { stopping: true }; }
     if (method === 'community.list' || method === 'community.detail') return this.run(signal => method === 'community.list' ? this.community.list(args, signal) : this.community.detail(args.id, signal));
-    if (w.workflowLocked || this.busy || this.account.busy || app.agent.active || [...w.contexts.values()].some(c => c.busy)) throw failure('conflict', '请先结束当前工程、连接或设备操作');
+    if (w.workflowLocked || this.busy || this.account.busy || app.agent.active || w.hasWork()) throw failure('conflict', '请先结束当前工程、连接或设备操作');
     this.busy = true;
     try {
       switch (method) {

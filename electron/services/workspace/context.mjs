@@ -31,11 +31,13 @@ export class ProjectContext {
       throw failure('conflict', '工程已变化，请按当前版本重试', { expectedRevision: revision, revision: current.revision });
   }
   apply(edits, { expectedRevision = this.raw.revision, before = this.read(), assets = [] } = {}) {
+    if (this.hasNativeTask?.()) throw failure('conflict', '原生任务尚未释放，不能继续修改工程');
     const result = this.native.invoke('maker', 'apply', this.handle, { schemaVersion: 1, expectedRevision, edits }).value;
     this.read(); this.history.record(before, result, this.raw, assets); this.cam = undefined;
     return result;
   }
   request(method, request = {}, { history = false, expectedRevision = this.raw.revision } = {}) {
+    if (this.hasNativeTask?.()) throw failure('conflict', '原生任务尚未释放，不能继续操作工程');
     const before = this.read();
     const result = this.native.invoke('maker', method, this.handle, { schemaVersion: 1, expectedRevision, ...request }).value;
     this.read();
