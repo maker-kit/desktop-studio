@@ -98,7 +98,20 @@ async function rendererFlow(baseUrl) {
   click('爆炸'); await wait(() => document.querySelector('[aria-label="爆炸程度"]'), 'explode not displayed');
   click('装配'); await wait(() => document.querySelector('[aria-label="装配步骤"]'), 'assembly not displayed');
   click('排版'); await wait(() => !aria('二维画布').hidden, 'layout not displayed');
+  aria('工程菜单').click(); input(field('作品名称'), '本机规则盒验收'); click('重命名'); current = await changed(current.revision);
+  await wait(() => !document.querySelector('dialog'), 'rename dialog did not close');
+  aria('工程菜单').click(); click('签出当前工作区');
+  await wait(() => document.querySelector('dialog').textContent.includes('工作区已签出'), 'checkout did not complete');
+  click('检查工作区'); await wait(() => document.querySelector('dialog').textContent.includes('工作区没有变化'), 'workspace check failed');
+  click('从工作区刷新'); await wait(() => document.querySelector('dialog').textContent.includes('工作区内容没有变化'), 'token-bound refresh failed');
+  document.querySelector('dialog button[aria-label="关闭"]').click();
   aria('保存 · ⌘S').click(); await wait(async () => !(await state()).dirty, 'save did not finish');
+  aria('工程菜单').click(); click('导出工程归档');
+  await wait(() => document.querySelector('dialog').textContent.includes('SDK 工程归档已导出'), 'archive export failed');
+  const exportedRoot = (await state()).root;
+  click('导入工程归档');
+  await wait(async () => { const s = await state(); return s.root !== exportedRoot && !s.readOnly; }, 'archive did not import as independent project');
+  await wait(() => !document.querySelector('dialog'), 'import dialog did not close');
   current = await state(); const savedRoot = current.root, savedTitle = current.title;
   const activeTab = document.querySelector('.project-tab.active'); check(activeTab, 'active tab missing'); activeTab.querySelector('.tab-close').click();
   await wait(() => document.querySelector('dialog h2')?.textContent === '关闭工程', 'close dialog missing'); click('关闭', document.querySelector('dialog footer'));
@@ -120,5 +133,5 @@ async function rendererFlow(baseUrl) {
   check(!(await state()).readOnly, 'Stop left project locked');
   aria('首页').click(); await wait(() => document.querySelector('h1'), 'home return failed');
   return { productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
-    viewModes: true, undoRedo: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
+    viewModes: true, undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
 }

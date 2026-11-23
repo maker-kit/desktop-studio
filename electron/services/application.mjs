@@ -112,6 +112,11 @@ export class Application {
     const w = this.workspace, scope = context.snapshot();
     switch (method) {
       case 'studio.save': { const result = context.request('save'); await w.remember(context); return result; }
+      case 'studio.rename': {
+        const title = String(args.title || '').trim();
+        if (!title || title.length > 160) throw failure('invalid_arguments', '作品名称应为 1–160 个字符');
+        return context.apply([{ kind: 'setProjectTitle', title }]);
+      }
       case 'studio.cover': {
         if (!args.hostPath) return null;
         const before = context.read(), bytes = await readFile(args.hostPath); signal.throwIfAborted(); context.assertRevision(before.revision);
@@ -123,7 +128,8 @@ export class Application {
       }
       case 'studio.undo': return context.history.replay(true);
       case 'studio.redo': return context.history.replay(false);
-      case 'studio.checkout': return context.request('checkout');
+      case 'studio.check': return context.request('check');
+      case 'studio.checkout': { const result = context.request('checkout'); context.checkout = result; return result; }
       case 'studio.refresh': return context.request('refresh', { workspaceBaseToken: args.workspaceBaseToken }, { history: true });
       case 'studio.export': if (!args.hostPath) return null;
         return w.tasks.run(context.handle, 'startExportArchive', { schemaVersion: 1, destination: args.hostPath }, undefined, { signal, consume: (_task, poll) => poll });

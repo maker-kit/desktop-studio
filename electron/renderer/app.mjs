@@ -11,6 +11,7 @@ import { nativeRequest } from './bridge.mjs';
 import { inkEditor } from './ink.mjs';
 import { accountDialog, communityDialog } from './connections.mjs';
 import { selectedIds } from './selection.mjs';
+import { projectDialog } from './projects.mjs';
 
 let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
 const chats = new Map();
@@ -187,6 +188,7 @@ async function initialize() {
   inspector.catalog = boot.artwork;
   theme(boot.settings);
   topbar.append(button('cavo', showHome, 'brand', { 'aria-label': 'Cavo 首页' }), tabs,
+    button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError }), '', { 'aria-label': '工程菜单' }),
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),
     toolButton('chat', 'AI 助手', () => { chatVisible = !chatVisible; chatHost.hidden = !chatVisible; splitter.hidden = !chatVisible; }));
   viewport.append(canvas, glCanvas, tools, banner); studio = el('section', { className: 'workspace' }, viewport, inspectorHost, splitter, chatHost);

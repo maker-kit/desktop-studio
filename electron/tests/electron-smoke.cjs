@@ -78,11 +78,23 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       await scoped('studio.undo');
       if ((await call('app.bootstrap')).workspace.scene.objects.find(o => o.id === second.sceneObjectId).transform[4] !== 50) throw new Error('batch alignment undo missing');
       await scoped('layout.addMaterial');
-      await call('account.configure', { userMcp: 'https://cloud.invalid/user', communityMcp: 'https://cloud.invalid/community', iotOrigin: 'https://cloud.invalid', assetOrigin: 'https://cloud.invalid', sessionOnly: true });
-      await call('account.login', { name: 'contract', password: 'test-only-password' }); await call('account.devices');
-      await call('device.connect', { deviceId: 'simulated-1' });
+      const waitFor = async (predicate, message) => { const until = Date.now() + 8000; while (Date.now() < until) { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(message + ': ' + document.querySelector('#notifications').textContent); };
+      const clickText = (text, root = document) => { const button = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text); if (!button || button.disabled) throw new Error('missing/enabled UI action ' + text); button.click(); };
+      const accountField = label => [...document.querySelectorAll('dialog label.field')].find(n => n.firstChild.textContent === label).querySelector('input');
+      document.querySelector('[aria-label="账户与设备"]').click();
+      accountField('账户 MCP').value = 'https://cloud.invalid/user'; accountField('社区 MCP').value = 'https://cloud.invalid/community';
+      accountField('IoT 服务').value = accountField('对象存储服务').value = 'https://cloud.invalid';
+      accountField('仅本次会话；关闭后丢弃登录和设备身份').checked = true;
+      clickText('保存服务配置'); await waitFor(() => document.querySelector('dialog').textContent.includes('操作已确认'), 'cloud configuration');
+      accountField('账号').value = 'contract'; accountField('密码').value = 'test-only-password'; clickText('登录');
+      await waitFor(() => document.querySelector('dialog').textContent.includes('contract · 仅本次会话'), 'production account login');
+      clickText('刷新账户设备'); await waitFor(() => document.querySelector('dialog .device-row'), 'production device list');
+      clickText('连接', document.querySelector('dialog .device-row'));
       const cameraUntil = Date.now() + 8000;
       while ((await call('connections.status')).device.connection !== 'connected' && Date.now() < cameraUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      await waitFor(() => document.querySelector('dialog').textContent.includes('操作已确认'), 'account connect UI still busy');
+      document.querySelector('dialog button[aria-label="关闭"]').click();
+      await waitFor(() => !document.querySelector('dialog'), 'account dialog did not close');
       await call('camera.list'); await call('camera.connect', { id: 'camera-test-1' });
       while (!(await call('connections.status')).device.camera.available && Date.now() < cameraUntil) await new Promise(resolve => setTimeout(resolve, 20));
       const captured = await scoped('camera.capture');
@@ -91,9 +103,18 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       await scoped('layout.lock');
       const locatedPlan = await scoped('cam.generate');
       if (locatedPlan.plan.operations.some(op => op.sourceObjectId === captured.photoId)) throw new Error('photo leaked into SDK machining');
+      clickText('加工'); clickText('准备加工');
+      await waitFor(() => document.querySelector('[data-device-start]'), 'production device preparation did not reach explicit confirmation');
+      if (document.querySelector('[aria-label="权威设备作业进度"]')) throw new Error('device progress before authoritative running');
+      clickText('确认启动…'); await waitFor(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'start confirmation missing');
+      if ((await call('connections.status')).device.preparation.startSent) throw new Error('job started before explicit user confirmation');
+      clickText('确认启动', document.querySelector('dialog footer'));
+      await waitFor(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 23, 'authoritative job running did not reach UI');
+      clickText('请求停止'); await waitFor(async () => (await call('connections.status')).device.preparation.stage === 'cancelled', 'device stop did not wait for terminal');
+      if ((await call('app.bootstrap')).workspace.readOnly) throw new Error('terminal did not release project');
       return { sandbox: true, bridge: true, examples: boot.examples.length, revision: edited.revision, nativeEditSaved: true,
         ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount,
-        sdkBatchAlignment: true, calibratedJpegBackground: true, photoExcludedFromCam: true, fixedCloudTransport: true };
+        sdkBatchAlignment: true, calibratedJpegBackground: true, photoExcludedFromCam: true, productionDevicePrepareStartStop: true, fixedCloudTransport: true };
     })()`);
     console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...flow, ...result }));
     app.exitCode = 0; app.quit();

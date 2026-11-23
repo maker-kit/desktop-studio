@@ -96,12 +96,16 @@ ipcMain.handle('cavo:request', async (event, payload) => {
     // native method names, process options, or filesystem capabilities.
     const args = { ...params }; delete args.hostPath;
     if (pickers[method]) {
-      if (smoke) throw new Error('隐藏测试禁止打开系统选择器');
-      const { save, ...options } = pickers[method];
-      const selected = save ? await dialog.showSaveDialog(window, options) : await dialog.showOpenDialog(window, options);
-      if (selected.canceled) return { ok: true, value: null };
-      if (quitting || closeChecking) throw new Error('应用正在确认关闭');
-      args.hostPath = save ? selected.filePath : selected.filePaths[0];
+      if (smoke) {
+        if (!['studio.export', 'studio.import'].includes(method)) throw new Error('隐藏测试禁止打开系统选择器');
+        args.hostPath = join(temporary, 'ui-roundtrip.cavo');
+      } else {
+        const { save, ...options } = pickers[method];
+        const selected = save ? await dialog.showSaveDialog(window, options) : await dialog.showOpenDialog(window, options);
+        if (selected.canceled) return { ok: true, value: null };
+        if (quitting || closeChecking) throw new Error('应用正在确认关闭');
+        args.hostPath = save ? selected.filePath : selected.filePaths[0];
+      }
     }
     return await request(method, args);
   } catch (error) { return { ok: false, error: errorValue(error) }; }
