@@ -132,6 +132,7 @@ export class Application {
         return w.artwork.image(context, { ...args, path: args.hostPath }, { signal, scope });
       case 'artwork.addPath': return w.artwork.addPath(context, args, { scope });
       case 'artwork.transform': return context.apply([{ kind: 'setObjectTransform', id: args.id, transform: args.transform }]);
+      case 'artwork.batch': return w.batchArtwork.apply(context, args);
       case 'artwork.properties': return w.artwork.properties(context, args);
       case 'artwork.traceApply': return w.artwork.commitTrace(context, args);
       case 'artwork.pattern': {
@@ -141,12 +142,7 @@ export class Application {
       }
       case 'artwork.border': return context.apply([{ kind: 'setObjectBorder', id: args.id, border: args.border }]);
       case 'artwork.delete': {
-        if (args.confirmed !== true) throw failure('permission_denied', '删除需要明确确认');
-        const object = context.raw.scene.objects.find(o => o.id === args.id);
-        if (!object) throw failure('invalid_arguments', '对象已不存在');
-        const edits = (context.raw.scene.space3d?.surfaceBindings || []).filter(b => b.objectIds.includes(args.id)).map(({ id, ...binding }) =>
-          ({ kind: 'setSurfaceBinding', id, binding: { ...binding, objectIds: binding.objectIds.filter(value => value !== args.id) } }));
-        return context.apply([...edits, { kind: 'deleteObjects', ids: [args.id] }]);
+        return w.batchArtwork.apply(context, { ...args, action: 'delete', ids: [args.id] });
       }
       case 'artwork.trace': return w.artwork.trace(context, args, { signal, scope });
       case 'artwork.ink': return w.ink.store(context, args, { signal, scope });

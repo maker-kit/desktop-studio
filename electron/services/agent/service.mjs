@@ -109,6 +109,7 @@ export class AgentService {
         const makerContext = { owner_context_id: scope.id, project_revision: scope.revision,
           ...(scope.selection.nodeId ? { selected_node_id: scope.selection.nodeId } : {}),
           ...(scope.selection.objectId ? { selected_object_id: scope.selection.objectId } : {}),
+          ...(scope.selection.objectIds?.length > 1 ? { selected_object_ids: scope.selection.objectIds } : {}),
           ...(scope.selection.surfaceBindingId ? { surface_binding_id: scope.selection.surfaceBindingId } : {}), view: scope.view };
         const goal = `${text}\n\n<maker_context>${JSON.stringify(makerContext)}</maker_context>`;
         const status = coreStatus(this.call('status', context.engine));

@@ -5,7 +5,7 @@ import { failure } from './tasks.mjs';
 import { objectCreationEdits, surfaceTarget } from './surfaces.mjs';
 
 const laser = (mode = 'engraveFill') => ({ mode, powerPercent: 18, feedMmMin: 1200, repeat: 1, airAssist: false, lineIntervalMm: 0.2 });
-const mimeFor = path => /\.png$/i.test(path) ? 'image/png' : /\.jpe?g$/i.test(path) ? 'image/jpeg' : 'image/svg+xml';
+const mimeFor = path => /\.png$/i.test(path) ? 'image/png' : /\.jpe?g$/i.test(path) ? 'image/jpeg' : /\.webp$/i.test(path) ? 'image/webp' : 'image/svg+xml';
 
 export class ArtworkService {
   constructor(workspace) { this.workspace = workspace; this.traces = new Map(); }
@@ -93,7 +93,7 @@ export class ArtworkService {
         edits = objectCreationEdits(object, surface);
       }
       const result = context.apply(edits, { expectedRevision: frozen.revision, before, assets: imports });
-      context.selection.objectId = id;
+      context.selectObjects([id]);
       return { ...result, sceneObjectId: id };
     } catch (error) {
       try { await this.rollback(context, imports); } catch (recovery) { error.details = { ...error.details, recovery: recovery.message }; }
@@ -112,7 +112,7 @@ export class ArtworkService {
         adjustments: { cropNormalized: null, brightness: 0, contrast: 0, gamma: 1, grayscale: false, invert: false },
         laser: laser('raster'), extensions: {} };
       context.apply(objectCreationEdits(object, surface), { expectedRevision: imported.revision ?? context.raw.revision, before, assets: imports });
-      context.selection.objectId = id; return { sceneObjectId: id, revision: context.raw.revision };
+      context.selectObjects([id]); return { sceneObjectId: id, revision: context.raw.revision };
     } catch (error) { await this.rollback(context, imports); throw error; }
   }
   async trace(context, args, { signal, scope } = {}) {
@@ -145,7 +145,7 @@ export class ArtworkService {
     const bindings = context.raw.scene.space3d?.surfaceBindings?.filter(b => b.objectIds.includes(source.id)) || [];
     const edits = [{ kind: 'deleteObjects', ids: [source.id] }, { kind: 'addObject', object: { ...source, output: false, ...(source.border && { border: { ...source.border, output: false } }) } },
       ...bindings.map(({ id, ...binding }) => ({ kind: 'setSurfaceBinding', id, binding })), ...objectCreationEdits(object, surface)];
-    context.apply(edits, { expectedRevision: frozen.revision }); this.traces.delete(context.id); context.selection.objectId = id;
+    context.apply(edits, { expectedRevision: frozen.revision }); this.traces.delete(context.id); context.selectObjects([id]);
     return { sceneObjectId: id, revision: context.raw.revision };
   }
   addPath(context, args, options = {}) {
@@ -154,6 +154,6 @@ export class ArtworkService {
     const object = { id, layerId: 'layer-default', name: args.name || '图形', kind: 'path', d: args.pathD,
       transform: args.transform || [1, 0, 0, 1, 0, 0], output: true, laser: { ...laser(args.mode || 'engraveLine'), ...args.laser }, extensions: args.extensions || {} };
     const result = context.apply(objectCreationEdits(object, this.surface(context, options.scope)), { expectedRevision: args.expectedRevision ?? context.raw.revision });
-    context.selection.objectId = id; return { ...result, sceneObjectId: id };
+    context.selectObjects([id]); return { ...result, sceneObjectId: id };
   }
 }

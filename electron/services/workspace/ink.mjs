@@ -68,7 +68,7 @@ export class InkService {
           laser: { mode: 'raster', powerPercent: 22, feedMmMin: 1000, repeat: 1, airAssist: false, lineIntervalMm: .2 }, extensions: { cavoInkDrawing: link } };
         edits = objectCreationEdits(object, this.workspace.artwork.surface(context, scope));
       }
-      const result = context.apply(edits, { before, assets }); context.selection.objectId = id;
+      const result = context.apply(edits, { before, assets }); context.selectObjects([id]);
       return { ...result, sceneObjectId: id, sourceAssetHash: sourceHash };
     } catch (error) { try { await this.workspace.artwork.rollback(context, assets); } catch (recovery) { error.details = { ...error.details, recovery: recovery.message }; } throw error; }
   }

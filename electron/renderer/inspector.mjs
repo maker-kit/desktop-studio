@@ -3,17 +3,11 @@ import { glassProperties, materialFields, nodeProperties, pointControls } from '
 import { boxDetails } from './furniture.mjs';
 import { imageProperties, laserProperties } from './object-properties.mjs';
 import { devicePanel } from './connections.mjs';
+import { artworkBounds, batchProperties } from './selection.mjs';
 
 export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
 const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
 const generatorFor = workspace => workspace?.scene?.space3d?.definitions?.map(d => d.extensions?.generator).find(g => g?.params);
-function objectBounds(object) {
-  if (object.kind === 'image') return { width: object.widthMm, height: object.heightMm };
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', object.d || object.outlineD || '');
-  svg.style.position = 'absolute'; svg.style.visibility = 'hidden'; svg.append(path); document.body.append(svg);
-  try { const { width, height } = path.getBBox(); return { width, height }; } finally { svg.remove(); }
-}
 export class Inspector {
   constructor(container, { request, onError, pointView = () => {} }) {
     this.request = request; this.onError = onError; this.pointView = pointView; this.mode = 'edit'; this.content = el('div', { className: 'panel-content' });
@@ -37,6 +31,7 @@ export class Inspector {
     }
   }
   edit(workspace, run) {
+    if (batchProperties(this.content, workspace, run)) return;
     const object = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
     if (object) {
       this.content.append(el('h3', {}, object.name || '选中对象'));
@@ -46,7 +41,7 @@ export class Inspector {
         this.content.append(field('文字', text), field('字号 · mm', size), button('更新文字', () => run('artwork.text', { objectId: object.id, text: text.value, sizeMm: Number(size.value) })));
       }
       const [a, b, c, d, tx, ty] = object.transform;
-      const sx = Math.hypot(a, b), sy = Math.hypot(c, d), angle = Math.atan2(b, a), bounds = objectBounds(object);
+      const sx = Math.hypot(a, b), sy = Math.hypot(c, d), angle = Math.atan2(b, a), bounds = artworkBounds(object, false);
       const x = numeric(tx), y = numeric(ty), width = numeric(bounds.width * sx, 0.1), height = numeric(bounds.height * sy, 0.1), rotation = numeric(angle * 180 / Math.PI, -360, 360);
       this.content.append(el('div', { className: 'field-grid' }, field('X · mm', x), field('Y · mm', y), field('W · mm', width), field('H · mm', height), field('旋转 · °', rotation)),
         button('应用位置与尺寸', () => {

@@ -12,6 +12,7 @@ export class ProjectContext {
     this.read();
   }
   read() { this.raw = this.native.invoke('maker', 'scene', this.handle).value; return this.raw; }
+  selectObjects(ids) { this.selection = { ...this.selection, objectId: ids.at(-1) || '', objectIds: ids }; }
   snapshot() {
     return { id: this.id, epoch: this.epoch, root: this.root, title: this.raw.projectTitle,
       revision: this.raw.revision, dirty: this.raw.dirty, headToken: this.raw.headToken,

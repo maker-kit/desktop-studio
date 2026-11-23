@@ -10,6 +10,7 @@ import { settingsDialog } from './settings.mjs';
 import { nativeRequest } from './bridge.mjs';
 import { inkEditor } from './ink.mjs';
 import { accountDialog, communityDialog } from './connections.mjs';
+import { selectedIds } from './selection.mjs';
 
 let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
 const chats = new Map();
@@ -156,6 +157,12 @@ document.addEventListener('keydown', event => {
   const typing = event.target.closest('input,textarea,select,[contenteditable=true]');
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (workspace) act('studio.save'); }
   if (typing || page !== 'workspace') return;
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && glCanvas.hidden && !canvas2d.camPreview && !workspace.readOnly) {
+    event.preventDefault(); act('studio.select', { objectIds: canvas2d.objects.slice(0, 256).map(o => o.id) });
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd' && !workspace.readOnly) {
+    event.preventDefault(); const ids = selectedIds(workspace); if (ids.length) act('artwork.batch', { action: 'duplicate', ids });
+  }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); act(event.shiftKey ? 'studio.redo' : 'studio.undo'); }
   else if (!event.metaKey && !event.ctrlKey) {
     if (event.key.toLowerCase() === 't') textDialog(); if (event.key.toLowerCase() === 'v') canvas2d.tool = 'select';

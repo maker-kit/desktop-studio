@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { failure } from './tasks.mjs';
+import { selectedIds } from './batch-artwork.mjs';
 
 export function sceneOverview(raw, detail = false) {
   if (detail) return raw;
@@ -24,7 +25,8 @@ export function sceneOverview(raw, detail = false) {
 export function frozenAuthority(scope) { return scope.authority || { selection: scope.selection || {}, view: scope.view || {} }; }
 export function assertObjectScope(context, scope, id) {
   const frozen = frozenAuthority(scope);
-  if (frozen.selection.objectId && id !== frozen.selection.objectId) throw failure('permission_denied', '修改超出提交时选中的对象');
+  const ids = selectedIds(frozen.selection);
+  if (ids.length && !ids.includes(id)) throw failure('permission_denied', '修改超出提交时选中的对象');
   if (scope.view.mode === 'surface') {
     const binding = context.raw.scene.space3d?.surfaceBindings?.find(b => b.id === scope.selection.surfaceBindingId);
     if (!binding?.objectIds.includes(id)) throw failure('permission_denied', '修改超出当前板面');

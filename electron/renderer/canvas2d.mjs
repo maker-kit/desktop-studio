@@ -1,6 +1,7 @@
 import { objectPath, objectTransform, paintArtwork, surfaceObjects } from './artwork.mjs';
 import { decodeMesh, inverse, surfaceFor, transform } from './geometry.mjs';
 import { toolpathPreview } from './cbor.mjs';
+import { selectedIds, artworkBounds } from './selection.mjs';
 
 export class Canvas2d {
   constructor(canvas, { request, assets, onError, onSelection }) {
@@ -106,8 +107,8 @@ export class Canvas2d {
     if (surfaceMesh) c.fill(surfaceMesh); else c.fillRect(min[0], min[1], max[0] - min[0], max[1] - min[1]);
     c.shadowBlur = 0;
     if (surfaceMesh) { c.strokeStyle = '#b1a692'; c.lineWidth = 0.7 / scale; c.stroke(surfaceMesh); }
-    const objects = this.drag?.object && this.drag.moved ? this.objects.map(object => object.id === this.drag.object.id
-      ? { ...object, transform: this.drag.transform } : object) : this.objects || [];
+    const objects = this.drag?.objects && this.drag.moved ? this.objects.map(object => this.drag.transforms.has(object.id)
+      ? { ...object, transform: this.drag.transforms.get(object.id) } : object) : this.objects || [];
     if (this.camPreview) {
       for (const [key, path] of this.camPreview.groups) {
         const [motion, operation] = key.split(':'); c.setLineDash(motion === 'move' ? [3 / scale, 3 / scale] : []);
@@ -116,8 +117,11 @@ export class Canvas2d {
       }
       c.setLineDash([]);
     } else paintArtwork(c, objects, { scale, assets: this.assets, source: this.source });
-    const selected = objects.find(value => value.id === this.workspace?.selection?.objectId);
-    if (selected && !this.camPreview) this.paintSelection(c, selected);
+    if (this.workspace && !this.camPreview) for (const selected of objects.filter(value => selectedIds(this.workspace).includes(value.id))) this.paintSelection(c, selected);
+    if (this.drag?.marquee) {
+      const [start, end] = this.drag.marquee; c.strokeStyle = '#6c8cff'; c.lineWidth = 1 / scale; c.fillStyle = '#6c8cff22';
+      c.fillRect(start[0], start[1], end[0] - start[0], end[1] - start[1]); c.strokeRect(start[0], start[1], end[0] - start[0], end[1] - start[1]);
+    }
     if (this.drag?.ink?.length > 1) {
       c.beginPath(); this.drag.ink.forEach((point, index) => index ? c.lineTo(...point) : c.moveTo(...point));
       c.strokeStyle = '#253a52'; c.lineWidth = 0.8; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke();
@@ -180,8 +184,13 @@ export class Canvas2d {
     if (['rectangle', 'ellipse'].includes(this.tool)) { this.drag = { shapeStart: point, pixel, tool: this.tool, workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision }; return; }
     const object = this.hit(point);
     this.onSelection?.(object);
-    this.request('studio.select', { objectId: object?.id || '', nodeId: object?.extensions?.partId || '' }).catch(this.onError);
-    if (object) this.drag = { object, pixel, point, transform: [...objectTransform(object)], workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision };
+    const selected = selectedIds(this.workspace), toggle = event.shiftKey || event.metaKey;
+    const ids = object ? toggle ? selected.includes(object.id) ? selected.filter(id => id !== object.id) : [...selected, object.id]
+      : selected.includes(object.id) ? [...selected.filter(id => id !== object.id), object.id] : [object.id] : toggle ? selected : [];
+    this.request('studio.select', { objectIds: ids, nodeId: object?.extensions?.partId || '' }).catch(this.onError);
+    const frozen = { workspaceId: this.workspace.id, epoch: this.workspace.epoch, revision: this.workspace.revision };
+    if (object && !toggle) this.drag = { objects: this.objects.filter(o => ids.includes(o.id)), pixel, point, transforms: new Map(), ...frozen };
+    else if (!object) this.drag = { marquee: [point, point], pixel, baseIds: ids, ...frozen };
   }
   move(event) {
     if (!this.drag) { this.canvas.style.cursor = this.tool === 'pan' ? 'grab' : this.tool === 'select' ? 'default' : 'crosshair'; return; }
@@ -193,17 +202,25 @@ export class Canvas2d {
       const k = 0.5522847498307936, cx = x + w / 2, cy = y + h / 2, rx = w / 2, ry = h / 2;
       drag.shape = drag.tool === 'rectangle' ? `M${x} ${y} L${x+w} ${y} L${x+w} ${y+h} L${x} ${y+h} Z`
         : `M${cx+rx} ${cy} C${cx+rx} ${cy+k*ry} ${cx+k*rx} ${cy+ry} ${cx} ${cy+ry} C${cx-k*rx} ${cy+ry} ${cx-rx} ${cy+k*ry} ${cx-rx} ${cy} C${cx-rx} ${cy-k*ry} ${cx-k*rx} ${cy-ry} ${cx} ${cy-ry} C${cx+k*rx} ${cy-ry} ${cx+rx} ${cy-k*ry} ${cx+rx} ${cy} Z`;
-    } else if (drag.object && Math.hypot(pixel[0] - drag.pixel[0], pixel[1] - drag.pixel[1]) > 2) {
-      drag.moved = true; drag.transform = [...objectTransform(drag.object)]; drag.transform[4] += point[0] - drag.point[0]; drag.transform[5] += point[1] - drag.point[1];
+    } else if (drag.marquee) { drag.marquee[1] = point; drag.moved = Math.hypot(pixel[0] - drag.pixel[0], pixel[1] - drag.pixel[1]) > 2;
+    } else if (drag.objects && Math.hypot(pixel[0] - drag.pixel[0], pixel[1] - drag.pixel[1]) > 2) {
+      drag.moved = true; drag.dxMm = point[0] - drag.point[0]; drag.dyMm = point[1] - drag.point[1];
+      for (const object of drag.objects) { const transform = [...objectTransform(object)]; transform[4] += drag.dxMm; transform[5] += drag.dyMm; drag.transforms.set(object.id, transform); }
     }
     this.draw();
   }
   async up() {
     const drag = this.drag; this.drag = null; this.draw(); if (!drag) return;
     try {
-      if (drag.object && drag.moved) {
+      if (drag.objects && drag.moved) {
         if (drag.workspaceId !== this.workspace?.id || drag.epoch !== this.workspace?.epoch || drag.revision !== this.workspace?.revision) throw new Error('拖动期间工程已变化，请重新调整');
-        await this.request('artwork.transform', { id: drag.object.id, transform: drag.transform, expectedRevision: drag.revision });
+        await this.request('artwork.batch', { action: 'translate', ids: drag.objects.map(o => o.id), dxMm: drag.dxMm, dyMm: drag.dyMm,
+          workspaceId: drag.workspaceId, epoch: drag.epoch, expectedRevision: drag.revision });
+      } else if (drag.marquee && drag.moved) {
+        if (drag.workspaceId !== this.workspace?.id || drag.epoch !== this.workspace?.epoch || drag.revision !== this.workspace?.revision) throw new Error('框选期间工程已变化');
+        const [a, b] = drag.marquee, min = [Math.min(a[0], b[0]), Math.min(a[1], b[1])], max = [Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+        const ids = this.objects.filter(object => { const r = artworkBounds(object); return r.x <= max[0] && r.y <= max[1] && r.x + r.width >= min[0] && r.y + r.height >= min[1]; }).map(o => o.id);
+        await this.request('studio.select', { objectIds: [...new Set([...drag.baseIds, ...ids])].slice(0, 256) });
       } else if (drag.ink?.length > 1) {
         if (drag.workspaceId !== this.workspace?.id || drag.epoch !== this.workspace?.epoch || drag.revision !== this.workspace?.revision) throw new Error('绘制期间工程已变化，请重新绘制');
         const { min, max } = this.bounds;

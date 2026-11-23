@@ -187,8 +187,24 @@ async function smokeCheck() {
       const previewUntil = Date.now() + 5000;
       while (viewport.dataset.pointPreview !== points.id && Date.now() < previewUntil) await new Promise(resolve => setTimeout(resolve, 20));
       if (viewport.dataset.pointPreview !== points.id || gl.getError() !== gl.NO_ERROR) throw new Error('SDK point stream did not reach WebGL2');
+      await call('studio.new');
+      const scoped = async (method, args = {}) => { const current = (await call('app.bootstrap')).workspace; return call(method, { workspaceId: current.id, epoch: current.epoch, expectedRevision: current.revision, ...args }); };
+      const first = await scoped('artwork.addPath', { pathD: 'M0 0 L10 0 L10 5 L0 5 Z', transform: [1,0,0,1,20,20] });
+      const second = await scoped('artwork.addPath', { pathD: 'M0 0 L10 0 L10 5 L0 5 Z', transform: [1,0,0,1,50,40] });
+      await call('studio.select', { objectIds: [first.sceneObjectId, second.sceneObjectId] });
+      const selectedUntil = Date.now() + 5000;
+      [...document.querySelectorAll('.inspector-tab')].find(b => b.textContent === '编辑').click();
+      while (!document.querySelector('.panel-content h3')?.textContent.includes('2 个对象') && Date.now() < selectedUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      const alignButton = [...document.querySelectorAll('.panel-content button')].find(b => b.textContent === '应用排版');
+      if (!alignButton) throw new Error('multiselection inspector not mounted'); alignButton.click();
+      let aligned;
+      do { await new Promise(resolve => setTimeout(resolve, 20)); aligned = (await call('app.bootstrap')).workspace; }
+      while (aligned.scene.objects.some(o => o.transform[4] !== 20) && Date.now() < selectedUntil);
+      if (aligned.scene.objects.some(o => o.transform[4] !== 20)) throw new Error('browser alignment did not commit SDK transforms');
+      await scoped('studio.undo');
+      if ((await call('app.bootstrap')).workspace.scene.objects.find(o => o.id === second.sceneObjectId).transform[4] !== 50) throw new Error('batch alignment undo missing');
       return { sandbox: true, bridge: true, examples: boot.examples.length, revision: edited.revision, nativeEditSaved: true,
-        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount };
+        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount, sdkBatchAlignment: true };
     })()`);
     console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...result }));
     app.exitCode = 0; app.quit();

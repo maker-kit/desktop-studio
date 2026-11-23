@@ -9,6 +9,7 @@ import { surfaceTarget } from './surfaces.mjs';
 import { CamService } from './cam.mjs';
 import { GlassService } from './glass.mjs';
 import { sceneOverview, frozenAuthority, assertObjectScope, assertFurnitureScope } from './authority.mjs';
+import { BatchArtwork } from './batch-artwork.mjs';
 
 export class WorkspaceService {
   constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
@@ -16,6 +17,7 @@ export class WorkspaceService {
     this.contexts = new Map(); this.activeId = null; this.workflowLocked = false;
     this.tasks = new TaskPool(native); this.artwork = new ArtworkService(this); this.proposals = new ProposalService(this);
     this.camService = new CamService(this);
+    this.batchArtwork = new BatchArtwork(this);
     this.glass = new GlassService(this);
     this.recent = []; this.assets = new Map();
     this.capabilities = native.invoke('maker', 'capabilities').value;
@@ -107,9 +109,10 @@ export class WorkspaceService {
   select(args) {
     const context = this.current();
     if (this.contextBusy(context) || this.workflowLocked || context.proposal?.state === 'ready') return this.snapshot();
-    if (args.objectId && !context.raw.scene.objects.some(o => o.id === args.objectId)) throw failure('invalid_arguments', '对象不存在');
+    const ids = args.objectIds || (args.objectId ? [args.objectId] : []);
+    if (!Array.isArray(ids) || ids.length > 256 || new Set(ids).size !== ids.length || ids.some(id => !context.raw.scene.objects.some(o => o.id === id))) throw failure('invalid_arguments', '选择对象不存在或数量无效');
     if (args.nodeId && !context.raw.scene.space3d?.nodes.some(n => n.id === args.nodeId)) throw failure('invalid_arguments', '板件不存在');
-    context.selection = { objectId: args.objectId || '', nodeId: context.view.mode === 'surface' ? context.selection.nodeId : args.nodeId || '',
+    context.selection = { objectId: ids.at(-1) || '', objectIds: ids, nodeId: context.view.mode === 'surface' ? context.selection.nodeId : args.nodeId || '',
       surfaceBindingId: context.view.mode === 'surface' ? context.selection.surfaceBindingId : '' };
     this.publish(); return this.snapshot();
   }
