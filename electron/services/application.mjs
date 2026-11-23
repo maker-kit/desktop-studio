@@ -27,7 +27,7 @@ export class Application {
     this.workspace.ink = new InkService(this.workspace, this.renderInk);
     this.artworkCatalog = JSON.parse(await readFile(resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json'), 'utf8'));
     this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit });
-    this.workspace.agentBusy = () => Boolean(this.agent.active);
+    this.workspace.agentBusy = () => Boolean(this.agent.active || this.agent.resetting);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
     this.connections = new Connections(this, this.secureStore, this.fetchImpl, this.deviceTransport);
     this.lifecycle = new ApplicationLifecycle(this);
@@ -49,7 +49,7 @@ export class Application {
     if (typeof args.workspaceId !== 'string' || typeof args.epoch !== 'string' || !Number.isSafeInteger(args.expectedRevision))
       throw failure('invalid_arguments', '编辑请求缺少工程身份与版本');
     this.workspace.guard(this.workspace.current(), { id: args.workspaceId, epoch: args.epoch, revision: args.expectedRevision });
-    if (this.agent.active) throw failure('conflict', '请等待或停止当前 AI 回合');
+    if (this.agent.active || this.agent.resetting) throw failure('conflict', '请等待或停止当前 AI 回合');
   }
   async request(method, args = {}) {
     const w = this.workspace;
@@ -186,9 +186,16 @@ export class Application {
   }
   async close(args) {
     const w = this.workspace, context = w.current();
-    if (args.confirmed !== true || w.contextBusy(context) || w.workflowLocked) throw failure('conflict', '请先确认关闭并结束当前操作');
-    this.native.invoke('maker', 'releaseProject', context.handle);
-    w.contexts.delete(context.id); w.activeId = [...w.contexts.keys()].at(-1) || null; w.publish(); return w.snapshot();
+    if (args.confirmed !== true || w.contextBusy(context) || w.workflowLocked || this.agent.active || this.agent.resetting)
+      throw failure('conflict', '请先确认关闭并结束当前操作');
+    context.busy = true;
+    try {
+      await this.agent.releaseContext(context);
+      w.proposals.invalidate(context, '工程已关闭，旧候选已过期');
+      this.native.invoke('maker', 'releaseProject', context.handle);
+      w.contexts.delete(context.id); w.activeId = [...w.contexts.keys()].at(-1) || null;
+      return w.snapshot();
+    } finally { context.busy = false; w.publish(); }
   }
   async importArchive(args) {
     if (!args.hostPath) return null;

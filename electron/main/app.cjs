@@ -152,7 +152,8 @@ async function createWindow() {
       await initialized;
       const home = await require('../tests/electron-home.cjs')(window, requestProbe);
       const flow = await require('../tests/electron-flow.cjs')(window);
-      console.log('CAVO_CHAIN_CHECK ' + JSON.stringify({ electron: process.versions.electron, ...home, ...flow }));
+      const conversations = await require('../tests/electron-conversations.cjs')(window);
+      console.log('CAVO_CHAIN_CHECK ' + JSON.stringify({ electron: process.versions.electron, ...home, ...flow, ...conversations }));
       app.exitCode = 0;
     } catch (error) { console.error('CAVO_CHAIN_CHECK_FAILED ' + error.stack); app.exitCode = 1; }
     app.quit();

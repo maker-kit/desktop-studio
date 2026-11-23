@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate as immediate } from 'node:timers/promises';
 import { configuration, engineIdentity, fault, runOptions, catalogEntry, redact, trustedEndpoint } from './configuration.mjs';
@@ -8,6 +8,7 @@ import { NativeRun } from './run.mjs';
 
 const emptyImages = Buffer.alloc(4);
 const coreStatus = result => Number(result.code ?? result.value?.status ?? result.value);
+const contextKey = scope => `${scope.id}:${scope.epoch}`;
 
 export class AgentService {
   constructor({ native, workspace, storageRoot, emit = () => {}, settings = {}, fetchImpl = fetch }) {
@@ -77,7 +78,7 @@ export class AgentService {
   }
 
   async send(input) {
-    if (this.active) throw fault('conflict', '请等待当前回合结束，或先停止');
+    if (this.active || this.resetting) throw fault('conflict', '请等待当前回合结束，或先停止');
     if (!this.config) throw fault('unavailable', '请先配置 AI 模型');
     const text = String(input?.text || '');
     if (!text.trim()) throw fault('invalid_arguments', '请输入创作要求');
@@ -136,22 +137,17 @@ export class AgentService {
   }
 
   async context(scope, config, signal, inherited = null) {
-    const key = createHash('sha256').update(scope.root).digest('hex');
+    const key = contextKey(scope);
     const fingerprint = engineIdentity(config);
     let context = this.contexts.get(key);
     if (context?.fingerprint === fingerprint) return context;
-    const root = join(this.storageRoot, 'agent', key);
+    const root = join(this.storageRoot, 'agent', createHash('sha256').update(scope.root).digest('hex'));
     await mkdir(root, { recursive: true, mode: 0o700 }); signal.throwIfAborted();
-    let directory;
-    if (!context && !inherited) {
-      try {
-        const saved = JSON.parse(await readFile(join(root, 'active.json'), 'utf8'));
-        if (typeof saved.directory === 'string' && saved.directory.startsWith(root + '/')) directory = saved.directory;
-      } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-    }
+    // Empty visible Chat means a fresh taskdir. Disk histories remain intact;
+    // only an open tab/config change or explicit Apply may inherit a context.
     if (context) await this.reconcileInterrupted(context, signal);
     const envelope = context ? this.call('export', context.engine).value : inherited;
-    if (!directory || envelope) directory = await mkdtemp(join(root, 'conversation-'));
+    const directory = await mkdtemp(join(root, 'conversation-'));
     signal.throwIfAborted(); await immediate(); signal.throwIfAborted();
     const selected = config.candidates.find(c => c.model === config.model) || config.candidates.find(c => c.capabilities.includes('chat') && c.capabilities.includes('tools'));
     const engineConfig = { taskdir: directory, base_url: config.baseUrl, model: selected?.model || config.model,
@@ -210,32 +206,40 @@ export class AgentService {
   }
 
   async adopt(source, target) {
-    if (this.active) throw fault('conflict', '请等待当前回合结束');
-    const key = createHash('sha256').update(source.root).digest('hex');
-    const original = this.contexts.get(key);
+    if (this.active || this.resetting) throw fault('conflict', '请等待当前回合结束');
+    const original = this.contexts.get(contextKey(source));
     if (!original || !this.config) return;
     const envelope = this.call('export', original.engine).value;
     await this.context(target, this.config, new AbortController().signal, envelope);
   }
 
   async newConversation() {
-    const pending = this.active;
-    if (pending) { this.stop(); await pending.promise.catch(() => {}); }
-    const snapshot = this.workspace.snapshot();
-    const key = createHash('sha256').update(snapshot.root).digest('hex');
-    const context = this.contexts.get(key);
+    if (this.resetting) throw fault('conflict', '正在结束当前对话');
+    const source = this.workspace.current();
+    this.resetting = true;
+    try {
+      const pending = this.active;
+      if (pending) { this.stop(); await pending.promise.catch(() => {}); }
+      if (this.workspace.current() !== source || this.workspace.contextBusy(source) || this.workspace.workflowLocked)
+        throw fault('conflict', '请等待当前工程操作及原生任务结束');
+      source.busy = true;
+      try {
+        await this.releaseContext(source);
+        this.workspace.proposals.invalidate(source, '新对话已开始，旧候选已过期');
+        source.proposal = undefined; source.proposalLease = null;
+        this.emit({ type: 'agent', payload: { type: 'conversation_reset', projectId: source.id } });
+        return { reset: true };
+      } finally { source.busy = false; }
+    } finally { this.resetting = false; this.workspace.publish(); }
+  }
+
+  async releaseContext(scope) {
+    if (this.active?.scope.id === scope.id) throw fault('conflict', '请先停止当前回合并等待终态');
+    const key = contextKey(scope), context = this.contexts.get(key);
     if (context) {
       await this.reconcileInterrupted(context, new AbortController().signal);
       this.call('releaseEngine', context.engine); this.contexts.delete(key);
     }
-    const root = join(this.storageRoot, 'agent', key);
-    await mkdir(root, { recursive: true, mode: 0o700 });
-    const directory = await mkdtemp(join(root, 'conversation-'));
-    const pendingFile = join(root, `.active-${randomUUID()}.json`);
-    await writeFile(pendingFile, JSON.stringify({ directory }), { mode: 0o600 });
-    await rename(pendingFile, join(root, 'active.json'));
-    this.emit({ type: 'agent', payload: { type: 'conversation_reset', projectId: snapshot.id } });
-    return { reset: true };
   }
 
   async shutdown() {

@@ -18,6 +18,9 @@ test('real workspace candidate apply, rejection, stale scope and history', async
     const generated = await workspace.proposals.generate(fixture, scope(), signal);
     assert.equal(workspace.snapshot().readOnly, true);
     assert.equal(workspace.snapshot().proposalId, generated.proposal_id);
+    for (const mode of ['layout', 'explode', 'assembly', 'whole', 'surface'])
+      assert.throws(() => workspace.view({ mode }), { code: 'conflict' });
+    assert.equal(source.view.mode, 'whole');
     assert.deepEqual(source.read(), before);
     const applied = await workspace.proposals.apply(generated.proposal_id);
     assert.notEqual(applied.id, source.id);
@@ -37,7 +40,11 @@ test('real workspace candidate apply, rejection, stale scope and history', async
       await assert.rejects(workspace.mutate({ workspaceId: source.id, epoch: source.epoch, expectedRevision: current.raw.revision }, () => assert.fail('cross-project mutation')), { code: 'conflict' });
     });
     const second = await workspace.proposals.generate(fixture, scope(), signal);
-    workspace.proposals.reject(second.proposal_id);
+    const replacement = await workspace.proposals.generate(fixture, scope(), signal);
+    assert.equal(workspace.proposals.get(second.proposal_id).state, 'expired');
+    assert.equal(workspace.proposals.get(second.proposal_id).context, null);
+    await assert.rejects(workspace.proposals.apply(second.proposal_id), { code: 'conflict' });
+    workspace.proposals.reject(replacement.proposal_id);
     assert.equal(workspace.snapshot().proposalId, undefined);
     await assert.rejects(workspace.proposals.apply(second.proposal_id), { code: 'conflict' });
     const third = await workspace.proposals.generate(fixture, scope(), signal);

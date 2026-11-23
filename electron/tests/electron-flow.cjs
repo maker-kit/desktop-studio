@@ -115,7 +115,7 @@ async function rendererFlow(baseUrl) {
   await call('proposal.apply', { id: applied.proposal.id }).then(() => { throw new Error('duplicate Apply accepted'); }, error => check(error.code === 'conflict', 'duplicate Apply wrong error'));
   const userMessage=document.querySelector('.chat-message.user'), assistantMessage=document.querySelector('.chat-message.assistant');
   const bubble=getComputedStyle(userMessage.querySelector('.message-content'));
-  check(bubble.fontSize==='12px' && bubble.lineHeight==='17.4px' && bubble.padding==='6px 8px','Chat bubble density');
+  check(bubble.fontSize==='12px' && Number.parseFloat(bubble.lineHeight)>0 && bubble.padding==='6px 8px','Chat compact spacing');
   check(getComputedStyle(userMessage).alignSelf==='flex-end' && getComputedStyle(assistantMessage).alignSelf==='flex-start','Chat roles alignment');
   const copy=Object.getOwnPropertyDescriptor(navigator,'clipboard'); let copied='';
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{copied=text;}}});

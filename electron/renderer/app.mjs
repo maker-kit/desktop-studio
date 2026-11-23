@@ -93,6 +93,11 @@ function updateWorkspace() {
   banner.hidden = !workspace.proposalId;
   if (workspace.proposalId) banner.replaceChildren(el('strong', {}, '生成预览 · 尚未应用'), button('拒绝', () => act('proposal.reject', { id: workspace.proposalId })),
     button('应用到画布', () => act('proposal.apply', { id: workspace.proposalId }), 'primary', { disabled: workspace.busy || chat.panel.busy }));
+  if (workspace.proposalId) {
+    tools.replaceChildren(toolButton('fit', '适合画布 · F', () => viewport3d?.fit()));
+    canvasContext.replaceChildren();
+    return;
+  }
   const views = workspace.scene.space3d?.nodes?.length ? ['whole', 'layout', 'explode', 'assembly'] : [];
   tools.replaceChildren(toolButton('select', '选择 · V', () => { canvas2d.tool = 'select'; }), toolButton('pan', '平移 · H', () => { canvas2d.tool = 'pan'; }),
     toolButton('fit', '适合画布 · F', () => three ? viewport3d?.fit() : canvas2d.fit()),
