@@ -1,0 +1,126 @@
+import { button, el, icon, markdown, notice } from './dom.mjs';
+
+export class ChatPanel {
+  constructor(container, { request, onError, onSettings }) {
+    this.request = request; this.onError = onError; this.messages = new Map(); this.proposals = new Map(); this.busy = false;
+    this.list = el('div', { className: 'chat-messages', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions text' });
+    this.scope = el('span', { className: 'scope-label' }, '当前工程');
+    this.status = el('span', { className: 'agent-status' });
+    this.draft = el('textarea', { rows: 3, placeholder: '描述你的创意，或继续修改…', 'aria-label': 'AI 对话输入' });
+    this.draft.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); this.send(); }
+    });
+    this.models = el('select', { className: 'model-select', 'aria-label': '本轮模型' }, el('option', { value: 'auto' }, 'Auto'));
+    this.refresh = button('↻', () => this.refreshModels(), 'icon-button', { title: '刷新模型列表', 'aria-label': '刷新模型列表' });
+    this.sendButton = button(icon('send'), () => this.busy ? this.stop() : this.send(), 'send-button primary', { 'aria-label': '发送' });
+    this.models.addEventListener('change', () => { this.model = this.models.value; });
+    this.model = 'auto';
+    const newChat = button('+', () => this.newConversation(), 'icon-button', { title: '开启新对话', 'aria-label': '开启新对话' });
+    container.replaceChildren(el('header', { className: 'panel-header' }, el('strong', {}, 'Cavo'), this.scope, newChat),
+      this.list, el('div', { className: 'chat-composer' }, el('div', { className: 'chat-status-line' }, this.status), this.draft,
+        el('div', { className: 'composer-actions' }, this.models, this.refresh, button('设置', onSettings, 'text-button'), this.sendButton)));
+    this.list.append(notice('在画布中预览生成方案，确认后应用。你可以随时继续修改。'));
+  }
+  updateWorkspace(workspace) {
+    this.workspace = workspace;
+    const node = workspace?.scene?.space3d?.nodes?.find(value => value.id === workspace.selection?.nodeId);
+    const object = workspace?.scene?.objects?.find(value => value.id === workspace.selection?.objectId);
+    this.scope.textContent = workspace?.view?.mode === 'surface' ? `${node?.name || '选中板件'} · 表面` : object?.name || node?.name || '当前工程';
+    if (workspace?.proposal) this.proposal(workspace.proposal);
+  }
+  append(role, text = '') {
+    const content = el('div', { className: 'message-content' });
+    const node = el('article', { className: `chat-message ${role}` }, el('div', { className: 'message-role' }, role === 'user' ? '你' : 'Cavo'), content);
+    this.list.append(node); const entry = { node, content, text }; content.append(markdown(text)); this.scroll(); return entry;
+  }
+  scroll() { if (this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 160 || this.busy) this.list.scrollTop = this.list.scrollHeight; }
+  async send(text = this.draft.value, { recorded = false } = {}) {
+    const goal = text.trim(); if (!goal || this.busy) return;
+    if (!recorded) this.append('user', goal);
+    this.current = this.append('assistant'); this.setBusy(true); this.status.textContent = '正在准备';
+    try {
+      const result = await this.request('agent.send', { text: goal, model: this.models.value });
+      if (this.draft.value.trim() === goal) this.draft.value = '';
+      if (result?.text && !this.current.text) { this.current.text = result.text; this.current.content.replaceChildren(markdown(result.text)); }
+      if (['done', 'failed', 'cancelled', 'stopped'].includes(result?.state)) this.setBusy(false);
+    } catch (error) {
+      this.fact({ type: 'error', message: error.message }); this.status.textContent = '未能发送'; this.setBusy(false); this.onError(error);
+      if (!this.draft.value) this.draft.value = goal;
+    }
+  }
+  initialPrompt(text) { this.append('user', text); this.current = this.append('assistant'); this.setBusy(true); this.status.textContent = '正在创建创作空间'; }
+  failedInitial(text, error) { this.setBusy(false); this.draft.value = text; this.fact({ type: 'error', message: error.message }); }
+  event(payload) {
+    const event = payload?.event || payload || {}, type = event.type;
+    if (type === 'text_delta') {
+      if (!this.current) this.current = this.append('assistant');
+      this.current.text += event.delta ?? event.text ?? event.content ?? '';
+      this.current.content.replaceChildren(markdown(this.current.text)); this.scroll();
+    } else if (['status', 'phase', 'model', 'model_selected', 'run_started'].includes(type)) {
+      this.status.textContent = event.message || event.status || event.model || '正在处理';
+      if (event.model || event.actual_model) this.status.title = `本轮模型：${event.model || event.actual_model}`;
+      this.setBusy(true);
+    } else if (type === 'stream_reset') {
+      if (this.current?.text) this.fact({ type: 'previous_attempt', text: this.current.text, message: '上一轮输出' });
+      this.current = this.append('assistant');
+    } else if (['done', 'stopped', 'cancelled', 'error'].includes(type)) {
+      this.setBusy(false); this.status.textContent = type === 'done' ? '已完成' : type === 'error' ? '本轮未完成' : '已停止';
+      if (type === 'error') this.fact(event);
+      if (event.text && !this.current?.text) { if (!this.current) this.current = this.append('assistant'); this.current.content.replaceChildren(markdown(event.text)); this.current.text = event.text; }
+    } else if (['action_result', 'tool_result', 'tool_error', 'action_request', 'host_tool', 'execution_fact'].includes(type)) this.fact(event);
+    else if (type === 'proposal') this.proposal(event.proposal || event);
+    this.scroll();
+  }
+  fact(event) {
+    const failed = Boolean(event.is_error || event.ok === false || ['error', 'tool_error'].includes(event.type));
+    const label = event.summary || event.message || event.tool_name || event.tool || event.name || (failed ? '操作未完成' : '执行记录');
+    const raw = JSON.stringify(event, null, 2), details = el('details', { className: `execution-fact${failed ? ' attempt-failed' : ''}` }, el('summary', {}, label));
+    const content = el('pre'); let populated = false;
+    details.addEventListener('toggle', () => { if (details.open && !populated) { content.textContent = raw.length > 24000 ? `${raw.slice(0, 24000)}\n…完整记录可复制` : raw; populated = true; } });
+    details.append(content, button('复制原始记录', () => navigator.clipboard.writeText(raw).catch(this.onError), 'text-button'));
+    (this.current?.node || this.list).append(details); this.scroll();
+  }
+  proposal(proposal) {
+    if (!proposal?.id) return;
+    let entry = this.proposals.get(proposal.id);
+    if (!entry) {
+      const node = el('div', { className: 'proposal-card' }); this.list.append(node); entry = { node }; this.proposals.set(proposal.id, entry);
+    }
+    entry.proposal = proposal;
+    entry.apply = button('应用到画布', () => this.request('proposal.apply', { id: proposal.id }).catch(this.onError), 'primary');
+    const reject = button('拒绝', () => this.request('proposal.reject', { id: proposal.id }).catch(this.onError));
+    entry.apply.disabled = this.busy || proposal.state !== 'ready'; reject.disabled = proposal.state !== 'ready';
+    entry.node.replaceChildren(el('strong', {}, proposal.title || '生成方案'), notice(proposal.message || (proposal.state === 'ready' ? '已在画布预览，应用后继续编辑' : proposal.state)),
+      el('div', { className: 'row' }, reject, entry.apply));
+    this.scroll();
+  }
+  setBusy(busy) {
+    this.busy = busy; this.sendButton.replaceChildren(icon(busy ? 'stop' : 'send')); this.sendButton.setAttribute('aria-label', busy ? '停止' : '发送');
+    this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = busy; this.refresh.disabled = busy;
+    for (const entry of this.proposals.values()) if (entry.apply) entry.apply.disabled = busy || entry.proposal.state !== 'ready';
+  }
+  async stop() {
+    this.status.textContent = '正在停止';
+    try { await this.request('agent.stop'); } catch (error) { this.onError(error); }
+  }
+  async refreshModels() {
+    this.refresh.disabled = true;
+    try {
+      const result = await this.request('agent.models'); this.setModels(result?.models || result?.data || result);
+    } catch (error) { this.onError(error); }
+    finally { this.refresh.disabled = this.busy; }
+  }
+  setModels(models) {
+    if (!Array.isArray(models)) return;
+    const selected = this.models.value;
+    this.models.replaceChildren(el('option', { value: 'auto' }, 'Auto'));
+    for (const value of models) { const id = typeof value === 'string' ? value : value.id || value.model; if (id) this.models.append(el('option', { value: id }, value.name || id)); }
+    if (selected !== 'auto' && ![...this.models.options].some(option => option.value === selected)) this.models.append(el('option', { value: selected }, selected));
+    this.models.value = selected;
+  }
+  async newConversation() {
+    if (this.busy) return;
+    try { await this.request('agent.newConversation'); this.list.replaceChildren(); this.current = null; this.proposals.clear(); this.status.textContent = ''; }
+    catch (error) { this.onError(error); }
+  }
+}

@@ -1,0 +1,89 @@
+import { assetBytes } from './geometry.mjs';
+
+const paths = new Map();
+export function objectPath(object) {
+  const source = object.kind === 'text' ? object.outlineD : object.d || object.pathData;
+  if (!source) return null;
+  if (!paths.has(source)) paths.set(source, new Path2D(source));
+  return paths.get(source);
+}
+export const objectTransform = object => object.transform?.length === 6 ? object.transform : [1, 0, 0, 1, 0, 0];
+
+export class AssetCache {
+  constructor(request, changed, failed) { this.request = request; this.changed = changed; this.failed = failed; this.images = new Map(); this.bytes = new Map(); }
+  key(hash, source) { return `${source?.proposalId || source?.id || ''}:${hash}`; }
+  async read(hash, source = {}) {
+    const key = this.key(hash, source);
+    if (!this.bytes.has(key)) {
+      const pending = this.request('asset.read', { hash, proposalId: source.proposalId }).then(assetBytes);
+      this.bytes.set(key, pending);
+      pending.catch(() => this.bytes.delete(key));
+    }
+    return this.bytes.get(key);
+  }
+  image(hash, source = {}) {
+    const key = this.key(hash, source), cached = this.images.get(key);
+    if (cached) return cached.bitmap;
+    const entry = { bitmap: null }; this.images.set(key, entry);
+    this.read(hash, source).then(bytes => createImageBitmap(new Blob([bytes]))).then(bitmap => {
+      entry.bitmap = bitmap; this.changed();
+    }).catch(error => { this.images.delete(key); this.failed?.(error); });
+    return null;
+  }
+  dispose() { for (const value of this.images.values()) value.bitmap?.close(); this.images.clear(); this.bytes.clear(); }
+}
+
+export function paintArtwork(context, objects, { scale = 1, assets, source, alpha = 1, pathColor = '#c66b48', textColor = '#24786e' } = {}) {
+  for (const object of objects) {
+    context.save();
+    context.transform(...objectTransform(object));
+    context.globalAlpha = alpha * (object.output === false ? 0.48 : 1);
+    const kind = object.kind;
+    if (kind === 'image') {
+      const image = assets?.image(object.assetHash, source);
+      if (image) {
+        const adjustment = object.adjustments || {};
+        context.filter = `brightness(${1 + (adjustment.brightness || 0)}) contrast(${1 + (adjustment.contrast || 0)}) grayscale(${adjustment.grayscale ? 1 : 0}) invert(${adjustment.invert ? 1 : 0})`;
+        const crop = adjustment.cropNormalized;
+        if (crop) {
+          const [x, y, width, height] = Array.isArray(crop) ? crop : [crop.x, crop.y, crop.width, crop.height];
+          context.drawImage(image, x * image.width, y * image.height, width * image.width, height * image.height, 0, 0, object.widthMm, object.heightMm);
+        } else context.drawImage(image, 0, 0, object.widthMm, object.heightMm);
+      }
+    } else {
+      const path = objectPath(object);
+      if (path) {
+        context.fillStyle = kind === 'text' ? textColor : pathColor;
+        context.strokeStyle = context.fillStyle;
+        context.lineWidth = Math.max(0.08, 1.15 / scale);
+        const fill = kind === 'text' || object.laser?.mode === 'engraveFill' || object.extensions?.pattern?.fill === 'solid';
+        if (fill) context.fill(path, object.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
+        else context.stroke(path);
+      }
+    }
+    const border = object.border?.pathD || object.border?.d;
+    if (border) {
+      context.filter = 'none'; context.lineWidth = Math.max(0.08, 1.15 / scale); context.strokeStyle = pathColor;
+      context.stroke(new Path2D(border));
+    }
+    context.restore();
+  }
+}
+
+export function artworkTexture(objects, bounds, assets, source) {
+  const min = bounds?.min, max = bounds?.max;
+  if (!min || !max || max[0] <= min[0] || max[1] <= min[1]) return null;
+  const canvas = document.createElement('canvas');
+  const factor = 2048 / Math.max(max[0] - min[0], max[1] - min[1]);
+  canvas.width = Math.max(1, Math.ceil((max[0] - min[0]) * factor));
+  canvas.height = Math.max(1, Math.ceil((max[1] - min[1]) * factor));
+  const context = canvas.getContext('2d');
+  context.setTransform(factor, 0, 0, factor, -min[0] * factor, -min[1] * factor);
+  paintArtwork(context, objects, { scale: factor, assets, source });
+  return canvas;
+}
+
+export function surfaceObjects(scene, surface) {
+  const ids = new Set(surface?.objectIds || []);
+  return (scene.objects || []).filter(object => ids.has(object.id));
+}

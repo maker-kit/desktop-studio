@@ -1,0 +1,239 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, writeFile, rename } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setImmediate as immediate } from 'node:timers/promises';
+import { configuration, engineIdentity, fault, runOptions, catalogEntry, redact, trustedEndpoint } from './configuration.mjs';
+import { hostManifest, systemPrompt } from './manifest.mjs';
+import { NativeRun } from './run.mjs';
+
+const emptyImages = Buffer.alloc(4);
+const coreStatus = result => Number(result.code ?? result.value?.status ?? result.value);
+
+export class AgentService {
+  constructor({ native, workspace, storageRoot, emit = () => {}, settings = {}, fetchImpl = fetch }) {
+    Object.assign(this, { native, workspace, storageRoot, emit, fetchImpl });
+    this.contexts = new Map();
+    this.active = null;
+    this.catalogGeneration = 0;
+    this.config = null;
+    const initial = settings.agent ?? settings;
+    if (initial.baseUrl || initial.base_url) this.configure(initial);
+  }
+
+  configure(input) {
+    const next = configuration(input);
+    if (!this.config || next.baseUrl !== this.config.baseUrl || next.apiKey !== this.config.apiKey) {
+      this.catalogAbort?.abort();
+      this.catalogGeneration++;
+    }
+    this.config = next;
+    return this.publicConfiguration();
+  }
+
+  publicConfiguration() {
+    if (!this.config) return { configured: false, model: '', automatic: true, candidates: [] };
+    const { apiKey, ...rest } = this.config;
+    return { ...rest, configured: true, hasApiKey: Boolean(apiKey) };
+  }
+
+  async models() {
+    if (!this.config) throw fault('unavailable', '请先配置 Base URL 和 API Key');
+    this.catalogAbort?.abort();
+    const controller = new AbortController(); this.catalogAbort = controller;
+    const generation = ++this.catalogGeneration;
+    const config = structuredClone(this.config);
+    const url = trustedEndpoint(config.baseUrl);
+    url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '') + '/models';
+    const deadline = setTimeout(() => controller.abort(fault('timeout', '读取模型列表超时')), 15000);
+    try {
+      const response = await this.fetchImpl(url, { headers: { Authorization: `Bearer ${config.apiKey}`, Accept: 'application/json' },
+        signal: controller.signal, redirect: 'error' });
+      if (!response.ok) throw fault(response.status === 401 || response.status === 403 ? 'permission_denied' : 'unavailable', '模型列表读取失败，可手动填写模型 ID');
+      const reader = response.body.getReader(); let size = 0; const chunks = [];
+      try {
+        while (true) {
+          const { done, value } = await reader.read(); if (done) break;
+          size += value.byteLength;
+          if (size > 1024 * 1024) throw fault('invalid_arguments', '模型列表超过允许大小');
+          chunks.push(value);
+        }
+      } finally { await reader.cancel().catch(() => {}); }
+      const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (!Array.isArray(payload.data)) throw fault('invalid_arguments', '模型列表格式无效');
+      const candidates = [...new Map(payload.data.map(item => catalogEntry(item, config.apiKey)).filter(Boolean).map(c => [c.model, c])).values()].slice(0, 64);
+      if (generation !== this.catalogGeneration || this.config.baseUrl !== config.baseUrl || this.config.apiKey !== config.apiKey)
+        throw fault('cancelled', '连接已变化，忽略旧模型列表');
+      if (candidates.length) {
+        const existing = this.config.candidates.filter(c => !candidates.some(item => item.model === c.model));
+        this.config = { ...this.config, candidates: [...candidates, ...existing].slice(0, 64) };
+      }
+      const result = { models: candidates.map(c => c.model), candidates: this.config.candidates };
+      this.emit({ type: 'agent', payload: { type: 'models', ...result } });
+      return result;
+    } finally {
+      clearTimeout(deadline);
+      if (this.catalogAbort === controller) this.catalogAbort = null;
+    }
+  }
+
+  async send(input) {
+    if (this.active) throw fault('conflict', '请等待当前回合结束，或先停止');
+    if (!this.config) throw fault('unavailable', '请先配置 AI 模型');
+    const text = String(input?.text || '');
+    if (!text.trim()) throw fault('invalid_arguments', '请输入创作要求');
+    const snapshot = this.workspace.snapshot();
+    if (!snapshot?.id || !snapshot.root) throw fault('unavailable', '请先创建或打开工程');
+    const config = structuredClone(this.config);
+    const options = runOptions(config, input);
+    const scope = structuredClone({ id: snapshot.id, epoch: snapshot.epoch, root: snapshot.root, revision: snapshot.revision,
+      selection: snapshot.selection || {}, view: snapshot.view || {} });
+    const controller = new AbortController();
+    const token = { id: randomUUID(), controller, scope, config, context: null, run: null, promise: null };
+    this.active = token;
+    const emit = payload => this.emit({ type: 'agent', payload: redact({ ...payload, turnId: token.id, projectId: scope.id }, [config.apiKey]) });
+    emit({ type: 'user', text });
+    emit({ type: 'status', state: 'initializing', message: '正在准备当前工程上下文' });
+    token.promise = (async () => {
+      try {
+        const context = await this.context(scope, config, controller.signal);
+        token.context = context;
+        controller.signal.throwIfAborted();
+        await this.reconcileInterrupted(context, controller.signal);
+        controller.signal.throwIfAborted();
+        const current = this.workspace.snapshot();
+        if (current.id !== scope.id || current.epoch !== scope.epoch || current.revision !== scope.revision)
+          throw fault('conflict', '工程或选择上下文已变化，请按当前版本重新发送');
+        await immediate(); controller.signal.throwIfAborted();
+        const makerContext = { owner_context_id: scope.id, project_revision: scope.revision,
+          ...(scope.selection.nodeId ? { selected_node_id: scope.selection.nodeId } : {}),
+          ...(scope.selection.objectId ? { selected_object_id: scope.selection.objectId } : {}),
+          ...(scope.selection.surfaceBindingId ? { surface_binding_id: scope.selection.surfaceBindingId } : {}), view: scope.view };
+        const goal = `${text}\n\n<maker_context>${JSON.stringify(makerContext)}</maker_context>`;
+        const status = coreStatus(this.call('status', context.engine));
+        const method = status === 0 ? 'submit' : 'continue';
+        const run = this.call(method, context.engine, options, emptyImages, goal).handle;
+        if (!run) throw fault('failed', 'AI 未创建执行回合');
+        emit({ type: 'status', state: 'waiting', message: '等待模型回复' });
+        token.run = new NativeRun({ native: this.native, engine: context.engine, run, workspace: this.workspace,
+          scope, emit, signal: controller.signal, operations: context.operations, timeoutMs: config.runTimeoutMs });
+        return await token.run.promise;
+      } catch (error) {
+        const reason = controller.signal.aborted ? controller.signal.reason : error;
+        const code = reason?.code || 'failed';
+        emit({ type: code === 'cancelled' ? 'stopped' : 'error', reason: code, message: reason?.message || 'AI 执行失败' });
+        if (code === 'cancelled') return { state: 'stopped' };
+        throw Object.assign(fault(code, redact(reason?.message || 'AI 执行失败', [config.apiKey])), { cause: undefined });
+      } finally { if (this.active === token) this.active = null; }
+    })();
+    return token.promise;
+  }
+
+  call(method, handle, request = {}, data = Buffer.alloc(0), extra = '') {
+    return this.native.invoke('core', method, handle, request, data, extra);
+  }
+
+  async context(scope, config, signal) {
+    const key = createHash('sha256').update(scope.root).digest('hex');
+    const fingerprint = engineIdentity(config);
+    let context = this.contexts.get(key);
+    if (context?.fingerprint === fingerprint) return context;
+    const root = join(this.storageRoot, 'agent', key);
+    await mkdir(root, { recursive: true, mode: 0o700 }); signal.throwIfAborted();
+    let directory;
+    if (!context) {
+      try {
+        const saved = JSON.parse(await readFile(join(root, 'active.json'), 'utf8'));
+        if (typeof saved.directory === 'string' && saved.directory.startsWith(root + '/')) directory = saved.directory;
+      } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+    }
+    if (context) await this.reconcileInterrupted(context, signal);
+    const envelope = context ? this.call('export', context.engine).value : null;
+    if (!directory || envelope) directory = await mkdtemp(join(root, 'conversation-'));
+    signal.throwIfAborted(); await immediate(); signal.throwIfAborted();
+    const selected = config.candidates.find(c => c.model === config.model) || config.candidates.find(c => c.capabilities.includes('chat') && c.capabilities.includes('tools'));
+    const engineConfig = { taskdir: directory, base_url: config.baseUrl, model: selected?.model || config.model,
+      image_support: config.imageSupport, reasoning_effort_support: config.candidates.some(c => c.capabilities.includes('reasoning_effort')) ? 'supported' : 'unknown',
+      builtin_tools: false, approval_mode: 'full-access', system_prompt: systemPrompt,
+      max_turns: 64, model_timeout_ms: 120000, tool_timeout_ms: 60000 };
+    let engine;
+    try {
+      engine = this.call(envelope ? 'load' : 'create', 0, engineConfig, Buffer.from(config.apiKey), envelope ? JSON.stringify(envelope) : '').handle;
+      if (!engine) throw fault('failed', 'AI 会话创建失败');
+      this.call('registerTools', engine, hostManifest);
+      signal.throwIfAborted(); await immediate(); signal.throwIfAborted();
+      const pending = join(root, `.active-${randomUUID()}.json`);
+      await writeFile(pending, JSON.stringify({ directory }), { mode: 0o600 });
+      await rename(pending, join(root, 'active.json'));
+    } catch (error) {
+      if (engine) this.call('releaseEngine', engine);
+      throw error;
+    }
+    if (context) this.call('releaseEngine', context.engine);
+    context = { engine, directory, fingerprint, operations: context?.operations || new Map() };
+    this.contexts.set(key, context);
+    return context;
+  }
+
+  async reconcileInterrupted(context, signal) {
+    const status = coreStatus(this.call('status', context.engine));
+    if (!context.recoveryRun && status !== 1 && status !== 6) return;
+    // Old selection/epoch authority cannot be reconstructed after app restart.
+    // Resume only to cancel/drain; never dispatch unfinished tools on new scope.
+    const run = context.recoveryRun || this.call('resume', context.engine).handle;
+    if (!run) throw fault('unavailable', '原回合无法恢复，未启动新修改');
+    context.recoveryRun = run;
+    this.call('cancel', run);
+    const until = Date.now() + 30000;
+    let terminal = false;
+    while (!terminal && Date.now() < until) {
+      for (let count = 0; count < 64; count++) {
+        const event = this.call('poll', run);
+        if (event.code === 3 || ['done', 'error'].includes(event.value?.event?.type)) { terminal = true; break; }
+        if (event.code === 2) break;
+      }
+      while (true) { const host = this.call('pollHost', context.engine); if (host.code !== 1) break; }
+      if (!terminal) await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (!terminal) throw fault('unavailable', '原回合仍未停止，未启动新修改');
+    this.call('releaseRun', run);
+    context.recoveryRun = null;
+    signal.throwIfAborted();
+  }
+
+  stop() {
+    if (!this.active) return { stopping: false };
+    this.active.controller.abort(fault('cancelled', '已停止，已完成的工程修改保留'));
+    return { stopping: true, turnId: this.active.id };
+  }
+
+  async newConversation() {
+    const pending = this.active;
+    if (pending) { this.stop(); await pending.promise.catch(() => {}); }
+    const snapshot = this.workspace.snapshot();
+    const key = createHash('sha256').update(snapshot.root).digest('hex');
+    const context = this.contexts.get(key);
+    if (context) {
+      await this.reconcileInterrupted(context, new AbortController().signal);
+      this.call('releaseEngine', context.engine); this.contexts.delete(key);
+    }
+    const root = join(this.storageRoot, 'agent', key);
+    await mkdir(root, { recursive: true, mode: 0o700 });
+    const directory = await mkdtemp(join(root, 'conversation-'));
+    const pendingFile = join(root, `.active-${randomUUID()}.json`);
+    await writeFile(pendingFile, JSON.stringify({ directory }), { mode: 0o600 });
+    await rename(pendingFile, join(root, 'active.json'));
+    this.emit({ type: 'agent', payload: { type: 'conversation_reset', projectId: snapshot.id } });
+    return { reset: true };
+  }
+
+  async shutdown() {
+    this.catalogAbort?.abort();
+    const pending = this.active;
+    if (pending) { this.stop(); await pending.promise.catch(() => {}); }
+    for (const context of this.contexts.values()) {
+      await this.reconcileInterrupted(context, new AbortController().signal);
+      this.call('releaseEngine', context.engine);
+    }
+    this.contexts.clear();
+  }
+}
