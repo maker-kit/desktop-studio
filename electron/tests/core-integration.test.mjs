@@ -12,9 +12,12 @@ test('real Core host tools generate candidate, adopt conversation and continue e
   const fixture = JSON.parse(await readFile(new URL('../../../maker-sdk/contracts/fixtures/control-v1/generate-finger-joint-box.json', import.meta.url)));
   const requests = [], events = [];
   let turn = 0;
+  let waiting;
+  const held = new Promise(resolve => { waiting = resolve; });
   const server = createServer(async (request, response) => {
     const chunks = []; for await (const chunk of request) chunks.push(chunk);
     const payload = JSON.parse(Buffer.concat(chunks).toString()); requests.push(payload);
+    if (turn >= 4) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.write('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'); waiting(); return; }
     const scopeText = [...payload.messages].reverse().find(m => m.role === 'user')?.content;
     const text = typeof scopeText === 'string' ? scopeText : JSON.stringify(scopeText);
     const match = /<maker_context>(.*?)<\/maker_context>/.exec(text);
@@ -52,6 +55,10 @@ test('real Core host tools generate candidate, adopt conversation and continue e
     assert.ok(events.some(e => e.type === 'conversation_adopted'));
     assert.equal(JSON.stringify(events).includes('local-contract-only'), false);
     assert.equal(requests.length, 4);
+    const pending = application.agent.send({ text: 'Start then stop' });
+    await held; const stopped = application.agent.stop(); assert.equal(stopped.stopping, true);
+    const final = await pending; assert.equal(final.state, 'stopped');
+    assert.equal(application.agent.active, null);
   } finally {
     await application.shutdown(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
     await rm(storageRoot, { recursive: true, force: true });

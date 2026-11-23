@@ -6,11 +6,12 @@ import { AgentService } from './agent/service.mjs';
 import { failure } from './workspace/tasks.mjs';
 import { workspaceRoot, electronRoot } from './native-runtime.mjs';
 import { surfaceTarget } from './workspace/surfaces.mjs';
+import { InkService } from './workspace/ink.mjs';
 
 const palettes = new Set(['laser', 'gradient', 'lavender', 'tiffany', 'orange', 'apricot', 'yellow', 'cabernet', 'glacier', 'blue', 'teal', 'green', 'coral']);
 export class Application {
-  constructor({ native, storageRoot, emit = () => {} }) {
-    Object.assign(this, { native, storageRoot, emit });
+  constructor({ native, storageRoot, emit = () => {}, renderInk }) {
+    Object.assign(this, { native, storageRoot, emit, renderInk });
     this.settings = { dark: false, lightTheme: 'laser', darkTheme: 'laser', font: {
       path: resolve(workspaceRoot, 'maker-kit/maker-sdk/target/mobile/ios-simulator-arm64/assets/NotoSansCJKsc-Regular.otf'),
       postscriptName: 'NotoSansCJKsc-Regular', mime: 'font/otf' } };
@@ -21,6 +22,7 @@ export class Application {
     catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
     this.workspace = new WorkspaceService({ native: this.native, storageRoot: this.storageRoot,
       examplesRoot: resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
+    this.workspace.ink = new InkService(this.workspace, this.renderInk);
     this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit });
     this.workspace.agentBusy = () => Boolean(this.agent.active);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
@@ -75,6 +77,7 @@ export class Application {
       case 'studio.select': if (this.agent.active) return w.snapshot(); return w.select(args);
       case 'studio.view': if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合'); return w.view(args);
       case 'asset.read': return w.asset(args);
+      case 'artwork.inkSource': this.requireScope(args); return w.ink.read(w.current(), args.id);
       case 'proposal.apply': return w.proposals.apply(args.id);
       case 'proposal.reject': return w.proposals.reject(args.id);
       case 'cam.cancel': this.operation?.abort(failure('cancelled', '加工预览已停止')); return { stopping: Boolean(this.operation) };
@@ -114,6 +117,7 @@ export class Application {
         return context.apply([...edits, { kind: 'deleteObjects', ids: [args.id] }]);
       }
       case 'artwork.trace': return w.artwork.trace(context, args, { signal, scope });
+      case 'artwork.ink': return w.ink.store(context, args, { signal, scope });
       case 'furniture.edit': return context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params }, { history: true });
       case 'model.import': {
         if (!args.hostPath) return null;

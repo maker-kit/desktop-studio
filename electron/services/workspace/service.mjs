@@ -25,7 +25,7 @@ export class WorkspaceService {
       const candidate = this.proposals.get(proposal.id).context;
       return { ...result, scene: candidate.raw.scene, proposalId: proposal.id, readOnly: true, view: { ...result.view, mode: 'whole' } };
     }
-    return { ...result, readOnly: Boolean(context.busy || this.workflowLocked) };
+    return { ...result, readOnly: Boolean(context.busy || this.workflowLocked || this.agentBusy?.()) };
   }
   tabs() { return [...this.contexts.values()].map(c => ({ id: c.id, title: c.raw.projectTitle || basename(c.root), dirty: c.raw.dirty })); }
   publish() { this.emit({ type: 'workspace', payload: this.snapshot() }); this.emit({ type: 'tabs', payload: this.tabs() }); }
@@ -138,6 +138,7 @@ export class WorkspaceService {
     }
     return this.mutate({}, async current => {
       if (name === 'mako__project__apply') {
+        if (args.ink) return this.ink.store(current, args.ink, { signal, scope });
         if (args.text) return this.artwork.text(current, args, { signal, scope });
         if (scope.view.mode === 'surface') {
           const surface = surfaceTarget(current.raw.scene, scope.selection.nodeId);

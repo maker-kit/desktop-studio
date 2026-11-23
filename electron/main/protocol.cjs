@@ -3,7 +3,7 @@ const methods = new Set([
   'app.bootstrap', 'settings.update', 'agent.configure', 'agent.models', 'agent.send', 'agent.stop', 'agent.newConversation',
   'studio.startFromPrompt', 'studio.new', 'studio.open', 'studio.openRecent', 'studio.openExample', 'studio.switch', 'studio.close',
   'studio.select', 'studio.view', 'studio.save', 'studio.undo', 'studio.redo', 'studio.checkout', 'studio.refresh', 'studio.export', 'studio.import',
-  'artwork.text', 'artwork.image', 'artwork.addPath', 'artwork.transform', 'artwork.delete', 'artwork.trace', 'artwork.border',
+  'artwork.text', 'artwork.image', 'artwork.addPath', 'artwork.transform', 'artwork.delete', 'artwork.trace', 'artwork.border', 'artwork.ink', 'artwork.inkSource',
   'furniture.generate', 'furniture.edit', 'model.import', 'model.sample', 'model.transform',
   'cam.generate', 'cam.cancel', 'cam.preview', 'cam.export', 'asset.read', 'proposal.apply', 'proposal.reject'
 ]);

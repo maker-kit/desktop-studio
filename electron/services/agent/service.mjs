@@ -90,6 +90,7 @@ export class AgentService {
     const controller = new AbortController();
     const token = { id: randomUUID(), controller, scope, config, context: null, run: null, promise: null };
     this.active = token;
+    this.workspace.publish?.();
     const emit = payload => this.emit({ type: 'agent', payload: redact({ ...payload, turnId: token.id, projectId: scope.id }, [config.apiKey]) });
     emit({ type: 'user', text });
     emit({ type: 'status', state: 'initializing', message: '正在准备当前工程上下文' });
@@ -123,7 +124,7 @@ export class AgentService {
         emit({ type: code === 'cancelled' ? 'stopped' : 'error', reason: code, message: reason?.message || 'AI 执行失败' });
         if (code === 'cancelled') return { state: 'stopped' };
         throw Object.assign(fault(code, redact(reason?.message || 'AI 执行失败', [config.apiKey])), { cause: undefined });
-      } finally { if (this.active === token) this.active = null; }
+      } finally { if (this.active === token) { this.active = null; this.workspace.publish?.(); } }
     })();
     return token.promise;
   }

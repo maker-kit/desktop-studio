@@ -8,9 +8,11 @@ import { Inspector, stamp } from './inspector.mjs';
 import { homeView } from './home.mjs';
 import { settingsDialog } from './settings.mjs';
 import { nativeRequest } from './bridge.mjs';
+import { inkEditor } from './ink.mjs';
 
 let boot, workspace, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
 const chats = new Map();
+const inkDrafts = new Map();
 const root = document.querySelector('#app'), body = el('div', { className: 'body' }), tabs = el('nav', { className: 'tabs', 'aria-label': '工程' });
 const topbar = el('header', { className: 'topbar' }), rail = el('nav', { className: 'rail', 'aria-label': '工具' });
 const viewport = el('div', { className: 'viewport-wrap' }), canvas = el('canvas', { 'aria-label': '二维画布' }), glCanvas = el('canvas', { 'aria-label': '三维画布', hidden: true });
@@ -89,7 +91,7 @@ function renderLayout() {
   body.replaceChildren(rail); rail.replaceChildren();
   rail.append(toolButton('home', '首页', showHome));
   if (page === 'workspace') {
-    rail.append(toolButton('text', '添加文字 · T', () => textDialog()), toolButton('image', '导入图片', () => act('artwork.image')),
+    rail.append(toolButton('text', '添加文字 · T', () => textDialog()), toolButton('image', '图片与手绘', imageMenu),
       toolButton('shape', '图形', shapeDialog), toolButton('model', '导入 GLB 模型', () => act('model.import')));
     body.append(studio);
     chatHost.hidden = !chatVisible; splitter.hidden = !chatVisible;
@@ -98,6 +100,12 @@ function renderLayout() {
   rail.append(el('div', { className: 'rail-spacer' }), toolButton('open', '打开工程', () => request('studio.open').then(showWorkspace).catch(onError)),
     toolButton('save', '保存 · ⌘S', () => act('studio.save')), toolButton('settings', '设置', settings));
   renderTabs();
+}
+function imageMenu() {
+  const object = workspace?.scene.objects.find(o => o.id === workspace.selection?.objectId);
+  showDialog('图片', el('div', { className: 'stack' }, button('导入图片', () => { document.querySelector('dialog')?.close(); act('artwork.image'); }),
+    button('新建手绘', () => { document.querySelector('dialog')?.close(); inkEditor({ workspace, request, onError, drafts: inkDrafts }).catch(onError); }),
+    ...(object?.extensions?.cavoInkDrawing ? [button('继续编辑手绘', () => { document.querySelector('dialog')?.close(); inkEditor({ workspace, objectId: object.id, request, onError, drafts: inkDrafts }).catch(onError); })] : [])));
 }
 function textDialog(object) {
   if (!workspace || workspace.readOnly) return;

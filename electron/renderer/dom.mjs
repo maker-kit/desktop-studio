@@ -39,12 +39,12 @@ export function icon(name) {
 
 export function showDialog(title, content, actions = []) {
   const dialog = el('dialog', { className: 'dialog' });
-  const close = value => { dialog.returnValue = value || ''; dialog.close(); dialog.remove(); };
+  const close = value => { if (!dialog.dispatchEvent(new Event('cavo-close-request', { cancelable: true }))) return; dialog.returnValue = value || ''; dialog.close(); dialog.remove(); };
   const body = typeof content === 'function' ? content(close) : content;
   dialog.append(el('header', {}, el('h2', {}, title), button(icon('close'), () => close(), 'icon-button', { 'aria-label': '关闭' })),
     el('section', { className: 'dialog-content' }, body));
   if (actions.length) dialog.append(el('footer', {}, actions.map(action => button(action.label, () => action.run(close), action.primary ? 'primary' : '', { autofocus: action.cancel || undefined }))));
-  dialog.addEventListener('cancel', () => dialog.remove());
+  dialog.addEventListener('cancel', event => { queueMicrotask(() => { if (!event.defaultPrevented) dialog.remove(); }); });
   document.body.append(dialog); dialog.showModal();
   return { dialog, close };
 }
