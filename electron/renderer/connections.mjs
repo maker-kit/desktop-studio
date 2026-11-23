@@ -72,9 +72,19 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
       for (const item of page.items) items.append(el('article', { className: 'community-card' }, el('strong', {}, item.title || item.work_id), notice(item.description || ''), button('查看作品', async () => {
         try {
           const detail = await request('community.detail', { id: item.work_id });
-          showDialog(detail.title || '社区作品', notice(detail.description || ''), [
-            { label: '关闭', cancel: true, run: close => close() }, { label: '打开独立工程', primary: true, run: async close => { try { const result = await request('community.open', { id: item.work_id }); close(); modal.close(); onWorkspace(result); } catch (error) { onError(error); } } }
+          const model = detail.support === 'asset', artifact = detail.artifacts.find(a => a.kind === 'model');
+          const mode = el('select', { 'aria-label': '社区模型导入方式' }, el('option', { value: 'strict' }, '严格导入'), el('option', { value: 'geometryOnly' }, '仅导入几何'));
+          const description = el('div', { className: 'stack' }, notice(detail.description || ''), ...(model ? [field('模型导入方式', mode), notice('仅导入几何会省略材质、纹理等外观；实际兼容性由 SDK 校验。')] : []));
+          let opening = false;
+          const detailModal = showDialog(detail.title || '社区作品', description, [
+            { label: '关闭', cancel: true, run: close => close() }, { label: model ? '导入为独立工程' : '打开独立工程', primary: true, run: async close => {
+              if (opening) return; opening = busy = true;
+              try { const result = await request('community.open', { id: item.work_id, ...(model ? { mode: mode.value, artifactHash: artifact?.sha256 } : {}) }); opening = busy = false; close(); modal.close(); onWorkspace(result); }
+              catch (error) { onError(error); } finally { opening = busy = false; }
+            } }
           ]);
+          detailModal.dialog.addEventListener('cavo-close-request', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
+          detailModal.dialog.addEventListener('cancel', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
         } catch (error) { onError(error); }
       })));
       more.hidden = !page.hasMore; status.textContent = offset ? `已读取 ${offset} 件作品` : '社区暂无作品';

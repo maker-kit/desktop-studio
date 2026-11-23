@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, writeFile, rename, stat } from 'node:fs/promises';
 import { join, basename } from 'node:path';
 import { ProjectContext } from './context.mjs';
 import { TaskPool, failure } from './tasks.mjs';
@@ -11,6 +11,7 @@ import { GlassService } from './glass.mjs';
 import { sceneOverview, frozenAuthority, assertObjectScope, assertFurnitureScope } from './authority.mjs';
 import { BatchArtwork } from './batch-artwork.mjs';
 import { LayoutService } from './layout.mjs';
+import { ModelService } from './models.mjs';
 
 export class WorkspaceService {
   constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
@@ -21,6 +22,7 @@ export class WorkspaceService {
     this.batchArtwork = new BatchArtwork(this);
     this.layout = new LayoutService(this);
     this.glass = new GlassService(this);
+    this.models = new ModelService(this);
     this.recent = []; this.assets = new Map();
     this.capabilities = native.invoke('maker', 'capabilities').value;
   }
@@ -81,9 +83,34 @@ export class WorkspaceService {
   }
   async remember(context) {
     this.recent = [{ root: context.root, title: context.raw.projectTitle || basename(context.root) }, ...this.recent.filter(c => c.root !== context.root)].slice(0, 24);
+    await this.saveRecent();
+  }
+  async saveRecent() {
     await mkdir(this.storageRoot, { recursive: true });
     const pending = join(this.storageRoot, `.recent-${randomUUID()}.json`);
     await writeFile(pending, JSON.stringify(this.recent), { mode: 0o600 }); await rename(pending, join(this.storageRoot, 'recent.json'));
+  }
+  async recentEntries() {
+    const file = async path => { try { return (await stat(path)).isFile(); } catch (error) { if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return false; throw error; } };
+    return Promise.all(this.recent.map(async entry => {
+      try {
+        const present = (await stat(entry.root)).isDirectory(), active = [...this.contexts.values()].some(c => c.root === entry.root);
+        const [head, manifest, scene] = await Promise.all(['HEAD', 'manifest.json', 'scene.json'].map(name => file(join(entry.root, name))));
+        return { ...entry, missing: !present || !(active || head || (manifest && scene)) };
+      }
+      catch (error) { if (['ENOENT', 'ENOTDIR', 'EACCES'].includes(error.code)) return { ...entry, missing: true }; throw error; }
+    }));
+  }
+  async removeRecent(root) {
+    if (!this.recent.some(entry => entry.root === root)) throw failure('conflict', '最近工程记录已变化');
+    this.recent = this.recent.filter(entry => entry.root !== root); await this.saveRecent(); return this.recentEntries();
+  }
+  async relocate(root, destination) {
+    if (!this.recent.some(entry => entry.root === root)) throw failure('conflict', '原工程记录已变化');
+    if ([...this.contexts.values()].some(context => context.root === root)) throw failure('conflict', '请先关闭原目录的工程视图，再重新定位');
+    const result = await this.open(destination);
+    if (root !== destination) await this.removeRecent(root);
+    return result;
   }
   async loadRecent() { try { this.recent = JSON.parse(await readFile(join(this.storageRoot, 'recent.json'), 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; } }
   switch(id) {

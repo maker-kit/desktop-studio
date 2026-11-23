@@ -1,5 +1,6 @@
 import { button, el, field, notice, showDialog } from './dom.mjs';
-import { glassProperties, materialFields, nodeProperties, pointControls } from './glass.mjs';
+import { glassProperties, materialFields, pointControls } from './glass.mjs';
+import { nodeProperties } from './models.mjs';
 import { boxDetails } from './furniture.mjs';
 import { imageProperties, laserProperties } from './object-properties.mjs';
 import { devicePanel } from './connections.mjs';
@@ -65,7 +66,7 @@ export class Inspector {
         { label: '取消', cancel: true, run: close => close() }, { label: '删除', run: close => { close(); run('artwork.delete', { id: object.id, confirmed: true }); } }
       ]), 'danger'));
     } else this.content.append(notice('点选画布中的内容，调整位置、尺寸与样式。'));
-    const nodes = workspace.scene.space3d?.nodes?.filter(n => n.definitionId) || [];
+    const nodes = workspace.scene.space3d?.nodes || [];
     if (nodes.length) {
       const node = nodes.find(n => n.id === workspace.selection?.nodeId) || (nodes.length === 1 ? nodes[0] : null), definition = workspace.scene.space3d.definitions.find(d => d.id === node?.definitionId);
       const parts = el('select', { 'aria-label': '选中板件' }, el('option', { value: '' }, '选择板件 / 模型'), nodes.map(n => el('option', { value: n.id }, n.name)));
@@ -75,13 +76,15 @@ export class Inspector {
         const role = node.extensions?.furnitureRole || definition?.extensions?.generator?.role;
         if (['front', 'lid', 'top'].includes(role) || workspace.scene.space3d.surfaceBindings?.some(b => b.nodeId === node.id))
           this.content.append(button('编辑板面', () => run('studio.view', { mode: 'surface', nodeId: node.id })));
-        nodeProperties(this.content, node, run);
+        nodeProperties(this.content, node, workspace, run);
         if (definition?.kind === 'pointSet') glassProperties(this.content, workspace, node, run);
         if (definition?.kind === 'mesh' && !definition.extensions?.generator) this.content.append(button('生成内雕候选点', () => this.sampleDialog(workspace, node, run)));
       }
     }
     const generator = generatorFor(workspace);
     if (generator) this.furniture(generator, run);
+    if (workspace.modelImportWarnings?.length) this.content.append(notice('上次模型导入的 SDK 警告：'),
+      el('pre', { className: 'error-message' }, JSON.stringify(workspace.modelImportWarnings, null, 2)));
   }
   furniture(generator, run) {
     const params = structuredClone(generator.params), box = generator.id === 'finger-joint-box';

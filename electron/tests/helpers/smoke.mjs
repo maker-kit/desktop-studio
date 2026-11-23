@@ -3,10 +3,18 @@ import { join } from 'node:path';
 import { workspaceRoot } from '../../services/native-runtime.mjs';
 import { cloudFixture } from './cloud.mjs';
 import { CameraTransport } from './camera.mjs';
+import { modelFixture } from './model.mjs';
+import { createHash } from 'node:crypto';
 
 // Used only by the internal --cavo-smoke launch, never a normal application run.
 export async function smokeConnections() {
   const cloud = cloudFixture(), bytes = await readFile(join(workspaceRoot, 'iot-kit/sdk/device-sdk/c/fixtures/camera/bed-main-v1.jpg'));
+  const model = modelFixture({ appearance: true }), owner = createHash('sha256').update('local-test-user').digest('hex');
+  const key = `owners/${owner}/${'e'.repeat(32)}`, coverKey = `owners/${owner}/${'d'.repeat(32)}`;
+  const cover = await readFile(new URL('../../../example/proj/open-tray/thumbnails/cover.png', import.meta.url));
+  cloud.objects.set(key, model); cloud.objects.set(coverKey, cover);
+  const artifact = (key, bytes, kind, mime_type) => ({ kind, mime_type, url: `cavo-object:${key}`, sha256: createHash('sha256').update(bytes).digest('hex'), size_bytes: bytes.length });
+  cloud.publications.set('ui-model', { work_id: 'ui-model', title: '社区模型素材验收', support: 'asset', artifacts: [artifact(key, model, 'model', 'model/gltf-binary'), artifact(coverKey, cover, 'thumbnail', 'image/png')] });
   class AutomaticCamera extends CameraTransport {
     send(method, params) {
       const id = super.send(method, params);

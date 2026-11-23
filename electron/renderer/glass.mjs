@@ -21,18 +21,6 @@ export function glassProperties(container, workspace, node, run) {
   container.append(el('h3', {}, '玻璃材料'), material.container, button('保存材料范围', () => run('glass.setup', material.value())));
 }
 
-export function nodeProperties(container, node, run) {
-  const matrix = node.localTransform, position = [12, 13, 14].map(i => numeric(matrix[i])), scale = numeric(100, .1, 10000, 1), rotation = numeric(0, -360, 360, 1);
-  container.append(el('div', { className: 'field-grid' }, position.map((input, i) => field(`${['X', 'Y', 'Z'][i]} · mm`, input))),
-    field('相对等比缩放 · %', scale), field('绕父坐标 Z 旋转 · °', rotation),
-    button('应用模型变换', () => {
-      const next = [...matrix], angle = Number(rotation.value) * Math.PI / 180, factor = Number(scale.value) / 100;
-      for (let i = 0; i < 3; i++) { const k = i * 4, x = matrix[k], y = matrix[k + 1]; next[k] = (x * Math.cos(angle) - y * Math.sin(angle)) * factor; next[k + 1] = (x * Math.sin(angle) + y * Math.cos(angle)) * factor; next[k + 2] *= factor; }
-      position.forEach((input, i) => { next[12 + i] = Number(input.value); });
-      return run('model.transform', { id: node.id, localTransform: next });
-    }));
-}
-
 export function pointControls(container, cam, changed) {
   const progress = el('input', { type: 'range', min: 0, max: 1, step: .001, value: 1, 'aria-label': '软件点序比例' });
   const count = el('span', {}, `${cam.plan.pointCount} / ${cam.plan.pointCount}`);

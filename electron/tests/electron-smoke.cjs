@@ -116,7 +116,8 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
         ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount,
         sdkBatchAlignment: true, calibratedJpegBackground: true, photoExcludedFromCam: true, productionDevicePrepareStartStop: true, fixedCloudTransport: true };
     })()`);
-    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...flow, ...result }));
+    const models = await require('./electron-models.cjs')(window);
+    console.log('CAVO_SMOKE ' + JSON.stringify({ electron: process.versions.electron, ...flow, ...result, ...models }));
     app.exitCode = 0; app.quit();
   } catch (error) { console.error('CAVO_SMOKE_FAILED ' + error.stack); app.exitCode = 1; app.quit(); }
 };

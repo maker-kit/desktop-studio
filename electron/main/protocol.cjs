@@ -2,9 +2,10 @@
 const methods = new Set([
   'app.bootstrap', 'settings.update', 'agent.configure', 'agent.models', 'agent.send', 'agent.stop', 'agent.newConversation',
   'studio.startFromPrompt', 'studio.new', 'studio.open', 'studio.openRecent', 'studio.openExample', 'studio.switch', 'studio.close',
+  'studio.removeRecent', 'studio.relocate',
   'studio.select', 'studio.view', 'studio.save', 'studio.rename', 'studio.undo', 'studio.redo', 'studio.check', 'studio.checkout', 'studio.refresh', 'studio.export', 'studio.import',
   'artwork.text', 'artwork.image', 'artwork.addPath', 'artwork.transform', 'artwork.delete', 'artwork.trace', 'artwork.border', 'artwork.ink', 'artwork.inkSource',
-  'artwork.properties', 'artwork.traceApply', 'artwork.pattern', 'artwork.batch', 'furniture.generate', 'furniture.edit', 'model.import', 'model.sample', 'model.transform', 'glass.setup',
+  'artwork.properties', 'artwork.traceApply', 'artwork.pattern', 'artwork.batch', 'furniture.generate', 'furniture.edit', 'model.import', 'model.delete', 'model.sample', 'model.transform', 'glass.setup',
   'cam.generate', 'cam.cancel', 'cam.preview', 'cam.export', 'asset.read', 'proposal.apply', 'proposal.reject', 'studio.cover',
   'connections.status', 'connections.cancel', 'account.configure', 'account.login', 'account.restore', 'account.logout', 'account.devices', 'account.claim',
   'device.connect', 'device.recover', 'device.disconnect', 'device.sync', 'device.prepare', 'device.start', 'device.stop',

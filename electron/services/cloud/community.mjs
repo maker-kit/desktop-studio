@@ -18,16 +18,37 @@ export class CommunityService {
     if (result.work_id !== id || !Array.isArray(result.artifacts)) throw failure('failed', '社区返回的作品与请求不一致');
     return result;
   }
-  async open(id, signal) {
+  async open(id, signal, options = {}) {
     const w = this.workspace;
     if (w.workflowLocked || w.agentBusy?.() || w.hasWork()) throw failure('conflict', '请先结束当前操作');
-    const detail = await this.detail(id, signal), artifact = detail.artifacts.find(a => a.kind === 'project' && a.mime_type === 'application/zip' && Number.isInteger(a.format_version));
+    const detail = await this.detail(id, signal);
+    if (detail.support === 'asset') return this.openModel(detail, options, signal);
+    const artifact = detail.artifacts.find(a => a.kind === 'project' && a.mime_type === 'application/zip' && Number.isInteger(a.format_version));
     if (!artifact) throw failure('unavailable', '此作品没有可编辑的 SDK 工程归档');
     const bytes = await this.assets.download(artifact, signal);
     const root = join(this.storageRoot, 'projects', randomUUID()), path = join(this.storageRoot, 'transfers', `${randomUUID()}.zip`);
     await mkdir(join(this.storageRoot, 'transfers'), { recursive: true }); await writeFile(path, bytes, { mode: 0o600, flag: 'wx' });
     try { await w.tasks.run(0, 'startImportArchive', { schemaVersion: 1, archive: path, root }, undefined, { signal, consume: (_task, poll) => poll }); return await w.open(root); }
     finally { await rm(path, { force: true }); }
+  }
+  async openModel(detail, options, signal) {
+    const models = detail.artifacts.filter(a => a.kind === 'model'), artifact = models[0], w = this.workspace;
+    if (models.length !== 1 || detail.artifacts.length !== 2 || detail.artifacts.filter(a => a.kind === 'thumbnail').length !== 1
+      || !['model/gltf-binary', 'model/gltf+json'].includes(artifact.mime_type) || Object.hasOwn(artifact, 'format_version'))
+      throw failure('unavailable', '此素材没有唯一可导入的 glTF 模型');
+    if (options.artifactHash !== artifact.sha256) throw failure('conflict', '素材已变化，请重新打开详情选择导入方式');
+    const bytes = await this.assets.download(artifact, signal), root = join(this.storageRoot, 'projects', randomUUID());
+    const context = await w.openContext(root, true); let activated = false;
+    try {
+      await w.models.import(context, { name: artifact.mime_type === 'model/gltf-binary' ? 'community.glb' : 'community.gltf', mode: options.mode || 'strict' }, signal, bytes);
+      signal?.throwIfAborted(); context.apply([{ kind: 'setProjectTitle', title: String(detail.title || '社区模型素材').slice(0, 160) }]); context.request('save');
+      await w.remember(context); w.contexts.set(context.id, context); w.activeId = context.id; activated = true; w.publish(); return w.snapshot();
+    } finally {
+      if (!activated) {
+        if (w.tasks.hasPending(context.handle)) { w.contexts.set(context.id, context); w.publish(); }
+        else { w.native.invoke('maker', 'releaseProject', context.handle); await rm(root, { recursive: true, force: true }); }
+      }
+    }
   }
   async publish(context, input, signal) {
     if (!input.title?.trim()) throw failure('invalid_arguments', '请输入作品名称');

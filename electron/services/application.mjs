@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { WorkspaceService } from './workspace/service.mjs';
 import { AgentService } from './agent/service.mjs';
@@ -61,7 +61,7 @@ export class Application {
       throw failure('conflict', '账户、社区或设备操作尚未结束');
     switch (method) {
       case 'app.bootstrap': return { workspace: w.snapshot(), tabs: w.tabs(), settings: this.publicSettings(),
-        examples: await w.examples(), recent: w.recent, capabilities: w.capabilities, artwork: this.artworkCatalog, connections: this.connections.public() };
+        examples: await w.examples(), recent: await w.recentEntries(), capabilities: w.capabilities, artwork: this.artworkCatalog, connections: this.connections.public() };
       case 'settings.update': this.updatePreferences(args); await this.saveSettings(); return this.publicSettings();
       case 'agent.configure': {
         if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合');
@@ -84,6 +84,10 @@ export class Application {
         if (!recent) throw failure('permission_denied', '请使用系统选择器打开工程');
         return w.open(recent.root);
       }
+      case 'studio.removeRecent':
+        if (args.confirmed !== true) throw failure('invalid_arguments', '请确认移除最近工程记录');
+        return w.removeRecent(args.root);
+      case 'studio.relocate': return args.hostPath ? w.relocate(args.root, args.hostPath) : null;
       case 'studio.openExample': return w.openExample(args.id);
       case 'studio.switch': return w.switch(args.id);
       case 'studio.select': if (this.agent.active) return w.snapshot(); return w.select(args);
@@ -153,15 +157,8 @@ export class Application {
       case 'artwork.trace': return w.artwork.trace(context, args, { signal, scope });
       case 'artwork.ink': return w.ink.store(context, args, { signal, scope });
       case 'furniture.edit': return context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params }, { history: true });
-      case 'model.import': {
-        if (!args.hostPath) return null;
-        const frozen = context.raw.revision, before = context.read();
-        const data = await readFile(args.hostPath); signal.throwIfAborted(); context.assertRevision(frozen);
-        if (data.length > 64 * 1024 * 1024) throw failure('invalid_arguments', '模型超过 64 MiB');
-        const result = await w.tasks.run(context.handle, 'startImportGltf', { schemaVersion: 1, expectedRevision: frozen,
-          name: basename(args.hostPath), mode: 'geometryOnly' }, data, { signal });
-        context.read(); context.history.record(before, result, context.raw); return result;
-      }
+      case 'model.import': return w.models.import(context, args, signal);
+      case 'model.delete': return w.models.delete(context, args);
       case 'model.transform': return context.apply([{ kind: 'set3dNodeTransform', id: args.id, localTransform: args.localTransform }]);
       case 'glass.setup': return w.glass.setup(context, args);
       case 'layout.addMaterial': return w.layout.addMaterial(context, args);

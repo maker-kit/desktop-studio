@@ -52,7 +52,7 @@ export class Connections {
         case 'camera.list': return await this.run(signal => this.camera.list(signal));
         case 'camera.connect': return this.camera.connect(args.id);
         case 'camera.capture': app.requireScope(args); return await this.run(signal => w.mutate(args, context => this.camera.capture(context, signal), { signal }));
-        case 'community.open': return await this.run(signal => this.community.open(args.id, signal));
+        case 'community.open': return await this.run(signal => this.community.open(args.id, signal, args));
         case 'community.publish': app.requireScope(args); return await this.run(signal => w.mutate(args, context => this.community.publish(context, args, signal), { signal }));
         default: throw failure('unavailable', '此账户或设备操作尚未接通');
       }

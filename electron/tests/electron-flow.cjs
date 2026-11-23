@@ -132,6 +132,10 @@ async function rendererFlow(baseUrl) {
   aria('停止').click(); await wait(() => document.querySelector('[aria-label="发送"]') && !document.querySelector('.agent-status').textContent.includes('正在停止'), 'Core cancel did not drain');
   check(!(await state()).readOnly, 'Stop left project locked');
   aria('首页').click(); await wait(() => document.querySelector('h1'), 'home return failed');
+  click('全部最近工程'); const recentCount = (await call('app.bootstrap')).recent.length;
+  check(document.querySelectorAll('.recent-card').length === recentCount, 'full recent list missing');
+  click('移除记录', document.querySelector('.recent-card')); await wait(() => document.querySelector('dialog'), 'recent remove confirmation missing');
+  click('移除', document.querySelector('dialog footer')); await wait(async () => (await call('app.bootstrap')).recent.length === recentCount - 1, 'recent removal failed');
   return { productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
-    viewModes: true, undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
+    viewModes: true, undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
 }

@@ -3,7 +3,7 @@ const { app, BrowserWindow, utilityProcess, ipcMain, dialog, protocol, net, sess
 const { join, resolve, sep } = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { mkdtempSync, rmSync } = require('node:fs');
-const { readFile } = require('node:fs/promises');
+const { readFile, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { validate } = require('./protocol.cjs');
 const { confirmClose } = require('./closing.cjs');
@@ -79,9 +79,10 @@ function initializeHost() {
 }
 const pickers = {
   'studio.open': { properties: ['openDirectory'] },
+  'studio.relocate': { properties: ['openDirectory'], title: '重新定位工程目录' },
   'studio.import': { properties: ['openFile'], filters: [{ name: 'Cavo 工程归档', extensions: ['cavo', 'zip'] }] },
   'artwork.image': { properties: ['openFile'], filters: [{ name: '图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] },
-  'model.import': { properties: ['openFile'], filters: [{ name: 'GLB 模型', extensions: ['glb'] }] },
+  'model.import': { properties: ['openFile'], filters: [{ name: 'GLB / 内嵌 glTF 模型', extensions: ['glb', 'gltf'] }] },
   'studio.cover': { properties: ['openFile'], filters: [{ name: 'PNG 作品封面', extensions: ['png'] }] },
   'studio.export': { save: true, defaultPath: '作品.cavo', filters: [{ name: 'Cavo 工程归档', extensions: ['cavo'] }] },
   'cam.export': { save: true, defaultPath: '加工预览.json', filters: [{ name: 'SDK 加工计划', extensions: ['json'] }] }
@@ -97,8 +98,8 @@ ipcMain.handle('cavo:request', async (event, payload) => {
     const args = { ...params }; delete args.hostPath;
     if (pickers[method]) {
       if (smoke) {
-        if (!['studio.export', 'studio.import'].includes(method)) throw new Error('隐藏测试禁止打开系统选择器');
-        args.hostPath = join(temporary, 'ui-roundtrip.cavo');
+        if (!['studio.export', 'studio.import', 'model.import'].includes(method)) throw new Error('隐藏测试禁止打开系统选择器');
+        args.hostPath = join(temporary, method === 'model.import' ? 'ui-model.glb' : 'ui-roundtrip.cavo');
       } else {
         const { save, ...options } = pickers[method];
         const selected = save ? await dialog.showSaveDialog(window, options) : await dialog.showOpenDialog(window, options);
@@ -111,6 +112,10 @@ ipcMain.handle('cavo:request', async (event, payload) => {
   } catch (error) { return { ok: false, error: errorValue(error) }; }
 });
 async function createWindow() {
+  if (smoke) {
+    const { modelFixture } = await import('../tests/helpers/model.mjs');
+    await writeFile(join(temporary, 'ui-model.glb'), modelFixture({ appearance: true }));
+  }
   const renderer = resolve(__dirname, '../renderer');
   protocol.handle('cavo', async requested => {
     const url = new URL(requested.url);

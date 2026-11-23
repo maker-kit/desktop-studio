@@ -12,6 +12,7 @@ import { inkEditor } from './ink.mjs';
 import { accountDialog, communityDialog } from './connections.mjs';
 import { selectedIds } from './selection.mjs';
 import { projectDialog } from './projects.mjs';
+import { modelImportDialog } from './models.mjs';
 
 let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = true, studio;
 const chats = new Map();
@@ -112,7 +113,7 @@ function renderLayout() {
   rail.append(toolButton('home', '首页', showHome));
   if (page === 'workspace') {
     rail.append(toolButton('text', '添加文字 · T', () => textDialog()), toolButton('image', '图片与手绘', imageMenu),
-      toolButton('shape', '图形', shapeDialog), toolButton('model', '导入 GLB 模型', () => act('model.import')));
+      toolButton('shape', '图形', shapeDialog), toolButton('model', '导入 GLB 模型', () => modelImportDialog({ workspace, capabilities: boot.capabilities, request, onError })));
     body.append(studio);
     chatHost.hidden = !chatVisible; splitter.hidden = !chatVisible;
   } else body.append(homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace,

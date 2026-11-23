@@ -18,7 +18,8 @@ export class ProjectContext {
       revision: this.raw.revision, dirty: this.raw.dirty, headToken: this.raw.headToken,
       scene: this.raw.scene, formatVersion: this.raw.formatVersion,
       selection: this.selection, view: this.view, busy: this.busy,
-      canUndo: this.history.undo.length > 0, canRedo: this.history.redo.length > 0, cam: this.cam, proposal: this.proposal, checkout: this.checkout };
+      canUndo: this.history.undo.length > 0, canRedo: this.history.redo.length > 0, cam: this.cam, proposal: this.proposal, checkout: this.checkout,
+      modelImportWarnings: this.modelImportWarnings };
   }
   async upgradeLegacy() {
     const edits = legacySurfaceEdits(this.raw.scene);
