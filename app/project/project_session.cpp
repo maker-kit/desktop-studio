@@ -758,7 +758,9 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
         emit dirtyChanged();
         emit projectChanged(m_revision);
         emit processingChanged();
-        setStatusMessage(QStringLiteral("工程已由 maker-sdk 打开"));
+        setStatusMessage(payload.value("surfaceFrameUpgradeCount").toInt() > 0
+            ? QStringLiteral("工程已打开，旧板面坐标已修正；保存后保留此修正")
+            : QStringLiteral("工程已由 maker-sdk 打开"));
         requestSceneRefresh();
         emit projectOpened();
         emit coverReady(m_projectRoot, payload.value("coverPath").toString(), m_savedHeadToken);

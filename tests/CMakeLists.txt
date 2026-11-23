@@ -227,6 +227,13 @@ qt_add_executable(cavo-scene3d-tests
 target_include_directories(cavo-scene3d-tests PRIVATE ${CMAKE_SOURCE_DIR} ${CAVO_MAKER_SDK_ROOT}/include)
 target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_MAKER_LIBRARY="${CAVO_MAKER_SDK_LIBRARY}" CAVO_TEST_EXAMPLES_ROOT="${CMAKE_SOURCE_DIR}/example/proj" CAVO_TEST_MAKER_SDK_ROOT="${CAVO_MAKER_SDK_ROOT}")
 target_link_libraries(cavo-scene3d-tests PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+if(CAVO_FILAMENT_ROOT)
+    target_sources(cavo-scene3d-tests PRIVATE unit/surface_render_probe.mm)
+    set_source_files_properties(unit/surface_render_probe.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_compile_definitions(cavo-scene3d-tests PRIVATE CAVO_TEST_METAL_SURFACE=1)
+    target_link_libraries(cavo-scene3d-tests PRIVATE Qt6::Quick)
+    cavo_link_filament(cavo-scene3d-tests)
+endif()
 add_test(NAME cavo-scene3d-tests COMMAND cavo-scene3d-tests)
 
 get_target_property(cavo_ink_project_sources cavo-scene3d-tests SOURCES)

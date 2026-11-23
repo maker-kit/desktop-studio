@@ -3,6 +3,7 @@ material {
     shadingModel : unlit,
     blending : transparent,
     doubleSided : true,
+    flipUV : false,
     depthWrite : false,
     requires : [ uv0 ],
     parameters : [ { type : sampler2d, name : artwork } ]

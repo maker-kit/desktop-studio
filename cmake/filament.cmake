@@ -96,15 +96,15 @@ endif()
 
 function(cavo_link_filament target)
     if(CAVO_FILAMENT_ROOT)
-        target_sources(${target} PRIVATE app/scene3d/scene_renderer_metal.mm)
-        set_source_files_properties(app/scene3d/scene_renderer_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+        target_sources(${target} PRIVATE "${CMAKE_SOURCE_DIR}/app/scene3d/scene_renderer_metal.mm")
+        set_source_files_properties("${CMAKE_SOURCE_DIR}/app/scene3d/scene_renderer_metal.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
         target_include_directories(${target} SYSTEM PRIVATE "${CAVO_FILAMENT_ROOT}/include")
         target_link_libraries(${target} PRIVATE ${CAVO_FILAMENT_LIBRARIES}
             "-framework Metal" "-framework CoreVideo" "-framework QuartzCore" "-framework AppKit"
             "-framework Foundation" "-framework IOKit" "-framework OpenGL" z)
         target_link_options(${target} PRIVATE "-Wl,-dead_strip" "-Wl,-map,${CMAKE_CURRENT_BINARY_DIR}/filament-link.map")
         qt_add_resources(${target} "scene3d-materials" PREFIX "/scene3d"
-            BASE "${CMAKE_CURRENT_BINARY_DIR}/generated/scene3d" FILES ${CAVO_SCENE_MATERIALS})
+            BASE "${CMAKE_BINARY_DIR}/generated/scene3d" FILES ${CAVO_SCENE_MATERIALS})
     else()
         target_sources(${target} PRIVATE app/scene3d/scene_renderer_stub.cpp)
     endif()

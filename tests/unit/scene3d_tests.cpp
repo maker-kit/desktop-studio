@@ -6,6 +6,7 @@
 #include "app/scene3d/scene_camera.h"
 #include "app/scene3d/scene_picking.h"
 #include "app/scene3d/scene_geometry.h"
+#include "app/canvas/artwork_render.h"
 
 #include <QDataStream>
 #include <QCryptographicHash>
@@ -20,6 +21,11 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QPainter>
+#ifdef CAVO_TEST_METAL_SURFACE
+#include <QGuiApplication>
+QImage renderSurfacePixels(const cavo::scene3d::RenderScene &, const cavo::scene3d::SceneCamera &, const QSize &, QString &);
+#endif
 #include <limits>
 
 using namespace cavo::project;
@@ -154,6 +160,9 @@ private slots:
     void pointSetupSessionTracksWorldBounds();
     void surfaceEditorPreservesPartAndStableBinding();
     void surfaceTextAndImageShareProjectAndBinding();
+    void surfaceTextProjectionAndLegacyReopen_data();
+    void surfaceTextProjectionAndLegacyReopen();
+    void legacySurfaceFramesUpgradeTogetherAndLeaveCustomBinding();
     void surfaceCamFreezesBindingAndRejectsStale();
     void pointSessionCancellationAndInvalidation();
     void pointPickingFollowsPlaybackAndSlice();
@@ -582,7 +591,7 @@ void Scene3dTests::surfaceEditorPreservesPartAndStableBinding()
     QCOMPARE(project.space3d().value("surfaceBindings").toArray()[0].toObject().value("objectIds").toArray(), QJsonArray{"surface-mark"});
     QCOMPARE(scene.surfaceArtworks().size(), 1); QVERIFY(!scene.surfaceArtworks()[0].texture.isNull());
     const auto frame = scene.surfaceArtworks()[0].planeToDefinition;
-    QCOMPARE(frame.map(QVector3D{100,100,0}), QVector3D(100,100,18));
+    QCOMPARE(frame.map(QVector3D{100,100,0}), QVector3D(100,600,18));
     QVERIFY(project.applyCommand("translateObjects", {{"ids", QJsonArray{"surface-mark"}}, {"dxMm", 30}, {"dyMm", 20}}));
     QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
     QCOMPARE(scene.surfaceObjects()[0].toMap().value("transform").toList()[4].toDouble(), 130.);
@@ -643,6 +652,201 @@ void Scene3dTests::surfaceTextAndImageShareProjectAndBinding()
     QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
     for (const auto &node : scene.renderNodes()) if (node.furnitureRole == "top") scene.selectNode(node.id);
     QVERIFY(scene.beginSurfaceEdit()); QCOMPARE(scene.surfaceObjects(), objects); QCOMPARE(scene.surfaceContext().value("id"), id);
+}
+
+void Scene3dTests::surfaceTextProjectionAndLegacyReopen_data()
+{
+    QTest::addColumn<QString>("role");
+    QTest::addColumn<bool>("legacy");
+    QTest::newRow("front") << QString("front") << false;
+    QTest::newRow("lid") << QString("lid") << false;
+    QTest::newRow("saved-front-nonzero-bounds-hole") << QString("front") << true;
+    QTest::newRow("saved-lid-nonzero-bounds") << QString("lid") << true;
+}
+
+void Scene3dTests::surfaceTextProjectionAndLegacyReopen()
+{
+    QFETCH(QString, role); QFETCH(bool, legacy);
+#ifndef CAVO_TEST_METAL_SURFACE
+    QSKIP("Production Metal renderer is not configured");
+#else
+    using namespace cavo::scene3d;
+    if (QGuiApplication::platformName() != "cocoa") QSKIP("Run with QT_QPA_PLATFORM=cocoa; no windows are created");
+    QTemporaryDir directory;
+    const auto root = directory.filePath("box"); QVERIFY(copyExample("lidded-storage-box", root));
+    ProjectSession project(std::make_unique<MakerSdkAdapter>(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)));
+    Scene3dSession scene(&project);
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && scene.hasFurniture() && !scene.loading());
+    if (role == "front") {
+        auto design = QJsonObject::fromVariantMap(scene.furnitureParams()); design.insert("kind", "fingerJointBox");
+        design.insert("holeArrays", QJsonArray{QJsonObject{{"id","orientation-hole"},{"partRole","front"},
+            {"rows",1},{"columns",1},{"holeDiameterMm",8},{"rowSpacingMm",12},{"columnSpacingMm",12},
+            {"originXMm",40},{"originYMm",20},{"edgeMarginMm",5}}});
+        QVERIFY(project.generateFurnitureDesign(project.revision(),design)); QTRY_VERIFY(!project.busy() && !scene.loading());
+    }
+    SceneNode part;
+    for (const auto &node : scene.renderNodes()) if (node.furnitureRole == role) part = node;
+    QVERIFY(!part.id.isEmpty()); scene.selectNode(part.id); QVERIFY(scene.beginSurfaceEdit());
+    auto context = scene.surfaceContext(); auto binding = context.value("binding").toObject();
+    const auto low = part.bounds.value("min").toArray(), high = part.bounds.value("max").toArray();
+    if (legacy) {
+        binding.insert("planeToDefinition",role == "front"
+            ? QJsonArray{-1,0,0,0,0,1,0,0,0,0,-1,0,high[0],low[1],low[2],1}
+            : QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1});
+        binding.insert("boundsMm",QJsonObject{{"min",QJsonArray{7,9}},
+            {"max",QJsonArray{high[0].toDouble()-11,high[1].toDouble()-13}}});
+        context.insert("binding",binding);
+    }
+    QVERIFY(project.addText("F7R", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "ArialUnicodeMS", context));
+    QTRY_VERIFY(!project.busy() && scene.surfaceObjects().size() == 1);
+    const auto object = scene.surfaceObjects().first().toMap(); const auto id = object.value("id").toString();
+    const auto t = object.value("transform").toList();
+    QVERIFY(project.applyCommand("translateObjects",{{"ids",QJsonArray{id}},
+        {"dxMm",25-t[4].toDouble()},{"dyMm",32-t[5].toDouble()}}));
+    QTRY_VERIFY(!project.busy() && scene.revision() == project.revision());
+    const auto objects = scene.surfaceObjects();
+    const auto nodes = project.space3d().value("nodes"), definitions = project.space3d().value("definitions");
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QFile source(root+"/scene.json"); QVERIFY(source.open(QIODevice::ReadOnly)); const auto savedBytes = source.readAll(); source.close();
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading() && scene.revision() == project.revision());
+    // SDK revisions belong to the opened session: reopen starts at 1; all
+    // legacy bindings are upgraded together by exactly one additional commit.
+    QCOMPARE(project.revision(),qulonglong(legacy ? 2 : 1)); QCOMPARE(project.dirty(),legacy);
+    QVERIFY(source.open(QIODevice::ReadOnly)); QCOMPARE(source.readAll(),savedBytes); source.close();
+    scene.selectNode(part.id); QVERIFY(scene.beginSurfaceEdit());
+    QCOMPARE(scene.surfaceObjects(),objects); QCOMPARE(project.space3d().value("nodes"),nodes);
+    QCOMPARE(project.space3d().value("definitions"),definitions);
+    QCOMPARE(scene.surfaceContext().value("id"),context.value("id"));
+    QCOMPARE(scene.surfaceContext().value("binding").toObject().value("boundsMm"),binding.value("boundsMm"));
+    const auto frame = scene.surfaceContext().value("binding").toObject().value("planeToDefinition");
+    if (role == "front") {
+        const auto outline = cavo::canvas::parseCanonicalPath(scene.surfaceOutline());
+        const QPointF hole(40,high[1].toDouble()-20);
+        QVERIFY(!outline.contains(hole)); QVERIFY(outline.contains(hole+QPointF(7,0)));
+    }
+    const auto renderAndCheck = [&]() {
+        const auto surface = scene.surfaceArtworks().first();
+        // This is the actual 2D painter output, not a hand-drawn word/pixel fixture.
+        QCOMPARE(surface.texture,cavo::canvas::artworkTexture(objects,surface.bounds));
+        RenderScene render; render.nodes = {part}; render.meshes.insert(part.assetHash,scene.mesh(part.assetHash));
+        SceneNode art; art.id="@test-artwork"; art.assetHash=surface.textureKey; art.geometryKind="surfaceArtwork";
+        art.world=part.world*surface.planeToDefinition; render.nodes.append(art);
+        render.meshes.insert(art.assetHash,surfaceArtworkMesh(surface.bounds)); render.textures.insert(art.assetHash,surface.texture);
+        const QSize size(1200,800); SceneCamera camera; QVector3D minimum,maximum;
+        QVERIFY(sceneBounds(render,minimum,maximum)); camera.fit(minimum,maximum,size);
+        if (role == "front") camera.front(); else camera.top();
+        QVERIFY(QVector3D::dotProduct(art.world.mapVector({0,0,1}),camera.eye()-camera.center())>0);
+        const auto projection=camera.projection(size)*camera.view();
+        const auto screen = [&](const QPointF &point) {
+            // Independent physical reference: definition X goes right, its Y
+            // goes up on the front/top view. Canvas Y must go down.
+            const auto world=part.world.map(QVector3D(low[0].toDouble()+point.x(),high[1].toDouble()-point.y(),
+                role == "front" ? low[2].toDouble() : high[2].toDouble()));
+            const auto ndc=(projection*QVector4D(world,1)).toVector3DAffine();
+            return QPointF((ndc.x()+1)*size.width()/2,(1-ndc.y())*size.height()/2);
+        };
+        const auto origin=screen(surface.bounds.topLeft()), end=screen(surface.bounds.bottomRight());
+        QVERIFY(end.x()>origin.x()); QVERIFY(end.y()>origin.y());
+        const QRectF target(origin,end); QString error;
+        const auto actual=renderSurfacePixels(render,camera,size,error); QVERIFY2(!actual.isNull(),qPrintable(error));
+        const auto overlap = [&](const QImage &texture) {
+            QImage expected(size,QImage::Format_ARGB32_Premultiplied); expected.fill(Qt::transparent);
+            QPainter p(&expected); p.setRenderHint(QPainter::SmoothPixmapTransform); p.drawImage(target,texture); p.end();
+            int hits=0,total=0;
+            for (int y=1;y<size.height()-1;++y) for (int x=1;x<size.width()-1;++x) {
+                const auto pixel=actual.pixelColor(x,y);
+                if (pixel.red()>145 || pixel.green()>180 || pixel.blue()>180) continue;
+                ++total; bool hit=false;
+                for (int dy=-1;dy<=1;++dy) for (int dx=-1;dx<=1;++dx) hit |= qAlpha(expected.pixel(x+dx,y+dy))>20;
+                hits += hit;
+            }
+            return total>40 ? double(hits)/total : 0.;
+        };
+        const auto correct=overlap(surface.texture), flippedX=overlap(surface.texture.flipped(Qt::Horizontal)),
+            flippedY=overlap(surface.texture.flipped(Qt::Vertical));
+        qInfo("%s pixels: correct=%.3f mirroredX=%.3f flippedY=%.3f",qPrintable(role),correct,flippedX,flippedY);
+        QVERIFY(correct>.90); QVERIFY(flippedX<.25); QVERIFY(flippedY<.25);
+        if (role == "front") {
+            const auto hole=screen({40,high[1].toDouble()-20}).toPoint();
+            QVERIFY(actual.pixelColor(hole).red()>245); // real mesh hole stays open
+        }
+    };
+    scene.endSurfaceEdit(); QVERIFY(!scene.surfaceEditing());
+    renderAndCheck(); QVERIFY(!QTest::currentTestFailed());
+    QVERIFY(scene.beginSurfaceEdit());
+    QVERIFY(project.applyCommand("translateObjects",{{"ids",QJsonArray{id}},{"dxMm",2},{"dyMm",1}}));
+    QTRY_VERIFY(!project.busy() && scene.revision()==project.revision());
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.surfaceObjects()==objects);
+    project.redo(); QTRY_VERIFY(!project.busy() && scene.surfaceObjects()!=objects);
+    project.undo(); QTRY_VERIFY(!project.busy() && scene.surfaceObjects()==objects);
+    QCOMPARE(scene.surfaceContext().value("binding").toObject().value("planeToDefinition"),frame);
+    const auto stableRevision=project.revision(); QTest::qWait(50); QCOMPARE(project.revision(),stableRevision);
+    QVERIFY(project.saveProject()); QTRY_VERIFY(!project.busy());
+    QVERIFY(project.openProject(root)); QTRY_VERIFY(!project.busy() && !scene.loading() && scene.revision()==project.revision());
+    QCOMPARE(project.revision(),qulonglong(1)); QVERIFY(!project.dirty());
+    scene.selectNode(part.id); QVERIFY(scene.beginSurfaceEdit()); QCOMPARE(scene.surfaceObjects(),objects);
+    scene.endSurfaceEdit();
+    renderAndCheck(); QVERIFY(!QTest::currentTestFailed());
+    shutdownSceneRendering();
+#endif
+}
+
+void Scene3dTests::legacySurfaceFramesUpgradeTogetherAndLeaveCustomBinding()
+{
+    QTemporaryDir directory; const auto root=directory.filePath("box"); QVERIFY(copyExample("lidded-storage-box",root));
+    MakerSdkAdapter sdk(QStringLiteral(CAVO_TEST_MAKER_LIBRARY)); QVERIFY(sdk.openProject(root).ok);
+    auto scene=snapshotScene(sdk); const auto space=scene.value("space3d").toObject();
+    QHash<QString,QJsonObject> definitions;
+    for (const auto &value : space.value("definitions").toArray()) definitions.insert(value.toObject().value("id").toString(),value.toObject());
+    QJsonArray edits;
+    for (const auto &value : space.value("nodes").toArray()) {
+        const auto node=value.toObject(), definition=definitions.value(node.value("definitionId").toString());
+        const auto role=definition.value("extensions").toObject().value("generator").toObject().value("role").toString();
+        if (role!="front" && role!="lid") continue;
+        const auto low=definition.value("boundsMm").toObject().value("min").toArray();
+        const auto high=definition.value("boundsMm").toObject().value("max").toArray();
+        const bool front=role=="front";
+        const QJsonArray legacy=front ? QJsonArray{-1,0,0,0,0,1,0,0,0,0,-1,0,high[0],low[1],low[2],1}
+            : QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1};
+        const QJsonObject binding{{"scope","instance"},{"nodeId",node.value("id")},{"surface",front ? "bottom" : "top"},
+            {"planeToDefinition",legacy},{"boundsMm",QJsonObject{{"min",QJsonArray{7,9}},{"max",QJsonArray{80,60}}}},
+            {"objectIds",QJsonArray{role}},{"applyToAllInstances",false}};
+        edits.append(QJsonObject{{"kind","addObject"},{"object",QJsonObject{{"id",role},{"layerId","layer-default"},{"name",role},
+            {"kind","path"},{"d","M20 20 L25 20 L20 23 Z"},{"fillRule","nonzero"},
+            {"transform",QJsonArray{1,0,0,1,0,0}},{"output",false},{"laser",QJsonValue::Null}}}});
+        edits.append(QJsonObject{{"kind","setSurfaceBinding"},{"id",role},{"binding",binding}});
+        if (front) {
+            auto custom=binding; custom.insert("planeToDefinition",QJsonArray{1,0,0,0,0,1,0,0,0,0,-1,0,10,10,0,1});
+            custom.insert("objectIds",QJsonArray{"custom"});
+            auto object=edits[edits.size()-2].toObject().value("object").toObject(); object.insert("id","custom");
+            edits.append(QJsonObject{{"kind","addObject"},{"object",object}});
+            edits.append(QJsonObject{{"kind","setSurfaceBinding"},{"id","custom"},{"binding",custom}});
+        }
+    }
+    auto result=sdk.applyCommands(sdk.snapshot().payload.value("revision").toInteger(),{{"edits",edits}});
+    QVERIFY2(result.ok,qPrintable(result.message));
+    const auto revision=result.payload.value("revision").toInteger(); QVERIFY(sdk.saveProject(revision).ok);
+    const auto before=snapshotScene(sdk);
+    result=sdk.openProject(root); QVERIFY2(result.ok,qPrintable(result.message));
+    QCOMPARE(result.payload.value("surfaceFrameUpgradeCount").toInt(),2);
+    QCOMPARE(result.payload.value("revision").toInteger(),qint64(2));
+    const auto after=snapshotScene(sdk); QCOMPARE(after.value("objects"),before.value("objects"));
+    const auto oldBindings=before.value("space3d").toObject().value("surfaceBindings").toArray();
+    const auto bindings=after.value("space3d").toObject().value("surfaceBindings").toArray();
+    QCOMPARE(bindings.size(),oldBindings.size());
+    for (int i=0;i<bindings.size();++i) {
+        auto updated=bindings[i].toObject(), original=oldBindings[i].toObject();
+        if (updated.value("id")=="custom") QCOMPARE(updated,original);
+        else { QVERIFY(updated.take("planeToDefinition")!=original.take("planeToDefinition")); QCOMPARE(updated,original); }
+    }
+    // The same official SDK batch used by the upgrade is atomic on failure.
+    auto first=bindings.first().toObject(); const auto firstId=first.take("id");
+    auto invalid=first; invalid.insert("nodeId","missing-node");
+    result=sdk.applyCommands(2,{{"edits",QJsonArray{
+        QJsonObject{{"kind","setSurfaceBinding"},{"id",firstId},{"binding",first}},
+        QJsonObject{{"kind","setSurfaceBinding"},{"id","invalid"},{"binding",invalid}}}}});
+    QVERIFY(!result.ok); QVERIFY(!result.message.isEmpty()); QCOMPARE(snapshotScene(sdk),after);
+    QCOMPARE(sdk.snapshot().payload.value("revision").toInteger(),qint64(2));
 }
 
 void Scene3dTests::routerPlanUsesFrozenAuditWithoutDeviceJob()
@@ -1154,7 +1358,7 @@ void Scene3dTests::furnitureRegenerationPreservesBindings()
     const QJsonObject art{{"id", "table-title"}, {"kind", "path"}, {"layerId", "layer-default"},
         {"name", "Decoration"}, {"d", "M0 0 L12 0 L12 10 L0 10 Z"}, {"transform", QJsonArray{1,0,0,1,0,0}}};
     const QJsonObject binding{{"scope", "definition"}, {"definitionId", top.value("id")}, {"surface", "top"},
-        {"planeToDefinition", QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,0,0,18,1}},
+        {"planeToDefinition", QJsonArray{1,0,0,0,0,-1,0,0,0,0,1,0,0,700,18,1}},
         {"boundsMm", QJsonObject{{"min", QJsonArray{0,0}}, {"max", QJsonArray{1200,700}}}},
         {"objectIds", QJsonArray{"table-title"}}, {"applyToAllInstances", true}};
     result = sdk.applyCommands(revision, {{"edits", QJsonArray{QJsonObject{{"kind", "addObject"}, {"object", art}},
@@ -2119,5 +2323,15 @@ void Scene3dTests::sessionSharesGeometryAndPreservesWorldOnReparent()
     QCOMPARE(project.space3d(), imported);
 }
 
+#ifdef CAVO_TEST_METAL_SURFACE
+int main(int argc, char **argv)
+{
+    qputenv("QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM","1");
+    QGuiApplication app(argc,argv);
+    Scene3dTests tests;
+    return QTest::qExec(&tests,argc,argv);
+}
+#else
 QTEST_GUILESS_MAIN(Scene3dTests)
+#endif
 #include "scene3d_tests.moc"

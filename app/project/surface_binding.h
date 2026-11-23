@@ -5,6 +5,14 @@
 
 namespace cavo::project {
 
+// Canvas coordinates are X-right / Y-down. The normal is independent of the
+// U/V cross product: furniture nodes can themselves have a negative determinant.
+inline QJsonArray canvasSurfaceFrame(const QJsonArray &low, const QJsonArray &high, bool bottom)
+{
+    return QJsonArray{1,0,0,0, 0,-1,0,0, 0,0,bottom ? -1 : 1,0,
+        low[0],high[1],bottom ? low[2] : high[2],1};
+}
+
 inline bool supportsSurfacePlan(const QJsonObject &capability)
 {
     return capability.value("requestField") == "surfaceBindingId" && capability.value("planSchemaVersion") == 2

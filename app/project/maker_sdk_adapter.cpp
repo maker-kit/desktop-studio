@@ -107,6 +107,8 @@ PortResult MakerSdkAdapter::openProject(const QString &directory, bool create, c
     auto result = jsonResult(status, output);
     if (result.ok)
         result = jsonResult(m_projectScene(nextProject, &output), output);
+    if (result.ok)
+        result = upgradeLegacySurfaceFrames(nextProject, std::move(result));
     if (result.ok && !title.isEmpty() && result.payload.contains(QStringLiteral("projectTitle"))) {
         const auto revision = result.payload.value(QStringLiteral("revision")).toInteger();
         const auto edit = QJsonDocument(QJsonObject{{"schemaVersion", 1}, {"expectedRevision", revision},

@@ -312,8 +312,9 @@ private slots:
         const auto reference = cavo::canvas::parseCanonicalPath(app.scene3d()->surfaceOutline());
         QVERIFY(!reference.isEmpty());
         if (withHole) {
-            QVERIFY(!reference.contains(QPointF(180,20))); // reversed front U
-            QVERIFY(reference.contains(QPointF(170,20)));
+            const auto y = app.scene3d()->surfaceBounds().value("max").toList()[1].toDouble()-20;
+            QVERIFY(!reference.contains(QPointF(40,y))); // canvas X-right / Y-down
+            QVERIFY(reference.contains(QPointF(50,y)));
         }
         const auto bindingId = app.scene3d()->surfaceContext().value("id");
         const auto binding = app.project()->space3d().value("surfaceBindings").toArray().first().toObject();
@@ -337,17 +338,19 @@ private slots:
         QCOMPARE(app.scene3d()->surfaceArtworks().size(), 1);
         const auto artwork = app.scene3d()->surfaceArtworks().first();
         QCOMPARE(artwork.nodeId, lid); QVERIFY(artwork.definitionId.isEmpty()); QVERIFY(!artwork.texture.isNull());
-        QCOMPARE(artwork.planeToDefinition.map(QVector3D(0,0,0)), role == "lid" ? QVector3D(0,0,3) : QVector3D(220,0,0));
+        QCOMPARE(artwork.planeToDefinition.map(QVector3D(0,0,0)), role == "lid"
+            ? QVector3D(0,max[1].toDouble(),3) : QVector3D(0,max[1].toDouble(),0));
         for (const auto &node : app.scene3d()->renderNodes()) if (node.id == lid) {
             const auto world = node.world * artwork.planeToDefinition;
             if (role == "lid") {
-                QVERIFY((world.map(QVector3D(0,0,0)) - QVector3D(3.2f,3.2f,100)).length() < 1e-4);
+                QVERIFY((world.map(QVector3D(0,0,0)) - QVector3D(3.2f,3.2f+max[1].toDouble(),100)).length() < 1e-4);
                 QCOMPARE(world.mapVector(QVector3D(1,0,0)), QVector3D(1,0,0));
-                QCOMPARE(world.mapVector(QVector3D(0,1,0)), QVector3D(0,1,0));
+                QCOMPARE(world.mapVector(QVector3D(0,1,0)), QVector3D(0,-1,0));
                 QCOMPARE(world.mapVector(QVector3D(0,0,1)), QVector3D(0,0,1));
             } else {
                 QVERIFY((world.mapVector(QVector3D(0,0,1))-QVector3D(0,-1,0)).length()<1e-4);
-                QCOMPARE(world.mapVector(QVector3D(1,0,0)), QVector3D(-1,0,0));
+                QCOMPARE(world.mapVector(QVector3D(1,0,0)), QVector3D(1,0,0));
+                QCOMPARE(world.mapVector(QVector3D(0,1,0)), QVector3D(0,0,-1));
             }
         }
         QCOMPARE(app.project()->space3d().value("nodes"), originalNodes);

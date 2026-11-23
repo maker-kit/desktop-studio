@@ -110,14 +110,7 @@ void SceneViewport::synchronize()
             else if (const auto points = m_session->points(node.assetHash)) m_scene.points.insert(node.assetHash, points);
         const auto parts = m_scene.nodes;
         for (const auto &surface : m_session->surfaceArtworks()) {
-            auto quad = std::make_shared<project::MeshAsset>();
-            const auto &bounds = surface.bounds;
-            quad->minimum = {float(bounds.left()),float(bounds.top()),.1f};
-            quad->maximum = {float(bounds.right()),float(bounds.bottom()),.1f};
-            quad->positions = {{float(bounds.left()),float(bounds.top()),.1f}, {float(bounds.right()),float(bounds.top()),.1f},
-                {float(bounds.left()),float(bounds.bottom()),.1f}, {float(bounds.right()),float(bounds.bottom()),.1f}};
-            quad->textureCoordinates = {{0,0},{1,0},{0,1},{1,1}};
-            quad->indices = {0,2,1,1,2,3};
+            const auto quad = surfaceArtworkMesh(surface.bounds);
             m_scene.meshes.insert(surface.textureKey, quad);
             m_scene.textures.insert(surface.textureKey, surface.texture);
             for (const auto &part : parts) {

@@ -176,9 +176,7 @@ void Scene3dSession::synchronizeSurface()
         if (low.size() != 3 || high.size() != 3) { endSurfaceEdit(); return; }
         const double width = high[0].toDouble()-low[0].toDouble();
         const double height = high[1].toDouble()-low[1].toDouble();
-        // The box front exterior is the extrusion bottom; flip X/Z to preserve outward text orientation.
-        const QJsonArray frame = front ? QJsonArray{-1,0,0,0,0,1,0,0,0,0,-1,0,high[0],low[1],low[2],1}
-            : QJsonArray{1,0,0,0,0,1,0,0,0,0,1,0,low[0],low[1],high[2],1};
+        const auto frame = project::canvasSurfaceFrame(low, high, front);
         int instances = 0;
         for (const auto &candidate : m_nodes) if (candidate.definitionId == node.definitionId) ++instances;
         const bool shared = furnitureKind() == "single-sheet-table" && instances == 1;

@@ -66,6 +66,7 @@ public:
     PortResult cancelArchive() override;
 
 private:
+    PortResult upgradeLegacySurfaceFrames(maker_project *project, PortResult scene);
     PortResult generateFurnitureRequest(std::uint64_t revision, QJsonObject request);
     struct HistoryEntry;
     using AbiVersionFn = uint32_t (*)();

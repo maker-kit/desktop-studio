@@ -3,6 +3,19 @@
 
 namespace cavo::scene3d {
 
+project::MeshAssetPtr surfaceArtworkMesh(const QRectF &bounds)
+{
+    auto quad = std::make_shared<project::MeshAsset>();
+    quad->minimum = {float(bounds.left()),float(bounds.top()),.1f};
+    quad->maximum = {float(bounds.right()),float(bounds.bottom()),.1f};
+    quad->positions = {{float(bounds.left()),float(bounds.top()),.1f}, {float(bounds.right()),float(bounds.top()),.1f},
+        {float(bounds.left()),float(bounds.bottom()),.1f}, {float(bounds.right()),float(bounds.bottom()),.1f}};
+    // artwork.mat disables Filament's default V flip: image row 0 is canvas minY.
+    quad->textureCoordinates = {{0,0},{1,0},{0,1},{1,1}};
+    quad->indices = {0,2,1,1,2,3};
+    return quad;
+}
+
 project::MeshAssetPtr featureEdges(const project::MeshAsset &mesh)
 {
     auto result = std::make_shared<project::MeshAsset>();

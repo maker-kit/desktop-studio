@@ -1,4 +1,5 @@
 #include "app/project/maker_sdk_adapter.h"
+#include "app/project/surface_binding.h"
 
 #include <QCryptographicHash>
 #include <QFile>
@@ -7,6 +8,59 @@
 #include <QScopeGuard>
 
 namespace cavo::project {
+
+PortResult MakerSdkAdapter::upgradeLegacySurfaceFrames(maker_project *project, PortResult scene)
+{
+    const auto space = scene.payload.value("scene").toObject().value("space3d").toObject();
+    QHash<QString, QJsonObject> definitions;
+    QHash<QString, QString> nodeDefinitions;
+    for (const auto &value : space.value("definitions").toArray()) {
+        const auto definition = value.toObject();
+        definitions.insert(definition.value("id").toString(), definition);
+    }
+    for (const auto &value : space.value("nodes").toArray()) {
+        const auto node = value.toObject();
+        nodeDefinitions.insert(node.value("id").toString(), node.value("definitionId").toString());
+    }
+    QJsonArray edits;
+    for (const auto &value : space.value("surfaceBindings").toArray()) {
+        auto binding = value.toObject();
+        const auto definition = definitions.value(binding.value("scope") == "instance"
+            ? nodeDefinitions.value(binding.value("nodeId").toString()) : binding.value("definitionId").toString());
+        const auto generator = definition.value("extensions").toObject().value("generator").toObject();
+        const auto kind = generator.value("id").toString(), role = generator.value("role").toString();
+        const bool front = kind == "finger-joint-box" && role == "front" && binding.value("surface") == "bottom";
+        const bool top = ((kind == "finger-joint-box" && role == "lid") || (kind == "single-sheet-table" && role == "top"))
+            && binding.value("surface") == "top";
+        if (generator.value("version") != "1" || (!front && !top)) continue;
+        const auto bounds = definition.value("boundsMm").toObject();
+        const auto low = bounds.value("min").toArray(), high = bounds.value("max").toArray();
+        if (low.size() != 3 || high.size() != 3) continue;
+        const QJsonArray legacy = front
+            ? QJsonArray{-1,0,0,0, 0,1,0,0, 0,0,-1,0, high[0],low[1],low[2],1}
+            : QJsonArray{1,0,0,0, 0,1,0,0, 0,0,1,0, low[0],low[1],high[2],1};
+        // Match only frames emitted by older Desktop versions, including the
+        // definition origin. Arbitrary/custom bindings keep their exact mapping.
+        if (binding.value("planeToDefinition").toArray() != legacy) continue;
+        const auto id = binding.take("id");
+        binding.insert("planeToDefinition", canvasSurfaceFrame(low, high, front));
+        edits.append(QJsonObject{{"kind", "setSurfaceBinding"}, {"id", id}, {"binding", binding}});
+    }
+    if (edits.isEmpty()) return scene;
+    const auto request = QJsonDocument(QJsonObject{{"schemaVersion", 1},
+        {"expectedRevision", scene.payload.value("revision")}, {"edits", edits}}).toJson(QJsonDocument::Compact);
+    maker_buffer output{};
+    auto result = jsonResult(m_projectApply(project, bytes(request), &output), output);
+    if (!result.ok) {
+        result.message.prepend(QStringLiteral("旧板面坐标修正失败："));
+        return result;
+    }
+    result = jsonResult(m_projectScene(project, &output), output);
+    // One atomic SDK transaction, in memory only. A normal user Save persists
+    // it; no snapshot/render/undo callback re-runs the upgrade.
+    if (result.ok) result.payload.insert("surfaceFrameUpgradeCount", edits.size());
+    return result;
+}
 
 PortResult MakerSdkAdapter::startSampleMeshPoints(std::uint64_t revision, const QJsonObject &context)
 {
