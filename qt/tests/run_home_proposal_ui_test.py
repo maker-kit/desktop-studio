@@ -5,9 +5,14 @@ Uses only the project's existing Ninja / C++ / Qt development tools.
 """
 from pathlib import Path
 import os
+import argparse
 import shlex
 import subprocess
 import tempfile
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--home-only", action="store_true", help="Only local homepage interactions; no model requests")
+options = parser.parse_args()
 
 root = Path(__file__).resolve().parent.parent
 build = root / "build"
@@ -27,7 +32,7 @@ qt = shlex.split(subprocess.check_output(
 with tempfile.TemporaryDirectory(prefix="cavo-home-proposal-test-") as scratch:
     binary = Path(scratch) / "home-proposal-ui-test"
     subprocess.run(["c++", "-std=c++20", "-I", str(root), "-I", str(root.parent.parent / "maker-sdk/include"),
-                    str(root / "tests/unit/home_proposal_ui_test.cpp"),
+                    str(root / "tests/unit" / ("home_interaction_ui_test.cpp" if options.home_only else "home_proposal_ui_test.cpp")),
                     *objects, *qt, *libraries, "-o", str(binary)], check=True)
     env = os.environ.copy()
     for key in ("CAVO_IOT_APP_CONFIG", "CAVO_IOT_MAIN_TARGET", "CAVO_IOT_CAMERA_TARGET"):

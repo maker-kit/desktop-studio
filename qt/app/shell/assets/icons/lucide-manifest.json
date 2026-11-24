@@ -7,6 +7,14 @@
   "modifications": "Only stroke currentColor to #000 for Qt tinting and stroke-width 2 to 1.7 to match prototype; geometry and viewBox unchanged.",
   "files": [
     {
+      "path": "icons/cloud.svg",
+      "source": "docs/design/ui/prototype-v2.html embedded cloud (original bytes)",
+      "sha256": "28a34022ed00177eb1f218eea5d2b7af30d09b529187fe32219e4dd8ea2b9740",
+      "bytes": 275,
+      "localPath": "cloud.svg",
+      "localSha256": "e99906a6bc2d20841fa4cb25f70822253be73f8c5ac4953fee5a509ae7b3a51f"
+    },
+    {
       "path": "LICENSE",
       "localPath": "LICENSE.lucide",
       "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"

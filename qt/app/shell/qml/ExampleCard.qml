@@ -4,7 +4,7 @@ import QtQuick.Controls
 Button {
     id: control
     required property var work
-    property bool portrait: false
+    property bool portrait: true
     implicitWidth: 248
     implicitHeight: portrait ? width * 7 / 5 : width / 1.7 + 68
     padding: 0

@@ -18,3 +18,5 @@ The independent Cavo brand mark in `../cavo-mark.svg` remains project artwork.
 
 The prototype host's injected Lucide version is unspecified. This pin fixes the
 product source while matching the prototype's icon names and stroke settings.
+The Cloud icon reuses the approved V2 prototype's embedded Lucide SVG; its
+manifest source and original-byte hash identify that local reference explicitly.

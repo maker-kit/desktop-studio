@@ -240,6 +240,7 @@ qt_add_qml_module(cavo-studio
         app/shell/assets/icons/copy.svg
         app/shell/assets/icons/reply.svg
         app/shell/assets/icons/check.svg
+        app/shell/assets/icons/cloud.svg
         app/shell/assets/icons/loader-circle.svg
         app/shell/assets/icons/refresh-cw.svg
         app/shell/assets/icons/info.svg

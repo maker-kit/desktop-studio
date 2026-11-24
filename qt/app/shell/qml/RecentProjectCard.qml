@@ -13,7 +13,22 @@ Rectangle {
     implicitHeight: compact ? 80 : 174
     radius: 12
     color: Theme.surface
-    border.color: Theme.border
+    border.color: openArea.visualFocus ? Theme.focusRing : openArea.hovered ? Theme.accent : Theme.border
+
+    // Management buttons sit above this main action and consume their own input.
+    Button {
+        id: openArea
+        objectName: "recentProjectOpen"
+        anchors.fill: parent
+        Accessible.name: root.record.title
+        hoverEnabled: true
+        onClicked: root.record.missing ? root.relocateRequested() : root.openRequested()
+        Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
+        contentItem: Item {}
+        background: null
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+    }
 
     GridLayout {
         anchors.fill: parent
@@ -21,16 +36,16 @@ Rectangle {
         columns: root.compact ? 2 : 1
         columnSpacing: 8
         rowSpacing: root.compact ? 0 : 8
-        Button {
+        Item {
+            id: cover
             Layout.fillWidth: !root.compact
             Layout.fillHeight: true
             Layout.preferredWidth: root.compact ? 64 : -1
             Layout.rowSpan: root.compact ? 2 : 1
-            padding: 0
-            hoverEnabled: true
-            Accessible.name: root.record.title
-            onClicked: root.record.missing ? root.relocateRequested() : root.openRequested()
-            contentItem: Item {
+            Rectangle {
+                anchors.fill: parent
+                radius: 7
+                color: openArea.hovered ? Theme.surfaceHover : Theme.surfaceRaised
                 Image {
                     id: coverImage
                     anchors.fill: parent
@@ -40,14 +55,12 @@ Rectangle {
                 }
                 StudioIcon { anchors.centerIn: parent; visible: coverImage.status !== Image.Ready; name: "file-pen-line"; width: 28; height: 28; color: Theme.textMuted }
             }
-            background: Rectangle { radius: 7; color: parent.hovered ? Theme.surfaceHover : Theme.surfaceRaised }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         RowLayout {
             Layout.fillWidth: true
-            Text { Layout.fillWidth: true; text: root.record.title; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.text; elide: Text.ElideRight }
-            ActionButton { visible: !root.record.missing; text: "重命名"; iconName: "file-pen-line"; iconOnly: true; hoverTip: text; onClicked: root.renameRequested() }
-            ActionButton { text: "移除记录"; iconName: "x"; iconOnly: true; hoverTip: text; onClicked: root.removeRequested() }
+            Text { objectName: "recentProjectTitle"; Layout.fillWidth: true; text: root.record.title; font.family: Theme.fontFamily; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.text; elide: Text.ElideRight }
+            ActionButton { objectName: "recentProjectRename"; visible: !root.record.missing; text: "重命名"; iconName: "file-pen-line"; iconOnly: true; hoverTip: text; onClicked: root.renameRequested() }
+            ActionButton { objectName: "recentProjectRemove"; text: "移除记录"; iconName: "x"; iconOnly: true; hoverTip: text; onClicked: root.removeRequested() }
         }
         RowLayout {
             Layout.fillWidth: true

@@ -29,10 +29,13 @@ Item {
     property int suggestionIndex: 0
     property int suggestionChars: 0
     property bool suggestionHolding: false
+    property bool applicationActive: Qt.application.state === Qt.ApplicationActive
+    property bool reduceMotion: Qt.styleHints.accessibility.motionPreference === Qt.MotionPreference.ReducedMotion
     readonly property var suggestions: ["生成一个 300 × 200 × 120 mm 的活动盖榫卯收纳盒独立方案", "生成一张 1200 × 700 × 740 mm 的单板榫卯桌独立方案"]
     readonly property string suggestion: suggestions[suggestionIndex]
 
     function submit() {
+        if (homePrompt.inputMethodComposing) return
         if (!homePrompt.text.trim()) {
             homePrompt.text = suggestion
             homePrompt.forceActiveFocus()
@@ -59,9 +62,11 @@ Item {
     }
 
     Timer {
+        objectName: "homeSuggestionTimer"
         interval: root.suggestionHolding ? 2000 : 70
         repeat: true
-        running: root.visible && root.page === "home" && !homePrompt.text.length
+        running: root.visible && root.page === "home" && root.applicationActive
+            && !root.reduceMotion && !homePrompt.inputMethodComposing && !homePrompt.text.length
         onTriggered: {
             if (root.suggestionHolding) {
                 root.suggestionIndex = (root.suggestionIndex + 1) % root.suggestions.length
@@ -69,13 +74,11 @@ Item {
                 root.suggestionHolding = false
             } else if (root.suggestionChars < root.suggestion.length) {
                 ++root.suggestionChars
-            } else {
-                root.suggestionHolding = true
+                root.suggestionHolding = root.suggestionChars === root.suggestion.length
             }
         }
     }
 
-    Rectangle { width: 420; height: 420; radius: 210; x: root.width - 250; y: -210; color: Theme.accentSoft; opacity: 0.42 }
     Rectangle {
         width: 64
         height: parent.height
@@ -95,7 +98,7 @@ Item {
             objectName: "homeNavigationCommunity"
             anchors.top: homeNavigation.bottom; anchors.topMargin: 5
             anchors.horizontalCenter: parent.horizontalCenter
-            iconName: "sparkles"; text: "社区灵感"
+            iconName: "cloud"; text: "社区灵感"
             active: root.page === "community"
             onClicked: root.navigateRequested("community")
         }
@@ -183,7 +186,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         padding: 0
-                        placeholderText: root.suggestion.slice(0, root.suggestionChars)
+                        placeholderText: root.reduceMotion ? root.suggestion : root.suggestion.slice(0, root.suggestionChars)
                         font.family: Theme.fontFamily
                         font.pixelSize: 14
                         color: Theme.text
@@ -191,8 +194,8 @@ Item {
                         wrapMode: TextEdit.Wrap
                         background: null
                         Keys.onPressed: function(event) {
-                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier) && !inputMethodComposing) {
-                                root.submit()
+                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+                                if (!inputMethodComposing) root.submit()
                                 event.accepted = true
                             }
                         }
@@ -200,7 +203,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         Text { Layout.fillWidth: true; text: "Enter 开始创作 · Shift+Enter 换行"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 10; elide: Text.ElideRight }
-                        ActionButton { text: "开始创作"; iconName: "arrow-up-right"; iconTrailing: true; compact: true; accent: true; implicitHeight: 34; enabled: root.controller.project.sdkAvailable && !root.controller.project.busy; onClicked: root.submit() }
+                        ActionButton { objectName: "homeSubmit"; text: "开始创作"; iconName: "arrow-up-right"; iconTrailing: true; compact: true; accent: true; implicitHeight: 34; focusPolicy: Qt.TabFocus; enabled: root.controller.project.sdkAvailable && !root.controller.project.busy; onClicked: root.submit() }
                     }
                 }
             }
@@ -252,21 +255,20 @@ Item {
                 Item { Layout.fillWidth: true }
                 ActionButton { visible: root.page === "home"; text: "查看社区"; iconName: "arrow-right"; iconTrailing: true; flat: true; compact: true; onClicked: root.navigateRequested("community") }
             }
-            GridLayout {
+            Flow {
                 id: examples
                 objectName: "localExampleGrid"
                 visible: root.page !== "recents"
                 Layout.fillWidth: true
-                columns: Math.min(4, Math.max(1, Math.floor((content.width + columnSpacing) / (170 + columnSpacing))))
-                columnSpacing: 16
-                rowSpacing: 16
+                readonly property int columns: Math.max(1, Math.floor((width + spacing) / (170 + spacing)))
+                spacing: 16
                 Repeater {
                     model: root.controller.community.localExamples
                     ExampleCard {
                         required property var modelData
                         objectName: "localExampleCard"
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: (content.width - (examples.columns - 1) * 16) / examples.columns
+                        width: Math.min(220, (examples.width - (examples.columns - 1) * examples.spacing) / examples.columns)
+                        portrait: true
                         work: modelData
                         onClicked: root.controller.openLocalExample(modelData.work_id)
                     }
