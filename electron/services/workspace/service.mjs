@@ -2,7 +2,7 @@ import { coverData } from './covers.mjs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, readdir, writeFile, rename, stat } from 'node:fs/promises';
 import { join, basename } from 'node:path';
-import { ProjectContext } from './context.mjs';
+import { ProjectContext, assemblySteps } from './context.mjs';
 import { TaskPool, failure } from './tasks.mjs';
 import { ArtworkService } from './artwork.mjs';
 import { ProposalService, copyProject } from './proposals.mjs';
@@ -150,12 +150,17 @@ export class WorkspaceService {
   }
   view(args) {
     const context = this.current();
+    if (args.workspaceId) this.guard(context, { id: args.workspaceId, epoch: args.epoch, revision: args.expectedRevision });
     if (['generating', 'ready', 'opening'].includes(context.proposal?.state)) throw failure('conflict', '候选为独立只读预览，请先应用或拒绝，不能修改原工程视图');
     if (this.contextBusy(context) || this.workflowLocked) throw failure('conflict', '当前工程正在执行操作或等待原生任务释放');
     if (!['whole', 'explode', 'layout', 'assembly', 'surface'].includes(args.mode)) throw failure('invalid_arguments', '视图无效');
+    const explosion = args.explosion === undefined ? context.view.explosion : Number(args.explosion);
+    const step = args.assemblyStep === undefined ? context.view.assemblyStep : Number(args.assemblyStep);
+    if (!Number.isFinite(explosion) || !Number.isSafeInteger(step)) throw failure('invalid_arguments', '爆炸程度或装配步骤无效');
     if (args.mode === 'surface') { const surface = surfaceTarget(context.raw.scene, args.nodeId || context.selection.nodeId);
       context.selection = { nodeId: surface.nodeId, surfaceBindingId: surface.id, objectId: '' }; }
-    context.view = { mode: args.mode, explosion: Math.max(0, Math.min(1, Number(args.explosion) || 0.5)), assemblyStep: Math.max(0, Math.min(5, Number(args.assemblyStep) || 0)) };
+    context.view = { mode: args.mode, explosion: Math.max(0, Math.min(1, explosion)),
+      assemblyStep: Math.max(0, Math.min(Math.max(0, assemblySteps(context.raw.scene).length - 1), step)) };
     this.publish(); return this.snapshot();
   }
   setWorkflowLock(value) { this.workflowLocked = Boolean(value); this.publish(); }

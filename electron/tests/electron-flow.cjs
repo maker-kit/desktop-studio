@@ -62,12 +62,17 @@ async function rendererFlow(baseUrl) {
   const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
   // Observe actual drawing calls without reading pixels or exposing production
   // test hooks. Restore the prototypes when this isolated flow finishes.
-  let meshDraws = 0, artworkDraws = 0, planePaths = 0;
+  let meshDraws = 0, artworkDraws = 0, planePaths = 0, textureUploads = 0, frameMeshes = [], frameArtworks = [];
   const drawElements = WebGL2RenderingContext.prototype.drawElements, fill = CanvasRenderingContext2D.prototype.fill, stroke = CanvasRenderingContext2D.prototype.stroke;
+  const clear = WebGL2RenderingContext.prototype.clear, texImage = WebGL2RenderingContext.prototype.texImage2D;
+  WebGL2RenderingContext.prototype.clear = function (...args) { clear.apply(this, args); frameMeshes = []; frameArtworks = []; };
+  WebGL2RenderingContext.prototype.texImage2D = function (...args) { texImage.apply(this, args); textureUploads++; };
   WebGL2RenderingContext.prototype.drawElements = function (...args) {
     drawElements.apply(this, args);
     const program = this.getParameter(this.CURRENT_PROGRAM), mode = this.getUniform(program, this.getUniformLocation(program, 'mode'));
-    if (mode === 1) artworkDraws++; else meshDraws++;
+    const matrix = Array.from(this.getUniform(program, this.getUniformLocation(program, 'model')));
+    if (mode === 1) { artworkDraws++; frameArtworks.push(matrix); }
+    else { meshDraws++; frameMeshes.push(matrix); }
   };
   const observePlane = context => { if (context.canvas === document.querySelector('canvas[aria-label="二维画布"]')) planePaths++; };
   CanvasRenderingContext2D.prototype.fill = function (...args) { fill.apply(this, args); if (args[0] instanceof Path2D) observePlane(this); };
@@ -161,7 +166,39 @@ async function rendererFlow(baseUrl) {
   click('整体'); await wait(() => !aria('三维画布').hidden && artworkDraws > texturesBefore, 'front artwork did not draw in 3D');
   const gl = aria('三维画布').getContext('webgl2'); check(gl.getError() === gl.NO_ERROR, 'WebGL error drawing front artwork');
   click('爆炸'); await wait(() => document.querySelector('[aria-label="爆炸程度"]'), 'explode not displayed');
+  const originalView = await state(), savedScene = JSON.stringify(originalView.scene), originalTextures = textureUploads;
+  const authorMatrices = sceneNodes(originalView.scene.space3d).map(n => n.world);
+  const sameMatrices = expected => frameMeshes.length === expected.length && expected.every(a => frameMeshes.some(b => a.every((v, i) => Math.abs(v - b[i]) < .0001)));
+  let explosion = aria('爆炸程度'); input(explosion, '0');
+  await wait(() => sameMatrices(authorMatrices), 'zero explosion preview did not draw SDK transforms');
+  check(explosion.isConnected && (await state()).view.explosion === originalView.view.explosion, 'transient drag wrote host or replaced range');
+  explosion.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(async () => (await state()).view.explosion === 0, 'zero explosion confirmed as nonzero');
+  explosion = aria('爆炸程度'); input(explosion, '1');
+  await wait(() => !sameMatrices(authorMatrices), 'positive explosion did not move meshes');
+  explosion.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+  await wait(() => sameMatrices(authorMatrices), 'cancelled explosion preview did not restore');
+  check((await state()).view.explosion === 0, 'cancelled explosion changed host');
+  input(explosion, '1'); explosion.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(async () => (await state()).view.explosion === 1, 'full explosion not confirmed');
+  click('整体'); await wait(async () => (await state()).view.mode === 'whole', 'whole view missing');
+  click('爆炸'); await wait(() => document.querySelector('[aria-label="爆炸程度"]')?.value === '1', 'explosion setting lost across mode switch');
   click('装配'); await wait(() => document.querySelector('[aria-label="装配步骤"]'), 'assembly not displayed');
+  const steps = (await state()).view.assemblySteps;
+  check(steps.length === 4 && steps.at(-1).label === '装入盒盖', 'assembly count/labels not derived from actual lidded box');
+  for (let step = 0; step < steps.length; step++) {
+    if (step) aria('下一步装配').click();
+    await wait(async () => (await state()).view.assemblyStep === step && frameMeshes.length === steps[step].nodeIds.length, `assembly ${step} did not draw expected SDK parts`);
+    check(aria('装配步骤').textContent.includes(steps[step].label), 'assembly label mismatch');
+    check((frameArtworks.length > 0) === (step >= 2), 'front artwork did not follow assembly visibility');
+  }
+  check(aria('下一步装配').disabled && !aria('上一步装配').disabled, 'assembly terminal controls wrong');
+  aria('上一步装配').click(); await wait(async () => (await state()).view.assemblyStep === steps.length - 2, 'previous assembly missing');
+  check(textureUploads === originalTextures, 'view-only changes reuploaded surface textures');
+  const afterViews = await state();
+  check(afterViews.revision === originalView.revision && afterViews.headToken === originalView.headToken && JSON.stringify(afterViews.scene) === savedScene, 'view playback changed SDK project');
+  const controls = document.querySelector('.view-controls').getBoundingClientRect(), viewportBounds = document.querySelector('.viewport-wrap').getBoundingClientRect();
+  check(controls.left >= viewportBounds.left && controls.right <= viewportBounds.right && controls.bottom <= viewportBounds.bottom, '3D controls overflowed central canvas');
   const layoutPathsBefore = planePaths;
   click('排版'); await wait(() => !aria('二维画布').hidden && planePaths > layoutPathsBefore, 'sheet layout paths did not draw');
   aria('工程菜单').click(); input(field('作品名称'), '本机规则盒验收'); click('重命名'); current = await changed(current.revision);
@@ -208,9 +245,12 @@ async function rendererFlow(baseUrl) {
   click('移除', document.querySelector('dialog footer')); await wait(async () => (await call('app.bootstrap')).recent.length === recentCount - 1, 'recent removal failed');
   return { candidateMeshDrawn: true, frontArtworkDrawn3d: true, frontTextDrawn2d: true, sheetLayoutDrawn: true, frontYDownFrame: true,
     sameChatParameterEdit: true, sameObjectTextEdit: true, makeRoomFrontSurface: true, productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
-    viewModes: true, undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
+    viewModes: true, explosionZeroConfirmed: true, explosionDragTransient: true, explosionCancelRestores: true, assemblyPartsDrawn: true,
+    assemblyLabelsAndLimits: true, viewTexturesReused: true, viewPlaybackPreservesSdk: true,
+    undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
   } finally {
     WebGL2RenderingContext.prototype.drawElements = drawElements;
+    WebGL2RenderingContext.prototype.clear = clear; WebGL2RenderingContext.prototype.texImage2D = texImage;
     CanvasRenderingContext2D.prototype.fill = fill; CanvasRenderingContext2D.prototype.stroke = stroke;
   }
 }

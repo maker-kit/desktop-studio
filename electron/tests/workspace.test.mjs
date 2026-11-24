@@ -28,6 +28,24 @@ test('real workspace candidate apply, rejection, stale scope and history', async
     assert.ok(applied.scene.space3d.nodes.length >= 5);
     assert.deepEqual(source.read(), before);
     await assert.rejects(workspace.proposals.apply(generated.proposal_id), { code: 'conflict' });
+    await t.test('3D view changes preserve SDK state, zero explosion and real assembly limits', () => {
+      const current = workspace.current(), raw = structuredClone(current.read());
+      assert.equal(workspace.view({ mode: 'explode', explosion: 0 }).view.explosion, 0);
+      workspace.view({ mode: 'explode', explosion: 1 }); workspace.view({ mode: 'whole' });
+      assert.equal(workspace.view({ mode: 'explode' }).view.explosion, 1);
+      const final = workspace.view({ mode: 'assembly', assemblyStep: 999 });
+      assert.equal(final.view.assemblyStep, final.view.assemblySteps.length - 1);
+      assert.equal(final.view.assemblySteps[0].label, '放置底板');
+      assert.ok(final.view.assemblySteps[0].nodeIds.length < final.view.assemblySteps.at(-1).nodeIds.length);
+      const definitions = new Set(final.scene.space3d.definitions.map(d => d.id));
+      assert.deepEqual(final.view.assemblySteps.at(-1).nodeIds.toSorted(), final.scene.space3d.nodes.filter(n => definitions.has(n.definitionId)).map(n => n.id).toSorted());
+      const view = structuredClone(current.view);
+      assert.throws(() => workspace.view({ mode: 'explode', explosion: NaN }), { code: 'invalid_arguments' });
+      assert.throws(() => workspace.view({ mode: 'assembly', assemblyStep: 1.5 }), { code: 'invalid_arguments' });
+      assert.throws(() => workspace.view({ mode: 'whole', workspaceId: source.id, epoch: source.epoch, expectedRevision: final.revision }), { code: 'conflict' });
+      assert.deepEqual(current.view, view); assert.deepEqual(current.read(), raw);
+      workspace.view({ mode: 'whole' });
+    });
     await t.test('canonical manual path, undo and redo preserve geometry', async () => {
       const current = workspace.current(), frozen = scope();
       await workspace.mutate({ workspaceId: frozen.id, epoch: frozen.epoch, expectedRevision: frozen.revision }, c => workspace.artwork.addPath(c, { pathD: 'M10 10 L30 10 L30 30 Z' }));

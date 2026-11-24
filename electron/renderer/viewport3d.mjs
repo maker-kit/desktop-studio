@@ -36,14 +36,8 @@ function cornerBounds(node) {
 }
 function viewNodes(nodes, view) {
   if (view?.mode === 'assembly') {
-    const step = view.assemblyStep || 0;
-    return nodes.filter(node => {
-      const generator = node.definition.extensions?.generator, role = node.extensions?.furnitureRole || generator?.role || '';
-      if (generator?.id === 'finger-joint-box') return !((step < 1 && ['left', 'right'].includes(role))
-        || (step < 2 && ['front', 'back'].includes(role)) || (step < 3 && role.startsWith('divider-'))
-        || (step < 3 + Number(Boolean(generator.params?.dividers?.length)) && role === 'lid'));
-      return !((step < 2 && role === 'top') || (step < 1 && role.startsWith('rail-')));
-    });
+    const ids = view.assemblySteps?.[view.assemblyStep || 0]?.nodeIds;
+    return ids ? nodes.filter(node => ids.includes(node.id)) : nodes;
   }
   if (view?.mode !== 'explode') return nodes;
   const points = nodes.flatMap(cornerBounds); if (!points.length) return nodes;
@@ -145,7 +139,22 @@ export class Viewport3d {
     gl.bindVertexArray(null); return { vao, position, uv, indices, count: data.indices?.length || data.positions.length / 3, points: data.points };
   }
   deleteGpu(gpu) { const gl = this.gl; gl.deleteVertexArray(gpu.vao); for (const buffer of [gpu.position, gpu.uv, gpu.indices]) if (buffer) gl.deleteBuffer(buffer); }
-  rebuildArtworks() {
+  previewView(patch = {}) {
+    if (!this.workspace || this.workspace.readOnly || this.workspace.proposalId) return;
+    this.nodes = viewNodes(this.authorNodes, { ...this.workspace.view, ...patch });
+    this.updateArtworkWorlds(); this.draw();
+  }
+  updateArtworkWorlds() {
+    for (const item of this.textures) {
+      const binding = item.binding;
+      item.worlds = this.nodes.filter(node => binding.scope === 'definition' ? node.definitionId === binding.definitionId : node.id === binding.nodeId)
+        .map(node => multiply(node.world, binding.planeToDefinition));
+    }
+  }
+  rebuildArtworks(force = false) {
+    const key = `${this.workspace?.id}:${this.workspace?.epoch}:${this.workspace?.proposalId || ''}:${this.workspace?.revision}`;
+    if (!force && key === this.artworkKey) { this.updateArtworkWorlds(); return; }
+    this.artworkKey = key;
     const gl = this.gl;
     for (const item of this.textures) { gl.deleteTexture(item.texture); this.deleteGpu(item.gpu); }
     this.textures = [];
@@ -162,10 +171,10 @@ export class Viewport3d {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.textures.push({ gpu, texture, worlds: nodes.map(node => multiply(node.world, binding.planeToDefinition)) });
+      this.textures.push({ gpu, texture, binding, worlds: nodes.map(node => multiply(node.world, binding.planeToDefinition)) });
     }
   }
-  assetsChanged() { this.rebuildArtworks(); this.draw(); }
+  assetsChanged() { this.rebuildArtworks(true); this.draw(); }
   resize() {
     const rect = this.canvas.getBoundingClientRect(), ratio = window.devicePixelRatio || 1;
     this.canvas.width = Math.max(1, Math.round(rect.width * ratio)); this.canvas.height = Math.max(1, Math.round(rect.height * ratio)); this.draw();

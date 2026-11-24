@@ -75,3 +75,5 @@ small,.notice{color:var(--muted);font-size:12px}
 .model-candidates{display:flex;flex-direction:column;gap:6px;margin-top:8px;max-height:220px;overflow:auto}
 .model-candidate{display:flex;align-items:center;gap:8px;font-size:12px;overflow-wrap:anywhere}
 .model-candidate small{color:var(--muted);margin-left:auto}
+.view-controls{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);max-width:calc(100% - 32px);z-index:3;font-size:11px;white-space:nowrap}
+.view-controls input[type=range]{width:140px;min-width:45px;padding:0;accent-color:var(--accent)}.view-controls output{font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}.view-controls .icon-button{width:28px;height:28px;padding:5px}.view-controls .next-step{display:flex;transform:rotate(180deg)}

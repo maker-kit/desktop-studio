@@ -26,6 +26,7 @@ let chatToggle, renderedId, home, startingChat, promptStarting = false, currentA
 const topbar = el('header', { className: 'topbar' }), rail = el('nav', { className: 'rail', 'aria-label': '工具' });
 const viewport = el('div', { className: 'viewport-wrap' }), canvas = el('canvas', { 'aria-label': '二维画布' }), glCanvas = el('canvas', { 'aria-label': '三维画布', hidden: true });
 const tools = el('div', { className: 'canvas-tools', role: 'toolbar', 'aria-label': '画布工具' });
+const viewControls = el('div', { className: 'view-controls', role: 'group', 'aria-label': '三维视图控制', hidden: true });
 const canvasLoading = el('div', { className: 'canvas-loading', hidden: true }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在更新作品')));
 const startFailure = el('div', { className: 'empty-state', hidden: true, role: 'status' });
 const canvasContext = el('div', { className: 'canvas-context' });
@@ -45,7 +46,7 @@ const agentChanged = agent => {
   boot.settings.agent = currentAgent; for (const { panel } of chats.values()) panel.configure(currentAgent);
 };
 const settings = () => settingsDialog({ settings: boot.settings, request, changed: value => { theme(value); agentChanged(value.agent); }, onError, anchor: rail });
-const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.rebuildArtworks(); viewport3d?.draw(); }, onError);
+const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.assetsChanged(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
 const community = () => { page = 'community'; renderLayout(); };
 const account = (initial = 'account') => accountDialog({ request, onError, state: connections, initial });
@@ -96,6 +97,7 @@ function updateWorkspace() {
   chat.panel.updateWorkspace(workspace);
   canvasLoading.hidden = !workspace.busy || Boolean(workspace.proposalId);
   banner.hidden = !workspace.proposalId;
+  renderViewControls(three);
   if (workspace.proposalId) banner.replaceChildren(el('strong', {}, '生成预览 · 尚未应用'), button('拒绝', () => act('proposal.reject', { id: workspace.proposalId })),
     button('应用到画布', () => act('proposal.apply', { id: workspace.proposalId }), 'primary', { disabled: workspace.busy || chat.panel.busy }));
   if (workspace.proposalId) {
@@ -103,7 +105,7 @@ function updateWorkspace() {
     canvasContext.replaceChildren();
     return;
   }
-  const views = workspace.scene.space3d?.nodes?.length ? ['whole', 'layout', 'explode', 'assembly'] : [];
+  const views = workspace.view.assemblySteps?.length ? ['whole', 'layout', 'explode', 'assembly'] : [];
   tools.replaceChildren(toolButton('select', '选择 · V', () => { canvas2d.tool = 'select'; }), toolButton('pan', '平移 · H', () => { canvas2d.tool = 'pan'; }),
     toolButton('fit', '适合画布 · F', () => three ? viewport3d?.fit() : canvas2d.fit()),
     button(icon('undo'), () => act('studio.undo'), 'icon-button', { 'aria-label': '撤销', title: '撤销 · ⌘Z', disabled: !workspace.canUndo || workspace.readOnly }),
@@ -123,10 +125,28 @@ function updateWorkspace() {
     canvasContext.append(button(workspace.layout?.locked ? '材料已固定' : '材料定位', () => { inspector.setMode('process'); const photo = inspector.content.querySelector('.photo-controls'); if (photo) { photo.open = true; photo.scrollIntoView({ block: 'start' }); } }, 'text-button'));
     if (workspace.layout?.photo) canvasContext.append(button(icon('image'), () => { canvas2d.photoVisible = canvas2d.photoVisible === false; canvas2d.draw(); updateWorkspace(); }, 'icon-button', { 'aria-label': '显示定位照片', 'aria-pressed': String(canvas2d.photoVisible !== false) }));
   }
-  if (workspace.view.mode === 'explode' || workspace.view.mode === 'assembly') {
-    const explode = workspace.view.mode === 'explode';
-    const range = el('input', { type: 'range', min: 0, max: explode ? 1 : 5, step: explode ? .05 : 1, value: explode ? workspace.view.explosion : workspace.view.assemblyStep, 'aria-label': explode ? '爆炸程度' : '装配步骤', style: 'width:75px' });
-    range.addEventListener('input', () => act('studio.view', { mode: workspace.view.mode, [explode ? 'explosion' : 'assemblyStep']: Number(range.value) })); tools.append(range);
+}
+function renderViewControls(three) {
+  const view = workspace.view, steps = view.assemblySteps || [];
+  viewControls.hidden = Boolean(workspace.proposalId || !three || !['explode', 'assembly'].includes(view.mode));
+  viewControls.replaceChildren(); if (viewControls.hidden) return;
+  const frozen = stamp(workspace), commit = patch => request('studio.view', { ...frozen, mode: view.mode, ...patch }).catch(error => {
+    if (workspace.id === frozen.workspaceId) viewport3d?.previewView(); onError(error);
+  });
+  if (view.mode === 'explode') {
+    const range = el('input', { type: 'range', min: 0, max: 1, step: .01, value: view.explosion, 'aria-label': '爆炸程度', 'aria-valuetext': `${Math.round(view.explosion * 100)}%`, disabled: workspace.readOnly });
+    const value = el('output', {}, `${Math.round(view.explosion * 100)}%`);
+    const preview = () => { value.textContent = `${Math.round(Number(range.value) * 100)}%`; range.setAttribute('aria-valuetext', value.textContent); viewport3d?.previewView({ explosion: Number(range.value) }); };
+    const cancel = () => { range.value = view.explosion; preview(); };
+    range.addEventListener('input', preview); range.addEventListener('change', () => commit({ explosion: Number(range.value) }));
+    range.addEventListener('pointercancel', cancel);
+    range.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); cancel(); } });
+    viewControls.append(el('span', {}, '拆解'), range, value);
+  } else {
+    const step = Math.min(view.assemblyStep, Math.max(0, steps.length - 1));
+    viewControls.append(button(icon('back'), () => commit({ assemblyStep: step - 1 }), 'icon-button', { 'aria-label': '上一步装配', title: '上一步装配', disabled: workspace.readOnly || step === 0 }),
+      el('output', { 'aria-label': '装配步骤' }, `${step + 1} / ${steps.length} · ${steps[step]?.label || '没有装配步骤'}`),
+      button(el('span', { className: 'next-step' }, icon('back')), () => commit({ assemblyStep: step + 1 }), 'icon-button', { 'aria-label': '下一步装配', title: '下一步装配', disabled: workspace.readOnly || step >= steps.length - 1 }));
   }
 }
 function renderTabs(items = boot?.tabs || []) {
@@ -171,7 +191,7 @@ async function startPrompt(text, globalChat) {
   chat.panel.workspace = null; chat.panel.scope.textContent = '正在创建工程';
   chat.panel.initialPrompt(text);
   page = 'starting'; chatVisible = true; renderedId = undefined;
-  canvas.hidden = true; glCanvas.hidden = true; tools.hidden = true; canvasContext.hidden = true;
+  canvas.hidden = true; glCanvas.hidden = true; tools.hidden = true; canvasContext.hidden = true; viewControls.hidden = true;
   inspectorHost.hidden = true; banner.hidden = true; startFailure.hidden = true; canvasLoading.hidden = false;
   canvasLoading.querySelector('p').textContent = '正在创建创作空间';
   renderLayout(); topbar.querySelectorAll('button').forEach(b => { if (b !== chatToggle) b.disabled = true; });
@@ -289,7 +309,7 @@ async function initialize() {
     button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError, onModel: creation.model }), '', { 'aria-label': '工程菜单' }),
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),
     chatToggle = toolButton('chat', 'AI 助手', () => setChat(!chatVisible)));
-  viewport.append(canvas, glCanvas, tools, canvasContext, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
+  viewport.append(canvas, glCanvas, tools, canvasContext, viewControls, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
   root.replaceChildren(topbar, body);
   canvas2d = new Canvas2d(canvas, { request, assets, onError, onSelection: (object, editing) => { if (editing) textDialog(object); } });
   bindSplitter(); renderLayout(); if (workspace) showWorkspace(workspace);
