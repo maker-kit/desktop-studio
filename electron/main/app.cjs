@@ -7,6 +7,7 @@ const { readFile, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { validate } = require('./protocol.cjs');
 const { confirmClose } = require('./closing.cjs');
+const { presentWindow } = require('./presentation.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
 const chainCheck = process.argv.includes('--cavo-chain-check');
@@ -22,6 +23,11 @@ let window, host, sequence = 0, initialized, quitting = false, closeChecking = f
 const pending = new Map();
 const failPending = error => { for (const item of pending.values()) item.reject(error); pending.clear(); };
 const errorValue = error => ({ code: error.code || 'failed', message: error.message, details: error.details });
+function presentMainWindow(reason) {
+  if (quitting || closeChecking) return;
+  const state = presentWindow({ app, window, hidden: smoke });
+  if (state) console.log('CAVO_WINDOW_SHOWN ' + JSON.stringify({ pid: process.pid, reason, ...state }));
+}
 const request = async (method, params = {}) => {
   if (requestProbe) await requestProbe.beforeRequest(method);
   await initialized;
@@ -145,6 +151,11 @@ async function createWindow() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
+  window.once('ready-to-show', () => presentMainWindow('ready-to-show'));
+  window.webContents.on('did-fail-load', (_event, code, description, _url, mainFrame) => {
+    if (mainFrame) console.error('CAVO_WINDOW_LOAD_FAILED ' + JSON.stringify({ pid: process.pid, code, description }));
+  });
+  window.webContents.on('render-process-gone', (_event, details) => console.error('CAVO_RENDERER_EXITED ' + JSON.stringify({ pid: process.pid, ...details })));
   window.on('close', event => { if (!quitting) { event.preventDefault(); void closeApplication(); } });
   window.on('closed', () => { window = null; if (!quitting) void closeApplication(); });
   await window.loadURL('cavo://desktop/index.html');
@@ -171,6 +182,7 @@ async function createWindow() {
 app.whenReady().then(() => { if (smoke) app.dock?.hide(); return createWindow(); }).catch(error => {
   console.error(error.stack); app.exitCode = 1; app.quit();
 });
+app.on('activate', () => presentMainWindow('activate'));
 async function closeApplication() {
   if (quitting || closeChecking) return;
   closeChecking = true;

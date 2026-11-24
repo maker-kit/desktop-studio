@@ -116,3 +116,9 @@ Electron 的中央 3D 已使用正式 SDK mesh、节点变换和 surfaceBindings
 本批 `tests/workspace.test.mjs` 使用正式 SDK 检查 0、设定保留、装配上限、非法参数/过期身份拒绝和原工程内容不变。`npm run chain:check` 已在隐藏 Electron 37.10.3 + 正式 Core/Maker + localhost 模型替身中从首页事件跑过独立候选 3D、拒绝/Apply、同 Chat 改尺寸、前板 MAKE ROOM/同对象续改、局部 2D/3D、爆炸、逐步装配、整板排版、保存关闭重开及 CAM 软件预览。新增验证读取真实 WebGL draw 调用的矩阵与数量，确认爆炸 0 还原 SDK 变换、拖动不提前写宿主、取消还原、装配逐步绘制部件/文字、查看不改 revision/HEAD/几何且不重传纹理；没有截图或读取像素。软件链路已实际隐藏运行，最终用户视觉体验、真实模型及物理加工仍未验收。
 
 更新准备：源代码仍在普通 main，交互入口为本目录 `npm start`，无需重建未改动的原生库。只读进程检查发现现有普通实例早于本批提交启动；本轮没有刷新、关闭或替换用户窗口，更新时沿正常工程保存/关闭机制重新启动。相机当前已接设备校正后的 `device_rectified` 仿射标定；原图/透视校正适配未实现，真机还需明确 `x_right_y_down` 坐标与匹配的设备配置/标定修订，物理误差和设备作业本轮未验证。这些边界不阻止规则盒 SDK/Core/WebGL 软件链路。
+
+## 普通窗口显示（2026-11-24）
+
+PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均存活。System Events 报窗口数 0，但只读 WindowServer 元数据显示 Cavo 窗口 243562 已创建，尺寸为 1440×900，应用未激活且窗口不在当前屏幕。仅激活该现有实例后，同一 PID、同一窗口 ID 的 onscreen=true、active=true；没有另起普通实例、重载、清理数据或强制退出。这说明进程存活或 Accessibility 窗口数均不足以单独判断窗口是否已显示，也不代表页面内容已验收。
+
+普通启动现在在 ready-to-show 时显式恢复最小化窗口、显示并激活，Dock 的 activate 事件复用已有窗口。stdout 的 CAVO_WINDOW_SHOWN 记录 PID、Electron BrowserWindow ID、显示/焦点状态及边界；加载失败和 renderer 退出有独立日志。隐藏检查在访问窗口前直接跳过显示与激活，关闭确认期间也不抢焦点。新增显示路径在下次正常启动生效，本次现有窗口通过系统激活恢复，没有为加载修复而重启。`tests/presentation.test.mjs` 检查同窗口恢复/激活以及隐藏、销毁、缺失窗口的零显示/零激活行为；本批未另启普通窗口做启动验收。
