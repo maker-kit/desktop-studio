@@ -32,7 +32,7 @@ export function icon(name) {
   }
   const names = { home: 'house', community: 'cloud', device: 'printer', settings: 'settings-2', image: 'image', text: 'type',
     shape: 'shapes', ink: 'pencil', model: 'box', chat: 'sparkles', add: 'plus', open: 'folder-open', select: 'mouse-pointer-2',
-    pan: 'hand', fit: 'scan-line', undo: 'undo-2', redo: 'redo-2', close: 'x', stop: 'square', send: 'arrow-up', save: 'save', back: 'arrow-left', copy: 'copy', quote: 'reply', user: 'user-round' };
+    pan: 'hand', fit: 'scan-line', undo: 'undo-2', redo: 'redo-2', close: 'x', stop: 'square', send: 'arrow-up', promptSend: 'arrow-up-right', next: 'arrow-right', save: 'save', back: 'arrow-left', copy: 'copy', quote: 'reply', user: 'user-round' };
   return el('span', { className: `icon icon-${name}`, 'aria-hidden': 'true' }, el('span', { className: 'icon-mask', style: `--icon-url:url("/icons/${names[name] || 'info'}.svg")` }));
 }
 

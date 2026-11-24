@@ -1,0 +1,70 @@
+'use strict';
+
+// Injected into the existing hidden real-Core/SDK flow while its candidate is ready.
+module.exports = async function recentNavigation() {
+  const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
+  const check = (value, message) => { if (!value) throw new Error('navigation: ' + message); return value; };
+  const wait = async (fn, message) => {
+    const until = Date.now() + 10000;
+    while (Date.now() < until) { const result = await fn(); if (result) return result; await new Promise(r => setTimeout(r, 20)); }
+    throw new Error('navigation: ' + message + ' · ' + document.querySelector('#notifications').textContent);
+  };
+  const aria = label => check(document.querySelector(`[aria-label="${label}"]`), 'missing ' + label);
+  const click = text => check([...document.querySelectorAll('button')].find(n => n.textContent.trim() === text), 'missing ' + text).click();
+  const boot = () => call('app.bootstrap');
+  const initial = (await boot()).workspace, chat = document.querySelector('.chat-container'), draft = aria('AI 对话输入');
+  check(initial.proposalId && initial.readOnly, 'requires actual readonly candidate');
+  const messages = chat.querySelectorAll('.chat-message').length, originalDraft = draft.value;
+  draft.value = '浏览页面保留的工程草稿\n第二行'; draft.dispatchEvent(new Event('input', { bubbles: true }));
+  for (let index = 0; (await boot()).recent.length < 6 && index < 6; index++) {
+    const id = (await boot()).workspace.id;
+    aria('新建作品').click(); await wait(async () => (await boot()).workspace.id !== id, 'new real project did not open');
+  }
+  const tab = check([...document.querySelectorAll('.project-tab')].find(n => n.dataset.projectId === initial.id), 'source tab gone'); tab.querySelector('button').click();
+  await wait(async () => (await boot()).workspace.id === initial.id && document.querySelector('.preview-banner:not([hidden])'), 'candidate tab not restored');
+  const assertSource = async () => {
+    const current = (await boot()).workspace;
+    for (const key of ['id', 'epoch', 'revision', 'headToken', 'proposalId', 'readOnly']) check(current[key] === initial[key], 'source changed ' + key);
+    check(JSON.stringify(current.scene) === JSON.stringify(initial.scene), 'candidate scene mutated');
+  };
+  aria('首页').click(); await wait(() => document.querySelector('.home-prompt'), 'home absent');
+  const count = (await boot()).recent.length; check(count > 4, 'needs more than four actual recents');
+  check(document.querySelectorAll('.home .recent-card').length === 4, 'home did not retain only four recents');
+  check(document.querySelectorAll('.template-card').length === (await boot()).examples.length, 'examples and recents mixed');
+  check([...document.querySelectorAll('.template-card')].every(n => n.dataset.source === 'local-example' && n.querySelector('.example-source')?.textContent === '本地范例'), 'example source missing');
+  const currentNav = name => {
+    const rail = document.querySelector('.rail'), selected = rail.querySelectorAll('[aria-current="page"]');
+    check(selected.length === 1 && selected[0].getAttribute('aria-label') === name && selected[0].classList.contains('active'), 'incorrect current page ' + name);
+    check(getComputedStyle(selected[0]).backgroundColor !== getComputedStyle(rail).backgroundColor, 'no theme selection background');
+    check(!rail.querySelector('[aria-label="账户与设备"]').hasAttribute('aria-current'), 'device dialog became current page');
+  };
+  for (const dark of [false, true]) {
+    aria('设置').click(); [...document.querySelectorAll('.settings-mode button')].find(n => n.textContent === (dark ? 'Dark' : 'Light')).click();
+    await wait(() => document.documentElement.dataset.mode === (dark ? 'dark' : 'light'), 'theme update not applied'); aria('关闭设置').click();
+    currentNav('首页'); click('最近的工程');
+    await wait(() => document.querySelector('#recent-projects'), 'dedicated recent page absent');
+    check(!document.querySelector('.home-prompt') && !document.querySelector('.templates'), 'recent page still embedded in home');
+    check(document.querySelectorAll('#recent-projects .recent-card').length === count, 'full recent list missing');
+    const view = document.querySelector('.recent-view'); check(view.scrollWidth <= view.clientWidth + 1, 'recent page horizontal overflow');
+    currentNav('首页'); await assertSource();
+    aria('账户与设备').click(); await wait(() => document.querySelector('dialog.account-dialog'), 'device dialog absent'); currentNav('首页'); aria('关闭').click();
+    aria('社区').focus(); aria('社区').click(); await wait(() => document.querySelector('.community-view'), 'community absent'); currentNav('社区');
+    aria('账户与设备').click(); currentNav('社区'); aria('关闭').click();
+    aria('首页').focus(); aria('首页').click(); await wait(() => document.querySelector('.home-prompt'), 'home return absent'); currentNav('首页');
+    click('最近的工程'); await wait(() => document.querySelector('#recent-projects'), 'recent return absent');
+    aria('返回首页').click(); await wait(() => document.querySelector('.home-prompt'), 'explicit back absent');
+    check(document.querySelectorAll('.home .recent-card').length === 4, 'back expanded home list');
+  }
+  aria('设置').click(); [...document.querySelectorAll('.settings-mode button')].find(n => n.textContent === 'Light').click();
+  await wait(() => document.documentElement.dataset.mode === 'light', 'theme restore'); aria('关闭设置').click();
+  click('最近的工程'); await wait(() => document.querySelector('#recent-projects'), 'recent final missing');
+  const item = check([...document.querySelectorAll('.recent-card')].find(n => n.dataset.projectRoot === initial.root), 'source absent from full list'); item.querySelector('.work-card').click();
+  await wait(() => document.querySelector('.preview-banner:not([hidden])') && document.querySelector('.chat-container') === chat, 'recent recreated visible Chat');
+  await assertSource();
+  check(draft === aria('AI 对话输入') && draft.value === '浏览页面保留的工程草稿\n第二行', 'navigation lost same draft element');
+  check(chat.querySelectorAll('.chat-message').length === messages, 'navigation reset or resent messages');
+  check(!document.querySelector('.preview-banner button.primary').disabled, 'candidate Apply no longer available');
+  draft.value = originalDraft; draft.dispatchEvent(new Event('input', { bubbles: true }));
+  return { dedicatedRecentPage: true, trueRecentsOverFour: count, homeLimitedToFour: true, exampleSourceSeparate: true,
+    themeNavigationLightDark: true, dialogsPreserveCurrentPage: true, returnPreservesSameChatDraft: true, returnPreservesReadonlyCandidate: true };
+};

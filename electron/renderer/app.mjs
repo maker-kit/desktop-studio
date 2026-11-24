@@ -5,7 +5,7 @@ import { Canvas2d } from './canvas2d.mjs';
 import { Viewport3d } from './viewport3d.mjs';
 import { ChatPanel } from './chat.mjs';
 import { Inspector, stamp } from './inspector.mjs';
-import { homeView } from './home.mjs';
+import { homeView, recentView } from './home.mjs';
 import { settingsDialog } from './settings.mjs';
 import { nativeRequest } from './bridge.mjs';
 import { inkEditor } from './ink.mjs';
@@ -49,6 +49,16 @@ const settings = () => settingsDialog({ settings: boot.settings, request, change
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.assetsChanged(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
 const community = () => { page = 'community'; renderLayout(); };
+const recentChanged = value => { boot.recent = value; };
+async function showRecents() {
+  if (promptStarting || page !== 'home') return;
+  try {
+    const current = await request('app.bootstrap');
+    if (promptStarting || page !== 'home') return;
+    boot.recent = current.recent; page = 'recents'; renderLayout();
+  }
+  catch (error) { onError(error); }
+}
 let accountModal;
 const account = (initial = 'account') => accountModal = accountDialog({ request, onError, state: connections, initial });
 inspector.onAccount = () => account('devices');
@@ -228,9 +238,12 @@ function renderLayout() {
     if (page === 'starting') chatHost.replaceChildren(splitter, startingChat.container);
   } else {
     rail.append(toolButton('home', '首页', showHome), toolButton('community', '社区', community), toolButton('device', '账户与设备', () => account('devices')));
+    const active = rail.querySelector(`[aria-label="${page === 'community' ? '社区' : '首页'}"]`);
+    active.classList.add('active'); active.setAttribute('aria-current', 'page');
     if (page === 'community') {
       const host = el('section'); body.append(host); communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account: () => account('services'), host, onBack: showHome });
-    } else { home = homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt }); body.append(home); }
+    } else if (page === 'recents') body.append(recentView({ recent: boot.recent, request, onError, onWorkspace: showWorkspace, onRecentChanged: recentChanged, onBack: showHome }));
+    else { home = homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt, onRecents: showRecents, onRecentChanged: recentChanged }); body.append(home); }
     creationHost.hidden = true;
     const global = chatFor('global'); chatHost.replaceChildren(splitter, global.container);
   }

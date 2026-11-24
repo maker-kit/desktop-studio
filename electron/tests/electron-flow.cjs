@@ -45,7 +45,7 @@ module.exports = async function productionFlow(window) {
   });
   await new Promise((yes, no) => { server.once('error', no); server.listen(0, '127.0.0.1', yes); });
   try {
-    const flow = window.webContents.executeJavaScript(`(${rendererFlow})(${JSON.stringify(`http://127.0.0.1:${server.address().port}/v1`)})`);
+    const flow = window.webContents.executeJavaScript(`(${rendererFlow})(${JSON.stringify(`http://127.0.0.1:${server.address().port}/v1`)}, ${require('./electron-navigation.cjs')})`);
     let timeout;
     try {
       await Promise.race([arrived, flow.then(() => { throw new Error('flow ended before model request'); }),
@@ -62,7 +62,7 @@ module.exports = async function productionFlow(window) {
   } finally { releaseFirst(); server.closeAllConnections(); await new Promise(resolveClosed => server.close(resolveClosed)); }
 };
 
-async function rendererFlow(baseUrl) {
+async function rendererFlow(baseUrl, navigate) {
   const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
   // Observe actual drawing calls without reading pixels or exposing production
   // test hooks. Restore the prototypes when this isolated flow finishes.
@@ -108,6 +108,7 @@ async function rendererFlow(baseUrl) {
   check(!document.querySelector('.home-prompt') && document.querySelector('.workspace') && !document.querySelector('.chat-host').hidden, 'nonempty submit awaited native/model response');
   const candidate = await wait(async () => { const s = await state(); return s?.proposal?.state === 'ready' && document.querySelector('[aria-label="发送"]') && !s.busy && s; }, 'home submit did not produce candidate');
   check(candidate.readOnly && candidate.proposalId && candidate.scene.space3d.nodes.length, 'candidate not readonly in canvas');
+  const navigation = await navigate();
   await wait(() => meshDraws > 0 && !aria('三维画布').hidden, 'candidate SDK meshes did not draw');
   const candidateBanner=document.querySelector('.preview-banner').getBoundingClientRect(), candidateCanvas=document.querySelector('.viewport-wrap').getBoundingClientRect();
   check(document.querySelector('.inspector').hidden && candidateBanner.left>=candidateCanvas.left && candidateBanner.right<=candidateCanvas.right && candidateBanner.bottom<=candidateCanvas.bottom,'candidate layout not central/readonly');
@@ -243,11 +244,11 @@ async function rendererFlow(baseUrl) {
   aria('停止').click(); await wait(() => document.querySelector('[aria-label="发送"]') && !document.querySelector('.agent-status').textContent.includes('正在停止'), 'Core cancel did not drain');
   check(!(await state()).readOnly && pending.hidden, 'Stop left project locked or pending visible');
   aria('首页').click(); await wait(() => document.querySelector('h1'), 'home return failed');
-  click('最近的工程 →'); const recentCount = (await call('app.bootstrap')).recent.length;
+  click('最近的工程'); await wait(() => document.querySelector('#recent-projects'), 'dedicated recent page missing'); const recentCount = (await call('app.bootstrap')).recent.length;
   check(document.querySelectorAll('.recent-card').length === recentCount, 'full recent list missing');
   click('移除记录', document.querySelector('.recent-card')); await wait(() => document.querySelector('dialog'), 'recent remove confirmation missing');
   click('移除', document.querySelector('dialog footer')); await wait(async () => (await call('app.bootstrap')).recent.length === recentCount - 1, 'recent removal failed');
-  return { candidateMeshDrawn: true, frontArtworkDrawn3d: true, frontTextDrawn2d: true, sheetLayoutDrawn: true, frontYDownFrame: true,
+  return { ...navigation, candidateMeshDrawn: true, frontArtworkDrawn3d: true, frontTextDrawn2d: true, sheetLayoutDrawn: true, frontYDownFrame: true,
     sameChatParameterEdit: true, sameObjectTextEdit: true, makeRoomFrontSurface: true, productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
     viewModes: true, explosionZeroConfirmed: true, explosionDragTransient: true, explosionCancelRestores: true, assemblyPartsDrawn: true,
     assemblyLabelsAndLimits: true, viewTexturesReused: true, viewPlaybackPreservesSdk: true,
