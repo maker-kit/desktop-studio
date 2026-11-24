@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 68" role="img" aria-label="hi cavor">
+  <metadata>Copyright (c) 2026 maker-kit. MIT. Original hand-authored Cavo greeting paths; not traced or converted from a font. Geometry fallback for existing V2 handwriting intent.</metadata>
+  <g transform="rotate(-3 112 34)" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+    <g id="greeting-hi" stroke="#12786F">
+      <path d="M18 16 C18 27 13 41 13 49 C16 34 26 28 30 32 C34 36 26 48 32 49"/>
+      <path d="M43 31 C42 37 38 45 42 48 C44 50 47 48 49 46"/>
+      <path d="M45 21 L45.4 20.5"/>
+    </g>
+    <g id="greeting-c" stroke="#CC586A">
+      <path d="M89 32 C82 25 71 30 68 39 C64 50 76 54 85 46"/>
+    </g>
+    <g id="greeting-a" stroke="#407EC4">
+      <path d="M116 32 C108 26 98 32 96 41 C94 51 106 52 112 42 L117 31 C113 39 111 48 116 49 C118 49 121 47 123 44"/>
+    </g>
+    <g id="greeting-v" stroke="#6C8CFF">
+      <path d="M131 31 C132 37 131 46 136 50 C142 47 149 36 152 30"/>
+    </g>
+    <g id="greeting-o" stroke="#A96C20">
+      <path d="M174 30 C165 27 156 37 159 45 C162 54 174 51 178 41 C182 31 174 28 169 31"/>
+    </g>
+    <g id="greeting-r" stroke="#16845B">
+      <path d="M191 32 C191 38 188 44 187 50 M191 39 C195 30 204 28 208 32"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,265 @@
+{
+  "schema": "cavo-home-design-assets/v1",
+  "scope": "Design handoff data, not a project, SDK or production service contract.",
+  "license": "MIT; see LICENSE. Lucide icons stay under their own existing license.",
+  "greeting": {
+    "svg": "hi-cavor.svg",
+    "viewBox": [
+      0,
+      0,
+      224,
+      68
+    ],
+    "rotationDegrees": -3,
+    "rotationCenter": [
+      112,
+      34
+    ],
+    "strokeWidth": 3.2,
+    "lineCap": "round",
+    "lineJoin": "round",
+    "accessibleLabel": "hi cavor",
+    "roles": {
+      "hi": {
+        "light": "#12786F",
+        "dark": "#7BD0C3",
+        "paths": [
+          "M18 16 C18 27 13 41 13 49 C16 34 26 28 30 32 C34 36 26 48 32 49",
+          "M43 31 C42 37 38 45 42 48 C44 50 47 48 49 46",
+          "M45 21 L45.4 20.5"
+        ]
+      },
+      "c": {
+        "light": "#CC586A",
+        "dark": "#FF9AAA",
+        "paths": [
+          "M89 32 C82 25 71 30 68 39 C64 50 76 54 85 46"
+        ]
+      },
+      "a": {
+        "light": "#407EC4",
+        "dark": "#9FC6FF",
+        "paths": [
+          "M116 32 C108 26 98 32 96 41 C94 51 106 52 112 42 L117 31 C113 39 111 48 116 49 C118 49 121 47 123 44"
+        ]
+      },
+      "v": {
+        "light": "brand",
+        "dark": "brand",
+        "paths": [
+          "M131 31 C132 37 131 46 136 50 C142 47 149 36 152 30"
+        ]
+      },
+      "o": {
+        "light": "#A96C20",
+        "dark": "#E7BC79",
+        "paths": [
+          "M174 30 C165 27 156 37 159 45 C162 54 174 51 178 41 C182 31 174 28 169 31"
+        ]
+      },
+      "r": {
+        "light": "#16845B",
+        "dark": "#7AD3AC",
+        "paths": [
+          "M191 32 C191 38 188 44 187 50 M191 39 C195 30 204 28 208 32"
+        ]
+      }
+    },
+    "note": "System-font rendering remains valid when the actual handwriting family resolves; this original path fallback requires no font redistribution. Do not add italic/bold/skew to it."
+  },
+  "covers": [
+    {
+      "id": "nameplate",
+      "svg": "scene-nameplate.svg",
+      "png": "scene-nameplate.png",
+      "source": "../../../../../../mobile-studio/docs/design/ui/prototype-v2.html",
+      "sourceSelector": ".cm-home .cm-scene-card (index 0) .work-art",
+      "sourceSha256": "ed899caa12c7dd87b5c4d9fdec1b9dab021bc9de5020dfc055862f799abd79e7",
+      "role": "local-scene-illustration-only",
+      "license": "MIT",
+      "svgSha256": "015cf138fe022b73a9ad61f8a63891acddc23de8e2bd6e07f72f4bc758ff0df7",
+      "pngSha256": "86758038cf9e7fbe84967605bca0e30ae29bdaeea02427027d4d157e2dcbc163"
+    },
+    {
+      "id": "glass",
+      "svg": "scene-glass.svg",
+      "png": "scene-glass.png",
+      "source": "../../../../../../mobile-studio/docs/design/ui/prototype-v2.html",
+      "sourceSelector": ".cm-home .cm-scene-card (index 1) .work-art",
+      "sourceSha256": "ed899caa12c7dd87b5c4d9fdec1b9dab021bc9de5020dfc055862f799abd79e7",
+      "role": "local-scene-illustration-only",
+      "license": "MIT",
+      "svgSha256": "a99bebd1b9e8f7d31014c2470a8f6c6862ae1efbdfc93215e9ca0df1d057401e",
+      "pngSha256": "11c6ff9bd363a00d57326ffd285d669de17e9f372102445bac68b324a43f5454"
+    },
+    {
+      "id": "table",
+      "svg": "scene-table.svg",
+      "png": "scene-table.png",
+      "source": "../../../../../../mobile-studio/docs/design/ui/prototype-v2.html",
+      "sourceSelector": ".cm-home .cm-scene-card (index 2) .work-art",
+      "sourceSha256": "ed899caa12c7dd87b5c4d9fdec1b9dab021bc9de5020dfc055862f799abd79e7",
+      "role": "local-scene-illustration-only",
+      "license": "MIT",
+      "svgSha256": "17ee4ef4a123d82d4865f78895d7c2d3c6f00f0670687e5edaded38b9476a6ca",
+      "pngSha256": "09d742ea12e19d07aa4ed8627d40fc7b84dc81ca5d77c8c00033b116f1135f64"
+    },
+    {
+      "id": "drawing",
+      "svg": "scene-drawing.svg",
+      "png": "scene-drawing.png",
+      "source": "../../../../../../mobile-studio/docs/design/ui/prototype-v2.html",
+      "sourceSelector": ".cm-home .cm-scene-card (index 3) .work-art",
+      "sourceSha256": "ed899caa12c7dd87b5c4d9fdec1b9dab021bc9de5020dfc055862f799abd79e7",
+      "role": "local-scene-illustration-only",
+      "license": "MIT",
+      "svgSha256": "cf631f17f274c60be7435c8d90689fc3577d05692c5e4b1b4b3346bc63387481",
+      "pngSha256": "2ba5597418046ec0e800bfbfc7c800d0457aa53ddcd86c339cb1e0c3473e71d0"
+    }
+  ],
+  "layoutReference": {
+    "mobile": {
+      "outerGap": 8,
+      "contentInset": 16,
+      "homeExtraHorizontalInset": 0,
+      "recentColumnFraction": 0.44,
+      "recentGap": 12,
+      "coverWidthHeight": [
+        4,
+        5
+      ],
+      "cardRadius": 16,
+      "captionInset": 12,
+      "panelRadius": 20
+    },
+    "tablet": {
+      "outerGap": 6,
+      "globalRailWidth": 68,
+      "contentInset": 16,
+      "homeWholePageMaxWidth": null,
+      "promptMaxWidth": 660,
+      "promptInset": 16,
+      "promptRadius": 22,
+      "promptTextMinHeight": 64,
+      "promptBottomGap": 24,
+      "cardColumnGap": 12,
+      "cardRowGap": 16,
+      "coverWidthHeight": [
+        4,
+        5
+      ],
+      "captionInset": 12,
+      "cardRadius": 16,
+      "panelRadius": 20
+    },
+    "note": "Logical-pixel V2 references; safe area and text scale handled separately. 4:5 is the cover only, never whole card."
+  },
+  "rasterExport": {
+    "tool": "sharp",
+    "version": "0.35.5",
+    "width": 640,
+    "height": 800,
+    "note": "Direct artwork export, not an app screenshot; installed authoring tool only, no new product dependency."
+  },
+  "supplementalIcons": {
+    "sourcePackage": "lucide",
+    "version": "1.8.0",
+    "source": "Existing bundled authoring runtime; same version already documented in V2. No installed or added product dependency.",
+    "license": "icons/LICENSE.lucide",
+    "viewBox": [
+      0,
+      0,
+      24,
+      24
+    ],
+    "strokeWidth": 1.7,
+    "nodes": {
+      "hammer": [
+        [
+          "path",
+          {
+            "d": "m15 12-9.373 9.373a1 1 0 0 1-3.001-3L12 9"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m18 15 4-4"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172v-.344a2 2 0 0 0-.586-1.414l-1.657-1.657A6 6 0 0 0 12.516 3H9l1.243 1.243A6 6 0 0 1 12 8.485V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"
+          }
+        ]
+      ],
+      "compass": [
+        [
+          "circle",
+          {
+            "cx": "12",
+            "cy": "12",
+            "r": "10"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z"
+          }
+        ]
+      ],
+      "cloud": [
+        [
+          "path",
+          {
+            "d": "M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"
+          }
+        ]
+      ],
+      "mic": [
+        [
+          "path",
+          {
+            "d": "M12 19v3"
+          }
+        ],
+        [
+          "path",
+          {
+            "d": "M19 10v2a7 7 0 0 1-14 0v-2"
+          }
+        ],
+        [
+          "rect",
+          {
+            "x": "9",
+            "y": "2",
+            "width": "6",
+            "height": "13",
+            "rx": "3"
+          }
+        ]
+      ]
+    },
+    "files": [
+      {
+        "path": "icons/hammer.svg",
+        "sha256": "bcff02a686c2c75e2012eae0f3c2f88200b1343956ee63852bf072393d6a1e40"
+      },
+      {
+        "path": "icons/compass.svg",
+        "sha256": "e6bf9aa8e39157e7868bbfb32f937d2e6edc3f9291e5d1c4449a686af010c88d"
+      },
+      {
+        "path": "icons/cloud.svg",
+        "sha256": "71aab484407fdfb21d5e841b4c83ee918439a1d6b1894df5dde1364725d50665"
+      },
+      {
+        "path": "icons/mic.svg",
+        "sha256": "1e22bbbae0f60764af63b480f27d33d4510cff0518e4b2f9cf7589dd270c1f6c"
+      }
+    ]
+  }
+}
