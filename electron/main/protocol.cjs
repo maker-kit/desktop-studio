@@ -1,6 +1,6 @@
 'use strict';
 const methods = new Set([
-  'app.bootstrap', 'settings.update', 'agent.configure', 'agent.models', 'agent.send', 'agent.stop', 'agent.newConversation',
+  'app.bootstrap', 'settings.update', 'agent.configure', 'agent.select', 'agent.models', 'agent.send', 'agent.stop', 'agent.newConversation',
   'studio.startFromPrompt', 'studio.new', 'studio.open', 'studio.openRecent', 'studio.openExample', 'studio.switch', 'studio.close',
   'studio.removeRecent', 'studio.relocate',
   'studio.select', 'studio.view', 'studio.save', 'studio.rename', 'studio.undo', 'studio.redo', 'studio.check', 'studio.checkout', 'studio.refresh', 'studio.export', 'studio.import',

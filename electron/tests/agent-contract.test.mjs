@@ -61,3 +61,20 @@ test('a committed tool revision survives Stop and is reported without replay', a
   assert.equal(calls.find(c => c.method === 'complete').extra, 'request-1');
   assert.equal(calls.filter(c => c.method === 'releaseRun').length, 1);
 });
+
+test('discovery uses explicit capabilities and discards an old connection response', async () => {
+  const { AgentService } = await import('../services/agent/service.mjs');
+  let release;
+  const service = new AgentService({ fetchImpl: () => new Promise(resolve => { release = resolve; }) });
+  service.configure({ baseUrl: 'http://127.0.0.1:9999/v1', apiKey: 'first-key', model: 'manual-saved' });
+  const pending = service.models();
+  service.configure({ baseUrl: 'http://127.0.0.1:9998/v1', apiKey: 'second-key', automatic: true,
+    candidates: [{ model: 'old-catalog', source: 'gateway', capabilities: ['chat', 'tools'] }] });
+  release(new Response(JSON.stringify({ data: [{ id: 'stale-model', capabilities: ['chat', 'tools'] }] })));
+  await assert.rejects(pending, { code: 'cancelled' });
+  assert.equal(service.publicConfiguration().baseUrl, 'http://127.0.0.1:9998/v1');
+  assert.deepEqual(service.publicConfiguration().candidates, []);
+  assert.deepEqual(catalogEntry({ id: 'sounds-like-tools' }).capabilities, []);
+  assert.equal(catalogEntry({ id: 'big-context', context_profile: { effective_context_tokens: 1000000 } }).context_profile.effective_context_tokens, 131072);
+  assert.equal(configuration({ baseUrl: 'http://localhost:9999/v1', apiKey: 'key' }).automatic, true);
+});

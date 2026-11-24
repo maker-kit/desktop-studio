@@ -10,7 +10,8 @@ const { confirmClose } = require('./closing.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
 const chainCheck = process.argv.includes('--cavo-chain-check');
-const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck;
+const routingCheck = process.argv.includes('--cavo-routing-check');
+const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck;
 const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRequestProbe() : null;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
@@ -147,7 +148,14 @@ async function createWindow() {
   window.on('close', event => { if (!quitting) { event.preventDefault(); void closeApplication(); } });
   window.on('closed', () => { window = null; if (!quitting) void closeApplication(); });
   await window.loadURL('cavo://desktop/index.html');
-  if (chainCheck) {
+  if (routingCheck) {
+    try {
+      await initialized;
+      const result = await require('../tests/electron-routing.cjs')(window);
+      console.log('CAVO_ROUTING_CHECK ' + JSON.stringify({ electron: process.versions.electron, ...result })); app.exitCode = 0;
+    } catch (error) { console.error('CAVO_ROUTING_CHECK_FAILED ' + error.stack); app.exitCode = 1; }
+    app.quit();
+  } else if (chainCheck) {
     try {
       await initialized;
       const home = await require('../tests/electron-home.cjs')(window, requestProbe);

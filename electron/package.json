@@ -10,6 +10,7 @@
     "start": "node scripts/start.mjs",
     "ui:check": "node scripts/start.mjs --cavo-ui-check",
     "chain:check": "node scripts/start.mjs --cavo-chain-check",
+    "routing:check": "node scripts/start.mjs --cavo-routing-check",
     "smoke": "node scripts/start.mjs --cavo-smoke",
     "test": "node --test tests/*.test.mjs",
     "check": "node scripts/check.mjs"

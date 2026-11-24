@@ -31,33 +31,36 @@ export function contextProfile(value) {
     estimator_id: 'compat_bytes_v1', safety_margin_tokens: 512 };
 }
 
-export function configuration(input = {}) {
-  const baseUrl = String(input.baseUrl ?? input.base_url ?? '').trim();
-  const apiKey = String(input.apiKey ?? input.api_key ?? '');
-  trustedEndpoint(baseUrl);
-  if (!apiKey.trim() || apiKey.length > 65536 || /[\r\n]/.test(apiKey)) throw fault('invalid_arguments', '请填写有效的 API Key');
+export function modelPreferences(input = {}, secret = '') {
   const selected = String(input.model ?? '').trim();
-  const automatic = input.selection === 'auto' || input.automatic === true || selected.toLowerCase() === 'auto';
+  const automatic = !selected || input.selection === 'auto' || input.automatic === true || selected.toLowerCase() === 'auto';
   const model = selected.toLowerCase() === 'auto' ? '' : selected;
   if (model && !modelId(model)) throw fault('invalid_arguments', '模型 ID 无效');
   const source = input.candidates ?? input.model_candidates ?? [];
   if (!Array.isArray(source) || source.length > 64) throw fault('invalid_arguments', '模型候选配置无效');
   const candidates = [];
   for (const entry of source) {
-    if (!modelId(entry.model) || entry.model.includes(apiKey) || candidates.some(c => c.model === entry.model))
+    if (!modelId(entry?.model) || (secret && entry.model.includes(secret)) || candidates.some(c => c.model === entry.model))
       throw fault('invalid_arguments', '模型候选身份无效');
     if (!Array.isArray(entry.capabilities) || entry.capabilities.some(c => !['chat', 'tools', 'image', 'reasoning_effort'].includes(c)))
       throw fault('invalid_arguments', '模型能力声明无效');
     const candidate = { model: entry.model, priority: Number.isInteger(entry.priority) ? entry.priority : 0,
-      capabilities: [...new Set(entry.capabilities)], source: entry.source || 'settings' };
+      capabilities: [...new Set(entry.capabilities)], source: ['gateway', 'manual_compatibility'].includes(entry.source) ? entry.source : 'settings' };
     const profile = contextProfile(entry.context_profile ?? entry.context ?? entry.context_length);
     if (profile) candidate.context_profile = profile;
     candidates.push(candidate);
   }
   if (model && !candidates.some(c => c.model === model)) candidates.unshift({ model, priority: 100,
     capabilities: ['chat', 'tools', ...(input.imageSupport || input.image_support ? ['image'] : [])], source: 'manual_compatibility' });
-  return { baseUrl, apiKey, model, automatic, candidates, imageSupport: Boolean(input.imageSupport ?? input.image_support),
+  return { baseUrl: String(input.baseUrl ?? input.base_url ?? '').trim(), model, automatic, candidates, imageSupport: Boolean(input.imageSupport ?? input.image_support),
     runTimeoutMs: Math.min(Math.max(Number(input.runTimeoutMs) || 300000, 1000), 900000) };
+}
+
+export function configuration(input = {}) {
+  const apiKey = String(input.apiKey ?? input.api_key ?? '');
+  trustedEndpoint(input.baseUrl ?? input.base_url);
+  if (!apiKey.trim() || apiKey.length > 65536 || /[\r\n]/.test(apiKey)) throw fault('invalid_arguments', '请填写有效的 API Key');
+  return { ...modelPreferences(input, apiKey), apiKey };
 }
 
 export function runOptions(config, { model, reasoningEffort = 'auto' } = {}) {
@@ -79,7 +82,10 @@ export function runOptions(config, { model, reasoningEffort = 'auto' } = {}) {
 }
 
 export function engineIdentity(config) {
-  return createHash('sha256').update(JSON.stringify({ ...config, runTimeoutMs: undefined })).digest('hex');
+  // Selection, capabilities and context profiles are frozen in per-run options.
+  // Changing them must not replace the open conversation's engine/history.
+  return createHash('sha256').update(JSON.stringify({ baseUrl: config.baseUrl, apiKey: config.apiKey,
+    imageSupport: config.imageSupport, reasoningSupport: config.candidates.some(c => c.capabilities.includes('reasoning_effort')) })).digest('hex');
 }
 
 export function catalogEntry(item, secret = '') {
@@ -92,8 +98,8 @@ export function catalogEntry(item, secret = '') {
   if ((type === 'dialogue' || type === 'vlm') && !capabilities.includes('chat')) capabilities.push('chat');
   if (flags.tool_calling === true && !capabilities.includes('tools')) capabilities.push('tools');
   if (type === 'vlm' && !capabilities.includes('image')) capabilities.push('image');
-  const profile = contextProfile(item.context ?? item.context_length);
-  return { model: item.id, priority: 0, capabilities, source: 'gateway', ...(profile ? { context_profile: profile } : {}) };
+  const profile = contextProfile(item.context_profile ?? item.context ?? item.context_length);
+  return { model: item.id, priority: Number.isInteger(item.priority) ? item.priority : 0, capabilities, source: 'gateway', ...(profile ? { context_profile: profile } : {}) };
 }
 
 export function redact(value, secrets = []) {

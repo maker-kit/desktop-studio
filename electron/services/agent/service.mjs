@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate as immediate } from 'node:timers/promises';
-import { configuration, engineIdentity, fault, runOptions, catalogEntry, redact, trustedEndpoint } from './configuration.mjs';
+import { configuration, modelPreferences, engineIdentity, fault, runOptions, catalogEntry, redact, trustedEndpoint } from './configuration.mjs';
 import { hostManifest, systemPrompt } from './manifest.mjs';
 import { NativeRun } from './run.mjs';
 
@@ -16,28 +16,48 @@ export class AgentService {
     this.contexts = new Map();
     this.active = null;
     this.catalogGeneration = 0;
+    this.configurationRevision = 0;
     this.config = null;
     const initial = settings.agent ?? settings;
-    if (initial.baseUrl || initial.base_url) this.configure(initial);
+    this.preferences = modelPreferences(initial);
+    if (initial.apiKey || initial.api_key) this.configure(initial);
+  }
+
+  prepareConfiguration(input) {
+    const sameEndpoint = this.config?.baseUrl === String(input.baseUrl ?? '').trim();
+    const apiKey = input.apiKey || (sameEndpoint ? this.config.apiKey : '');
+    const sameConnection = sameEndpoint && apiKey === this.config?.apiKey;
+    return configuration({ ...input, apiKey,
+      candidates: sameConnection ? input.candidates : input.candidates?.filter(c => c.source !== 'gateway') });
   }
 
   configure(input) {
-    const next = configuration(input);
+    const next = this.prepareConfiguration(input);
     if (!this.config || next.baseUrl !== this.config.baseUrl || next.apiKey !== this.config.apiKey) {
       this.catalogAbort?.abort();
       this.catalogGeneration++;
     }
     this.config = next;
+    this.preferences = modelPreferences(next);
+    this.configurationRevision++;
+    return this.publicConfiguration();
+  }
+
+  select(model) {
+    const next = modelPreferences({ ...(this.config || this.preferences), model, automatic: model === 'auto' });
+    this.preferences = next;
+    if (this.config) this.config = { ...this.config, model: next.model, automatic: next.automatic, candidates: next.candidates };
+    this.configurationRevision++;
     return this.publicConfiguration();
   }
 
   publicConfiguration() {
-    if (!this.config) return { configured: false, model: '', automatic: true, candidates: [] };
+    if (!this.config) return { ...structuredClone(this.preferences), configured: false, hasApiKey: false, configurationRevision: this.configurationRevision };
     const { apiKey, ...rest } = this.config;
-    return { ...rest, configured: true, hasApiKey: Boolean(apiKey) };
+    return { ...rest, configured: true, hasApiKey: Boolean(apiKey), configurationRevision: this.configurationRevision };
   }
 
-  async models() {
+  async models(commit = async next => { this.configure(next); }) {
     if (!this.config) throw fault('unavailable', '请先配置 Base URL 和 API Key');
     this.catalogAbort?.abort();
     const controller = new AbortController(); this.catalogAbort = controller;
@@ -62,14 +82,14 @@ export class AgentService {
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (!Array.isArray(payload.data)) throw fault('invalid_arguments', '模型列表格式无效');
       const candidates = [...new Map(payload.data.map(item => catalogEntry(item, config.apiKey)).filter(Boolean).map(c => [c.model, c])).values()].slice(0, 64);
-      if (generation !== this.catalogGeneration || this.config.baseUrl !== config.baseUrl || this.config.apiKey !== config.apiKey)
+      const isCurrent = () => generation === this.catalogGeneration && this.config.baseUrl === config.baseUrl && this.config.apiKey === config.apiKey;
+      if (!isCurrent())
         throw fault('cancelled', '连接已变化，忽略旧模型列表');
       if (candidates.length) {
         const existing = this.config.candidates.filter(c => !candidates.some(item => item.model === c.model));
-        this.config = { ...this.config, candidates: [...candidates, ...existing].slice(0, 64) };
+        await commit({ ...this.config, candidates: [...candidates, ...existing].slice(0, 64) }, isCurrent);
       }
-      const result = { models: candidates.map(c => c.model), candidates: this.config.candidates };
-      this.emit({ type: 'agent', payload: { type: 'models', ...result } });
+      const result = { models: this.config.candidates.map(c => c.model), ...this.publicConfiguration() };
       return result;
     } finally {
       clearTimeout(deadline);

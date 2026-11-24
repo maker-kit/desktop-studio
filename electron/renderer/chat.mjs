@@ -1,7 +1,8 @@
 import { button, el, icon, markdown, notice } from './dom.mjs';
 
 export class ChatPanel {
-  constructor(container, { request, onError, onSettings, onClose, onStart }) {
+  constructor(container, { request, onError, onSettings, onClose, onStart, agent, onAgentChanged = () => {} }) {
+    this.onAgentChanged = onAgentChanged;
     this.onStart = onStart; this.onClose = onClose; this.request = request; this.onError = onError; this.messages = []; this.proposals = new Map(); this.busy = false;
     this.list = el('div', { className: 'chat-messages', role: 'log', 'aria-live': 'polite', 'aria-relevant': 'additions text' });
     this.scope = el('span', { className: 'scope-label' }, '当前工程');
@@ -13,13 +14,14 @@ export class ChatPanel {
     this.models = el('select', { className: 'model-select', 'aria-label': '本轮模型' }, el('option', { value: 'auto' }, 'Auto'));
     this.refresh = button('↻', () => this.refreshModels(), 'icon-button', { title: '刷新模型列表', 'aria-label': '刷新模型列表' });
     this.sendButton = button(icon('send'), () => this.busy ? this.stop() : this.send(), 'send-button primary', { 'aria-label': '发送' });
-    this.models.addEventListener('change', () => { this.model = this.models.value; });
+    this.models.addEventListener('change', () => this.selectModel());
     this.model = 'auto';
     const newChat = this.newChatButton = button('+', () => this.newConversation(), 'icon-button', { title: '开启新对话', 'aria-label': '开启新对话' });
     container.replaceChildren(el('header', { className: 'panel-header' }, el('strong', {}, 'AI 助手'), newChat, button(icon('close'), onClose, 'icon-button', { 'aria-label': '收起 AI 助手' })),
       el('div', { className: 'chat-context' }, this.scope), this.list, this.quotePreview = el('div', { className: 'quote-preview', hidden: true }), el('div', { className: 'chat-composer' }, el('div', { className: 'chat-status-line' }, this.status), this.draft,
         el('div', { className: 'composer-actions' }, this.models, this.refresh, button('设置', onSettings, 'text-button'), this.sendButton)));
     this.list.append(notice('在画布中预览生成方案，确认后应用。你可以随时继续修改。'));
+    this.configure(agent || { automatic: true });
   }
   updateWorkspace(workspace) {
     this.workspace = workspace;
@@ -33,15 +35,17 @@ export class ChatPanel {
     const node = el('article', { className: `chat-message ${role}` }, el('div', { className: 'message-role' }, role === 'user' ? '你' : 'Cavo'), content);
     const actions = el('footer', { className: 'message-actions' });
     const pending = el('div', { className: 'chat-pending', hidden: true, 'aria-label': '正在回复' }, el('span', { className: 'thinking-dots', 'aria-hidden': 'true' }, [0, 1, 2].map(() => el('span'))));
+    const routeStatus = el('div', { className: 'message-model', hidden: true, role: 'status' });
+    if (role === 'assistant') node.append(routeStatus);
     node.append(pending, actions);
-    this.list.append(node); const entry = { node, content, text, role, facts: [], pending };
+    this.list.append(node); const entry = { node, content, text, role, facts: [], pending, routeStatus, routeEvents: [] };
     actions.append(button(icon('copy'), () => navigator.clipboard.writeText(entry.text).catch(this.onError), 'icon-button', { 'aria-label': '复制消息', title: '复制' }),
       button(icon('quote'), () => this.quote(entry), 'icon-button', { 'aria-label': '引用消息', title: '引用' }));
     this.messages.push(entry); content.append(markdown(text)); this.scroll(); return entry;
   }
   scroll() { if (this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 160 || this.busy) this.list.scrollTop = this.list.scrollHeight; }
   async send(text = this.draft.value, { recorded = false } = {}) {
-    const goal = text.trim(); if (!goal || this.busy || this.resetting) return;
+    const goal = text.trim(); if (!goal || this.busy || this.resetting || this.selecting) return;
     if (!this.workspace && this.onStart) {
       if (this.starting) return;
       this.starting = true; this.sendButton.disabled = true;
@@ -52,6 +56,7 @@ export class ChatPanel {
     const quoted = this.quoted;
     if (!recorded) { const entry = this.append('user', goal); if (quoted) entry.content.prepend(el('blockquote', {}, quoted)); }
     if (!recorded || !this.current) this.current = this.append('assistant');
+    this.current.automatic = this.models.value === 'auto';
     this.setBusy(true); this.status.textContent = '正在准备';
     try {
       const result = await this.request('agent.send', { text: quoted ? `引用：\n${quoted}\n\n${goal}` : goal, model: this.models.value });
@@ -77,14 +82,20 @@ export class ChatPanel {
       if (!this.current) this.current = this.append('assistant');
       this.current.text += event.delta ?? event.text ?? event.content ?? '';
       this.current.content.replaceChildren(markdown(this.current.text)); this.scroll();
-    } else if (['status', 'phase', 'model', 'model_selected', 'run_started'].includes(type)) {
+    } else if (type === 'model_route' || type === 'model_usage') this.route(event);
+    else if (['status', 'phase', 'model', 'model_selected', 'run_started'].includes(type)) {
       this.status.textContent = event.message || event.status || event.model || '正在处理';
       if (event.model || event.actual_model) this.status.title = `本轮模型：${event.model || event.actual_model}`;
       this.setBusy(true);
     } else if (type === 'stream_reset') {
-      if (this.current?.text) this.fact({ type: 'previous_attempt', text: this.current.text, message: '上一轮输出' });
-      if (this.current?.pending) this.current.pending.hidden = true;
-      this.current = this.append('assistant'); this.current.pending.hidden = !this.busy;
+      const previous = this.current;
+      if (previous?.text) {
+        this.fact({ type: 'previous_attempt', text: previous.text, message: '上一轮输出' });
+        previous.pending.hidden = true;
+        this.current = this.append('assistant'); this.current.automatic = previous.automatic;
+        for (const route of previous.routeEvents) this.route(route);
+      } else if (!previous) this.current = this.append('assistant');
+      this.current.pending.hidden = !this.busy;
     } else if (['done', 'stopped', 'cancelled', 'error'].includes(type)) {
       this.setBusy(false); this.status.textContent = type === 'done' ? '回复已结束 · 修改见执行记录' : type === 'error' ? '本轮未完成' : '已停止';
       if (type === 'error') this.fact(event);
@@ -92,6 +103,19 @@ export class ChatPanel {
     } else if (['action_result', 'tool_result', 'tool_error', 'action_request', 'host_tool', 'execution_fact'].includes(type)) this.fact(event);
     else if (type === 'proposal') this.proposal(event.proposal || event);
     this.scroll();
+  }
+  route(event) {
+    const entry = this.current;
+    if (!entry || !event.model) return;
+    entry.routeEvents.push(event);
+    if (event.type === 'model_route' && event.stage === 'failed') entry.failedRoute = event;
+    if (event.type === 'model_route' && event.stage === 'cooldown') return;
+    const switched = event.type === 'model_route' && event.stage === 'selected' && entry.failedRoute?.logical_request_id === event.logical_request_id && entry.failedRoute.model !== event.model;
+    const message = switched ? `模型暂不可用，已切换至 ${event.model}` : `${entry.automatic ? 'Auto → ' : '本轮模型：'}${event.model}`;
+    if (switched) entry.switchMessage = message;
+    entry.routeStatus.hidden = false; entry.routeStatus.dataset.actualModel = event.model;
+    entry.routeStatus.textContent = entry.switchMessage ? `${entry.switchMessage} · 当前 ${event.model}` : message;
+    entry.routeStatus.title = `实际模型：${event.model}`;
   }
   fact(event) {
     if (this.current) this.current.facts.push(event);
@@ -121,10 +145,10 @@ export class ChatPanel {
   quote(entry) { this.quoted = entry.text; this.quotePreview.hidden = false; this.quotePreview.replaceChildren(el('span', {}, entry.text), button(icon('close'), () => this.clearQuote(), 'icon-button', { 'aria-label': '取消引用' })); this.draft.focus(); }
   clearQuote() { this.quoted = ''; this.quotePreview.hidden = true; }
   setBusy(busy) {
-    this.sendButton.disabled = Boolean(this.resetting);
+    this.sendButton.disabled = Boolean(this.resetting || (this.selecting && !busy));
     if (this.current?.pending) this.current.pending.hidden = !busy;
     this.busy = busy; this.sendButton.replaceChildren(icon(busy ? 'stop' : 'send')); this.sendButton.setAttribute('aria-label', busy ? '停止' : '发送');
-    this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = busy; this.refresh.disabled = busy;
+    this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = Boolean(this.selecting); this.refresh.disabled = Boolean(this.refreshing);
     for (const entry of this.proposals.values()) if (entry.apply) entry.apply.disabled = busy || entry.proposal.state !== 'ready';
   }
   async stop() {
@@ -132,19 +156,35 @@ export class ChatPanel {
     try { await this.request('agent.stop'); } catch (error) { this.onError(error); }
   }
   async refreshModels() {
-    this.refresh.disabled = true;
+    if (this.refreshing) return;
+    this.refreshing = true; this.refresh.disabled = true;
     try {
-      const result = await this.request('agent.models'); this.setModels(result?.models || result?.data || result);
+      const result = await this.request('agent.models'); this.onAgentChanged(result);
     } catch (error) { this.onError(error); }
-    finally { this.refresh.disabled = this.busy; }
+    finally { this.refreshing = false; this.refresh.disabled = false; }
   }
-  setModels(models) {
-    if (!Array.isArray(models)) return;
-    const selected = this.models.value;
+  configure(agent) {
+    if ((this.agent?.configurationRevision ?? 0) > (agent.configurationRevision ?? 0)) return;
+    this.agent = agent;
+    if (this.selecting) return;
+    const selected = agent.automatic !== false || !agent.model ? 'auto' : agent.model;
     this.models.replaceChildren(el('option', { value: 'auto' }, 'Auto'));
-    for (const value of models) { const id = typeof value === 'string' ? value : value.id || value.model; if (id) this.models.append(el('option', { value: id }, value.name || id)); }
+    for (const { model } of agent.candidates || []) this.models.append(el('option', { value: model }, model));
     if (selected !== 'auto' && ![...this.models.options].some(option => option.value === selected)) this.models.append(el('option', { value: selected }, selected));
-    this.models.value = selected;
+    this.models.value = selected; this.model = selected;
+    this.models.title = '选择将保存为偏好，下次发送生效';
+  }
+  async selectModel() {
+    if (this.selecting) return;
+    const selected = this.models.value, previous = this.model;
+    this.selecting = true; this.models.disabled = true;
+    if (!this.busy) this.sendButton.disabled = true;
+    try {
+      const agent = await this.request('agent.select', { model: selected });
+      this.selecting = false; this.onAgentChanged(agent); this.configure(agent);
+      this.status.textContent = '下次发送生效';
+    } catch (error) { this.selecting = false; this.models.value = previous; this.onError(error); }
+    finally { this.selecting = false; this.configure(this.agent); this.models.disabled = false; this.sendButton.disabled = Boolean(this.resetting); }
   }
   async newConversation() {
     if (this.resetting || this.starting || this.sendButton.disabled) return;
@@ -157,12 +197,13 @@ export class ChatPanel {
     catch (error) { this.onError(error); }
     finally { this.resetting = false; this.newChatButton.disabled = false; this.setBusy(this.busy); }
   }
-  exportState() { return { messages: this.messages.map(({ role, text, facts }) => ({ role, text, facts })), draft: this.draft.value, quoted: this.quoted,
+  exportState() { return { messages: this.messages.map(({ role, text, facts, routeEvents, automatic }) => ({ role, text, facts, routeEvents, automatic })), draft: this.draft.value, quoted: this.quoted,
     proposals: [...this.proposals.values()].map(entry => entry.proposal) }; }
   restore(state) {
     if (state.quoted) this.quote({ text: state.quoted });
     this.list.replaceChildren(); this.messages = []; this.current = null;
-    for (const message of state.messages) { this.current = this.append(message.role, message.text); for (const fact of message.facts) this.fact(fact); }
+    for (const message of state.messages) { this.current = this.append(message.role, message.text); this.current.automatic = message.automatic;
+      for (const event of message.routeEvents || []) this.route(event); for (const fact of message.facts) this.fact(fact); }
     for (const proposal of state.proposals) this.proposal(proposal);
     this.draft.value = state.draft; this.setBusy(false);
   }

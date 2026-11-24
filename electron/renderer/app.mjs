@@ -22,7 +22,7 @@ const inkDrafts = new Map();
 const chatOpen = new Map();
 const root = document.querySelector('#app'), body = el('div', { className: 'body' }), tabs = el('nav', { className: 'tabs', 'aria-label': '工程' });
 const creationHost = el('aside', { id: 'creation-panel', className: 'creation-panel', 'aria-label': '创作图形', hidden: true });
-let chatToggle, renderedId, home, startingChat, promptStarting = false;
+let chatToggle, renderedId, home, startingChat, promptStarting = false, currentAgent;
 const topbar = el('header', { className: 'topbar' }), rail = el('nav', { className: 'rail', 'aria-label': '工具' });
 const viewport = el('div', { className: 'viewport-wrap' }), canvas = el('canvas', { 'aria-label': '二维画布' }), glCanvas = el('canvas', { 'aria-label': '三维画布', hidden: true });
 const tools = el('div', { className: 'canvas-tools', role: 'toolbar', 'aria-label': '画布工具' });
@@ -40,7 +40,11 @@ const onError = error => {
 const request = (method, args = {}) => nativeRequest(method, { ...(workspace ? stamp(workspace) : {}), ...args });
 const act = (method, args = {}) => request(method, args).catch(onError);
 const theme = settings => { const selected = settings.dark ? settings.darkTheme : settings.lightTheme; applyTheme({ dark: settings.dark, theme: selected }); canvas2d?.draw(); viewport3d?.draw(); };
-const settings = () => settingsDialog({ settings: boot.settings, request, changed: theme, onError, anchor: rail });
+const agentChanged = agent => {
+  if (!currentAgent || (agent.configurationRevision ?? 0) >= (currentAgent.configurationRevision ?? 0)) currentAgent = agent;
+  boot.settings.agent = currentAgent; for (const { panel } of chats.values()) panel.configure(currentAgent);
+};
+const settings = () => settingsDialog({ settings: boot.settings, request, changed: value => { theme(value); agentChanged(value.agent); }, onError, anchor: rail });
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.rebuildArtworks(); viewport3d?.draw(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
 const community = () => { page = 'community'; renderLayout(); };
@@ -59,7 +63,8 @@ const toolButton = (name, label, action) => button(icon(name), action, 'icon-but
 function chatFor(id) {
   if (!chats.has(id)) {
     const container = el('section', { className: 'chat-container' });
-    const panel = new ChatPanel(container, { request, onError, onSettings: settings, onClose: () => setChat(false), onStart: text => startPrompt(text, ['global', 'starting'].includes(id) ? { container, panel } : null) });
+    const panel = new ChatPanel(container, { request, onError, agent: boot.settings.agent, onAgentChanged: agentChanged,
+      onSettings: settings, onClose: () => setChat(false), onStart: text => startPrompt(text, ['global', 'starting'].includes(id) ? { container, panel } : null) });
     if (id === 'global') panel.scope.textContent = '全局对话';
     chats.set(id, { container, panel });
   }
@@ -276,6 +281,7 @@ document.addEventListener('keyup', event => { if (event.code === 'Space') canvas
 async function initialize() {
   root.replaceChildren(el('div', { className: 'canvas-loading' }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在打开创作空间'))));
   boot = await request('app.bootstrap'); workspace = boot.workspace;
+  agentChanged(boot.settings.agent);
   connections = boot.connections; inspector.deviceState = connections.device;
   inspector.catalog = boot.artwork;
   theme(boot.settings);
@@ -287,5 +293,6 @@ async function initialize() {
   root.replaceChildren(topbar, body);
   canvas2d = new Canvas2d(canvas, { request, assets, onError, onSelection: (object, editing) => { if (editing) textDialog(object); } });
   bindSplitter(); renderLayout(); if (workspace) showWorkspace(workspace);
+  if (boot.settings.agent?.configured) void request('agent.models').then(agentChanged).catch(onError);
 }
 initialize().catch(error => { root.replaceChildren(el('section', { className: 'home' }, el('h1', {}, 'Cavo 暂时无法启动'), el('pre', { className: 'error-message' }, error.message))); });

@@ -52,6 +52,7 @@ node scripts/check.mjs
 node --test tests/*.test.mjs
 npm run ui:check
 npm run chain:check
+npm run routing:check
 npm run smoke
 ```
 
@@ -99,3 +100,11 @@ npm run smoke
 `tests/conversations.test.mjs` 使用正式 Core/Maker 检查关闭、重开、重启的会话目录/缓存隔离、原历史目录保留、Apply/切 Tab 的继承及真实取消排空；`tests/workspace.test.mjs` 检查同源替代及候选视图边界。`chain:check` 新增生产 UI 开新对话撤预览、同一 Core 回合 A/B 候选旧卡过期、旧 Apply 拒绝、Apply 后返回原草稿、切 Tab、同 root 保存关闭重开首轮模型上下文、保存绑定/HEAD、新对话停止流式回合等检查。此处为真实隐藏 Electron 37.10.3 + SDK/Core + localhost 模型替身运行，未验证真实模型/设备或用户视觉体验。
 
 P3 行距待量测：当前 Web 正文 computed line-height 为 17.4px；最新 Qt 115% 基于其实际字体行高，尚未做同字体/同文本的 Qt 量测。已移除将 17.4px 常数作为 Qt 视觉对齐通过条件的断言，仅保留紧凑字号/内距检查和实际量测值，不以 v2 的旧 1.45 数值代替本项验收。
+
+## Auto 模型路由（2026-11-24）
+
+Chat 原模型下拉以 Auto 为首项，无有效偏好默认 Auto，旧手动选择继续保留。设置保存 Auto、显式候选能力与 context_profile，超过 128K 的窗口按现有上限截断。手填模型由用户明确声明支持对话和工具，网关列表没有能力声明时保持未知，不按名称推测。Key 沿现有内存凭证接口使用，不写设置文件；重启后保留模型偏好和候选，重新填写 Key 才能连接。保存本身不请求网关；有效连接启动时异步获取一次列表，也可从 Chat 刷新。
+
+模型选择、连接与候选写入成功后才更新应用偏好；写入失败保留原配置和草稿。刷新不覆盖当前 Auto/手动选择，未返回的手动 ID、空列表和读取失败均保留原有列表。连接变更使旧网关候选和在途结果失效；配置响应带宿主修订号，较旧响应不能回写新选择。进行中的 Core 回合冻结发送时配置，选择或设置变更仅用于下一轮，保持同一可见 Chat、消息、草稿及停止机制。每轮真实 routing.mode=auto/requires/candidates 交给 Core；宿主不实现模型轮询切换或工具重放，不发送 model=auto。实际模型和切换说明位于助手消息紧凑状态区，来自 model_route/model_usage；三点继续只表示活跃状态，模型完成仍不等于工程修改成功。
+
+实际检查：`tests/routing.test.mjs` 使用正式 Core/Maker 与 localhost 网关，触发首模型 503→备用模型成功，核对未知/仅图像模型不被 Auto 请求、成功文字恰好写入一次、model_usage 记录实际模型、运行中改设置不影响当前回合、下一轮手动模型保持同一 Core 历史、失败写入不改偏好、重启保留手动偏好且不落 Key。契约测试覆盖旧连接响应丢弃与 context_profile 上限。`npm run routing:check` 已在隐藏 offscreen Electron 37.10.3 的生产首页、设置和 Chat 事件路径实际运行，覆盖 Auto 默认/首项、候选子集保存、同轮冻结、真实切换显示、多行草稿、下一轮手动选择、空列表/失败刷新保留。`chain:check` 同批定向回归通过候选拒绝/Apply、同 Chat 盒参数与前板文字、2D/3D/排版、保存重开、CAM 软件预览及 Stop 排空。普通交互入口仍为本目录 `npm start`；本批没有更新或重启用户现有窗口，没有调用付费模型或真实设备。用户视觉验收与上文 P3 Qt 实际行距量测仍未完成，替身运行不代表真实网关/设备验收。

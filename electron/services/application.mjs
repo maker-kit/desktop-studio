@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { WorkspaceService } from './workspace/service.mjs';
 import { AgentService } from './agent/service.mjs';
+import { modelPreferences } from './agent/configuration.mjs';
 import { failure } from './workspace/tasks.mjs';
 import { workspaceRoot, electronRoot } from './native-runtime.mjs';
 import { surfaceTarget } from './workspace/surfaces.mjs';
@@ -26,23 +27,34 @@ export class Application {
       examplesRoot: resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
     this.workspace.ink = new InkService(this.workspace, this.renderInk);
     this.artworkCatalog = JSON.parse(await readFile(resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json'), 'utf8'));
-    this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit });
+    this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit, settings: this.settings });
     this.workspace.agentBusy = () => Boolean(this.agent.active || this.agent.resetting);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
     this.connections = new Connections(this, this.secureStore, this.fetchImpl, this.deviceTransport);
     this.lifecycle = new ApplicationLifecycle(this);
     await this.workspace.loadRecent();
   }
-  updatePreferences(args) {
-    if (typeof args.dark === 'boolean') this.settings.dark = args.dark;
-    for (const key of ['lightTheme', 'darkTheme']) if (palettes.has(args[key])) this.settings[key] = args[key];
-    if (args.agent && typeof args.agent.baseUrl === 'string') this.settings.agent = { baseUrl: args.agent.baseUrl, model: String(args.agent.model || '') };
-    if (args.cloud && typeof args.cloud === 'object') this.settings.cloud = Object.fromEntries(['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin', 'sessionOnly'].filter(k => Object.hasOwn(args.cloud, k)).map(k => [k, args.cloud[k]]));
+  updatePreferences(args, target = this.settings) {
+    if (typeof args.dark === 'boolean') target.dark = args.dark;
+    for (const key of ['lightTheme', 'darkTheme']) if (palettes.has(args[key])) target[key] = args[key];
+    if (args.agent && typeof args.agent.baseUrl === 'string') target.agent = modelPreferences(args.agent);
+    if (args.cloud && typeof args.cloud === 'object') target.cloud = Object.fromEntries(['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin', 'sessionOnly'].filter(k => Object.hasOwn(args.cloud, k)).map(k => [k, args.cloud[k]]));
   }
-  async saveSettings() {
+  async saveSettings(value = this.settings) {
     const path = join(this.storageRoot, `.settings-${randomUUID()}.json`);
-    const { font, ...settings } = this.settings;
+    const { font, ...settings } = value;
     await writeFile(path, JSON.stringify(settings), { mode: 0o600 }); await rename(path, join(this.storageRoot, 'settings.json'));
+  }
+  commitSettings(prepare) {
+    const pending = (this.settingsPending || Promise.resolve()).catch(() => {}).then(async () => {
+      const { patch, apply = () => {} } = prepare();
+      const next = structuredClone(this.settings); this.updatePreferences(patch, next);
+      await this.saveSettings(next);
+      Object.assign(this.settings, next); apply();
+      return this.publicSettings();
+    });
+    this.settingsPending = pending;
+    return pending;
   }
   publicSettings() { const { font, ...settings } = this.settings; return { ...settings, agent: { ...settings.agent, ...this.agent.publicConfiguration() } }; }
   requireScope(args) {
@@ -62,13 +74,25 @@ export class Application {
     switch (method) {
       case 'app.bootstrap': return { workspace: w.snapshot(), tabs: w.tabs(), settings: this.publicSettings(),
         examples: await w.examples(), recent: await w.recentEntries(), capabilities: w.capabilities, artwork: this.artworkCatalog, connections: this.connections.public() };
-      case 'settings.update': this.updatePreferences(args); await this.saveSettings(); return this.publicSettings();
+      case 'settings.update': return this.commitSettings(() => ({ patch: { dark: args.dark, lightTheme: args.lightTheme, darkTheme: args.darkTheme } }));
       case 'agent.configure': {
-        if (this.agent.active) throw failure('conflict', '请先停止当前 AI 回合');
-        const result = this.agent.configure(args);
-        this.updatePreferences({ agent: result }); await this.saveSettings(); return result;
+        await this.commitSettings(() => {
+          const next = this.agent.prepareConfiguration(args);
+          return { patch: { agent: next }, apply: () => this.agent.configure(next) };
+        });
+        return this.agent.publicConfiguration();
       }
-      case 'agent.models': return this.agent.models();
+      case 'agent.select': {
+        await this.commitSettings(() => ({ patch: { agent: modelPreferences({ ...this.agent.publicConfiguration(), model: args.model, automatic: args.model === 'auto' }) },
+          apply: () => this.agent.select(args.model) }));
+        return this.agent.publicConfiguration();
+      }
+      case 'agent.models': return this.agent.models((next, isCurrent) => this.commitSettings(() => {
+        if (!isCurrent()) throw failure('cancelled', '连接已变化，忽略旧模型列表');
+        // A model selection saved while discovery was pending wins over its snapshot.
+        next = { ...next, model: this.agent.publicConfiguration().model, automatic: this.agent.publicConfiguration().automatic };
+        return { patch: { agent: next }, apply: () => this.agent.configure(next) };
+      }));
       case 'agent.send': return this.agent.send(args);
       case 'agent.stop': return this.agent.stop();
       case 'agent.newConversation': return this.agent.newConversation();
