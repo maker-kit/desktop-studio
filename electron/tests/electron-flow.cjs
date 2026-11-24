@@ -13,6 +13,10 @@ module.exports = async function productionFlow(window) {
   const responseGate = new Promise(resolve => { releaseFirst = resolve; });
   const server = createServer(async (request, response) => {
     try {
+      if (request.method === 'GET' && request.url === '/v1/models') {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ data: [{ id: 'local-ui-contract', capabilities: ['chat', 'tools'], context_window: 65536 }] })); return;
+      }
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       const payload = JSON.parse(Buffer.concat(chunks).toString()); requests.push(payload);
       if (requests.length === 1) { firstRequest(); await responseGate; }
@@ -94,10 +98,10 @@ async function rendererFlow(baseUrl) {
   const send = text => { input(aria('AI 对话输入'), text); aria('发送').click(); };
   await wait(() => document.querySelector('h1'), 'home did not mount');
   aria('设置').click(); aria('AI 模型设置').click();
-  input(field('Base URL'), baseUrl); input(field('模型'), 'local-ui-contract'); input(field('API Key'), 'local-ui-test-only');
-  click('连接模型');
-  await wait(() => document.querySelector('dialog').textContent.includes('连接配置已保存'), 'model configuration failed');
-  document.querySelector('dialog button[aria-label="关闭"]').click();
+  input(field('Base URL'), baseUrl); input(field('API Key'), 'local-ui-test-only');
+  await wait(() => [...aria('模型选择').options].some(o => o.value === 'local-ui-contract'), 'model discovery missing');
+  const model = aria('模型选择'); model.value = 'local-ui-contract'; model.dispatchEvent(new Event('change', { bubbles: true }));
+  click('保存'); await wait(() => !document.querySelector('dialog'), 'model configuration failed');
   const homeInput = aria('今天想做点儿什么？'), homeSend = aria('开始创作');
   input(homeInput, '生成一个规则盒');
   homeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); homeSend.click();

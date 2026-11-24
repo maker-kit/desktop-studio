@@ -5,7 +5,7 @@ export async function routingFixture() {
   const requests = [], catalog = [
     { id: 'route-primary', priority: 100, capabilities: ['chat', 'tools'], context_profile: { effective_context_tokens: 262144 } },
     { id: 'route-backup', priority: 90, capabilities: ['chat', 'tools'], context_profile: { effective_context_tokens: 131072 } },
-    { id: 'route-manual', priority: 0, capabilities: ['chat', 'tools'], context_profile: { effective_context_tokens: 131072 } },
+    { id: 'route-manual', priority: 0, capabilities: ['chat', 'tools'], context_window: 65536 },
     { id: 'vision-only', priority: 200, capabilities: ['chat', 'image'] },
     { id: 'unknown-tools', priority: 200 },
     { id: 'image-generator', type: 'image', capabilities: ['image'] }

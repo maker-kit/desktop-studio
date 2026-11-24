@@ -84,7 +84,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       const clickText = (text, root = document) => { const button = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text); if (!button || button.disabled) throw new Error('missing/enabled UI action ' + text); button.click(); };
       const accountField = label => [...document.querySelectorAll('dialog label.field')].find(n => n.firstChild.textContent === label).querySelector('input');
       document.querySelector('[aria-label="我的"]').click();
-      clickText('服务配置', document.querySelector('.account-nav'));
+      document.querySelector('.account-section:not([hidden]) details').open = true; clickText('服务配置');
       accountField('账户 MCP').value = 'https://cloud.invalid/user'; accountField('社区 MCP').value = 'https://cloud.invalid/community';
       accountField('IoT 服务').value = accountField('对象存储服务').value = 'https://cloud.invalid';
       accountField('仅本次会话；关闭后丢弃登录和设备身份').checked = true;

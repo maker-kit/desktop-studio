@@ -3,17 +3,27 @@ import { button, el, field, notice, showDialog, icon } from './dom.mjs';
 export function accountDialog({ request, onError, state, changed = () => {}, initial = 'account' }) {
   let account = state?.account || {}, busy = false;
   const config = account.config || {}, endpoints = ['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin'].map(key => [key, el('input', { type: 'url', value: config[key] || '', placeholder: 'https://…', autocomplete: 'off' })]);
-  const sessionOnly = el('input', { type: 'checkbox', checked: config.sessionOnly }), status = notice('Electron 使用独立设备客户端；密钥不与 Qt 共用。');
+  const sessionOnly = el('input', { type: 'checkbox', checked: config.sessionOnly }), status = notice('登录可选；创作和 AI 可直接使用。');
+  status.setAttribute('role', 'status');
   const name = el('input', { autocomplete: 'username', value: account.name || '' }), password = el('input', { type: 'password', autocomplete: 'current-password' });
   const devices = el('div', { className: 'stack' }), identity = notice(''), recovery = el('div', { className: 'stack' });
   let deviceState = state?.device;
   const run = async (method, args = {}) => {
-    if (busy) return; busy = true; status.textContent = '正在处理…';
-    try { const result = await request(method, args); changed(result); const fresh = await request('connections.status'); account = fresh.account; deviceState = fresh.device; render(); status.textContent = '操作已确认'; return result; }
-    catch (error) { status.textContent = error.message; onError(error); }
-    finally { busy = false; password.value = ''; }
+    if (busy) return; busy = true; render(); status.textContent = method === 'account.login' ? '正在登录…' : '正在处理…';
+    try {
+      const result = await request(method, args); changed(result);
+      if (method.startsWith('account.')) account = result;
+      if (method === 'account.login' && account.authenticated) password.value = '';
+      const fresh = await request('connections.status'); account = fresh.account; deviceState = fresh.device;
+      status.textContent = method === 'account.login' ? (account.authenticated ? '已登录' : '登录未完成，请重试') : '操作已确认';
+      return result;
+    } catch (error) { status.textContent = error.message; }
+    finally { busy = false; render(); }
   };
   const render = () => {
+    loginForm.hidden = Boolean(account.authenticated); logout.hidden = !account.authenticated;
+    login.disabled = busy; logout.disabled = busy; name.disabled = busy; password.disabled = busy;
+    refresh.disabled = busy || !account.authenticated || !account.config?.iotOrigin;
     recovery.replaceChildren();
     if (deviceState?.recoveryError) recovery.append(notice(deviceState.recoveryError, 'error-message'));
     if (deviceState?.recoveryRequired) recovery.append(el('h3', {}, '上次未结束的作业'),
@@ -26,26 +36,31 @@ export function accountDialog({ request, onError, state, changed = () => {}, ini
       notice(`${device.device_id} · ${device.presence} · ${device.claim_state}`), button('连接', () => run('device.connect', { deviceId: device.device_id }), '',
         { disabled: device.lifecycle !== 'active' || device.claim_state !== 'ready' || device.provisioning_state !== 'ready' }))));
   };
+  const login = button('登录', () => {}, 'primary', { type: 'submit' });
+  const loginForm = el('form', { className: 'stack', onsubmit: event => { event.preventDefault(); void run('account.login', { name: name.value, password: password.value }); } }, field('账号', name), field('密码', password), login);
+  const logout = button('退出登录', () => run('account.logout'));
+  const refresh = button('刷新账户设备', () => run('account.devices'));
   const deviceId = el('input', { placeholder: '设备 ID', autocomplete: 'off' }), pin = el('input', { inputmode: 'numeric', pattern: '[0-9]{8}', maxlength: 8, type: 'password', autocomplete: 'off' });
   const content = el('div', { className: 'stack' }, el('details', { open: !config.userMcp }, el('summary', {}, '服务配置'), endpoints.map(([key, input]) => field(({ userMcp: '账户 MCP', communityMcp: '社区 MCP', iotOrigin: 'IoT 服务', assetOrigin: '对象存储服务' })[key], input)),
-    field('仅本次会话；关闭后丢弃登录和设备身份', sessionOnly), button('保存服务配置', () => run('account.configure', { ...Object.fromEntries(endpoints.map(([key, input]) => [key, input.value])), sessionOnly: sessionOnly.checked }))),
-    recovery, identity, field('账号', name), field('密码', password), el('div', { className: 'row' }, button('登录', () => run('account.login', { name: name.value, password: password.value })),
-      button('注册', () => run('account.login', { name: name.value, password: password.value, register: true })), button('恢复已保存登录', () => run('account.restore')), button('退出登录', () => run('account.logout'))),
-    el('h3', {}, '我的设备'), button('刷新账户设备', () => run('account.devices')), devices,
+    field('仅本次会话；关闭后丢弃登录和设备身份', sessionOnly), button('保存服务配置', () => run('account.configure', { ...Object.fromEntries(endpoints.map(([key, input]) => [key, input.value])), sessionOnly: sessionOnly.checked })),
+    button('恢复已保存登录', () => run('account.restore'))),
+    recovery, identity, loginForm, logout,
+    el('h3', {}, '我的设备'), refresh, devices,
     el('details', {}, el('summary', {}, '认领设备'), field('设备 ID', deviceId), field('八位 PIN', pin), button('认领', async () => { await run('account.claim', { deviceId: deviceId.value.trim(), pin: pin.value }); pin.value = ''; })), status);
   const sections = [...content.children];
-  const accountSection = el('section', { className: 'account-section' }, sections[2], sections[3], sections[4], sections[5]);
-  const deviceSection = el('section', { className: 'account-section' }, sections[1], sections[6], sections[7], sections[8], sections[9]);
+  const accountSection = el('section', { className: 'account-section' }, sections[2], sections[3], sections[4],
+    el('details', {}, el('summary', {}, '高级'), button('服务配置', () => select('services'))));
+  const deviceSection = el('section', { className: 'account-section' }, sections[1], sections[5], sections[6], sections[7], sections[8]);
   const serviceSection = el('section', { className: 'account-section' }, sections[0]); sections[0].open = true;
   const navigation = el('nav', { className: 'account-nav', 'aria-label': '账户与设备分组' });
   const groups = [['account','我的账户',accountSection],['devices','我的设备',deviceSection],['services','服务配置',serviceSection]];
   const select = key => { for (const [id,, section] of groups) section.hidden = id !== key; for (const tab of navigation.children) tab.classList.toggle('active', tab.dataset.page === key); };
-  navigation.append(...groups.map(([id,label]) => button(label, () => select(id), '', { 'data-page': id })));
+  navigation.append(...groups.filter(([id]) => id !== 'services').map(([id,label]) => button(label, () => select(id), '', { 'data-page': id })));
   content.className = 'account-layout'; content.replaceChildren(navigation, el('main', { className: 'account-main' }, accountSection, deviceSection, serviceSection, status));
   select(initial); render(); const modal = showDialog('账户与设备', content); modal.dialog.classList.add('account-dialog');
   modal.dialog.addEventListener('cavo-close-request', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
   modal.dialog.addEventListener('cancel', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-  return modal;
+  return { ...modal, update: value => { account = value.account; deviceState = value.device; render(); } };
 }
 
 export function devicePanel(container, { state, cam, request, onError, account }) {

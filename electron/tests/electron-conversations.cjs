@@ -9,6 +9,10 @@ module.exports = async function conversationUI(window) {
   const requests = [], stages = new Map();
   const server = createServer(async (request, response) => {
     try {
+      if (request.method === 'GET' && request.url === '/v1/models') {
+        response.writeHead(200, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify({ data: [{ id: 'local-lifecycle', capabilities: ['chat', 'tools'], context_window: 65536 }] })); return;
+      }
       const chunks = []; for await (const c of request) chunks.push(c);
       const payload = JSON.parse(Buffer.concat(chunks).toString());
       const latest = [...payload.messages].reverse().find(m => m.role === 'user');
@@ -63,8 +67,10 @@ async function productionConversationUI(baseUrl) {
   const send = text => { input(aria('AI 对话输入'), text); const b = aria('发送'); check(!b.disabled, 'send disabled'); b.click(); };
   aria('首页').click(); await wait(() => document.querySelector('.home-prompt'), 'home missing');
   aria('设置').click(); aria('AI 模型设置').click();
-  input(field('Base URL'), baseUrl); input(field('模型'), 'local-lifecycle'); input(field('API Key'), 'local-lifecycle-only'); click('连接模型');
-  await wait(() => document.querySelector('dialog').textContent.includes('连接配置已保存'), 'configuration missing'); aria('关闭').click();
+  input(field('Base URL'), baseUrl); input(field('API Key'), 'local-lifecycle-only');
+  await wait(() => [...aria('模型选择').options].some(o => o.value === 'local-lifecycle'), 'model discovery missing');
+  const model = aria('模型选择'); model.value = 'local-lifecycle'; model.dispatchEvent(new Event('change', { bubbles: true }));
+  click('保存'); await wait(() => !document.querySelector('dialog'), 'model configuration failed');
   input(aria('今天想做点儿什么？'), 'life-A'); aria('开始创作').click();
   const preview = await wait(async () => { const s = await state(); return s.proposalId && !s.busy && document.querySelector('[aria-label="发送"]') && s; }, 'two candidates not ready');
   const cards = [...document.querySelectorAll('.proposal-card')];

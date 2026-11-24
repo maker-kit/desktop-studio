@@ -11,12 +11,21 @@ test('real Core Auto failover writes once, freezes runs and retains model prefer
   const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-routing-'));
   const gateway = await routingFixture(), events = [];
   const native = new NativeRuntime();
+  const submitted = [], invoke = native.invoke.bind(native);
+  native.invoke = (...args) => { if (args[0] === 'core' && ['submit', 'continue'].includes(args[1])) submitted.push(structuredClone(args[3])); return invoke(...args); };
   let application = new Application({ native, storageRoot, emit: e => events.push(e) });
   try {
     await application.initialize();
     assert.equal(application.publicSettings().agent.automatic, true);
+    assert.equal(application.connections.account.public().authenticated, false);
+    assert.equal(application.connections.account.config.userMcp, 'http://127.0.0.1:8081/mcp');
+    const draft = await application.request('agent.models', { baseUrl: gateway.baseUrl, apiKey: 'routing-fixture-only' });
+    assert.equal(application.publicSettings().agent.configured, false);
+    assert.equal(draft.candidates.find(c => c.model === 'route-manual').context_profile.effective_context_tokens, 65536);
+    const discoveries = gateway.catalogRequests;
     await application.request('agent.configure', { baseUrl: gateway.baseUrl, apiKey: 'routing-fixture-only' });
-    assert.equal(gateway.catalogRequests, 0, 'save must not fetch models');
+    assert.equal(gateway.catalogRequests, discoveries, 'save must not fetch models');
+    assert.equal(application.agent.config.candidates.length, draft.candidates.length);
     const catalog = await application.request('agent.models');
     assert.equal(catalog.candidates.some(c => c.model === 'image-generator'), false);
     assert.equal(catalog.candidates[0].context_profile.effective_context_tokens, 131072);
@@ -40,6 +49,8 @@ test('real Core Auto failover writes once, freezes runs and retains model prefer
     assert.equal(gateway.requests.some(r => r.model === 'route-manual'), false, 'midrun switch leaked into frozen routing');
     assert.equal((await application.request('agent.send', { text: 'manual-next' })).state, 'done');
     assert.equal(gateway.requests.at(-1).model, 'route-manual');
+    assert.equal(submitted.at(-1).routing.candidates[0].context_profile.effective_context_tokens, 65536, 'catalog capacity was not passed to the real Core');
+    assert.equal(application.connections.account.public().authenticated, false, 'AI required a cloud login');
     assert.equal([...application.agent.contexts.values()][0].engine, engine, 'model preference replaced conversation engine');
     assert.ok(JSON.stringify(gateway.requests.at(-1).messages).includes('route-auto'));
     gateway.catalogMode = 'empty'; await application.request('agent.models');
@@ -62,5 +73,22 @@ test('real Core Auto failover writes once, freezes runs and retains model prefer
     assert.equal(application.publicSettings().agent.candidates.length, catalog.candidates.length);
     await application.request('agent.select', { model: 'auto' });
     assert.equal(application.publicSettings().agent.automatic, true);
+  } finally { await application.shutdown(); await gateway.close(); await rm(storageRoot, { recursive: true, force: true }); }
+});
+
+test('manual directory fallback reaches real Core without fabricated capabilities or context', async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-manual-fallback-')), gateway = await routingFixture();
+  const application = new Application({ native: new NativeRuntime(), storageRoot });
+  try {
+    await application.initialize(); gateway.catalogMode = 'failed';
+    const connection = { baseUrl: gateway.baseUrl, apiKey: 'manual-fallback-fixture-only' };
+    await assert.rejects(application.request('agent.models', connection));
+    await application.request('agent.configure', { ...connection, model: 'route-manual', automatic: false });
+    const candidate = application.agent.config.candidates[0];
+    assert.deepEqual(candidate.capabilities, []); assert.equal(candidate.context_profile, undefined);
+    await application.request('studio.new');
+    assert.equal((await application.request('agent.send', { text: 'manual-fallback' })).state, 'done');
+    assert.equal(gateway.requests.length, 1); assert.equal(gateway.requests[0].model, 'route-manual');
+    assert.equal(application.connections.account.public().authenticated, false);
   } finally { await application.shutdown(); await gateway.close(); await rm(storageRoot, { recursive: true, force: true }); }
 });

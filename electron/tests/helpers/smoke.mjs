@@ -33,5 +33,13 @@ export async function smokeConnections() {
       return id;
     }
   }
-  return { fetchImpl: cloud.fetchImpl, deviceTransport: new AutomaticCamera(cloud, bytes) };
+  return { fetchImpl: (input, options) => {
+    const url = new URL(input);
+    // Hidden fixtures never send account credentials to the developer's service.
+    if (url.origin === 'http://127.0.0.1:8081') return cloud.fetchImpl('https://cloud.invalid/user', options);
+    if (url.origin === 'http://127.0.0.1:8082') return cloud.fetchImpl('https://cloud.invalid/community', options);
+    if (url.origin === 'http://127.0.0.1:8080') return cloud.fetchImpl(new URL(url.pathname, 'https://cloud.invalid'), options);
+    if (url.hostname === '127.0.0.1' && url.pathname.startsWith('/v1/')) return fetch(input, options);
+    return cloud.fetchImpl(input, options);
+  }, deviceTransport: new AutomaticCamera(cloud, bytes) };
 }

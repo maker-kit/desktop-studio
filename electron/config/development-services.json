@@ -1,0 +1,6 @@
+{
+  "userMcp": "http://127.0.0.1:8081/mcp",
+  "communityMcp": "http://127.0.0.1:8082/mcp",
+  "iotOrigin": "http://127.0.0.1:8080",
+  "assetOrigin": "http://127.0.0.1:8080"
+}

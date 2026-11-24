@@ -26,9 +26,12 @@ function modelId(value) {
 
 export function contextProfile(value) {
   const window = Number(typeof value === 'object' ? value?.effective_context_tokens : value);
-  if (!Number.isFinite(window) || window < 16384) return undefined;
-  return { effective_context_tokens: Math.min(Math.floor(window), 131072), reserved_output_tokens: 4096,
-    estimator_id: 'compat_bytes_v1', safety_margin_tokens: 512 };
+  if (!Number.isSafeInteger(window) || window < 1024) return undefined;
+  const effective = Math.min(window, 131072);
+  const output = Number(value?.reserved_output_tokens), margin = Number(value?.safety_margin_tokens);
+  return { effective_context_tokens: effective,
+    reserved_output_tokens: Number.isSafeInteger(output) && output > 0 && output < effective ? output : Math.min(4096, Math.floor(effective / 4)),
+    estimator_id: 'compat_bytes_v1', safety_margin_tokens: Number.isSafeInteger(margin) && margin >= 0 && margin < effective ? margin : 512 };
 }
 
 export function modelPreferences(input = {}, secret = '') {
@@ -51,7 +54,7 @@ export function modelPreferences(input = {}, secret = '') {
     candidates.push(candidate);
   }
   if (model && !candidates.some(c => c.model === model)) candidates.unshift({ model, priority: 100,
-    capabilities: ['chat', 'tools', ...(input.imageSupport || input.image_support ? ['image'] : [])], source: 'manual_compatibility' });
+    capabilities: [], source: 'manual_compatibility' });
   return { baseUrl: String(input.baseUrl ?? input.base_url ?? '').trim(), model, automatic, candidates, imageSupport: Boolean(input.imageSupport ?? input.image_support),
     runTimeoutMs: Math.min(Math.max(Number(input.runTimeoutMs) || 300000, 1000), 900000) };
 }
@@ -98,7 +101,7 @@ export function catalogEntry(item, secret = '') {
   if ((type === 'dialogue' || type === 'vlm') && !capabilities.includes('chat')) capabilities.push('chat');
   if (flags.tool_calling === true && !capabilities.includes('tools')) capabilities.push('tools');
   if (type === 'vlm' && !capabilities.includes('image')) capabilities.push('image');
-  const profile = contextProfile(item.context_profile ?? item.context ?? item.context_length);
+  const profile = contextProfile(item.context_profile ?? item.context ?? item.context_length ?? item.context_window);
   return { model: item.id, priority: Number.isInteger(item.priority) ? item.priority : 0, capabilities, source: 'gateway', ...(profile ? { context_profile: profile } : {}) };
 }
 

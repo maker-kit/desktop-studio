@@ -77,4 +77,42 @@ test('discovery uses explicit capabilities and discards an old connection respon
   assert.deepEqual(catalogEntry({ id: 'sounds-like-tools' }).capabilities, []);
   assert.equal(catalogEntry({ id: 'big-context', context_profile: { effective_context_tokens: 1000000 } }).context_profile.effective_context_tokens, 131072);
   assert.equal(configuration({ baseUrl: 'http://localhost:9999/v1', apiKey: 'key' }).automatic, true);
+  const manual = configuration({ baseUrl: 'http://localhost:9999/v1', apiKey: 'key', model: 'unlisted' });
+  assert.deepEqual(manual.candidates[0].capabilities, []);
+  assert.equal(manual.candidates[0].context_profile, undefined);
+  assert.equal(runOptions(manual).model, 'unlisted');
+  assert.throws(() => runOptions({ ...manual, automatic: true }), { code: 'unavailable' });
+});
+
+test('draft discovery keeps the live connection and adopts host metadata only on explicit save', async () => {
+  const { AgentService } = await import('../services/agent/service.mjs');
+  const service = new AgentService({ fetchImpl: async () => new Response(JSON.stringify({ data: [
+    { id: 'declared', capabilities: ['chat', 'tools'], context_window: 65536 },
+    { id: 'unknown' },
+    { id: 'profile', capabilities: ['chat', 'tools'], context_profile: { effective_context_tokens: 8192, reserved_output_tokens: 1024, safety_margin_tokens: 256 } }
+  ] })) });
+  service.configure({ baseUrl: 'http://127.0.0.1:9000/v1', apiKey: 'saved-fixture-key', model: 'saved' });
+  const before = service.publicConfiguration();
+  const draft = { baseUrl: 'http://127.0.0.1:9001/v1', apiKey: 'draft-fixture-key' };
+  const result = await service.models(undefined, draft);
+  assert.deepEqual(service.publicConfiguration(), before);
+  assert.equal(JSON.stringify(result).includes(draft.apiKey), false);
+  assert.equal(result.candidates[0].context_profile.effective_context_tokens, 65536);
+  assert.equal(result.candidates[1].context_profile, undefined);
+  assert.deepEqual(result.candidates[1].capabilities, []);
+  service.configure({ ...draft, candidates: result.candidates, automatic: true });
+  assert.equal(service.config.automatic, true);
+  assert.equal(service.config.candidates[0].context_profile.effective_context_tokens, 65536);
+  assert.equal(runOptions(service.config).routing.candidates.length, 2);
+  const profile = service.config.candidates.find(c => c.model === 'profile').context_profile;
+  assert.equal(profile.effective_context_tokens, 8192);
+  assert.equal(profile.reserved_output_tokens, 1024);
+  assert.equal(profile.safety_margin_tokens, 256);
+  service.select('declared');
+  service.configure({ ...service.publicConfiguration(), apiKey: '' });
+  assert.equal(service.config.candidates[0].context_profile.effective_context_tokens, 65536);
+  service.fetchImpl = async () => new Response('{}', { status: 503 });
+  const saved = service.publicConfiguration();
+  await assert.rejects(service.models(undefined, { ...draft, apiKey: 'failed-fixture-key' }));
+  assert.deepEqual(service.publicConfiguration(), saved);
 });

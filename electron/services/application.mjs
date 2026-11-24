@@ -23,11 +23,13 @@ export class Application {
     await mkdir(this.storageRoot, { recursive: true, mode: 0o700 });
     try { const saved = JSON.parse(await readFile(join(this.storageRoot, 'settings.json'), 'utf8')); this.updatePreferences(saved); }
     catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+    const developmentServices = JSON.parse(await readFile(resolve(electronRoot, 'config/development-services.json'), 'utf8'));
+    this.settings.cloud = { ...developmentServices, ...this.settings.cloud };
     this.workspace = new WorkspaceService({ native: this.native, storageRoot: this.storageRoot,
       examplesRoot: resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
     this.workspace.ink = new InkService(this.workspace, this.renderInk);
     this.artworkCatalog = JSON.parse(await readFile(resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json'), 'utf8'));
-    this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit, settings: this.settings });
+    this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit, settings: this.settings, fetchImpl: this.fetchImpl });
     this.workspace.agentBusy = () => Boolean(this.agent.active || this.agent.resetting);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
     this.connections = new Connections(this, this.secureStore, this.fetchImpl, this.deviceTransport);
@@ -92,7 +94,7 @@ export class Application {
         // A model selection saved while discovery was pending wins over its snapshot.
         next = { ...next, model: this.agent.publicConfiguration().model, automatic: this.agent.publicConfiguration().automatic };
         return { patch: { agent: next }, apply: () => this.agent.configure(next) };
-      }));
+      }), Object.hasOwn(args, 'baseUrl') ? args : undefined);
       case 'agent.send': return this.agent.send(args);
       case 'agent.stop': return this.agent.stop();
       case 'agent.newConversation': return this.agent.newConversation();

@@ -27,8 +27,10 @@ export class AgentService {
     const sameEndpoint = this.config?.baseUrl === String(input.baseUrl ?? '').trim();
     const apiKey = input.apiKey || (sameEndpoint ? this.config.apiKey : '');
     const sameConnection = sameEndpoint && apiKey === this.config?.apiKey;
+    const discovered = this.discovered?.baseUrl === String(input.baseUrl ?? '').trim() && this.discovered.apiKey === apiKey ? this.discovered.candidates : [];
+    const supplied = sameConnection ? input.candidates : input.candidates?.filter(c => c.source !== 'gateway');
     return configuration({ ...input, apiKey,
-      candidates: sameConnection ? input.candidates : input.candidates?.filter(c => c.source !== 'gateway') });
+      candidates: discovered.length ? [...discovered, ...(supplied || []).filter(c => !discovered.some(d => d.model === c.model))] : supplied });
   }
 
   configure(input) {
@@ -38,6 +40,7 @@ export class AgentService {
       this.catalogGeneration++;
     }
     this.config = next;
+    this.discovered = null;
     this.preferences = modelPreferences(next);
     this.configurationRevision++;
     return this.publicConfiguration();
@@ -57,12 +60,13 @@ export class AgentService {
     return { ...rest, configured: true, hasApiKey: Boolean(apiKey), configurationRevision: this.configurationRevision };
   }
 
-  async models(commit = async next => { this.configure(next); }) {
-    if (!this.config) throw fault('unavailable', '请先配置 Base URL 和 API Key');
+  async models(commit = async next => { this.configure(next); }, draft) {
+    if (!draft && !this.config) throw fault('unavailable', '请先配置 Base URL 和 API Key');
+    const config = draft ? configuration({ baseUrl: draft.baseUrl,
+      apiKey: draft.apiKey || (draft.baseUrl?.trim() === this.config?.baseUrl ? this.config.apiKey : '') }) : structuredClone(this.config);
     this.catalogAbort?.abort();
     const controller = new AbortController(); this.catalogAbort = controller;
     const generation = ++this.catalogGeneration;
-    const config = structuredClone(this.config);
     const url = trustedEndpoint(config.baseUrl);
     url.pathname = url.pathname.replace(/\/+$/, '').replace(/\/chat\/completions$/, '') + '/models';
     const deadline = setTimeout(() => controller.abort(fault('timeout', '读取模型列表超时')), 15000);
@@ -82,6 +86,14 @@ export class AgentService {
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (!Array.isArray(payload.data)) throw fault('invalid_arguments', '模型列表格式无效');
       const candidates = [...new Map(payload.data.map(item => catalogEntry(item, config.apiKey)).filter(Boolean).map(c => [c.model, c])).values()].slice(0, 64);
+      if (generation !== this.catalogGeneration) throw fault('cancelled', '连接已变化，忽略旧模型列表');
+      if (draft) {
+        if (!candidates.length) throw fault('unavailable', '服务未返回可用模型，原配置已保留');
+        // A draft probe never changes the running connection or persisted settings.
+        // Keep verified metadata in the host, so saving a new endpoint can adopt it.
+        this.discovered = { baseUrl: config.baseUrl, apiKey: config.apiKey, candidates };
+        return { baseUrl: config.baseUrl, models: candidates.map(c => c.model), candidates };
+      }
       const isCurrent = () => generation === this.catalogGeneration && this.config.baseUrl === config.baseUrl && this.config.apiKey === config.apiKey;
       if (!isCurrent())
         throw fault('cancelled', '连接已变化，忽略旧模型列表');

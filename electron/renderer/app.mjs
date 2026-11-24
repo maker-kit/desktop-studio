@@ -49,7 +49,8 @@ const settings = () => settingsDialog({ settings: boot.settings, request, change
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.assetsChanged(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
 const community = () => { page = 'community'; renderLayout(); };
-const account = (initial = 'account') => accountDialog({ request, onError, state: connections, initial });
+let accountModal;
+const account = (initial = 'account') => accountModal = accountDialog({ request, onError, state: connections, initial });
 inspector.onAccount = () => account('devices');
 inspector.camView = async (enabled, fraction = 1) => {
   try {
@@ -271,7 +272,7 @@ window.cavo.onEvent(event => {
   else if (event.type === 'tabs') renderTabs(event.payload);
   else if (event.type === 'agent') { const chat = chats.get(event.payload.projectId); chat?.panel.event(event.payload); }
   else if (event.type === 'conversation_adopted') { chatOpen.set(event.payload.targetId, chatOpen.get(event.payload.sourceId) ?? chatVisible); const source = chats.get(event.payload.sourceId); if (source) chatFor(event.payload.targetId).panel.restore(source.panel.exportState()); }
-  else if (event.type === 'account') { if (connections) connections.account = event.payload; }
+  else if (event.type === 'account') { if (connections) { connections.account = event.payload; accountModal?.update(connections); } }
   else if (event.type === 'device') {
     const cameraChanged = JSON.stringify(inspector.deviceState?.camera) !== JSON.stringify(event.payload.camera);
     if (connections) connections.device = event.payload; inspector.deviceState = event.payload;
