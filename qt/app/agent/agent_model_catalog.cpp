@@ -23,6 +23,31 @@ QByteArray connectionId(const QString &baseUrl, const QString &apiKey)
     url.setPath(path + QStringLiteral("/models"));
     return QCryptographicHash::hash(url.toEncoded() + '\0' + apiKey.toUtf8(), QCryptographicHash::Sha256);
 }
+
+QJsonObject contextProfile(const QJsonObject &item)
+{
+    const auto profile = item.value("context_profile").toObject();
+    const auto integer = [](const QJsonValue &value) {
+        const auto number = value.toDouble(-1);
+        return value.isDouble() && std::isfinite(number) && number >= 0
+            && number <= 4294967295.0 && std::floor(number) == number;
+    };
+    if (!profile.isEmpty()) {
+        if (integer(profile.value("effective_context_tokens"))
+            && integer(profile.value("reserved_output_tokens"))
+            && integer(profile.value("safety_margin_tokens"))
+            && profile.value("effective_context_tokens").toDouble() > profile.value("reserved_output_tokens").toDouble()
+            && !profile.value("estimator_id").toString().trimmed().isEmpty()) return profile;
+        return {};
+    }
+    const auto declared = item.value("context_window").toDouble(
+        item.value("context").toDouble(item.value("context_length").toDouble()));
+    if (!std::isfinite(declared) || declared < 1024 || std::floor(declared) != declared) return {};
+    // This existing host ceiling is a request limit, not an invented model capacity.
+    const auto window = int(std::min(declared, 131072.0));
+    return {{"effective_context_tokens", window}, {"reserved_output_tokens", std::min(4096, window / 4)},
+        {"estimator_id", "compat_bytes_v1"}, {"safety_margin_tokens", 512}};
+}
 }
 
 bool AgentSettings::catalogMatchesConfiguration() const
@@ -159,22 +184,13 @@ void AgentSettings::fetchModels(const QString &baseUrl, const QString &apiKey)
                         if ((type == "dialogue" || type == "vlm") && !capabilities.contains("chat")) capabilities.append("chat");
                         if (capabilityObject.value("tool_calling") == true && !capabilities.contains("tools")) capabilities.append("tools");
                         if (type == "vlm" && !capabilities.contains("image")) capabilities.append("image");
-                        // Listing an identity is not a capability declaration.
-                        if (capabilities.contains("chat")) {
-                            QJsonObject candidate{{"model", id}, {"priority", 0},
-                                {"capabilities", capabilities}, {"source", "gateway"}};
-                            // A declared window replaces Core's conservative 8K
-                            // unknown-model default; without it scene reads are
-                            // truncated and the model rereads instead of acting.
-                            const auto declared = item.value("context").toDouble(item.value("context_length").toDouble());
-                            if (std::isfinite(declared) && declared >= 16384) {
-                                const auto window = int(std::min(declared, 131072.0));
-                                candidate.insert("context_profile", QJsonObject{{"effective_context_tokens", window},
-                                    {"reserved_output_tokens", 4096}, {"estimator_id", "compat_bytes_v1"},
-                                    {"safety_margin_tokens", 512}});
-                            }
-                            candidates.append(candidate);
-                        }
+                        // Keep known context even when chat/tools are undeclared.
+                        // Empty capabilities never qualify an entry for Auto.
+                        QJsonObject candidate{{"model", id}, {"priority", 0},
+                            {"capabilities", capabilities}, {"source", "gateway"}};
+                        const auto profile = contextProfile(item);
+                        if (!profile.isEmpty()) candidate.insert("context_profile", profile);
+                        candidates.append(candidate);
                     }
                 }
                 models.removeDuplicates();

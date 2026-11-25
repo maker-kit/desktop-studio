@@ -49,7 +49,10 @@ bool validKey(const QByteArray &key)
 }
 QJsonObject compatibilityCandidate(const QString &model, bool imageSupport, const QString &source)
 {
-    QJsonArray capabilities{"chat", "tools"};
+    // Only migrated legacy configuration carries the old explicit compatibility
+    // declaration. A newly entered identity proves no chat/tool capability.
+    QJsonArray capabilities;
+    if (source == "legacy_compatibility") capabilities = {"chat", "tools"};
     if (imageSupport) capabilities.append("image");
     return {{"model", model}, {"priority", 100}, {"capabilities", capabilities}, {"source", source}};
 }
@@ -74,6 +77,30 @@ bool validCandidates(const QJsonArray &candidates, const QByteArray &key)
     }
     return true;
 }
+
+QJsonArray mergeCandidates(QJsonArray saved, const QJsonArray &catalog)
+{
+    for (const auto &value : catalog) {
+        auto incoming = value.toObject();
+        bool exists = false;
+        for (int i = 0; i < saved.size(); ++i) {
+            auto entry = saved[i].toObject();
+            if (entry.value("model") != incoming.value("model")) continue;
+            exists = true;
+            if (!entry.contains("context_profile") && incoming.contains("context_profile"))
+                entry.insert("context_profile", incoming.value("context_profile"));
+            if (entry.value("source") == "gateway"
+                || (entry.value("source") == "manual_compatibility" && entry.value("capabilities").toArray().isEmpty())) {
+                entry.insert("capabilities", incoming.value("capabilities"));
+                entry.insert("source", "gateway");
+            }
+            saved[i] = entry;
+            break;
+        }
+        if (!exists) saved.append(incoming);
+    }
+    return saved;
+}
 }
 
 bool AgentConfiguration::complete() const
@@ -95,7 +122,17 @@ bool AgentConfiguration::connectionComplete() const
 QJsonObject AgentConfiguration::coreOptions() const
 {
     QJsonObject options{{"base_url", baseUrl}, {"image_support", imageSupport}};
-    if (!automatic) { options.insert("model", model); return options; }
+    if (!automatic) {
+        options.insert("model", model);
+        // Core's fixed-model submit/continue resolve this engine profile.
+        // RunOptions itself deliberately has no context_profile field.
+        for (const auto &value : candidates) {
+            const auto item = value.toObject();
+            if (item.value("model") == model && item.contains("context_profile"))
+                options.insert("context_profile", item.value("context_profile"));
+        }
+        return options;
+    }
     QJsonArray routes;
     for (const auto &value : candidates) {
         const auto item = value.toObject();
@@ -139,26 +176,18 @@ AgentConfiguration AgentSettings::configuration() const
     const bool currentCatalog = catalogMatchesConfiguration();
     for (int i = result.candidates.size() - 1; currentCatalog && i >= 0; --i)
         if (m_nonChatModels.contains(result.candidates[i].toObject().value("model").toString())) result.candidates.removeAt(i);
-    for (const auto &entry : currentCatalog ? m_catalogCandidates : QJsonArray{}) {
-        bool exists = false;
-        for (int i = 0; i < result.candidates.size(); ++i) {
-            auto saved = result.candidates[i].toObject();
-            if (saved.value("model") != entry.toObject().value("model")) continue;
-            exists = true;
-            // Saved entries keep their priority/capabilities; the gateway's
-            // declared window is catalog metadata, not a user choice.
-            if (!saved.contains("context_profile") && entry.toObject().contains("context_profile")) {
-                saved.insert("context_profile", entry.toObject().value("context_profile"));
-                result.candidates[i] = saved;
-            }
-        }
-        if (!exists) result.candidates.append(entry);
-    }
+    if (currentCatalog) result.candidates = mergeCandidates(result.candidates, m_catalogCandidates);
     if (result.automatic) {
         result.imageSupport = false;
         for (const auto &entry : result.candidates) {
             const auto capabilities = entry.toObject().value("capabilities").toArray();
             result.imageSupport |= capabilities.contains("chat") && capabilities.contains("tools") && capabilities.contains("image");
+        }
+    } else {
+        for (const auto &entry : result.candidates) {
+            const auto candidate = entry.toObject();
+            if (candidate.value("model") == result.model && candidate.value("source") == "gateway")
+                result.imageSupport = candidate.value("capabilities").toArray().contains("image");
         }
     }
     return result;
@@ -174,7 +203,11 @@ bool AgentSettings::setModelCandidate(const QString &model, int priority, const 
         {"capabilities", QJsonArray::fromStringList(capabilities)}, {"source", "configuration"}};
     bool replaced = false;
     for (int i = 0; i < candidate.candidates.size(); ++i)
-        if (candidate.candidates[i].toObject().value("model") == model.trimmed()) { candidate.candidates[i] = item; replaced = true; break; }
+        if (candidate.candidates[i].toObject().value("model") == model.trimmed()) {
+            const auto previous = candidate.candidates[i].toObject();
+            if (previous.contains("context_profile")) item.insert("context_profile", previous.value("context_profile"));
+            candidate.candidates[i] = item; replaced = true; break;
+        }
     if (!replaced) candidate.candidates.append(item);
     return persist(candidate);
 }
@@ -265,8 +298,10 @@ bool AgentSettings::save(const QString &baseUrl, const QString &model,
 bool AgentSettings::saveSelection(const QString &baseUrl, const QString &model,
                                   const QString &apiKey, bool imageSupport, bool automatic)
 {
-    return saveRouting(baseUrl, model, apiKey, imageSupport, automatic,
-        baseUrl.trimmed() == m_configuration.baseUrl && apiKey.toUtf8() == m_configuration.apiKey ? modelCandidates() : QVariantList{});
+    const bool sameConnection = baseUrl.trimmed() == m_configuration.baseUrl && apiKey.toUtf8() == m_configuration.apiKey;
+    auto candidates = sameConnection ? configuration().candidates : QJsonArray{};
+    candidates = mergeCandidates(candidates, QJsonArray::fromVariantList(discoveredCandidates(baseUrl, apiKey)));
+    return saveRouting(baseUrl, model, apiKey, imageSupport, automatic, candidates.toVariantList());
 }
 
 bool AgentSettings::saveRouting(const QString &baseUrl, const QString &model,

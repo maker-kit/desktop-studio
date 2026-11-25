@@ -35,6 +35,8 @@ class Provider : public QTcpServer {
 public:
     struct Request { QByteArray headers; QJsonObject body; };
     QList<Request> requests;
+    QByteArray catalog;
+    int catalogRequests = 0;
     bool reject = false;
     Provider() {
         connect(this, &QTcpServer::newConnection, this, [this] {
@@ -52,6 +54,13 @@ public:
                         if (line.toLower().startsWith("content-length:")) length = line.mid(15).trimmed().toInt();
                     if (bytes->size() < split + 4 + length) return;
                     socket->setProperty("answered", true);
+                    if (headers.startsWith("GET ")) {
+                        ++catalogRequests;
+                        socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                            + QByteArray::number(catalog.size()) + "\r\nConnection: close\r\n\r\n" + catalog);
+                        socket->disconnectFromHost();
+                        return;
+                    }
                     requests.append({headers, QJsonDocument::fromJson(bytes->mid(split + 4, length)).object()});
                     const QByteArray body = reject
                         ? QByteArray("{\"error\":{\"message\":\"denied fake-new-key\"}}")
@@ -173,8 +182,9 @@ private slots:
         QVERIFY(settings.models().contains("identity-only"));
         QVERIFY(!settings.models().contains("image-only"));
         const auto candidates = settings.configuration().candidates;
-        QCOMPARE(candidates.size(), 2);
-        for (const auto &value : candidates) QVERIFY(value.toObject().value("model") != "identity-only");
+        QCOMPARE(candidates.size(), 3);
+        for (const auto &value : candidates)
+            if (value.toObject().value("model") == "identity-only") QVERIFY(value.toObject().value("capabilities").toArray().isEmpty());
         QVERIFY(settings.setModelCandidate("identity-only", 90, {"chat", "tools", "image"}));
         QVERIFY(settings.imageSupport());
         QVERIFY(settings.setModelCandidate("declared-chat", 200, {"chat", "tools"}));
@@ -225,6 +235,52 @@ private slots:
         QCOMPARE(routes.value("A").value("context_profile").toObject().value("effective_context_tokens").toInt(), 128000);
         QCOMPARE(routes.value("Big").value("context_profile").toObject().value("effective_context_tokens").toInt(), 131072);
         QVERIFY(!routes.value("Plain").contains("context_profile"));
+    }
+    void catalogContextAndUnknownManualCapabilitiesSurviveSave() {
+        ModelGateway gateway;
+        gateway.body = R"({"data":[{"id":"context-only","context_window":65536},{"id":"small","context_length":8192,"capabilities":["chat","tools"]},{"id":"exact","context_profile":{"effective_context_tokens":8192,"reserved_output_tokens":1024,"estimator_id":"compat_bytes_v1","safety_margin_tokens":256}},{"id":"unknown"},{"id":"invalid","context_window":-1},{"id":"fraction","context":8192.5}]})";
+        QVERIFY(gateway.listen(QHostAddress::LocalHost));
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        settings.fetchModels(gateway.endpoint(), "fake-context-key"); QTRY_VERIFY(!settings.modelsLoading());
+        QVERIFY(settings.saveSelection(gateway.endpoint(), "context-only", "fake-context-key", false, false));
+        auto options = settings.configuration().coreOptions();
+        QCOMPARE(options.value("context_profile").toObject().value("effective_context_tokens").toInt(), 65536);
+        QVERIFY(!options.contains("routing"));
+        AgentSettings reopened(settings.filePath());
+        QCOMPARE(reopened.configuration().coreOptions(), options);
+        QHash<QString, QJsonObject> entries;
+        for (const auto &value : reopened.configuration().candidates) entries.insert(value.toObject().value("model").toString(), value.toObject());
+        QVERIFY(entries.value("context-only").value("capabilities").toArray().isEmpty());
+        QCOMPARE(entries.value("small").value("context_profile").toObject().value("effective_context_tokens").toInt(), 8192);
+        const QJsonObject exact{{"effective_context_tokens", 8192}, {"reserved_output_tokens", 1024},
+            {"estimator_id", "compat_bytes_v1"}, {"safety_margin_tokens", 256}};
+        QCOMPARE(entries.value("exact").value("context_profile").toObject(), exact);
+        for (const auto *id : {"unknown", "invalid", "fraction"}) QVERIFY(!entries.value(id).contains("context_profile"));
+        QVERIFY(reopened.selectModel("exact"));
+        QCOMPARE(reopened.configuration().coreOptions().value("context_profile").toObject(), exact);
+        QVERIFY(reopened.setModelCandidate("exact", 20, {"chat", "tools"}));
+        QCOMPARE(reopened.configuration().coreOptions().value("context_profile").toObject(), exact);
+        QVERIFY(reopened.saveSelection(gateway.endpoint(), "new-manual", "fake-context-key", false, false));
+        QVERIFY(!reopened.configuration().coreOptions().contains("context_profile"));
+        for (const auto &value : reopened.configuration().candidates)
+            if (value.toObject().value("model") == "new-manual") QVERIFY(value.toObject().value("capabilities").toArray().isEmpty());
+    }
+    void fixedProfileReachesCoreCreateAndBothTextEntrypoints() {
+        QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+        const QJsonObject profile{{"effective_context_tokens", 8192}, {"reserved_output_tokens", 1024},
+            {"estimator_id", "compat_bytes_v1"}, {"safety_margin_tokens", 256}};
+        QVERIFY(settings.saveRouting("http://127.0.0.1:1/v1", "context-only", "fake-context-key", false, false,
+            QVariantList{QJsonObject{{"model", "context-only"}, {"capabilities", QJsonArray{}}, {"source", "gateway"}, {"context_profile", profile}}.toVariantMap()}));
+        AgentSession session(nullptr, dir.filePath("task"), &settings);
+        QVERIFY(session.submit("first turn")); QTRY_COMPARE(record().value("submitText").toInt(), 1);
+        finish(); QTRY_COMPARE(session.state(), "ready");
+        QVERIFY(session.submit("second turn")); QTRY_COMPARE(record().value("continueText").toInt(), 1);
+        for (const auto &value : record().value("requests").toArray()) {
+            const auto config = value.toObject().value("config").toObject();
+            QCOMPARE(config.value("context_profile").toObject(), profile);
+            QCOMPARE(config.value("model"), "context-only"); QVERIFY(!config.contains("routing"));
+        }
+        finish(); QTRY_COMPARE(session.state(), "ready");
     }
     void autoOptionsAndActualModelEvents() {
         const auto inject = reinterpret_cast<void (*)(const char *)>(fixture.resolve("cavo_fixture_event")); QVERIFY(inject);
@@ -924,6 +980,46 @@ private slots:
         QCOMPARE(failures.first().first().toString(), "mako_upgrade_required");
         QCOMPARE(session.draft(), "keep me");
         QVERIFY(session.messages().isEmpty());
+    }
+    void realCoreCatalogProfilesFreezeAcrossFirstAndNextTurn() {
+        qputenv("CAVO_MAKO_CORE_LIBRARY", CAVO_REAL_MAKO_LIBRARY);
+        Provider provider;
+        provider.catalog = R"({"data":[{"id":"known-large","capabilities":["chat","tools"],"context_window":65536},{"id":"context-only","context_profile":{"effective_context_tokens":8192,"reserved_output_tokens":1024,"estimator_id":"compat_bytes_v1","safety_margin_tokens":256}}]})";
+        QVERIFY(provider.listen(QHostAddress::LocalHost));
+        for (const auto *model : {"known-large", "context-only"}) {
+            for (bool automatic : {false, true}) {
+                if (automatic && QByteArray(model) == "context-only") continue; // Unknown abilities do not qualify for Auto.
+                QTemporaryDir dir; AgentSettings settings(dir.filePath("agent.json"));
+                settings.fetchModels(provider.endpoint(), "fake-profile-key"); QTRY_VERIFY(!settings.modelsLoading());
+                QVERIFY(settings.saveSelection(provider.endpoint(), model, "fake-profile-key", false, automatic));
+                const auto task = dir.filePath("task");
+                AgentSession session(nullptr, task, &settings);
+                const int before = provider.requests.size();
+                QVERIFY(session.submit("收纳盒第一轮")); QTRY_COMPARE_WITH_TIMEOUT(session.state(), "ready", 10000);
+                QVERIFY(session.submit("收纳盒下一轮")); QTRY_COMPARE_WITH_TIMEOUT(session.state(), "ready", 10000);
+                QCOMPARE(provider.requests.size(), before + 2);
+                int starts = 0, snapshots = 0;
+                QByteArray journal;
+                QDirIterator files(task, {"taskline.jsonl"}, QDir::Files, QDirIterator::Subdirectories);
+                while (files.hasNext()) journal += readFile(files.next());
+                for (const auto &line : journal.split('\n')) {
+                    const auto event = QJsonDocument::fromJson(line).object().value("event").toObject();
+                    const auto type = event.value("type").toString();
+                    if (type != "run_started" && type != "request_snapshot") continue;
+                    const auto options = event.value("run_options").toObject();
+                    QCOMPARE(options.value("model").toString(), QString::fromLatin1(model));
+                    const auto profile = options.value("context_profile").toObject();
+                    const bool small = QByteArray(model) == "context-only";
+                    QCOMPARE(profile.value("effective_context_tokens").toInt(), small ? 8192 : 65536);
+                    QCOMPARE(profile.value("reserved_output_tokens").toInt(), small ? 1024 : 4096);
+                    QCOMPARE(profile.value("safety_margin_tokens").toInt(), small ? 256 : 512);
+                    QCOMPARE(profile.value("estimator_id"), "compat_bytes_v1");
+                    if (type == "run_started") ++starts; else ++snapshots;
+                }
+                QCOMPARE(starts, 2); QCOMPARE(snapshots, 2);
+            }
+        }
+        QCOMPARE(provider.catalogRequests, 3);
     }
     void realProviderRoutesCredentialsAndReplaysFullHistory() {
         Provider first, second;
