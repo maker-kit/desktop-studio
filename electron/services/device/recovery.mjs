@@ -27,7 +27,7 @@ export class JobRecovery {
   }
   save(owner, runtime, retired) {
     if (!owner) return;
-    const fields = ['id', 'frozen', 'artifactId', 'planHash', 'hash', 'size', 'deviceId', 'runtime', 'jobId', 'stage', 'project', 'principal', 'startSent', 'cancelSent', 'downloadSent', 'abandoned'];
+    const fields = ['id', 'frozen', 'artifactId', 'planHash', 'hash', 'size', 'deviceId', 'runtime', 'jobId', 'stage', 'project', 'principal', 'scope', 'startSent', 'cancelSent', 'downloadSent', 'abandoned'];
     const safe = Object.fromEntries(fields.filter(key => owner[key] !== undefined).map(key => [key, owner[key]]));
     const bytes = JSON.stringify({ version: 1, owner: { ...safe, terminal: owner.terminal === true }, observedRuntime: runtime, retired: [...retired] });
     if (bytes === this.previous) return;

@@ -71,10 +71,12 @@ export function devicePanel(container, { state, cam, request, onError, account }
   if (!device.deviceId) return;
   container.append(button('同步权威状态', () => run('device.sync')));
   if (device.job) container.append(notice(`设备作业：${device.job.phase}${device.job.simulated ? ' · 虚拟设备' : ''}`));
+  if (device.job?.reason) container.append(notice(device.job.reason));
   if (device.job?.progress) container.append(el('progress', { max: 100, value: device.job.progress.percent, 'aria-label': '权威设备作业进度' }), notice(`${device.job.progress.percent}%`));
   if (Number.isSafeInteger(device.job?.bytesReceived)) container.append(notice(`实际下载：${device.job.bytesReceived}${device.job.bytesTotal ? ` / ${device.job.bytesTotal}` : ''} B`));
   if (cam?.state === 'ready' && cam.jobAvailable && !preparation?.locked) container.append(button('准备加工', () => run('device.prepare'), 'primary'));
   if (!preparation) return;
+  if (preparation.scope?.target === 'surface') container.append(notice(`板面雕刻 · ${preparation.scope.surfaceBindingId} · 局部毫米 · 仅虚拟设备`));
   const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待下载接受', awaiting_downloaded: '等待下载完成', awaiting_loaded: '等待装载', awaiting_homed: '等待回零', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
   container.append(notice(labels[preparation.stage] || preparation.stage), notice(preparation.message || ''));
   if (preparation.canAbandon) container.append(button('放弃旧准备…', () => {
@@ -85,7 +87,7 @@ export function devicePanel(container, { state, cam, request, onError, account }
   }));
   if (preparation.canStart) container.append(button('确认启动…', () => {
     const frozen = { preparationId: preparation.id, jobId: preparation.jobId };
-    showDialog('启动加工', notice(`已核对工程 revision ${preparation.revision}、计划、作业 ${preparation.jobId} 和设备回零。确认后发送一次启动命令。`), [
+    showDialog('启动加工', notice(`${preparation.scope?.target === 'surface' ? '板面雕刻 · 局部毫米坐标 · 仅虚拟设备。' : ''}已核对工程 revision ${preparation.revision}、计划、作业 ${preparation.jobId} 和设备回零。确认后发送一次启动命令。`), [
       { label: '取消', cancel: true, run: close => close() }, { label: '确认启动', primary: true, run: async close => { close(); await run('device.start', { ...frozen, confirmed: true }); } }
     ]);
   }, 'primary', { 'data-device-start': 'true' }));

@@ -229,12 +229,48 @@ async function rendererFlow(baseUrl, navigate) {
   [...document.querySelectorAll('.work-card')].find(c => c.textContent.includes(savedTitle)).click();
   current = await wait(async () => { const s = await state(); return s?.root === savedRoot && s.id !== applied.id && s; }, 'recent project did not reopen');
   check(current.scene.objects.some(o => o.content === 'MAKE ROOM · 已更新') && !current.dirty, 'reopen lost saved edit');
+  click('编辑');
+  const savedFront = current.scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+  const reopenedParts = aria('选中板件'); reopenedParts.value = savedFront.id; reopenedParts.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(() => [...document.querySelectorAll('button')].find(b => b.textContent === '编辑板面'), 'reopened front selection failed');
+  click('编辑板面'); await wait(async () => (await state()).view.mode === 'surface', 'reopened surface did not open');
   click('加工');
   click('生成加工预览');
-  current = await wait(async () => { const s = await state(); return s.cam?.target === 'layout' && !s.readOnly && s; }, 'layout CAM failed');
-  check(current.cam?.plan?.operations?.length > 0, 'SDK plan missing operations');
+  current = await wait(async () => { const s = await state(); return s.cam?.target === 'surface' && s.cam.state === 'ready' && !s.readOnly && s; }, 'surface CAM failed');
+  const board = current.cam;
+  check(board.plan.operations.length > 0 && board.plan.operations.every(op => board.plan.surfaceBinding.objectIds.includes(op.sourceObjectId)), 'SDK plan escaped selected board');
+  check(board.jobAvailable && board.job.coordinateSpace === 'surface-local' && board.job.unit === 'mm' && board.job.sizeBytes > 0
+    && board.job.surfaceBindingId === current.selection.surfaceBindingId && !board.plan.panelLayoutId, 'board JobArtifact missing or substituted with sheet cutting');
   document.querySelector('[data-cam-view]').click();
   await wait(() => aria('二维画布').dataset.camPreview === current.cam.id, 'CAM did not display');
+  // Protected test OSS/device APIs use an isolated controlled account. All AI
+  // and local production actions above ran without an application login.
+  aria('我的').click();
+  document.querySelector('.account-section:not([hidden]) details').open = true; click('服务配置');
+  input(field('账户 MCP'), 'https://cloud.invalid/user'); input(field('社区 MCP'), 'https://cloud.invalid/community');
+  input(field('IoT 服务'), 'https://cloud.invalid'); input(field('对象存储服务'), 'https://cloud.invalid');
+  field('仅本次会话；关闭后丢弃登录和设备身份').checked = true;
+  click('保存服务配置'); await wait(() => document.querySelector('dialog').textContent.includes('操作已确认'), 'test cloud configuration failed');
+  click('我的账户', document.querySelector('.account-nav'));
+  input(field('账号'), 'contract'); input(field('密码'), 'test-only-password'); click('登录');
+  await wait(() => document.querySelector('dialog').textContent.includes('contract · 仅本次会话'), 'controlled account login failed');
+  click('我的设备', document.querySelector('.account-nav')); click('刷新账户设备');
+  await wait(() => document.querySelector('dialog .device-row'), 'controlled device absent');
+  click('连接', document.querySelector('dialog .device-row'));
+  await wait(async () => (await call('connections.status')).device.connection === 'connected'
+    && document.querySelector('dialog').textContent.includes('操作已确认'), 'controlled device did not connect');
+  document.querySelector('dialog button[aria-label="关闭"]').click(); await wait(() => !document.querySelector('dialog'), 'device dialog did not close');
+  click('准备加工'); await wait(() => document.querySelector('[data-device-start]'), 'board preparation did not reach start confirmation');
+  const prepared = (await call('connections.status')).device.preparation;
+  check(prepared.scope.target === 'surface' && prepared.scope.surfaceBindingId === board.job.surfaceBindingId
+    && prepared.artifactHash === board.job.sha256 && prepared.sizeBytes === board.job.sizeBytes && !prepared.startSent, 'prepared board identity differs or started early');
+  check(!document.querySelector('[aria-label="权威设备作业进度"]'), 'invented device progress before running');
+  click('确认启动…'); await wait(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'board start confirmation absent');
+  check(document.querySelector('dialog').textContent.includes('板面雕刻') && !(await call('connections.status')).device.preparation.startSent, 'start confirmation lost board scope');
+  click('确认启动', document.querySelector('dialog footer'));
+  await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 23, 'authoritative board progress absent');
+  click('请求停止'); await wait(async () => (await call('connections.status')).device.preparation.stage === 'cancelled', 'board stop did not reach authoritative terminal');
+  check(!(await state()).readOnly, 'board terminal left project locked');
   click('编辑');
   if(document.querySelector('.chat-host').hidden) aria('AI 助手').click();
   send('开始后停止'); await wait(() => document.querySelector('.chat-message.assistant:last-child')?.textContent.includes('正在处理'), 'stop test stream missing');
@@ -252,7 +288,8 @@ async function rendererFlow(baseUrl, navigate) {
     sameChatParameterEdit: true, sameObjectTextEdit: true, makeRoomFrontSurface: true, productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
     viewModes: true, explosionZeroConfirmed: true, explosionDragTransient: true, explosionCancelRestores: true, assemblyPartsDrawn: true,
     assemblyLabelsAndLimits: true, viewTexturesReused: true, viewPlaybackPreservesSdk: true,
-    undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true, productionCam: true, coreStopDrained: true };
+    undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true,
+    productionSurfaceCam: true, boardArtifactIdentity: true, controlledDevicePrepareStartProgressStop: true, physicalDeviceVerified: false, coreStopDrained: true };
   } finally {
     WebGL2RenderingContext.prototype.drawElements = drawElements;
     WebGL2RenderingContext.prototype.clear = clear; WebGL2RenderingContext.prototype.texImage2D = texImage;

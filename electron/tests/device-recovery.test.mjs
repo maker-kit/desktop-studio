@@ -36,10 +36,12 @@ test('restart restores only original principal/job observation and waits for dua
   await a.call('device.start', { preparationId: a.d.owner.id, jobId: 'persisted-job', confirmed: true }); a.t.job('running');
   const principal = a.app.connections.account.identity, record = await readFile(join(storageRoot, 'device-job.json'), 'utf8');
   assert.equal(JSON.parse(record).owner.startSent, true);
+  assert.deepEqual(JSON.parse(record).owner.scope, a.d.public().preparation.scope);
   for (const secret of [principal.app_secret, cloud.token, cloud.credentials.password, 'file_url', 'mqtts:']) assert.equal(record.includes(secret), false);
   await a.app.shutdown(); a.d.timer = null;
   const b = await start();
   assert.equal(b.app.workspace.workflowLocked, true); assert.equal(b.d.owner.recovered, true); assert.equal(b.d.owner.stage, 'unknown');
+  assert.deepEqual(b.d.public().preparation.scope, a.d.public().preparation.scope);
   await assert.rejects(b.call('studio.new'), { code: 'conflict' });
   await assert.rejects(b.call('device.recover'), { code: 'permission_denied' });
   await b.call('account.restore'); await b.call('account.devices');

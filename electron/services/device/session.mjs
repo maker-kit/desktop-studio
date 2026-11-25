@@ -28,6 +28,7 @@ export class DeviceSession {
     return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, recoveryError: this.recoveryError,
       recoveryRequired: Boolean(this.owner?.recovered && !this.owner.terminal && !this.owner.abandoned), job: this.job, position: this.position, camera: this.camera?.public(),
       preparation: this.owner ? { id: this.owner.id, stage: this.owner.stage, projectId: this.owner.frozen.id, revision: this.owner.frozen.revision,
+        scope: this.owner.scope,
         planHash: this.owner.planHash, artifactHash: this.owner.hash, sizeBytes: this.owner.size, jobId: this.owner.jobId || '', runtimeId: this.owner.runtime,
         message: this.owner.message || '', projectTitle: this.owner.project?.title, recovered: Boolean(this.owner.recovered), canStop: this.canStopRecovered(), canAbandon: this.canAbandon(), canStart: this.canStart(), startSent: Boolean(this.owner.startSent), cancelSent: Boolean(this.owner.cancelSent), locked: !this.owner.terminal && !this.owner.abandoned } : null };
   }
@@ -120,7 +121,8 @@ export class DeviceSession {
       const p = message.params || {};
       if (['device.job.state', 'job.state'].includes(message.method)) {
         if (!['empty', 'downloading', 'downloaded', 'loaded', 'running', 'paused', 'finished', 'failed', 'cancelled'].includes(p.phase) || !this.accept(p, false)) return;
-        this.job = { runtime_id: p.runtime_id, device_seq: p.device_seq, job_id: p.job_id || '', phase: p.phase, simulated: p.simulated === true };
+        this.job = { runtime_id: p.runtime_id, device_seq: p.device_seq, job_id: p.job_id || '', phase: p.phase, simulated: p.simulated === true,
+          ...(typeof p.reason === 'string' ? { reason: p.reason } : {}) };
         const progress = p.progress;
         if (progress?.mode === 'determinate' && Number.isFinite(progress.percent) && progress.percent >= 0 && progress.percent <= 100) this.job.progress = { mode: 'determinate', percent: progress.percent };
         if (Number.isSafeInteger(progress?.bytes_received) && progress.bytes_received >= 0) this.job.bytesReceived = progress.bytes_received;
@@ -173,14 +175,22 @@ export class DeviceSession {
     if (this.connection !== 'connected' || !this.haveJob || !this.havePosition) throw failure('unavailable', '请先取得同一运行时的作业与位置快照');
     if (['downloading', 'running', 'paused'].includes(this.job.phase)) throw failure('conflict', '设备已有活动作业');
     const artifact = this.workspace.camService.artifact(context);
-    if (!artifact.job || (!artifact.plan.physicalMachine && this.job.simulated !== true)) throw failure('permission_denied', '当前 SDK 作业仅支持权威状态明确的虚拟设备；板面、桌 router 和玻璃只支持预览');
+    if (!artifact.job) throw failure('permission_denied', '当前加工计划没有可执行作业，不能下发预览数据');
+    if (artifact.plan.physicalMachine !== false || artifact.plan.validation !== 'virtual-runtime-only'
+      || artifact.plan.machineProfile?.id !== 'cavo-virtual-c-v1' || artifact.plan.machineProfile.version !== '1' || this.job.simulated !== true)
+      throw failure('permission_denied', '当前 SDK 作业仅支持 cavo-virtual-c-v1 虚拟设备，尚无物理机型契约');
+    if (!artifact.jobMetadata || artifact.jobMetadata.sha256 !== createHash('sha256').update(artifact.job).digest('hex')
+      || artifact.jobMetadata.sizeBytes !== artifact.job.length)
+      throw failure('conflict', 'SDK 作业与生成时冻结的摘要或大小不一致，请重新生成');
     if (!this.access?.principal) throw failure('unavailable', '设备连接缺少持久归属身份');
     const owner = { id: randomUUID(), frozen: { ...artifact.frozen }, artifactId: artifact.id, planHash: artifact.plan.planHash,
+      scope: { target: artifact.target, coordinateSpace: artifact.jobMetadata.coordinateSpace, unit: artifact.jobMetadata.unit,
+        profile: artifact.jobMetadata.profile, ...(artifact.jobMetadata.surfaceBindingId ? { surfaceBindingId: artifact.jobMetadata.surfaceBindingId } : {}) },
       project: { root: context.root, title: context.raw.projectTitle || '未命名作品', headToken: context.raw.headToken }, principal: this.access.principal,
-      hash: createHash('sha256').update(artifact.job).digest('hex'), size: artifact.job.length, deviceId: this.deviceId, runtime: this.runtime, stage: 'uploading' };
+      hash: artifact.jobMetadata.sha256, size: artifact.job.length, deviceId: this.deviceId, runtime: this.runtime, stage: 'uploading' };
     this.owner = owner; this.workspace.setWorkflowLock(true); this.publish();
     try {
-      const uploaded = await this.assets.upload(artifact.job, 'text/plain', { kind: 'job', signal });
+      const uploaded = await this.assets.upload(artifact.job, artifact.jobMetadata.mime, { kind: 'job', signal });
       if (uploaded.sha256 !== owner.hash || uploaded.size_bytes !== owner.size) throw failure('conflict', '上传产物与冻结 SDK 作业不一致');
       const ticket = await this.assets.downloadTicket(uploaded, signal);
       this.assets.signed(ticket, 'GET');
@@ -203,7 +213,7 @@ export class DeviceSession {
     if (!o || o.terminal || o.abandoned || !o.jobId || o.runtime !== this.runtime) return;
     if (this.job?.job_id === o.jobId && terminal.has(this.job.phase) && (!o.recovered || (this.connection === 'connected' && this.haveJob && this.havePosition))) {
       this.workspace.layout.invalidatePhotos();
-      o.stage = this.job.phase; o.terminal = true; o.deadline = null; this.workspace.setWorkflowLock(false); return;
+      o.stage = this.job.phase; o.terminal = true; o.deadline = null; o.message = this.job.reason || ''; this.workspace.setWorkflowLock(false); return;
     }
     if (o.observationOnly) return;
     if (!this.identityValid()) { this.unknown('工程、计划或作业归属已变化'); return; }

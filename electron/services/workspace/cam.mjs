@@ -1,7 +1,43 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { failure } from './tasks.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function jobMetadata(job, poll, plan, target) {
+  const sha256 = createHash('sha256').update(job).digest('hex');
+  const coordinateSpace = plan.coordinateSpace || 'project-canvas';
+  if (!job.length || poll.jobBytes !== job.length || poll.jobMime !== 'text/x-gcode' || poll.jobExtension !== '.gcode'
+    || (target === 'surface' && [poll.jobSha256, poll.jobProfile, poll.jobCoordinateSpace, poll.jobUnit].some(value => value === undefined))
+    || (poll.jobSha256 !== undefined && poll.jobSha256 !== sha256)
+    || (poll.jobProfile !== undefined && (poll.jobProfile?.id !== plan.machineProfile.id || poll.jobProfile?.version !== plan.machineProfile.version))
+    || (poll.jobCoordinateSpace !== undefined && poll.jobCoordinateSpace !== coordinateSpace)
+    || (poll.jobUnit !== undefined && poll.jobUnit !== plan.unit))
+    throw failure('conflict', 'SDK 作业字节、摘要、机型或坐标范围不一致');
+  return { sha256, sizeBytes: job.length, mime: poll.jobMime, profile: plan.machineProfile,
+    target, coordinateSpace, unit: plan.unit, sdkDigestVerified: poll.jobSha256 !== undefined,
+    ...(plan.surfaceBinding ? { surfaceBindingId: plan.surfaceBinding.id } : {}) };
+}
+
+function validateSurfacePlacement(plan, binding, scene) {
+  const placement = plan.surfacePlacement;
+  const definitionId = binding.scope === 'definition' ? binding.definitionId : scene.space3d.nodes.find(n => n.id === binding.nodeId)?.definitionId;
+  const plane = binding.planeToDefinition;
+  const instances = scene.space3d.nodes.filter(n => n.definitionId === definitionId && (binding.scope === 'definition' || n.id === binding.nodeId));
+  if (placement?.schemaVersion !== 1 || placement.coordinateSpace !== 'surface-local' || placement.unit !== 'mm'
+    || placement.origin?.kind !== 'binding-plane' || !same(placement.origin.uvMm, [0, 0])
+    || placement.targetDefinitionId !== definitionId
+    || !same(placement.axes?.uInDefinition, plane.slice(0, 3)) || !same(placement.axes?.vInDefinition, plane.slice(4, 7))
+    || !same(placement.axes?.outwardInDefinition, plane.slice(8, 11))
+    || !Array.isArray(placement.instances) || !same(placement.instances.map(n => n.nodeId).sort(), instances.map(n => n.id).sort())
+    || placement.instances.some(n => n.definitionToWorld?.length !== 16 || n.definitionToWorld.some(v => !Number.isFinite(v))))
+    throw failure('conflict', 'SDK 板面定位与冻结绑定不一致');
+  const sheet = placement.sheetLayout;
+  if (sheet && (sheet.mapping !== 'audited-finger-joint-translation-v1' || sheet.executionCoordinates !== false
+    || sheet.surfaceToSheet?.length !== 6 || sheet.surfaceToSheet.some(v => !Number.isFinite(v))
+    || !scene.layers.some(l => l.cavoFurnitureLayout?.layoutId === sheet.layoutId
+      && l.cavoFurnitureLayout.parts.some(p => p.partId === sheet.partId && p.layoutObjectId === sheet.layoutObjectId))))
+    throw failure('conflict', 'SDK 板面排版映射与工程审计不一致');
+}
 export class CamService {
   constructor(workspace) { this.workspace = workspace; this.artifacts = new Map(); }
   async generate(context, input = {}, signal) {
@@ -45,6 +81,7 @@ export class CamService {
             throw failure('conflict', 'SDK 计划与冻结工程、机型或任务不一致');
           if (binding && (!same(plan.surfaceBinding, binding) || plan.coordinateSpace !== 'surface-local' || poll.surfaceBindingId !== binding.id))
             throw failure('conflict', '板面加工范围不一致');
+          if (binding) validateSurfacePlacement(plan, binding, scene);
           if (request.panelLayoutId) {
             const expected = [...new Set(layout.parts.map(p => p.layoutObjectId))].sort();
             const actual = [...new Set(plan.operations.map(op => op.sourceObjectId))].sort();
@@ -57,14 +94,15 @@ export class CamService {
             || !same(plan.requestedTabs, request.router.tabs) || !same(plan.insideCornerRelief, request.router.insideCornerRelief)))
             throw failure('conflict', '整板刀路与冻结刀具或排版不一致');
           const preview = await workspace.tasks.read(workspace.native.invoke('maker', 'takePreview', task).handle);
-          const job = !router && !binding ? await workspace.tasks.read(workspace.native.invoke('maker', 'takeJob', task).handle) : null;
+          const job = !router ? await workspace.tasks.read(workspace.native.invoke('maker', 'takeJob', task).handle) : null;
+          const metadata = job ? jobMetadata(job, poll, plan, target) : null;
           workspace.guard(context, frozen); signal?.throwIfAborted();
-          return { id: randomUUID(), frozen, plan, poll, preview, job, target };
+          return { id: randomUUID(), frozen, plan, poll, preview, job, jobMetadata: metadata, target };
         } });
       this.artifacts.set(context.id, artifact);
       context.cam = { state: 'ready', id: artifact.id, sourceRevision: frozen.revision, planHash: artifact.plan.planHash,
-        target, plan: artifact.plan, jobAvailable: Boolean(artifact.job), previewBytes: artifact.preview.length,
-        message: binding || router ? '软件预览 · 暂不支持设备下发' : '虚拟加工计划已准备' };
+        target, plan: artifact.plan, jobAvailable: Boolean(artifact.job), job: artifact.jobMetadata, previewBytes: artifact.preview.length,
+        message: router ? '软件预览 · 暂不支持设备下发' : binding ? '板面雕刻作业已准备 · 局部毫米坐标 · 仅虚拟设备' : '虚拟加工计划已准备' };
       workspace.publish(); return context.cam;
     } catch (error) { context.cam = { state: signal?.aborted ? 'cancelled' : 'error', message: error.message, sourceRevision: frozen.revision }; workspace.publish(); throw error; }
   }

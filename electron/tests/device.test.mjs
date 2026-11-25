@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { Application } from '../services/application.mjs';
-import { NativeRuntime } from '../services/native-runtime.mjs';
+import { NativeRuntime, workspaceRoot } from '../services/native-runtime.mjs';
 import { cloudConfig, cloudFixture, FixedDeviceTransport } from './helpers/cloud.mjs';
 
 async function fixture(action) {
@@ -81,4 +84,76 @@ test('only an unstarted simulated preparation on a changed runtime can be explic
   assert.equal(t.sent.length, sent); // Local release never sends cancellation or a new download.
   await call('device.prepare'); assert.equal(d.owner.runtime, t.runtime);
   assert.equal(t.sent.filter(r => r.method === 'device.job.start').length, 0);
+}));
+
+test('front-bound SDK engraving uploads exact local-mm job and follows authoritative stop', () => fixture(async ({ app, call, transport: t, device: d, cloud }) => {
+  const front = app.workspace.snapshot().scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+  await call('studio.view', { mode: 'surface', nodeId: front.id });
+  await call('artwork.text', { text: 'MAKE ROOM', sizeMm: 8, transform: [1, 0, 0, 1, 12, 12] });
+  const cam = await call('cam.generate', { target: 'surface' });
+  const artifact = app.workspace.camService.artifact(app.workspace.current());
+  const binding = cam.plan.surfaceBinding;
+  assert.equal(cam.jobAvailable, true); assert.equal(cam.job.coordinateSpace, 'surface-local'); assert.equal(cam.job.unit, 'mm');
+  assert.equal(cam.job.surfaceBindingId, binding.id); assert.equal(binding.nodeId, front.id);
+  assert.ok(cam.plan.operations.length); assert.ok(cam.plan.operations.every(op => binding.objectIds.includes(op.sourceObjectId) && ['engraveLine', 'engraveFill', 'raster'].includes(op.mode)));
+  assert.equal(cam.plan.panelLayoutId, undefined); assert.equal(cam.plan.physicalMachine, false);
+  assert.equal(cam.job.sha256, createHash('sha256').update(artifact.job).digest('hex'));
+  assert.equal(cam.job.sizeBytes, artifact.job.length); assert.equal(cam.job.mime, 'text/x-gcode');
+  assert.equal(cam.job.sdkDigestVerified, artifact.poll.jobSha256 !== undefined);
+  assert.equal(cam.job.sdkDigestVerified, true); assert.equal(cam.plan.surfacePlacement.coordinateSpace, 'surface-local');
+  assert.equal(cam.plan.surfacePlacement.sheetLayout.executionCoordinates, false);
+  const runtimeRoot = join(workspaceRoot, 'iot-kit/sdk/device-sdk/c'), runner = join(app.storageRoot, 'surface-runtime');
+  const jobPath = join(app.storageRoot, 'front.gcode'), run = promisify(execFile);
+  await writeFile(jobPath, artifact.job);
+  await run('cc', ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', join(runtimeRoot, 'include'), '-I', join(runtimeRoot, 'src'),
+    new URL('./helpers/surface-runtime.c', import.meta.url).pathname,
+    ...['iot_device', 'iot_gcode', 'iot_projection', 'iot_runtime'].map(name => join(runtimeRoot, 'src', `${name}.c`)), '-lm', '-o', runner]);
+  const { stdout } = await run(runner, [jobPath]);
+  assert.match(stdout, /exact SDK bytes loaded, homed, running, progressed, cancelled/);
+  const runtimeJob = JSON.parse(stdout.split('\n')[0]).state.job;
+  assert.equal(runtimeJob.phase, 'running'); assert.ok(runtimeJob.progress.percent > 0 && runtimeJob.progress.percent < 100);
+  artifact.job[0] ^= 1; await assert.rejects(call('device.prepare'), { code: 'conflict' }); artifact.job[0] ^= 1;
+  t.simulated = false; t.job('empty'); await assert.rejects(call('device.prepare'), { code: 'permission_denied' });
+  t.simulated = true; t.job('empty'); await call('device.prepare');
+  assert.deepEqual([...cloud.objects.values()], [artifact.job]);
+  assert.deepEqual(d.public().preparation.scope, { target: 'surface', coordinateSpace: 'surface-local', unit: 'mm',
+    profile: { id: 'cavo-virtual-c-v1', version: '1' }, surfaceBindingId: binding.id });
+  t.ackLast({ accepted: 'download', job_id: 'board-job' }); assert.equal(d.owner.stage, 'awaiting_downloaded');
+  t.job('downloaded', 'board-job'); t.ackLast({ accepted: 'load' }); assert.equal(d.owner.stage, 'awaiting_loaded');
+  t.job('loaded'); t.ackLast({ accepted: 'home' }); assert.equal(d.canStart(), false);
+  t.position('homed'); assert.equal(d.canStart(), true);
+  await call('device.start', { preparationId: d.owner.id, jobId: 'board-job', confirmed: true });
+  t.ackLast({ accepted: 'start' }); assert.equal(d.owner.stage, 'awaiting_running');
+  t.job('running', 'board-job', { progress: { mode: 'determinate', percent: 23 } }); assert.equal(d.public().job.progress.percent, 23);
+  await call('device.stop'); t.ackLast({ accepted: 'cancel' }); assert.equal(app.workspace.workflowLocked, true);
+  t.job('cancelled', 'board-job', { reason: 'controlled virtual stop' });
+  assert.equal(d.owner.stage, 'cancelled'); assert.equal(d.public().job.reason, 'controlled virtual stop');
+  assert.equal(d.owner.message, 'controlled virtual stop'); assert.equal(app.workspace.workflowLocked, false);
+  assert.equal(t.sent.filter(r => r.method === 'device.job.start').length, 1);
+}));
+
+test('SDK reader bytes must match declared job size, digest, profile and coordinate metadata', () => fixture(async ({ app, call }) => {
+  const front = app.workspace.snapshot().scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+  await call('studio.view', { mode: 'surface', nodeId: front.id });
+  await call('artwork.text', { text: 'MAKE ROOM', sizeMm: 8, transform: [1, 0, 0, 1, 12, 12] });
+  const native = app.native, invoke = native.invoke.bind(native);
+  let patch, missingPlacement = false;
+  native.invoke = (...args) => {
+    const result = invoke(...args);
+    if (args[0] === 'maker' && args[1] === 'pollTask' && result.value?.state === 'succeeded' && result.value.jobBytes && patch)
+      return { ...result, value: { ...result.value, ...patch } };
+    if (args[0] === 'maker' && args[1] === 'takePlan' && missingPlacement)
+      return { ...result, value: { ...result.value, surfacePlacement: undefined } };
+    return result;
+  };
+  try {
+    for (patch of [{ jobBytes: 1 }, { jobSha256: '0'.repeat(64) }, { jobProfile: { id: 'physical', version: '1' } },
+      { jobCoordinateSpace: 'world' }, { jobUnit: 'inch' }, { jobSha256: undefined }]) {
+      await assert.rejects(call('cam.generate', { target: 'surface' }), { code: 'conflict' });
+      assert.equal(app.workspace.tasks.pending.size, 0);
+      await assert.rejects(call('device.prepare'), { code: 'conflict' });
+    }
+    patch = undefined; missingPlacement = true;
+    await assert.rejects(call('cam.generate', { target: 'surface' }), { code: 'conflict' });
+  } finally { native.invoke = invoke; }
 }));

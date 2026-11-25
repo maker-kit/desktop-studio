@@ -37,10 +37,10 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 - 可编辑手绘源、压力笔画、橡皮擦、笔画撤销/重做与透明 PNG；源和派生图由 SDK 资产事务保存，更新保留对象变换与图片设置，可撤销。关闭保留会话内草稿，生成失败不丢草稿。
 - 玻璃点集材料范围/边距持久化、模型位置/缩放/旋转、SDK 点序计划与 CBOR reader，三维点序比例和 Z 切片。严格核验工程版本、setup、点资产和计划；越界由 SDK 明确失败。玻璃始终为软件预览，无设备作业。
 - 规则孔阵列、分隔板和板材排版参数表单；图片裁剪/亮度/对比度/Gamma/灰度/反色与加工意图，SDK 描摹只读预览后显式加入、一次撤销。图案与六类 SDK 边框只读复用 Qt 现有目录。AI 语义场景摘要省略轮廓/字形，冻结提交时选区；前板局部编辑不能修改其他孔或整盒尺寸。
-- SDK CAM 表面/整盒排版/铭牌计划及中央 Canvas2D 刀路查看，直接读取 SDK CBOR 路径、栅格和 router 深度批次，软件比例控制不代表设备进度；核验 revision、planHash、机型、坐标系、批次完整性和审计对象。整盒 sheet-layout 有既有虚拟作业产物；板面、桌 router 不产生设备下发。模型 done 先核对执行结果，宿主工具排空后才结束回合；Stop/deadline 保留已确认修改事实。
+- SDK CAM 表面/整盒排版/铭牌计划及中央 Canvas2D 刀路查看，直接读取 SDK CBOR 路径、栅格和 router 深度批次，软件比例控制不代表设备进度；核验 revision、planHash、机型、坐标系、批次完整性和审计对象。所选板面雕刻与整盒 sheet-layout 分别读取正式虚拟 JobArtifact，不互相替代；桌 router 仍为软件预览。模型 done 先核对执行结果，宿主工具排空后才结束回合；Stop/deadline 保留已确认修改事实。
 - renderer sandbox/contextIsolation 开、nodeIntegration 关；CSP 禁止 renderer 网络，原生选择器限定文件入口，IPC 固定白名单，不暴露任意 FS、native 方法或 exec。独立 userData，不占用 Qt 身份。API Key 通过主进程 safeStorage 加密保存，仅在宿主运行内存中解密，不进入明文设置或 renderer 回包。
 - 账户 MCP 登录/注册/服务校验恢复，独立 Electron App 身份、账户设备/认领/授权、社区分页/详情/独立工程导入与发布。真实 SDK 归档和 PNG 封面通过短期 OSS 票据传输，校验大小/SHA256，账号 bearer 不转发对象 URL。Electron safeStorage 仅保存加密凭据；不可用时明确失败，可显式选择仅本次会话，不借用 Qt 凭据。
-- 隔离宿主通过正式 IoT App ABI 连接；真实 SDK 作业→OSS→设备下载/装载/回零→唯一用户确认→权威运行/停止/终态。冻结工程身份、epoch/revision、planHash、作业 hash/size、device/runtime/job；双快照、分域 sequence、退休 runtime 和重复启动保护。ACK 不视为完成，超时/断线/归属冲突保留 unknown 与工程锁，恢复只观察不重放。当前虚拟 SDK 产物要求设备权威状态明确 simulated，板面/桌 router/玻璃不下发。
+- 隔离宿主通过正式 IoT App ABI 连接；真实 SDK 作业→OSS→设备下载/装载/回零→唯一用户确认→权威运行/停止/终态。冻结工程身份、epoch/revision、planHash、作业 hash/size、device/runtime/job；双快照、分域 sequence、退休 runtime 和重复启动保护。ACK 不视为完成，超时/断线/归属冲突保留 unknown 与工程锁，恢复只观察不重放。板面雕刻要求正式 SDK 原始摘要/机型/局部毫米坐标元数据及 surfacePlacement，设备权威状态必须明确 simulated；桌 router/玻璃与所有物理机下发仍拒绝。
 - 设备照片和材料定位已接编辑面板：读取云端 main-camera 绑定，同一 App principal 的独立相机句柄，JPEG PUT 票据→权威 ready→云端登记→GET/大小/hash/实际图像尺寸核验→SDK 非加工背景资产。照片、标定、摆放与运行时身份随工程保存；明确固定布局后才能使用照片定位生成 CAM，移动、照片变化、断线或加工终态使锁和计划失效。标定矩阵直接映射毫米坐标，绝不铺满拉伸后宣称已标定。当前接通 device_rectified 仿射标定；client rectification、透视标定及未声明坐标轴的真机 profile 明确失败。
 - 设备命令发出前原子持久化工程/计划/产物摘要、device/runtime/job 与账户/App 身份，不写入密钥或下载 URL。进程重启保留 unknown 锁，通过账户页面恢复原安全凭据与原作业观察；不会重放下载、装载、回零或启动。双快照核验到同一原作业后，用户可明确请求一次停止，权威终态才解锁。旧照片的权威会话随进程或加工变化失效，重启必须重新拍照。
 - 对齐 Qt 已有的旧准备处理：同一进程中，仅模拟设备 runtime 已变化、旧准备从未发出启动、工程/产物仍匹配且新双快照非活动时，允许用户显式放弃本地旧准备。确认绑定 preparation/runtime/两域 sequence，状态明确为 abandoned，绝不伪造 cancelled/finished 或自动重放；之后重新准备和显式启动仍分开执行。
@@ -69,7 +69,7 @@ npm run smoke
 | 已实现且本轮接通入口 | 账户页面原作业恢复观察/明确停止；真实 SDK 作业的宿主重建测试通过，普通主线隐藏 Electron 运行通过 |
 | 本批未做的交互验收 | 用户尚未体验本批界面；系统文件选择器未在隐藏检查中打开。功能入口已接通不等于视觉验收通过 |
 | 当前契约未提供 | 进程在下载 ACK 前退出而没有 job ID 时，device.job.state 不含产物 hash 关联字段；保持 unknown，不猜测归属，不重放命令。仅本次会话凭据不支持重启后恢复原 App 身份 |
-| 已知能力边界 | 板面雕刻、桌 router、玻璃仅软件预览；相机透视/客户端校正不在当前接通能力中；不声称有真机坐标精度验收 |
+| 已知能力边界 | 板面雕刻已接正式虚拟 JobArtifact；桌 router、玻璃仅软件预览。物理 profile、工装/焦点/限位标定及真机加工未验证；相机透视/客户端校正不在当前接通能力中 |
 
 账户/OSS/设备测试使用固定内存 HTTP 与权威事件；隐藏生产页面已实际运行登录、设备连接、准备下载/装载/回零、唯一显式启动确认、权威进度与停止终态，不代表真实服务、钥匙串授权或设备验收。真实网络与设备需在允许的独立环境另行验证。签名打包分发尚未验证，不作为已有可交互开发入口的替代说法。
 
@@ -155,3 +155,9 @@ PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均�
 普通窗口更新单独协调：先前 PID 92344 已退出；当前另有普通主进程 PID 31680，未由本批启动，不能将其声明为已加载本批提交。不启动第二个同 userData 写入方，交由已授权的普通窗口更新流程装载稳定提交。
 
 加载 V 复用共享 `docs/design/ui/assets/home/loading-v.svg`（`643e1c0` 的 AvenirNext-DemiBold 固定输出及同目录 `TYPOGRAPHY-NOTICE.md`），通过唯一静态资源路由和 CSS 遮罩按当前 brand 着色，保留等比尺寸、2000ms 呼吸及 reduced-motion 静态完整色；未修改首页问候/字标或 Chat 三点。隐藏生产入口轻量检查确认响应字节与共享 SVG 完全一致（SHA-256 `7bbd0bb8b1526f5ebfbb9c6617d02e88c4ae78e7523f861b9d57e37d8da0375f`）、图像可解码、laser/tiffany 浅深主题着色、呼吸参数与减少动态效果。检查窗口未显示，无截图或模型/设备调用；普通 PID 31680 仍为旧启动实例，未为此重启。
+
+2026-11-25 规则盒板面加工接通：移除宿主此前对 binding 作业 reader 的拦截，直接读取正式 SDK 的所选板面 G-code。生成时核验 SDK jobSha256、精确字节数、MIME/扩展名、profile、surface-local/mm 与冻结 binding/定位元数据；准备时再次核对冻结摘要/大小，OSS 使用原始 G-code MIME 与字节。板面原点/U/V/独立外法向、definition/instance 和可选 audited sheet 映射均来自 SDK 的 surfacePlacement；sheet 的 executionCoordinates:false，不转换刀路为排版或物理机坐标。准备归属持久保存 target/profile/局部坐标/binding ID，唯一启动确认明确板面范围，设备失败原因保留到终态。缺少正式板面元数据的旧 SDK 明确失败。
+
+本批隐藏 `chain:check` 从生产首页事件通过独立盒候选、Reject/Apply、同 Chat 参数/前板文字修改、2D/3D/装配/排版和保存关闭重开，末端改为真正的板面 CAM→受控 OSS/设备协议下载/装载/回零→唯一启动确认→权威 23%→停止 cancelled；不是整盒切割替代。该页面中的设备传输仍为隔离 fixture，未验证 MQTT/真实设备。另以同一份正式 SDK MAKE ROOM JobArtifact 编译调用仓内正式 IoT C runtime，验证实际 G-code 解析、回零、运行、解析运动驱动的非零进度和取消终态；未复制 runtime 或生成算法。Node 定向回归检查错误摘要/大小/profile/单位/坐标拒绝、物理设备拒绝、ACK 不推进、一次启动和恢复归属。模型仅 localhost 替身，无付费模型、用户窗口输入或截图。当前 SDK release 动态库已具上述摘要/坐标映射字段；剩余实质缺口是物理机型 profile、工装/焦点/限位/标定契约及设备实测，不能据虚拟通过声称物理通过。
+
+普通交互入口为 `cd /Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/electron && node scripts/start.mjs`；先沿现有关闭保护退出旧实例。PID 31680（2026-11-25 08:43:53 启动）本批检查时仍存在，未为此强制关闭或启动第二个同 userData 实例，不能声明普通窗口已加载本批代码。

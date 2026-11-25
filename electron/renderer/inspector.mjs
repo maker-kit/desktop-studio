@@ -108,6 +108,7 @@ export class Inspector {
     if (selectedObject) laserProperties(this.content, selectedObject, run);
     const cam = workspace.cam;
     this.content.append(el('h3', {}, '加工预览'), notice(cam?.message || '按当前工程、材料与加工范围生成预览。'));
+    if (workspace.view.mode === 'surface') this.content.append(notice('当前范围：所选板面雕刻 · 局部毫米坐标 · 仅虚拟设备'));
     if (cam?.state === 'running') { this.content.append(button('停止生成', () => this.request('cam.cancel').catch(this.onError), '', { 'data-cancel-cam': 'true' })); return; }
     const generator = generatorFor(workspace);
     const space = workspace.scene.space3d, pointNode = space?.nodes?.find(n => n.id === workspace.selection?.nodeId && space.definitions.some(d => d.id === n.definitionId && d.kind === 'pointSet'))
