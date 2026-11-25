@@ -153,3 +153,5 @@ PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均�
 本批 10 项定向 Node 检查通过，其中真实 Core/Maker+localhost 验证首轮/续轮解析后的 65536/8192 profile、能力保持未知、元数据重载保留历史、加密凭据重建 Application 后恢复、目录离线缓存、Auto/手动偏好，以及存储读写/设置落盘失败不毁旧值。Node 加密文件回归使用 cipher fixture；另在隐藏 Electron 37.10.3 生产页面用实际 safeStorage 完成两个 utilityProcess 宿主的关闭/替换及 renderer 重载，验证加密文件不含测试 Key、Auto 离线首轮/续轮、手动选择重建后仍有效。生产设置草稿/Chat 刷新均验证显式否定不复活旧高优先模型，实际 Core 请求只选择合格模型。104 个 JS 文件语法检查通过。无付费模型、真实设备、截图或视觉验收。
 
 普通窗口更新单独协调：先前 PID 92344 已退出；当前另有普通主进程 PID 31680，未由本批启动，不能将其声明为已加载本批提交。不启动第二个同 userData 写入方，交由已授权的普通窗口更新流程装载稳定提交。
+
+加载 V 复用共享 `docs/design/ui/assets/home/loading-v.svg`（`643e1c0` 的 AvenirNext-DemiBold 固定输出及同目录 `TYPOGRAPHY-NOTICE.md`），通过唯一静态资源路由和 CSS 遮罩按当前 brand 着色，保留等比尺寸、2000ms 呼吸及 reduced-motion 静态完整色；未修改首页问候/字标或 Chat 三点。隐藏生产入口轻量检查确认响应字节与共享 SVG 完全一致（SHA-256 `7bbd0bb8b1526f5ebfbb9c6617d02e88c4ae78e7523f861b9d57e37d8da0375f`）、图像可解码、laser/tiffany 浅深主题着色、呼吸参数与减少动态效果。检查窗口未显示，无截图或模型/设备调用；普通 PID 31680 仍为旧启动实例，未为此重启。

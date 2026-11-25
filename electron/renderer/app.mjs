@@ -27,7 +27,7 @@ const topbar = el('header', { className: 'topbar' }), rail = el('nav', { classNa
 const viewport = el('div', { className: 'viewport-wrap' }), canvas = el('canvas', { 'aria-label': '二维画布' }), glCanvas = el('canvas', { 'aria-label': '三维画布', hidden: true });
 const tools = el('div', { className: 'canvas-tools', role: 'toolbar', 'aria-label': '画布工具' });
 const viewControls = el('div', { className: 'view-controls', role: 'group', 'aria-label': '三维视图控制', hidden: true });
-const canvasLoading = el('div', { className: 'canvas-loading', hidden: true }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在更新作品')));
+const canvasLoading = el('div', { className: 'canvas-loading', hidden: true }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }), el('p', {}, '正在更新作品')));
 const startFailure = el('div', { className: 'empty-state', hidden: true, role: 'status' });
 const canvasContext = el('div', { className: 'canvas-context' });
 const banner = el('div', { className: 'preview-banner', hidden: true });
@@ -313,7 +313,7 @@ document.addEventListener('keydown', event => {
 });
 document.addEventListener('keyup', event => { if (event.code === 'Space') canvas2d.space = false; });
 async function initialize() {
-  root.replaceChildren(el('div', { className: 'canvas-loading' }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在打开创作空间'))));
+  root.replaceChildren(el('div', { className: 'canvas-loading' }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }), el('p', {}, '正在打开创作空间'))));
   boot = await request('app.bootstrap'); workspace = boot.workspace;
   if (boot.settings.agent?.connectionError) onError(new Error(boot.settings.agent.connectionError));
   agentChanged(boot.settings.agent);

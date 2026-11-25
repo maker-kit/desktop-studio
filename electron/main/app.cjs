@@ -130,8 +130,9 @@ async function createWindow() {
   protocol.handle('cavo', async requested => {
     const url = new URL(requested.url);
     const icon = /^\/icons\/([a-z0-9-]+\.svg)$/.exec(url.pathname);
-    const path = icon ? resolve(__dirname, '../../qt/app/shell/assets/icons', icon[1]) : resolve(renderer, '.' + decodeURIComponent(url.pathname));
-    if (url.host !== 'desktop' || (!icon && !path.startsWith(renderer + sep))) return new Response('Forbidden', { status: 403 });
+    const brandAsset = url.pathname === '/brand/loading-v.svg' ? resolve(__dirname, '../../docs/design/ui/assets/home/loading-v.svg') : null;
+    const path = brandAsset || (icon ? resolve(__dirname, '../../qt/app/shell/assets/icons', icon[1]) : resolve(renderer, '.' + decodeURIComponent(url.pathname)));
+    if (url.host !== 'desktop' || (!icon && !brandAsset && !path.startsWith(renderer + sep))) return new Response('Forbidden', { status: 403 });
     try {
       const type = path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript';
       return new Response(await readFile(path), { headers: { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' } });
