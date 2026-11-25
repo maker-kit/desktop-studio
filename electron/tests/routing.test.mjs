@@ -6,14 +6,16 @@ import { join } from 'node:path';
 import { Application } from '../services/application.mjs';
 import { NativeRuntime } from '../services/native-runtime.mjs';
 import { routingFixture } from './helpers/routing.mjs';
+import { encryptedCredentialFixture } from './helpers/credentials.mjs';
 
 test('real Core Auto failover writes once, freezes runs and retains model preferences', { timeout: 25000 }, async () => {
   const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-routing-'));
   const gateway = await routingFixture(), events = [];
+  const credentials = encryptedCredentialFixture(storageRoot);
   const native = new NativeRuntime();
   const submitted = [], invoke = native.invoke.bind(native);
   native.invoke = (...args) => { if (args[0] === 'core' && ['submit', 'continue'].includes(args[1])) submitted.push(structuredClone(args[3])); return invoke(...args); };
-  let application = new Application({ native, storageRoot, emit: e => events.push(e) });
+  let application = new Application({ native, storageRoot, secureStore: credentials.open(), emit: e => events.push(e) });
   try {
     await application.initialize();
     assert.equal(application.publicSettings().agent.automatic, true);
@@ -66,10 +68,10 @@ test('real Core Auto failover writes once, freezes runs and retains model prefer
     const persisted = await readFile(join(storageRoot, 'settings.json'), 'utf8');
     assert.equal(persisted.includes('routing-fixture-only'), false);
     await application.shutdown();
-    application = new Application({ native, storageRoot }); await application.initialize();
+    application = new Application({ native: new NativeRuntime(), storageRoot, secureStore: credentials.open() }); await application.initialize();
     assert.equal(application.publicSettings().agent.model, 'route-manual');
     assert.equal(application.publicSettings().agent.automatic, false);
-    assert.equal(application.publicSettings().agent.configured, false);
+    assert.equal(application.publicSettings().agent.configured, true);
     assert.equal(application.publicSettings().agent.candidates.length, catalog.candidates.length);
     await application.request('agent.select', { model: 'auto' });
     assert.equal(application.publicSettings().agent.automatic, true);
@@ -78,7 +80,7 @@ test('real Core Auto failover writes once, freezes runs and retains model prefer
 
 test('manual directory fallback reaches real Core without fabricated capabilities or context', async () => {
   const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-manual-fallback-')), gateway = await routingFixture();
-  const application = new Application({ native: new NativeRuntime(), storageRoot });
+  const application = new Application({ native: new NativeRuntime(), storageRoot, secureStore: encryptedCredentialFixture(storageRoot).open() });
   try {
     await application.initialize(); gateway.catalogMode = 'failed';
     const connection = { baseUrl: gateway.baseUrl, apiKey: 'manual-fallback-fixture-only' };

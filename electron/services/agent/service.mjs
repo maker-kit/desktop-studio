@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate as immediate } from 'node:timers/promises';
-import { configuration, modelPreferences, engineIdentity, fault, runOptions, catalogEntry, redact, trustedEndpoint } from './configuration.mjs';
+import { configuration, modelPreferences, engineIdentity, modelContextProfiles, fault, runOptions, catalogEntry, catalogExclusion, redact, trustedEndpoint } from './configuration.mjs';
 import { hostManifest, systemPrompt } from './manifest.mjs';
 import { NativeRun } from './run.mjs';
 
@@ -27,14 +27,14 @@ export class AgentService {
     const sameEndpoint = this.config?.baseUrl === String(input.baseUrl ?? '').trim();
     const apiKey = input.apiKey || (sameEndpoint ? this.config.apiKey : '');
     const sameConnection = sameEndpoint && apiKey === this.config?.apiKey;
-    const discovered = this.discovered?.baseUrl === String(input.baseUrl ?? '').trim() && this.discovered.apiKey === apiKey ? this.discovered.candidates : [];
+    const discovered = this.discovered?.baseUrl === String(input.baseUrl ?? '').trim() && this.discovered.apiKey === apiKey ? this.discovered : null;
     const supplied = sameConnection ? input.candidates : input.candidates?.filter(c => c.source !== 'gateway');
     return configuration({ ...input, apiKey,
-      candidates: discovered.length ? [...discovered, ...(supplied || []).filter(c => !discovered.some(d => d.model === c.model))] : supplied });
+      candidates: discovered ? [...discovered.candidates, ...(supplied || []).filter(c => !discovered.excludedModels.includes(c.model) && !discovered.candidates.some(d => d.model === c.model))] : supplied });
   }
 
-  configure(input) {
-    const next = this.prepareConfiguration(input);
+  configure(input, { restored = false } = {}) {
+    const next = restored ? configuration(input) : this.prepareConfiguration(input);
     if (!this.config || next.baseUrl !== this.config.baseUrl || next.apiKey !== this.config.apiKey) {
       this.catalogAbort?.abort();
       this.catalogGeneration++;
@@ -55,7 +55,8 @@ export class AgentService {
   }
 
   publicConfiguration() {
-    if (!this.config) return { ...structuredClone(this.preferences), configured: false, hasApiKey: false, configurationRevision: this.configurationRevision };
+    if (!this.config) return { ...structuredClone(this.preferences), configured: false, hasApiKey: false, configurationRevision: this.configurationRevision,
+      ...(this.connectionError ? { connectionError: this.connectionError } : {}) };
     const { apiKey, ...rest } = this.config;
     return { ...rest, configured: true, hasApiKey: Boolean(apiKey), configurationRevision: this.configurationRevision };
   }
@@ -85,20 +86,21 @@ export class AgentService {
       } finally { await reader.cancel().catch(() => {}); }
       const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (!Array.isArray(payload.data)) throw fault('invalid_arguments', '模型列表格式无效');
-      const candidates = [...new Map(payload.data.map(item => catalogEntry(item, config.apiKey)).filter(Boolean).map(c => [c.model, c])).values()].slice(0, 64);
+      const excludedModels = [...new Set(payload.data.map(item => catalogExclusion(item, config.apiKey)).filter(Boolean))];
+      const candidates = [...new Map(payload.data.map(item => catalogEntry(item, config.apiKey)).filter(c => c && !excludedModels.includes(c.model)).map(c => [c.model, c])).values()].slice(0, 64);
       if (generation !== this.catalogGeneration) throw fault('cancelled', '连接已变化，忽略旧模型列表');
       if (draft) {
-        if (!candidates.length) throw fault('unavailable', '服务未返回可用模型，原配置已保留');
+        if (!candidates.length && !excludedModels.length) throw fault('unavailable', '服务未返回可用模型，原配置已保留');
         // A draft probe never changes the running connection or persisted settings.
         // Keep verified metadata in the host, so saving a new endpoint can adopt it.
-        this.discovered = { baseUrl: config.baseUrl, apiKey: config.apiKey, candidates };
-        return { baseUrl: config.baseUrl, models: candidates.map(c => c.model), candidates };
+        this.discovered = { baseUrl: config.baseUrl, apiKey: config.apiKey, candidates, excludedModels };
+        return { baseUrl: config.baseUrl, models: candidates.map(c => c.model), candidates, excludedModels };
       }
       const isCurrent = () => generation === this.catalogGeneration && this.config.baseUrl === config.baseUrl && this.config.apiKey === config.apiKey;
       if (!isCurrent())
         throw fault('cancelled', '连接已变化，忽略旧模型列表');
-      if (candidates.length) {
-        const existing = this.config.candidates.filter(c => !candidates.some(item => item.model === c.model));
+      if (candidates.length || excludedModels.length) {
+        const existing = this.config.candidates.filter(c => !excludedModels.includes(c.model) && !candidates.some(item => item.model === c.model));
         await commit({ ...this.config, candidates: [...candidates, ...existing].slice(0, 64) }, isCurrent);
       }
       const result = { models: this.config.candidates.map(c => c.model), ...this.publicConfiguration() };
@@ -183,6 +185,7 @@ export class AgentService {
     signal.throwIfAborted(); await immediate(); signal.throwIfAborted();
     const selected = config.candidates.find(c => c.model === config.model) || config.candidates.find(c => c.capabilities.includes('chat') && c.capabilities.includes('tools'));
     const engineConfig = { taskdir: directory, base_url: config.baseUrl, model: selected?.model || config.model,
+      model_context_profiles: modelContextProfiles(config),
       image_support: config.imageSupport, reasoning_effort_support: config.candidates.some(c => c.capabilities.includes('reasoning_effort')) ? 'supported' : 'unknown',
       builtin_tools: false, approval_mode: 'full-access', system_prompt: systemPrompt,
       max_turns: 64, model_timeout_ms: 120000, tool_timeout_ms: 60000 };

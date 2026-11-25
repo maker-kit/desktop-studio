@@ -44,7 +44,7 @@ function initializeHost() {
         const current = host;
         (async () => {
           try {
-            if (smoke) throw new Error('隐藏检查不访问系统凭据');
+            // Hidden checks use only their isolated temporary credential file.
             const value = await credentials(message.operation, message.key, message.value);
             if (host === current) current.postMessage({ type: 'credentialsResult', id: message.id, value });
           } catch { if (host === current) current.postMessage({ type: 'credentialsResult', id: message.id, error: { code: 'unavailable', message: '系统安全凭据不可用，请检查系统授权，或明确选择仅本次会话' } }); }
@@ -162,7 +162,26 @@ async function createWindow() {
   if (routingCheck) {
     try {
       await initialized;
-      const result = await require('../tests/electron-routing.cjs')(window);
+      const restartHost = async () => {
+        const previous = host, previousPid = previous.pid;
+        await new Promise((resolveStopped, reject) => {
+          const timeout = setTimeout(() => reject(new Error('隐藏宿主未完成关闭')), 15000);
+          shutdownResolve = () => { clearTimeout(timeout); resolveStopped(); };
+          previous.postMessage({ type: 'shutdown' });
+        });
+        shutdownResolve = null;
+        await new Promise(resolveExit => { previous.once('exit', resolveExit); previous.kill(); });
+        initializeHost(); await initialized;
+        await new Promise((resolveLoad, reject) => {
+          window.webContents.once('did-finish-load', resolveLoad);
+          window.webContents.once('did-fail-load', (_event, code) => reject(new Error(`隐藏重载失败 ${code}`)));
+          window.webContents.reload();
+        });
+        const encrypted = await readFile(join(temporary, 'credentials.enc'));
+        if (!encrypted.length || encrypted.includes(Buffer.from('routing-ui-fixture-only'))) throw new Error('测试凭据未加密');
+        return { previousPid, pid: host.pid, encryptedFile: true };
+      };
+      const result = await require('../tests/electron-routing.cjs')(window, restartHost);
       console.log('CAVO_ROUTING_CHECK ' + JSON.stringify({ electron: process.versions.electron, ...result })); app.exitCode = 0;
     } catch (error) { console.error('CAVO_ROUTING_CHECK_FAILED ' + error.stack); app.exitCode = 1; }
     app.quit();

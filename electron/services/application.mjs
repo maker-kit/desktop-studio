@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { WorkspaceService } from './workspace/service.mjs';
 import { AgentService } from './agent/service.mjs';
 import { modelPreferences } from './agent/configuration.mjs';
@@ -30,6 +30,16 @@ export class Application {
     this.workspace.ink = new InkService(this.workspace, this.renderInk);
     this.artworkCatalog = JSON.parse(await readFile(resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json'), 'utf8'));
     this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit, settings: this.settings, fetchImpl: this.fetchImpl });
+    if (this.settings.agentCredentialRef) {
+      try {
+        if (!this.secureStore) throw new Error('安全存储不可用');
+        const saved = await this.secureStore('read', this.settings.agentCredentialRef);
+        if (saved?.version !== 1 || saved.baseUrl !== this.settings.agent?.baseUrl || !saved.apiKey) throw new Error('连接凭据不可用');
+        this.agent.configure({ ...this.settings.agent, apiKey: saved.apiKey }, { restored: true });
+      } catch {
+        this.agent.connectionError = '无法恢复已保存的模型连接，请在模型设置中重试保存；原配置仍保留。';
+      }
+    }
     this.workspace.agentBusy = () => Boolean(this.agent.active || this.agent.resetting);
     this.workspace.adoptConversation = (source, target) => this.agent.adopt(source, target);
     this.connections = new Connections(this, this.secureStore, this.fetchImpl, this.deviceTransport);
@@ -40,6 +50,7 @@ export class Application {
     if (typeof args.dark === 'boolean') target.dark = args.dark;
     for (const key of ['lightTheme', 'darkTheme']) if (palettes.has(args[key])) target[key] = args[key];
     if (args.agent && typeof args.agent.baseUrl === 'string') target.agent = modelPreferences(args.agent);
+    if (typeof args.agentCredentialRef === 'string' && /^[a-f0-9]{64}$/.test(args.agentCredentialRef)) target.agentCredentialRef = args.agentCredentialRef;
     if (args.cloud && typeof args.cloud === 'object') target.cloud = Object.fromEntries(['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin', 'sessionOnly'].filter(k => Object.hasOwn(args.cloud, k)).map(k => [k, args.cloud[k]]));
   }
   async saveSettings(value = this.settings) {
@@ -49,16 +60,17 @@ export class Application {
   }
   commitSettings(prepare) {
     const pending = (this.settingsPending || Promise.resolve()).catch(() => {}).then(async () => {
-      const { patch, apply = () => {} } = prepare();
+      const { patch, apply = () => {}, rollback = async () => {} } = await prepare();
       const next = structuredClone(this.settings); this.updatePreferences(patch, next);
-      await this.saveSettings(next);
+      try { await this.saveSettings(next); }
+      catch (error) { await rollback().catch(() => {}); throw error; }
       Object.assign(this.settings, next); apply();
       return this.publicSettings();
     });
     this.settingsPending = pending;
     return pending;
   }
-  publicSettings() { const { font, ...settings } = this.settings; return { ...settings, agent: { ...settings.agent, ...this.agent.publicConfiguration() } }; }
+  publicSettings() { const { font, agentCredentialRef, ...settings } = this.settings; return { ...settings, agent: { ...settings.agent, ...this.agent.publicConfiguration() } }; }
   requireScope(args) {
     if (typeof args.workspaceId !== 'string' || typeof args.epoch !== 'string' || !Number.isSafeInteger(args.expectedRevision))
       throw failure('invalid_arguments', '编辑请求缺少工程身份与版本');
@@ -78,9 +90,18 @@ export class Application {
         examples: await w.examples(), recent: await w.recentEntries(), capabilities: w.capabilities, artwork: this.artworkCatalog, connections: this.connections.public() };
       case 'settings.update': return this.commitSettings(() => ({ patch: { dark: args.dark, lightTheme: args.lightTheme, darkTheme: args.darkTheme } }));
       case 'agent.configure': {
-        await this.commitSettings(() => {
+        await this.commitSettings(async () => {
           const next = this.agent.prepareConfiguration(args);
-          return { patch: { agent: next }, apply: () => this.agent.configure(next) };
+          let reference = this.settings.agentCredentialRef, created = false;
+          if (!reference || !this.agent.config || next.baseUrl !== this.agent.config.baseUrl || next.apiKey !== this.agent.config.apiKey) {
+            if (!this.secureStore) throw failure('unavailable', '模型连接未保存：系统安全存储不可用，请重试。');
+            reference = createHash('sha256').update(`cavo-model-v1:${randomUUID()}`).digest('hex');
+            try { await this.secureStore('write', reference, { version: 1, baseUrl: next.baseUrl, apiKey: next.apiKey }); }
+            catch { throw failure('unavailable', '模型连接未保存：无法写入系统安全存储，原配置仍保留。'); }
+            created = true;
+          }
+          return { patch: { agent: next, agentCredentialRef: reference }, apply: () => { this.agent.configure(next); this.agent.connectionError = null; },
+            rollback: async () => { if (created) await this.secureStore('remove', reference); } };
         });
         return this.agent.publicConfiguration();
       }

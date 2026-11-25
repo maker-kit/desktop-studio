@@ -24,7 +24,7 @@ export async function routingFixture() {
       const chunks = []; for await (const c of request) chunks.push(c);
       const payload = JSON.parse(Buffer.concat(chunks).toString()); requests.push(payload);
       if (payload.model === 'route-primary') { response.writeHead(503, { 'Content-Type': 'application/json' }); response.end('{"error":{"message":"fixture primary unavailable"}}'); return; }
-      if (!['route-backup', 'route-manual'].includes(payload.model)) throw new Error(`unexpected ineligible model ${payload.model}`);
+      if (!['route-backup', 'route-manual', 'unknown-tools'].includes(payload.model)) throw new Error(`unexpected ineligible model ${payload.model}`);
       const send = (write = false) => {
         const content = [...payload.messages].reverse().find(m => m.role === 'user')?.content;
         const scope = JSON.parse(/<maker_context>(.*?)<\/maker_context>/.exec(typeof content === 'string' ? content : JSON.stringify(content))[1]);

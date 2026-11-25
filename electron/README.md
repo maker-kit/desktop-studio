@@ -38,7 +38,7 @@ CAVO_ELECTRON_BINARY=/Users/qy/code/my-github/xt-line/mako-kit/mako-desktop/node
 - 玻璃点集材料范围/边距持久化、模型位置/缩放/旋转、SDK 点序计划与 CBOR reader，三维点序比例和 Z 切片。严格核验工程版本、setup、点资产和计划；越界由 SDK 明确失败。玻璃始终为软件预览，无设备作业。
 - 规则孔阵列、分隔板和板材排版参数表单；图片裁剪/亮度/对比度/Gamma/灰度/反色与加工意图，SDK 描摹只读预览后显式加入、一次撤销。图案与六类 SDK 边框只读复用 Qt 现有目录。AI 语义场景摘要省略轮廓/字形，冻结提交时选区；前板局部编辑不能修改其他孔或整盒尺寸。
 - SDK CAM 表面/整盒排版/铭牌计划及中央 Canvas2D 刀路查看，直接读取 SDK CBOR 路径、栅格和 router 深度批次，软件比例控制不代表设备进度；核验 revision、planHash、机型、坐标系、批次完整性和审计对象。整盒 sheet-layout 有既有虚拟作业产物；板面、桌 router 不产生设备下发。模型 done 先核对执行结果，宿主工具排空后才结束回合；Stop/deadline 保留已确认修改事实。
-- renderer sandbox/contextIsolation 开、nodeIntegration 关；CSP 禁止 renderer 网络，原生选择器限定文件入口，IPC 固定白名单，不暴露任意 FS、native 方法或 exec。独立 userData，不占用 Qt 身份。API Key 只在内存。
+- renderer sandbox/contextIsolation 开、nodeIntegration 关；CSP 禁止 renderer 网络，原生选择器限定文件入口，IPC 固定白名单，不暴露任意 FS、native 方法或 exec。独立 userData，不占用 Qt 身份。API Key 通过主进程 safeStorage 加密保存，仅在宿主运行内存中解密，不进入明文设置或 renderer 回包。
 - 账户 MCP 登录/注册/服务校验恢复，独立 Electron App 身份、账户设备/认领/授权、社区分页/详情/独立工程导入与发布。真实 SDK 归档和 PNG 封面通过短期 OSS 票据传输，校验大小/SHA256，账号 bearer 不转发对象 URL。Electron safeStorage 仅保存加密凭据；不可用时明确失败，可显式选择仅本次会话，不借用 Qt 凭据。
 - 隔离宿主通过正式 IoT App ABI 连接；真实 SDK 作业→OSS→设备下载/装载/回零→唯一用户确认→权威运行/停止/终态。冻结工程身份、epoch/revision、planHash、作业 hash/size、device/runtime/job；双快照、分域 sequence、退休 runtime 和重复启动保护。ACK 不视为完成，超时/断线/归属冲突保留 unknown 与工程锁，恢复只观察不重放。当前虚拟 SDK 产物要求设备权威状态明确 simulated，板面/桌 router/玻璃不下发。
 - 设备照片和材料定位已接编辑面板：读取云端 main-camera 绑定，同一 App principal 的独立相机句柄，JPEG PUT 票据→权威 ready→云端登记→GET/大小/hash/实际图像尺寸核验→SDK 非加工背景资产。照片、标定、摆放与运行时身份随工程保存；明确固定布局后才能使用照片定位生成 CAM，移动、照片变化、断线或加工终态使锁和计划失效。标定矩阵直接映射毫米坐标，绝不铺满拉伸后宣称已标定。当前接通 device_rectified 仿射标定；client rectification、透视标定及未声明坐标轴的真机 profile 明确失败。
@@ -103,7 +103,7 @@ P3 行距待量测：当前 Web 正文 computed line-height 为 17.4px；最新 
 
 ## Auto 模型路由（2026-11-24）
 
-Chat 原模型下拉以 Auto 为首项，无有效偏好默认 Auto，旧手动选择继续保留。设置保存 Auto、显式候选能力与 context_profile，超过 128K 的窗口按现有上限截断。模型设置只保留 Base URL、Key、获取模型列表、Auto/模型选择与保存；连接有效后自动发现，目录不可用时才展开手填 ID 备用入口。能力、容量与 context_profile 由宿主读取，网关列表没有声明时保持未知，不按名称推测，也不要求用户填写工具能力或 Token 数。Key 沿现有内存凭证接口使用，不写设置文件；重启后保留模型偏好和候选，重新填写 Key 才能连接。宿主配置写入本身不请求网关；设置页使用未保存的地址/Key 先自动发现（也可主动刷新），显式保存后才更新运行配置。已有有效连接可从 Chat 刷新。
+Chat 原模型下拉以 Auto 为首项，无有效偏好默认 Auto，旧手动选择继续保留。设置保存 Auto、显式候选能力与 context_profile，超过 128K 的窗口按现有上限截断。模型设置只保留 Base URL、Key、获取模型列表、Auto/模型选择与保存；连接有效后自动发现，目录不可用时才展开手填 ID 备用入口。能力、容量与 context_profile 由宿主读取，网关列表没有声明时保持未知，不按名称推测，也不要求用户填写工具能力或 Token 数。Key 使用主进程现有 safeStorage 加密，设置只记录无密钥偏好与随机凭据引用；宿主启动后自动恢复连接、手动/Auto 选择及目录缓存，无需云登录或再次填写。宿主配置写入本身不请求网关；设置页使用未保存的地址/Key 先自动发现（也可主动刷新），显式保存后才更新运行配置。已有有效连接可从 Chat 刷新。
 
 模型选择、连接与候选写入成功后才更新应用偏好；写入失败保留原配置和草稿。刷新不覆盖当前 Auto/手动选择，未返回的手动 ID、空列表和读取失败均保留原有列表。连接变更使旧网关候选和在途结果失效；配置响应带宿主修订号，较旧响应不能回写新选择。进行中的 Core 回合冻结发送时配置，选择或设置变更仅用于下一轮，保持同一可见 Chat、消息、草稿及停止机制。每轮真实 routing.mode=auto/requires/candidates 交给 Core；宿主不实现模型轮询切换或工具重放，不发送 model=auto。实际模型和切换说明位于助手消息紧凑状态区，来自 model_route/model_usage；三点继续只表示活跃状态，模型完成仍不等于工程修改成功。
 
@@ -143,3 +143,13 @@ PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均�
 实际检查：102 个 JavaScript 文件语法检查、diff 检查通过。`chain:check` 在隐藏 Electron 37.10.3 的正式生产页面、真实 SDK/Core 与 localhost 模型替身中通过；新增生产事件检查以 6 个真实 SDK 工程覆盖首页四条/完整列表/返回、浅深主题选中底与无障碍身份、社区往返和设备弹窗。检查返回同一个 Chat DOM/草稿，工程 id/epoch/revision/HEAD、候选 id/只读状态与场景均保持，随后同一正式 Core 对话继续拒绝/再生/Apply、尺寸/前板文字编辑、2D/3D/爆炸/装配/排版、保存关闭重开、CAM 软件预览与 Stop 排空。既有同轮候选替代、关闭重开新会话与冻结校验回归通过；浏览未增加模型请求。
 
 本批只进行了独立临时 userData 的隐藏运行与 DOM/布局量测，没有截图、录屏、用户窗口输入或付费模型/设备调用。普通用户窗口未更新，因此不声称已加载本批代码，也不把结构和交互检查写成现场视觉验收；Qt 实际 Chat 行距量测仍未完成。
+
+## 模型重启恢复与目录边界（2026-11-25）
+
+修复稳定 review 的两项边界。手动固定模型即使能力未知，也通过正式 C ABI 的 `model_context_profiles` 把已知容量交给 Core；RunOptions 合同不支持顶层 profile，未添加无效字段或捏造 chat/tools。目录元数据变化时按原有 export/load 流程保留会话事实再装载新配置，单纯切模型不替换工程 Chat。成功目录响应中的 chat:false/非聊天 type 会在宿主、设置草稿合并与保存时排除旧候选；全否定目录清除旧 Auto 权限，空列表/503 保留原有效配置。
+
+模型保存默认加密 Key，写新凭据成功后才提交无密钥设置引用与运行配置。安全存储失败不改旧连接，设置文件失败撤销新引用对应的写入；旧凭据始终保留。启动恢复失败会在首页及模型设置显示可恢复错误，保留地址/模型/目录，不伪报已连接。早期版本从未保存过的内存 Key 无法从磁盘恢复；需在此版本保存一次，之后自动恢复。
+
+本批 10 项定向 Node 检查通过，其中真实 Core/Maker+localhost 验证首轮/续轮解析后的 65536/8192 profile、能力保持未知、元数据重载保留历史、加密凭据重建 Application 后恢复、目录离线缓存、Auto/手动偏好，以及存储读写/设置落盘失败不毁旧值。Node 加密文件回归使用 cipher fixture；另在隐藏 Electron 37.10.3 生产页面用实际 safeStorage 完成两个 utilityProcess 宿主的关闭/替换及 renderer 重载，验证加密文件不含测试 Key、Auto 离线首轮/续轮、手动选择重建后仍有效。生产设置草稿/Chat 刷新均验证显式否定不复活旧高优先模型，实际 Core 请求只选择合格模型。104 个 JS 文件语法检查通过。无付费模型、真实设备、截图或视觉验收。
+
+普通窗口更新单独协调：先前 PID 92344 已退出；当前另有普通主进程 PID 31680，未由本批启动，不能将其声明为已加载本批提交。不启动第二个同 userData 写入方，交由已授权的普通窗口更新流程装载稳定提交。

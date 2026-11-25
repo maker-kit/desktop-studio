@@ -27,11 +27,11 @@ export function settingsDialog({ settings, request, changed, onError }) {
 function modelSettings({ settings, request, changed = () => {} }) {
   const agent = settings.agent || {};
   const baseUrl = el('input', { type: 'url', value: agent.baseUrl || '', placeholder: 'https://…/v1', autocomplete: 'off' });
-  const apiKey = el('input', { type: 'password', autocomplete: 'off', placeholder: agent.hasApiKey ? '留空保留当前 Key' : '仅保存在当前应用内存' });
+  const apiKey = el('input', { type: 'password', autocomplete: 'off', placeholder: agent.hasApiKey ? '留空保留已保存 Key' : '加密保存在此设备' });
   const manual = el('input', { value: agent.model || '', placeholder: '模型 ID', autocomplete: 'off' });
   const selection = el('select', { 'aria-label': '模型选择' });
   const fallback = el('details', { hidden: true }, el('summary', {}, '手动填写备用'), field('模型 ID', manual));
-  const status = notice('填写连接后自动获取模型列表。'); status.setAttribute('role', 'status');
+  const status = notice(agent.connectionError || '填写连接后自动获取模型列表。'); status.setAttribute('role', 'status');
   let candidates = structuredClone(agent.candidates || []), selected = agent.automatic !== false ? 'auto' : agent.model || 'auto';
   let catalogBase = agent.baseUrl || '', timer, generation = 0, pending, closed = false, saving = false, lastProbe = '';
   const connection = () => JSON.stringify([baseUrl.value.trim(), apiKey.value]);
@@ -57,7 +57,7 @@ function modelSettings({ settings, request, changed = () => {} }) {
         const result = await request('agent.models', { baseUrl: baseUrl.value.trim(), apiKey: apiKey.value });
         if (closed || ticket !== generation || connection() !== probe) return false;
         const retained = catalogBase === result.baseUrl ? candidates : [];
-        candidates = [...result.candidates, ...retained.filter(c => !result.candidates.some(n => n.model === c.model))];
+        candidates = [...result.candidates, ...retained.filter(c => !result.excludedModels.includes(c.model) && !result.candidates.some(n => n.model === c.model))];
         catalogBase = result.baseUrl; lastProbe = probe; fallback.hidden = true; renderSelection();
         const eligible = candidates.some(c => c.capabilities.includes('chat') && c.capabilities.includes('tools'));
         status.textContent = `已获取 ${result.candidates.length} 个模型` + (eligible ? '' : '；目录未声明可用于 Auto 的模型，可选择具体模型。');

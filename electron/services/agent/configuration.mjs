@@ -85,10 +85,22 @@ export function runOptions(config, { model, reasoningEffort = 'auto' } = {}) {
 }
 
 export function engineIdentity(config) {
-  // Selection, capabilities and context profiles are frozen in per-run options.
-  // Changing them must not replace the open conversation's engine/history.
+  // Fixed-model runs resolve profiles from the engine configuration. Metadata
+  // changes reload its exported history; selection alone keeps the same engine.
   return createHash('sha256').update(JSON.stringify({ baseUrl: config.baseUrl, apiKey: config.apiKey,
-    imageSupport: config.imageSupport, reasoningSupport: config.candidates.some(c => c.capabilities.includes('reasoning_effort')) })).digest('hex');
+    imageSupport: config.imageSupport, reasoningSupport: config.candidates.some(c => c.capabilities.includes('reasoning_effort')),
+    profiles: modelContextProfiles(config) })).digest('hex');
+}
+
+export function modelContextProfiles(config) {
+  return Object.fromEntries(config.candidates.filter(c => c.context_profile)
+    .sort((a, b) => a.model.localeCompare(b.model)).map(c => [c.model, c.context_profile]));
+}
+
+export function catalogExclusion(item, secret = '') {
+  if (!modelId(item?.id) || (secret && item.id.includes(secret))) return null;
+  const type = String(item.type || '').toLowerCase();
+  return item.capabilities?.chat === false || ['image', '3d', 'image_generation', 'embedding', 'audio', 'video', '3d_generation'].includes(type) ? item.id : null;
 }
 
 export function catalogEntry(item, secret = '') {
@@ -96,7 +108,7 @@ export function catalogEntry(item, secret = '') {
   const declared = item.capabilities;
   const flags = Array.isArray(declared) ? Object.fromEntries(declared.map(v => [v, true])) : declared || {};
   const type = String(item.type || '').toLowerCase();
-  if (flags.chat === false || ['image', '3d', 'image_generation', 'embedding', 'audio', 'video', '3d_generation'].includes(type)) return null;
+  if (catalogExclusion(item, secret)) return null;
   const capabilities = ['chat', 'tools', 'image', 'reasoning_effort'].filter(c => flags[c] === true);
   if ((type === 'dialogue' || type === 'vlm') && !capabilities.includes('chat')) capabilities.push('chat');
   if (flags.tool_calling === true && !capabilities.includes('tools')) capabilities.push('tools');

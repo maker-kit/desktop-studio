@@ -315,6 +315,7 @@ document.addEventListener('keyup', event => { if (event.code === 'Space') canvas
 async function initialize() {
   root.replaceChildren(el('div', { className: 'canvas-loading' }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }, 'V'), el('p', {}, '正在打开创作空间'))));
   boot = await request('app.bootstrap'); workspace = boot.workspace;
+  if (boot.settings.agent?.connectionError) onError(new Error(boot.settings.agent.connectionError));
   agentChanged(boot.settings.agent);
   connections = boot.connections; inspector.deviceState = connections.device;
   inspector.catalog = boot.artwork;

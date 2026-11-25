@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 
-module.exports = async function routingUI(window) {
+module.exports = async function routingUI(window, restartHost) {
   const gateway = await (await import('./helpers/routing.mjs')).routingFixture();
   try {
     await window.webContents.executeJavaScript(`(${optionalAccount})()`);
@@ -17,9 +17,99 @@ module.exports = async function routingUI(window) {
     gateway.catalogMode = 'failed';
     const failed = await window.webContents.executeJavaScript(`(${refreshRetains})('failed')`);
     const settingsFailure = await window.webContents.executeJavaScript(`(${failedSettings})()`);
-    return { optionalAccount: true, settingsFailure, routing: { ...flow, emptyRefresh: empty, failedRefresh: failed, models: gateway.requests.map(r => r.model) } };
+    gateway.catalogMode = 'ok';
+    gateway.catalog.find(c => c.id === 'route-primary').type = 'image_generation';
+    gateway.catalog.find(c => c.id === 'route-backup').capabilities = { chat: false };
+    gateway.catalog.find(c => c.id === 'unknown-tools').context_window = 65536;
+    await window.webContents.executeJavaScript(`(${refreshExclusions})('draft')`);
+    const from = gateway.requests.length;
+    await window.webContents.executeJavaScript(`(${sendBoundary})('unknown-tools','manual-unknown-profile')`);
+    delete gateway.catalog.find(c => c.id === 'route-primary').type;
+    gateway.catalog.find(c => c.id === 'route-backup').capabilities = ['chat', 'tools'];
+    await window.webContents.executeJavaScript(`(${refreshExclusions})('restore')`);
+    gateway.catalog.find(c => c.id === 'route-primary').capabilities = { chat: false };
+    gateway.catalog.find(c => c.id === 'route-backup').type = 'image_generation';
+    await window.webContents.executeJavaScript(`(${refreshExclusions})('live')`);
+    await window.webContents.executeJavaScript(`(${sendBoundary})('auto','auto-after-exclusion')`);
+    assert.deepEqual(gateway.requests.slice(from).map(r => r.model), ['unknown-tools', 'route-manual']);
+    gateway.catalogMode = 'failed';
+    const firstRestart = await restartHost();
+    await window.webContents.executeJavaScript(`(${restoredConnection})('auto')`);
+    await window.webContents.executeJavaScript(`(${sendBoundary})('auto','restored-auto-first')`);
+    await window.webContents.executeJavaScript(`(${sendBoundary})('auto','restored-auto-continued')`);
+    await window.webContents.executeJavaScript(`(${selectManual})()`);
+    const secondRestart = await restartHost();
+    await window.webContents.executeJavaScript(`(${restoredConnection})('route-manual')`);
+    await window.webContents.executeJavaScript(`(${sendBoundary})('route-manual','restored-manual-first')`);
+    assert.notEqual(firstRestart.pid, firstRestart.previousPid);
+    assert.notEqual(secondRestart.pid, secondRestart.previousPid);
+    return { optionalAccount: true, settingsFailure, explicitExclusions: true, unknownManual: true,
+      secureStorage: { realSafeStorage: true, hostReplacements: 2, autoOfflineFirstAndContinued: true, manualPreference: true },
+      routing: { ...flow, emptyRefresh: empty, failedRefresh: failed, models: gateway.requests.map(r => r.model) } };
   } finally { await gateway.close(); }
 };
+
+async function refreshExclusions(mode) {
+  const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
+  const wait = async fn => { const end = Date.now() + 12000; while (Date.now() < end) { if (await fn()) return; await new Promise(r => setTimeout(r, 20)); } throw new Error('catalog exclusion UI did not settle'); };
+  const aria = label => { const n = document.querySelector(`[aria-label="${label}"]`); if (!n) throw new Error('missing ' + label); return n; };
+  if (mode === 'draft') {
+    aria('设置').click(); aria('AI 模型设置').click();
+    await wait(() => document.querySelector('dialog [role="status"]').textContent.includes('已获取 3 个模型'));
+    const values = [...aria('模型选择').options].map(o => o.value);
+    if (values.includes('route-primary') || values.includes('route-backup')) throw new Error('draft resurrected explicitly excluded model');
+    const before = (await call('app.bootstrap')).settings.agent;
+    if (!before.candidates.some(c => c.model === 'route-primary')) throw new Error('draft applied before Save');
+    [...document.querySelectorAll('dialog button')].find(n => n.textContent.trim() === '保存').click();
+    await wait(() => !document.querySelector('dialog'));
+  } else {
+    const refresh = aria('刷新模型列表'); if (refresh.disabled) throw new Error('refresh disabled'); refresh.click();
+    await wait(() => !refresh.disabled);
+  }
+  const agent = (await call('app.bootstrap')).settings.agent;
+  if (mode === 'restore') {
+    if (!agent.candidates.some(c => c.model === 'route-primary' && c.capabilities.includes('chat'))) throw new Error('positive catalog did not restore model');
+  } else if (agent.candidates.some(c => ['route-primary', 'route-backup'].includes(c.model))) throw new Error('host retained excluded gateway candidate');
+}
+
+async function sendBoundary(model, text) {
+  const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
+  const wait = async fn => { const end = Date.now() + 15000; while (Date.now() < end) { if (await fn()) return; await new Promise(r => setTimeout(r, 20)); } throw new Error('restored production Chat did not settle: ' + document.querySelector('#notifications').textContent); };
+  const input = (n, value) => { if (!n) throw new Error('missing prompt input'); n.value = value; n.dispatchEvent(new Event('input', { bubbles: true })); };
+  const select = document.querySelector('[aria-label="本轮模型"]');
+  if (!select) throw new Error('restored model selector missing');
+  select.value = model; select.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(async () => { const a = (await call('app.bootstrap')).settings.agent; return !select.disabled && (model === 'auto' ? a.automatic : a.model === model && !a.automatic); });
+  const home = document.querySelector('[aria-label="今天想做点儿什么？"]');
+  const previous = document.querySelectorAll('.chat-message.user').length;
+  if (home) { input(home, text); document.querySelector('[aria-label="开始创作"]').click(); }
+  else { input(document.querySelector('[aria-label="AI 对话输入"]'), text); document.querySelector('[aria-label="发送"]').click(); }
+  await wait(() => document.querySelectorAll('.chat-message.user').length === previous + 1 && document.querySelector('[aria-label="发送"]'));
+  const status = [...document.querySelectorAll('.message-model')].at(-1);
+  if (!status?.dataset.actualModel || status.dataset.actualModel !== (model === 'auto' ? 'route-manual' : model)) throw new Error('restored model did not execute');
+}
+
+async function restoredConnection(model) {
+  const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
+  const end = Date.now() + 12000;
+  while (Date.now() < end && !document.querySelector('[aria-label="今天想做点儿什么？"]')) await new Promise(r => setTimeout(r, 20));
+  const a = (await call('app.bootstrap')).settings.agent;
+  if (!a.configured || !a.hasApiKey || (model === 'auto' ? !a.automatic : a.automatic || a.model !== model) || a.candidates.some(c => ['route-primary', 'route-backup'].includes(c.model))) throw new Error('replaced host lost encrypted connection or cached catalog');
+  if (!document.querySelector('[aria-label="本轮模型"]')) document.querySelector('[aria-label="AI 助手"]').click();
+  if (document.querySelector('[aria-label="本轮模型"]').value !== model) throw new Error('renderer lost restored selection');
+}
+
+async function selectManual() {
+  const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
+  const model = document.querySelector('[aria-label="本轮模型"]'); model.value = 'route-manual'; model.dispatchEvent(new Event('change', { bubbles: true }));
+  const end = Date.now() + 10000;
+  while (Date.now() < end) {
+    const agent = (await call('app.bootstrap')).settings.agent;
+    if (!model.disabled && !agent.automatic && agent.model === 'route-manual') return;
+    await new Promise(r => setTimeout(r, 20));
+  }
+  throw new Error('manual selection was not saved before host replacement');
+}
 
 async function prepareAuto(baseUrl) {
   const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
