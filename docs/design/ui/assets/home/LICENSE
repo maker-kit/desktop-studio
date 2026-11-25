@@ -1,3 +1,8 @@
+Scope: original scene illustrations and project-authored design metadata.
+Fixed Desktop font graphic outputs (hi-cavor*, cavo-wordmark*, loading-v*)
+are governed by TYPOGRAPHY-NOTICE.md, not a relicense of font software.
+Third-party icons retain icons/LICENSE.lucide.
+
 MIT License
 
 Copyright (c) 2026 maker-kit
