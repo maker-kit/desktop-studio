@@ -1,7 +1,7 @@
 {
   "schema": "cavo-home-design-assets/v1",
   "scope": "Design handoff data, not a project, SDK or production service contract.",
-  "license": "Original scene illustrations and project-authored metadata: LICENSE (MIT). Fixed Desktop font graphic outputs: TYPOGRAPHY-NOTICE.md; no font software license granted. Third-party icons: icons/LICENSE.lucide and existing Qt notices.",
+  "license": "Project graphic assets (including fixed hi cavor / cavo / V outputs), scene illustrations and project-authored metadata: LICENSE (MIT). Font provenance: TYPOGRAPHY-NOTICE.md; no font software included. Third-party icons retain icons/LICENSE.lucide and existing Qt notices.",
   "greeting": {
     "svg": "hi-cavor.svg",
     "fixedTypographyRef": "typography.labels.greeting",
@@ -305,7 +305,7 @@
         "fontCopyright": "Copyright © 1997 International Typeface Corporation. All rights reserved.",
         "fontEmbeddingFlagMetadata": 0,
         "fontEmbeddingFlagNote": "Metadata only; not a redistribution license. No font software is packaged.",
-        "svgSha256": "e9330fd57c1711f02ec55234881a85433a2242f51c54d63beb9a1aa18070fe0e"
+        "svgSha256": "5fd7a0d638dc797148658c41c864593fb969c349d81a8aaa12bb03003cf92485"
       },
       "wordmark": {
         "canonicalEm": 100,
@@ -361,7 +361,7 @@
         "fontCopyright": "Copyright © 2004 - 2007 Linotype GmbH, www.linotype.com. All rights reserved.",
         "fontEmbeddingFlagMetadata": 4,
         "fontEmbeddingFlagNote": "Metadata only; not a redistribution license. No font software is packaged.",
-        "svgSha256": "3f62dd7c5cae098554044909bae0429a5defd242189e9112c03b7adf854387ba"
+        "svgSha256": "8202dc7861008304e2c4694cffc2ae959d57902414c7e9ff729c62295c59c5af"
       },
       "loading": {
         "canonicalEm": 100,
@@ -409,7 +409,7 @@
         "fontCopyright": "Copyright © 2004 - 2007 Linotype GmbH, www.linotype.com. All rights reserved.",
         "fontEmbeddingFlagMetadata": 4,
         "fontEmbeddingFlagNote": "Metadata only; not a redistribution license. No font software is packaged.",
-        "svgSha256": "7bbd0bb8b1526f5ebfbb9c6617d02e88c4ae78e7523f861b9d57e37d8da0375f"
+        "svgSha256": "0ced82474aed2d8050a8292b08fc8deac3fb918d65746602f63fb238ff33a534"
       }
     },
     "rasterExports": [
