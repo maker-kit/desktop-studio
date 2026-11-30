@@ -172,7 +172,7 @@ signals:
                       bool physicalMachine, const QString &validation,
                       const QString &jobPath, const QString &jobMime,
                       qint64 jobSizeBytes, const QJsonObject &preview, const QJsonObject &plan,
-                      const QString &jobSha256);
+                      const QString &jobSha256, const QJsonObject &jobMetadata);
     void archiveReady(const QString &path, const QString &sha256, qint64 sizeBytes,
                       int formatVersion);
     void projectSaved();

@@ -358,6 +358,7 @@ ApplicationWindow {
                 text: pendingConfirmation === "startJob"
                       ? (window.pendingJobStart.simulated ? "虚拟设备 · " : "设备 · ") + window.pendingJobStart.deviceId
                         + "\n工程：" + window.pendingJobStart.projectTitle + "\n作业：" + window.pendingJobStart.jobId
+                        + (window.pendingJobStart.scopeLabel ? "\n范围：" + window.pendingJobStart.scopeLabel : "")
                         + "\n设备已装载文件并完成回零。确认后启动本次加工。"
                         + (window.pendingJobStart.estimatedSeconds > 0 ? "\n预计 " + Math.ceil(window.pendingJobStart.estimatedSeconds) + " 秒" : "")
                       : pendingConfirmation === "restartPreparation"

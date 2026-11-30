@@ -1,4 +1,5 @@
 #include "app/shell/app_controller.h"
+#include "app/project/surface_binding.h"
 #include <QFileInfo>
 #include <QFile>
 #include <QCryptographicHash>
@@ -39,6 +40,41 @@ QString AppController::supportedPanelLayoutId(const ProjectContext &ctx) const
 bool AppController::executableJobScopeValid(const ProjectContext &ctx) const
 {
     const auto plan = ctx.process.plan();
+    if (plan.contains("surfaceBinding")) {
+        const auto binding = plan.value("surfaceBinding").toMap();
+        const auto metadata = ctx.process.jobMetadata();
+        if (ctx.project.sceneRevision() != ctx.project.revision() || plan.value("schemaVersion").toInt() != 2
+            || plan.value("coordinateSpace") != "surface-local" || plan.value("unit") != "mm"
+            || plan.value("sourceRevision").toULongLong() != ctx.project.revision() || plan.value("planHash") != ctx.process.planId()
+            || plan.contains("panelLayoutId") || plan.contains("furnitureLayoutId") || plan.contains("panelProcess")
+            || plan.value("physicalMachine") != false || ctx.process.physicalMachine()
+            || plan.value("validation") != "virtual-runtime-only" || ctx.process.validation() != "virtual-runtime-only"
+            || plan.value("machineProfile").toMap() != QVariantMap{{"id", "cavo-virtual-c-v1"}, {"version", "1"}}
+            || metadata.value("sdkDigestVerified") != true || metadata.value("jobSha256") != ctx.process.jobSha256()
+            || ctx.process.jobMime() != "text/x-gcode"
+            || metadata.value("jobBytes").toInteger() != ctx.process.jobSizeBytes()
+            || metadata.value("jobCoordinateSpace") != "surface-local" || metadata.value("jobUnit") != "mm"
+            || metadata.value("jobProfile") != QJsonValue::fromVariant(plan.value("machineProfile"))
+            || metadata.value("surfaceBindingId") != QJsonValue::fromVariant(binding.value("id"))) return false;
+        const auto targetNode = binding.value("nodeId").toString();
+        if (ctx.scene3d.surfaceEditing()) {
+            if (ctx.scene3d.surfaceContext().value("id").toString() != binding.value("id").toString()) return false;
+        } else if (binding.value("scope") == "instance" && ctx.scene3d.selectedNodeId() != targetNode) return false;
+        if (!project::surfacePlacementMatches(QJsonObject::fromVariantMap(plan),
+            {{"space3d", ctx.project.space3d()}, {"layers", ctx.project.sceneLayers()}})) return false;
+        QSet<QString> ids;
+        for (const auto &value : binding.value("objectIds").toList()) ids.insert(value.toString());
+        const auto operations = plan.value("operations").toList();
+        if (ids.isEmpty() || operations.isEmpty()) return false;
+        for (const auto &value : operations) {
+            const auto op = value.toMap();
+            if (!ids.contains(op.value("sourceObjectId").toString())
+                || !QStringList{"engraveLine", "engraveFill", "raster"}.contains(op.value("mode").toString())) return false;
+        }
+        return true;
+    }
+    // A plate editor must never silently dispatch an existing whole-sheet job.
+    if (ctx.scene3d.surfaceEditing()) return false;
     if (ctx.scene3d.nodes().isEmpty()) return !plan.contains("panelLayoutId") && !plan.contains("panelProcess");
     const auto layoutId = supportedPanelLayoutId(ctx);
     if (layoutId.isEmpty() || plan.value("panelLayoutId") != layoutId || plan.value("schemaVersion").toInt() != 3
@@ -133,6 +169,10 @@ bool AppController::jobOwnershipValid(bool includeRuntime) const
         && m_jobOwnership.value("jobSha256").toString() == m_workflowOwner->process.jobSha256()
         && m_jobOwnership.value("jobSizeBytes").toLongLong() == m_workflowOwner->process.jobSizeBytes()
         && m_jobOwnership.value("panelLayoutId").toString() == m_workflowOwner->process.plan().value("panelLayoutId").toString()
+        && m_jobOwnership.value("surfaceBindingId").toString() == m_workflowOwner->process.plan().value("surfaceBinding").toMap().value("id").toString()
+        && m_jobOwnership.value("jobMetadata").toJsonObject() == m_workflowOwner->process.jobMetadata()
+        && (!m_workflowOwner->process.plan().contains("surfaceBinding")
+            || m_jobOwnership.value("surfacePlacement").toMap() == m_workflowOwner->process.plan().value("surfacePlacement").toMap())
         && executableJobScopeValid(*m_workflowOwner) && artifactMatches(m_workflowOwner->process)
         && (!includeRuntime || m_jobOwnership.value("runtimeId").toString() == m_device.runtimeId())
         && m_jobOwnership.value("deviceId").toString() == m_device.deviceId()
@@ -166,6 +206,7 @@ QVariantMap AppController::jobStartConfirmation() const
         || (m_device.dispatchStage() != "awaiting_start_confirmation" && m_device.dispatchStage() != "ready_to_start")) return {};
     return {{"jobId", m_jobOwnership.value("jobId")}, {"deviceId", m_device.deviceId()},
         {"projectTitle", m_workflowOwner->project.title()}, {"simulated", m_device.simulated()},
+        {"scopeLabel", m_jobOwnership.value("scopeLabel")},
         {"estimatedSeconds", m_workflowOwner->process.plan().value("estimatedSeconds")}};
 }
 
@@ -190,10 +231,16 @@ void AppController::prepareJob()
     if (workflowBusy() || projectContext().project.busy() || m_device.connectionState() != "connected" || !m_assets.configured()) {
         showToast(QStringLiteral("请先连接设备、配置对象存储并等待当前操作完成")); return;
     }
-    if (projectContext().process.canStart()) { startJob(); return; }
+    const bool surface = projectContext().scene3d.surfaceEditing();
+    const auto surfaceId = projectContext().scene3d.surfaceContext().value("id").toString();
+    const auto planSurface = projectContext().process.plan().value("surfaceBinding").toMap().value("id").toString();
+    if (projectContext().process.canStart() && (!surface || planSurface == surfaceId)) { startJob(); return; }
     m_jobOwnership = {{"ownerContextId", projectContext().id}, {"projectRevision", projectContext().project.revision()}};
     m_device.logJobDiagnostic("preparation_generation_started", jobDiagnosticMetadata());
-    if (!projectContext().scene3d.nodes().isEmpty()) {
+    if (surface) {
+        m_jobOwnership.insert("surfaceBindingId", surfaceId);
+        generateCam();
+    } else if (!projectContext().scene3d.nodes().isEmpty()) {
         const auto layoutId = supportedPanelLayoutId(projectContext());
         if (layoutId.isEmpty()) { m_jobOwnership.clear(); showToast(QStringLiteral("当前三维场景仅支持预览，或板件排版检查未通过")); return; }
         m_jobOwnership.insert("panelLayoutId", layoutId);
@@ -221,6 +268,8 @@ void AppController::continueJobPreparation()
     if (m_workflow != Workflow::JobGenerating || !m_workflowOwner || m_workflowOwner->project.busy()) return;
     if (m_jobOwnership.value("ownerContextId") != m_workflowOwner->id
         || m_jobOwnership.value("projectRevision").toULongLong() != m_workflowOwner->project.revision()
+        || (!m_jobOwnership.value("surfaceBindingId").toString().isEmpty()
+            && m_jobOwnership.value("surfaceBindingId").toString() != m_workflowOwner->scene3d.surfaceContext().value("id").toString())
         || (!m_jobOwnership.value("panelLayoutId").toString().isEmpty()
             && m_jobOwnership.value("panelLayoutId").toString() != supportedPanelLayoutId(*m_workflowOwner))) {
         failWorkflow(QStringLiteral("生成期间工程已变化，请重新准备加工")); return;
@@ -284,7 +333,7 @@ void AppController::startJob()
         else showToast(message);
     };
     if (!executableJobScopeValid(projectContext())) {
-        reject(QStringLiteral("当前场景没有与排版范围一致的虚拟激光板件作业；三维铣削与内雕仅支持预览"));
+        reject(QStringLiteral("作业与当前板面或排版范围不一致，请重新生成对应的虚拟加工；铣削与内雕仍仅支持预览"));
         return;
     }
     if (workflowBusy() && m_workflow != Workflow::JobGenerating) {
@@ -320,6 +369,11 @@ void AppController::startJob()
         {"jobSha256", projectContext().process.jobSha256()},
         {"jobSizeBytes", projectContext().process.jobSizeBytes()},
         {"panelLayoutId", projectContext().process.plan().value("panelLayoutId").toString()},
+        {"surfaceBindingId", projectContext().process.plan().value("surfaceBinding").toMap().value("id").toString()},
+        {"jobMetadata", projectContext().process.jobMetadata()},
+        {"surfacePlacement", projectContext().process.plan().value("surfacePlacement")},
+        {"scopeLabel", projectContext().process.plan().contains("surfaceBinding")
+            ? projectContext().scene3d.surfaceName() + QStringLiteral(" · 板面雕刻 · 局部毫米坐标") : QStringLiteral("整工程加工")},
         {"deviceId", m_device.deviceId()}, {"runtimeId", m_device.runtimeId()},
         {"jobId", QString{}}};
     m_device.logJobDiagnostic("preparation_upload_started", jobDiagnosticMetadata());

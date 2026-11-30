@@ -965,6 +965,22 @@ void Scene3dTests::surfaceCamFreezesBindingAndRejectsStale()
     QVERIFY(!result.payload.value("preview").toObject().value("segments").toArray().isEmpty());
     QCOMPARE(plan.value("physicalMachine"), false); QCOMPARE(plan.value("validation"), "virtual-runtime-only");
     QVERIFY(QFileInfo::exists(directory.filePath("surface.gcode")));
+    QVERIFY(surfacePlacementMatches(plan, snapshotScene(sdk)));
+    const auto metadata = result.payload.value("jobMetadata").toObject();
+    QVERIFY(metadata.value("sdkDigestVerified").toBool());
+    QFile job(directory.filePath("surface.gcode")); QVERIFY(job.open(QIODevice::ReadOnly)); const auto jobBytes = job.readAll(); job.close();
+    QCOMPARE(metadata.value("jobBytes").toInteger(), jobBytes.size());
+    QCOMPARE(metadata.value("jobSha256").toString(), QString::fromLatin1(QCryptographicHash::hash(jobBytes,QCryptographicHash::Sha256).toHex()));
+    QCOMPARE(metadata.value("jobProfile"), plan.value("machineProfile"));
+    QCOMPARE(metadata.value("jobCoordinateSpace"), "surface-local"); QCOMPARE(metadata.value("jobUnit"), "mm");
+    auto wrongPlacement = plan.value("surfacePlacement").toObject(); wrongPlacement.insert("targetDefinitionId", "other-plate");
+    auto wrongPlan = plan; wrongPlan.insert("surfacePlacement", wrongPlacement);
+    QVERIFY(!surfacePlacementMatches(wrongPlan,snapshotScene(sdk)));
+    wrongPlacement = plan.value("surfacePlacement").toObject();
+    auto instances = wrongPlacement.value("instances").toArray(); auto instance = instances[0].toObject();
+    auto world = instance.value("definitionToWorld").toArray(); world[12] = world[12].toDouble()+1;
+    instance.insert("definitionToWorld",world); instances[0] = instance; wrongPlacement.insert("instances",instances);
+    wrongPlan.insert("surfacePlacement",wrongPlacement); QVERIFY(!surfacePlacementMatches(wrongPlan,snapshotScene(sdk)));
 
     context.insert("jobOutputPath", directory.filePath("cancelled.gcode"));
     QVERIFY(sdk.startCam(revision, context).ok);

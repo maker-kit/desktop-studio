@@ -912,7 +912,7 @@ void ProjectSession::handleOperation(quint64 requestId, const QString &operation
                           payload.value(QStringLiteral("jobMime")).toString(),
                           payload.value(QStringLiteral("jobSizeBytes")).toInteger(),
                           payload.value(QStringLiteral("preview")).toObject(), payload.value("plan").toObject(),
-                          payload.value(QStringLiteral("jobSha256")).toString());
+                          payload.value(QStringLiteral("jobSha256")).toString(), payload.value("jobMetadata").toObject());
         setStatusMessage(QStringLiteral("maker-sdk CAM 已生成"));
     } else if (operation == QStringLiteral("export")) {
         emit archiveReady(payload.value(QStringLiteral("archivePath")).toString(),

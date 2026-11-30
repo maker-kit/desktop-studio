@@ -55,7 +55,7 @@ PortResult MakerSdkAdapter::startCam(std::uint64_t revision, const QJsonObject &
     }
     if (context.contains("surfaceBindingId")) {
         const auto capability = m_capabilities.value("scene3d").toObject().value("surfaceBindings").toObject().value("surfacePlan").toObject();
-        if (!supportsSurfacePlan(capability))
+        if (!supportsSurfacePlan(capability) || !supportsSurfaceJob(m_capabilities.value("cam").toObject().value("surfaceEngraving").toObject()))
             return PortResult::failure("unsupported", QStringLiteral("当前 SDK 尚未提供表面专用加工计划"));
         for (const auto *field : {"surfaceBinding", "objectIds", "planeToDefinition", "boundsMm", "coordinateSpace"})
             if (context.contains(field)) return PortResult::failure("invalid_argument", QStringLiteral("表面加工范围必须由 SDK 绑定解析"));
@@ -123,6 +123,13 @@ PortResult MakerSdkAdapter::pollCam()
             || plan.payload.value("validation") != "virtual-runtime-only"
             || result.payload.value("physicalMachine") != false || result.payload.value("validation") != "virtual-runtime-only")
             return PortResult::failure("plan_mismatch", QStringLiteral("加工计划与冻结的工程、表面或任务不一致"));
+        if (surface && (!surfacePlacementMatches(plan.payload, current.payload.value("scene").toObject())
+            || result.payload.value("jobProfile") != plan.payload.value("machineProfile")
+            || result.payload.value("jobCoordinateSpace") != "surface-local" || result.payload.value("jobUnit") != "mm"
+            || !QRegularExpression("^[0-9a-f]{64}$").match(result.payload.value("jobSha256").toString()).hasMatch()
+            || result.payload.value("jobBytes").toInteger() <= 0 || result.payload.value("jobMime") != "text/x-gcode"
+            || result.payload.value("jobExtension") != ".gcode"))
+            return PortResult::failure("plan_mismatch", QStringLiteral("SDK 表面作业摘要、机型或定位与当前板面不一致"));
         if (panel) {
             QSet<QString> expected, covered;
             for (const auto &value : m_camRequest.value("panelObjectIds").toArray()) expected.insert(value.toString());
@@ -140,6 +147,11 @@ PortResult MakerSdkAdapter::pollCam()
         if (!router) {
             const auto job = takeJobArtifact(m_taskPath, result.payload);
             if (!job.ok) return job;
+            QJsonObject metadata;
+            for (const auto *field : {"jobSha256", "jobBytes", "jobProfile", "jobCoordinateSpace", "jobUnit", "surfaceBindingId"})
+                if (result.payload.contains(field)) metadata.insert(field, result.payload.value(field));
+            metadata.insert("sdkDigestVerified", result.payload.value("sdkDigestVerified"));
+            result.payload.insert("jobMetadata", metadata);
         }
     }
     return result;

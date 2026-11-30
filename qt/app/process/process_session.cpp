@@ -43,7 +43,7 @@ void ProcessSession::requestGenerate()
 
 void ProcessSession::markReady(QString planId, QString artifactHash, bool physicalMachine,
                                QString validation, QString jobPath, QString jobMime,
-                               qint64 jobSizeBytes, QJsonObject preview, QJsonObject plan, QString jobSha256)
+                               qint64 jobSizeBytes, QJsonObject preview, QJsonObject plan, QString jobSha256, QJsonObject jobMetadata)
 {
     clearRouterPlayback();
     if (!m_jobPath.isEmpty() && m_jobPath != jobPath)
@@ -54,6 +54,7 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
     m_planId = std::move(planId);
     m_artifactHash = std::move(artifactHash);
     m_jobSha256 = std::move(jobSha256);
+    m_jobMetadata = std::move(jobMetadata);
     m_physicalMachine = physicalMachine;
     m_validation = std::move(validation);
     m_jobPath = std::move(jobPath);
@@ -68,7 +69,7 @@ void ProcessSession::markReady(QString planId, QString artifactHash, bool physic
         m_statusLabel = QStringLiteral("整板刀路预览已就绪 · 仅软件几何预览");
         rebuildRouterSegments();
     }
-    if (m_plan.contains("surfaceBinding")) m_statusLabel = QStringLiteral("表面雕刻预览已就绪 · 仅软件模拟");
+    if (m_plan.contains("surfaceBinding")) m_statusLabel = QStringLiteral("板面雕刻作业已就绪 · 局部毫米坐标 · 仅虚拟设备");
     emit previewProgressChanged();
     emit stateChanged();
 }
@@ -84,6 +85,7 @@ void ProcessSession::invalidate(const QString &reason)
     m_previewSegments.clear();
     m_previewRasterRows.clear();
     m_plan = {};
+    m_jobMetadata = {};
     if (m_planId.isEmpty()) {
         m_state = QStringLiteral("unavailable");
         m_statusLabel = reason;
@@ -102,6 +104,7 @@ void ProcessSession::setUnavailable(const QString &reason)
     m_planId.clear();
     m_artifactHash.clear();
     m_jobSha256.clear();
+    m_jobMetadata = {};
     m_physicalMachine = false;
     m_validation.clear();
     if (!m_jobPath.isEmpty())

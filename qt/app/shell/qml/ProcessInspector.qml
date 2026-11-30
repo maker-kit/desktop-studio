@@ -81,7 +81,6 @@ ColumnLayout {
     spacing: 0
 
     RowLayout {
-        visible: !root.surfaceMode
         Layout.fillWidth: true
         Layout.preferredHeight: 54
         Layout.leftMargin: 14
@@ -97,7 +96,7 @@ ColumnLayout {
         ActionButton { text: root.controller.device.connectionState === "connected" ? "断开" : root.controller.device.connectionState === "recovering" ? "重新同步" : "连接"; compact: true; onClicked: root.controller.device.connectionState === "connected" ? root.controller.device.disconnectDevice() : root.controller.device.connectDevice() }
     }
     Text {
-        visible: !root.surfaceMode && root.controller.device.connectionErrorCode.length > 0
+        visible: root.controller.device.connectionErrorCode.length > 0
         Layout.fillWidth: true
         Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.bottomMargin: 8
         text: root.controller.device.statusLabel + "\n日志：" + root.controller.device.diagnosticLogPath
@@ -105,7 +104,7 @@ ColumnLayout {
         wrapMode: Text.WrapAnywhere
     }
     Text {
-        visible: !root.surfaceMode && (!root.controller.assets.configured || root.controller.assets.state === "error")
+        visible: !root.controller.assets.configured || root.controller.assets.state === "error"
         Layout.fillWidth: true
         Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.bottomMargin: 8
         text: "对象存储：" + root.controller.assets.statusLabel
@@ -126,7 +125,7 @@ ColumnLayout {
             spacing: 12
             Item { Layout.preferredHeight: 2 }
 
-            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: root.controller.scene3d.surfaceLabel + (root.controller.scene3d.surfacePlanSupported ? "雕刻 · 表面局部毫米坐标。预览仅软件模拟，尚未开放设备加工。" : "雕刻 · 当前可编辑参数，尚不能生成加工任务。"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { visible: root.surfaceMode; Layout.fillWidth: true; text: root.controller.scene3d.surfaceLabel + (root.controller.scene3d.surfacePlanSupported ? "雕刻 · 表面局部毫米坐标 · 仅虚拟设备，准备后需确认启动。" : "雕刻 · 当前可编辑参数，尚不能生成加工任务。"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
 
             Rectangle {
                 Layout.fillWidth: true
@@ -262,7 +261,7 @@ ColumnLayout {
             JobProgressCard {
                 controller: root.controller
                 Layout.fillWidth: true
-                visible: !root.surfaceMode && (root.hasDeviceJob || root.controller.jobPreparationSteps.length > 0)
+                visible: root.hasDeviceJob || root.controller.jobPreparationSteps.length > 0
             }
             Item { Layout.preferredHeight: 12 }
         }
@@ -300,7 +299,8 @@ ColumnLayout {
         JobExecutionActions {
             controller: root.controller
             Layout.fillWidth: true
-            canPrepare: !root.surfaceMode && root.controller.project.revision > 0
+            canPrepare: root.controller.project.revision > 0 && (!root.surfaceMode
+                        || root.controller.scene3d.surfacePlanSupported && root.controller.scene3d.surfaceObjects.length > 0)
             prepareHint: "需要有效工程、已连接的模拟设备和可用的文件服务"
             onRestartPreparationRequested: root.restartPreparationRequested()
         }

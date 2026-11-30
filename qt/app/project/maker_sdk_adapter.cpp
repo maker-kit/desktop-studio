@@ -624,18 +624,23 @@ PortResult MakerSdkAdapter::takeJobArtifact(const QString &path, QJsonObject &pa
         file.cancelWriting();
         return failure(releaseStatus);
     }
-    if (total <= 0 || !file.commit())
-        return PortResult::failure(QStringLiteral("io_error"),
-                                   QStringLiteral("JobArtifact 为空或无法原子提交"));
     const auto expectedBytes = payload.value(QStringLiteral("jobBytes")).toInteger();
     if (expectedBytes > 0 && total != expectedBytes) {
-        QFile::remove(path);
+        file.cancelWriting();
         return PortResult::failure(QStringLiteral("job_size_mismatch"),
                                    QStringLiteral("JobArtifact reader 字节数与 maker-sdk 元数据不一致"));
     }
+    const auto digest = QString::fromLatin1(hash.result().toHex());
+    if (payload.contains("jobSha256") && payload.value("jobSha256").toString() != digest) {
+        file.cancelWriting();
+        return PortResult::failure("job_hash_mismatch", QStringLiteral("JobArtifact reader 与 SDK 原始 SHA-256 不一致"));
+    }
+    if (total <= 0 || !file.commit())
+        return PortResult::failure(QStringLiteral("io_error"), QStringLiteral("JobArtifact 为空或无法原子提交"));
     payload.insert(QStringLiteral("jobPath"), path);
     payload.insert(QStringLiteral("jobSizeBytes"), total);
-    payload.insert(QStringLiteral("jobSha256"), QString::fromLatin1(hash.result().toHex()));
+    payload.insert("sdkDigestVerified", payload.contains("jobSha256"));
+    payload.insert(QStringLiteral("jobSha256"), digest);
     return PortResult::success();
 }
 

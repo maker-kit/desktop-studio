@@ -43,6 +43,7 @@ public:
     [[nodiscard]] qint64 jobSizeBytes() const;
     [[nodiscard]] QString artifactHash() const;
     [[nodiscard]] QString jobSha256() const { return m_jobSha256; }
+    QJsonObject jobMetadata() const { return m_jobMetadata; }
     [[nodiscard]] QVariantList previewSegments() const;
     [[nodiscard]] QVariantList previewRasterRows() const;
     QVariantMap plan() const { return m_plan.toVariantMap(); }
@@ -55,7 +56,7 @@ public:
     Q_INVOKABLE void requestGenerate();
     void markReady(QString planId, QString artifactHash, bool physicalMachine, QString validation,
                    QString jobPath = {}, QString jobMime = {}, qint64 jobSizeBytes = 0,
-                   QJsonObject preview = {}, QJsonObject plan = {}, QString jobSha256 = {});
+                   QJsonObject preview = {}, QJsonObject plan = {}, QString jobSha256 = {}, QJsonObject jobMetadata = {});
     void invalidate(const QString &reason);
     void setUnavailable(const QString &reason);
 
@@ -78,6 +79,7 @@ private:
     QVariantList m_previewSegments;
     QVariantList m_previewRasterRows;
     QJsonObject m_plan;
+    QJsonObject m_jobMetadata;
     QVariantList m_routerPasses;
     qreal m_previewProgress = 1;
     QTimer m_playTimer;
