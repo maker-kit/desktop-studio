@@ -2,6 +2,11 @@ import { randomUUID, createHash } from 'node:crypto';
 import { failure } from './tasks.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const authorityHash = artifact => createHash('sha256').update(JSON.stringify({ target: artifact.target,
+  plan: artifact.plan, poll: artifact.poll, jobMetadata: artifact.jobMetadata })).digest('hex');
+const scopeMatches = (context, artifact) => artifact.target === 'surface'
+  ? context.view.mode === 'surface' && context.selection.surfaceBindingId === artifact.plan.surfaceBinding?.id
+  : context.view.mode !== 'surface';
 
 function jobMetadata(job, poll, plan, target) {
   const sha256 = createHash('sha256').update(job).digest('hex');
@@ -97,7 +102,9 @@ export class CamService {
           const job = !router ? await workspace.tasks.read(workspace.native.invoke('maker', 'takeJob', task).handle) : null;
           const metadata = job ? jobMetadata(job, poll, plan, target) : null;
           workspace.guard(context, frozen); signal?.throwIfAborted();
-          return { id: randomUUID(), frozen, plan, poll, preview, job, jobMetadata: metadata, target };
+          const value = { id: randomUUID(), frozen, plan, poll, preview, job, jobMetadata: metadata, target };
+          value.authorityHash = authorityHash(value);
+          return value;
         } });
       this.artifacts.set(context.id, artifact);
       context.cam = { state: 'ready', id: artifact.id, sourceRevision: frozen.revision, planHash: artifact.plan.planHash,
@@ -111,6 +118,41 @@ export class CamService {
     const value = this.artifacts.get(context.id);
     if (!value || context.cam?.state !== 'ready' || value.frozen.epoch !== context.epoch || value.frozen.revision !== context.read().revision)
       throw failure('conflict', '加工产物已过期，请重新生成');
+    return value;
+  }
+  invalidateScope(context) {
+    const value = this.artifacts.get(context.id);
+    if (context.cam?.state === 'ready' && value && !scopeMatches(context, value))
+      context.cam = { ...context.cam, state: 'stale', jobAvailable: false, message: '加工范围已变化，请为当前范围重新生成加工预览。' };
+  }
+  dispatchArtifact(context) {
+    const value = this.artifact(context), plan = value.plan, scene = context.raw.scene;
+    if (!scopeMatches(context, value)) throw failure('conflict', '当前板面与加工范围不一致，请重新生成加工预览');
+    if (!value.job) throw failure('permission_denied', '当前加工计划没有可执行作业，不能下发预览数据');
+    if (value.authorityHash !== authorityHash(value) || plan.planHash !== context.cam.planHash
+      || plan.sourceRevision !== value.frozen.revision || value.poll.sourceRevision !== value.frozen.revision
+      || plan.physicalMachine !== false || value.poll.physicalMachine !== false
+      || plan.validation !== 'virtual-runtime-only' || value.poll.validation !== 'virtual-runtime-only'
+      || !same(plan.machineProfile, { id: 'cavo-virtual-c-v1', version: '1' }) || plan.unit !== 'mm'
+      || !same(jobMetadata(value.job, value.poll, plan, value.target), value.jobMetadata))
+      throw failure('conflict', 'SDK 作业、计划或冻结元数据已变化，请重新生成');
+    if (value.target === 'surface') {
+      const binding = scene.space3d?.surfaceBindings?.find(b => b.id === context.selection.surfaceBindingId);
+      if (plan.schemaVersion !== 2 || plan.coordinateSpace !== 'surface-local' || !same(plan.surfaceBinding, binding)
+        || plan.panelLayoutId !== undefined || plan.furnitureLayoutId !== undefined || plan.panelProcess !== undefined
+        || !binding?.objectIds?.length || !plan.operations?.length
+        || plan.operations.some(op => !binding.objectIds.includes(op.sourceObjectId) || !['engraveLine', 'engraveFill', 'raster'].includes(op.mode)))
+        throw failure('conflict', '板面作业与当前绑定或雕刻范围不一致');
+      validateSurfacePlacement(plan, binding, scene);
+    } else if (value.target === 'layout') {
+      const layout = scene.layers?.map(layer => layer.cavoFurnitureLayout).find(Boolean);
+      const expected = [...new Set(layout?.parts.map(part => part.layoutObjectId) || [])].sort();
+      const actual = [...new Set(plan.operations?.map(op => op.sourceObjectId) || [])].sort();
+      if (plan.schemaVersion !== 3 || plan.coordinateSpace !== 'sheet-layout' || plan.panelLayoutId !== layout?.layoutId
+        || plan.surfaceBinding !== undefined || plan.furnitureLayoutId !== undefined || !expected.length || !same(expected, actual))
+        throw failure('conflict', '切割作业与当前排版范围不一致');
+    } else if (value.target !== 'canvas' || plan.schemaVersion !== 1 || plan.surfaceBinding !== undefined || plan.panelLayoutId !== undefined)
+      throw failure('conflict', '当前加工范围不支持设备下发');
     return value;
   }
 }

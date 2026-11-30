@@ -18,6 +18,7 @@ h2{font-size:18px}
 h3{font-size:13px;margin:18px 0 10px}
 small,.notice{color:var(--muted);font-size:12px}
 .notice{margin:6px 0 12px}
+.device-identity{overflow-wrap:anywhere}
 .notice.error{color:#c04d5f}
 [data-mode=dark] .icon img{filter:invert(.85)}
 .text-button{padding:5px;font-size:12px;color:var(--muted)}

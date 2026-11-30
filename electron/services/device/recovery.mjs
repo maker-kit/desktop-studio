@@ -21,13 +21,14 @@ export class JobRecovery {
       || !Number.isSafeInteger(o.size) || o.size <= 0 || !o.frozen || !id(o.frozen.id) || !id(o.frozen.epoch) || !Number.isSafeInteger(o.frozen.revision)
       || !o.project || typeof o.project.root !== 'string' || !o.project.root.startsWith('/') || !id(o.principal?.appId) || !id(o.principal?.userId)
       || !hash(o.principal.accountKey) || (o.jobId && !id(o.jobId)) || typeof o.terminal !== 'boolean' || (o.abandoned !== undefined && typeof o.abandoned !== 'boolean')
+      || (o.authorityHash !== undefined && !hash(o.authorityHash))
       || !Array.isArray(value.retired) || value.retired.length > 256 || value.retired.some(r => !id(r)) || (value.observedRuntime && !id(value.observedRuntime)))
       throw failure('failed', '设备作业恢复记录无效，已阻止新作业');
     return value;
   }
   save(owner, runtime, retired) {
     if (!owner) return;
-    const fields = ['id', 'frozen', 'artifactId', 'planHash', 'hash', 'size', 'deviceId', 'runtime', 'jobId', 'stage', 'project', 'principal', 'scope', 'startSent', 'cancelSent', 'downloadSent', 'abandoned'];
+    const fields = ['id', 'frozen', 'artifactId', 'planHash', 'authorityHash', 'hash', 'size', 'deviceId', 'runtime', 'jobId', 'stage', 'project', 'principal', 'scope', 'startSent', 'cancelSent', 'downloadSent', 'abandoned'];
     const safe = Object.fromEntries(fields.filter(key => owner[key] !== undefined).map(key => [key, owner[key]]));
     const bytes = JSON.stringify({ version: 1, owner: { ...safe, terminal: owner.terminal === true }, observedRuntime: runtime, retired: [...retired] });
     if (bytes === this.previous) return;

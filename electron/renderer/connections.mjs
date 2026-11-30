@@ -70,6 +70,8 @@ export function devicePanel(container, { state, cam, request, onError, account }
   if (device.recoveryError) container.append(notice(device.recoveryError, 'error-message'));
   if (!device.deviceId) return;
   container.append(button('同步权威状态', () => run('device.sync')));
+  if (device.runtimeId) container.append(el('p', { className: 'notice device-identity', 'data-device-runtime': device.runtimeId }, `运行实例：${device.runtimeId}`));
+  if (device.job?.job_id) container.append(el('p', { className: 'notice device-identity', 'data-device-job': device.job.job_id }, `作业：${device.job.job_id}`));
   if (device.job) container.append(notice(`设备作业：${device.job.phase}${device.job.simulated ? ' · 虚拟设备' : ''}`));
   if (device.job?.reason) container.append(notice(device.job.reason));
   if (device.job?.progress) container.append(el('progress', { max: 100, value: device.job.progress.percent, 'aria-label': '权威设备作业进度' }), notice(`${device.job.progress.percent}%`));

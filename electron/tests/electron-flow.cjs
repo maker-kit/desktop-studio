@@ -33,9 +33,9 @@ module.exports = async function productionFlow(window) {
         delta = { tool_calls: [{ index: 0, id: `ui-local-${turn}`, type: 'function', function: {
           name: generate || parameters ? 'mako__furniture__generate' : 'mako__project__apply',
           arguments: JSON.stringify(generate || parameters ? { expected_revision: scope.project_revision, scope: 'whole_project',
-            ...(parameters ? { action: 'edit' } : {}), design: { ...fixture.design, ...(parameters ? { widthMm: 310 } : {}) } }
+            ...(parameters ? { action: 'edit' } : {}), design: { ...fixture.design, ...(parameters ? { widthMm: 320 } : {}) } }
             : { expected_revision: scope.project_revision, ...(updateText ? { object_id: scope.selected_object_id } : {}),
-              text: updateText ? 'MAKE ROOM STUDIO' : 'MAKE ROOM', text_style: { sizeMm: 8 } }) } }] };
+              text: updateText ? 'MY MAKER BOX' : 'MAKE ROOM', text_style: { sizeMm: 8 } }) } }] };
         finish_reason = 'tool_calls';
       } else { delta = { content: turn < 4 ? '方案已生成，请在画布应用。' : turn === 5 ? '已修改盒宽。' : '文字已经写入当前板面。' }; finish_reason = 'stop'; }
       turn++;
@@ -139,15 +139,14 @@ async function rendererFlow(baseUrl, navigate) {
   userMessage.querySelector('[aria-label="引用消息"]').click(); check(!document.querySelector('.quote-preview').hidden,'quote preview');
   aria('收起 AI 助手').click(); aria('AI 助手').click(); check(document.querySelector('.quote-preview').textContent.includes('生成一个规则盒'),'quote lost on collapse'); aria('取消引用').click();
   let current = applied;
+  check(current.scene.space3d.definitions.some(d => d.extensions?.generator?.params?.widthMm === 300), 'initial box is not 300mm');
   const nodeIds = current.scene.space3d.nodes.map(n => n.id).sort();
-  send('把盒宽改成310毫米');
+  send('把同一个盒子的宽从300改成320毫米');
   current = await wait(async () => { const s = await state(); return !s.readOnly && s.revision > applied.revision && s; }, 'same Chat parameter edit did not finish');
   check(current.id === applied.id && JSON.stringify(current.scene.space3d.nodes.map(n => n.id).sort()) === JSON.stringify(nodeIds)
-    && current.scene.space3d.definitions.some(d => d.extensions?.generator?.params?.widthMm === 310)
+    && current.scene.space3d.definitions.some(d => d.extensions?.generator?.params?.widthMm === 320)
     && document.querySelector('.preview-banner').hidden, 'parameter edit replaced project/IDs or required another Apply');
-  const width = field('宽 · mm'); input(width, Number(width.value) + 10); click('更新作品'); current = await changed(current.revision);
-  click('添加孔阵列'); click('更新作品'); current = await changed(current.revision);
-  check(current.scene.space3d.definitions.some(d => d.extensions?.generator?.params?.holeArrays?.length), 'hole array edit not in SDK scene');
+  check(Number(field('宽 · mm').value) === 320, 'inspector width did not follow SDK edit');
   const front = current.scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
   const parts = aria('选中板件'); parts.value = front.id; parts.dispatchEvent(new Event('change', { bubbles: true }));
   await wait(() => [...document.querySelectorAll('button')].find(b => b.textContent === '编辑板面'), 'part selection failed');
@@ -166,12 +165,19 @@ async function rendererFlow(baseUrl, navigate) {
   check(current.selection.objectId === text.id, 'new surface text not selected for continued editing');
   await wait(() => [...document.querySelectorAll('button')].find(b => b.textContent === '更新文字'), 'text inspector missing');
   const beforeText = current;
-  send('把选中的文字改成 MAKE ROOM STUDIO');
-  current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.objects.find(o => o.id === text.id)?.content === 'MAKE ROOM STUDIO' && s; }, 'same object Chat text edit failed');
+  send('把选中的同一个文字改成 MY MAKER BOX，不新增文字');
+  current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.objects.find(o => o.id === text.id)?.content === 'MY MAKER BOX' && s; }, 'same object Chat text edit failed');
   check(current.id === beforeText.id && current.scene.objects.length === beforeText.scene.objects.length && document.querySelector('.preview-banner').hidden, 'same object text edit created a duplicate/proposal');
-  input(field('文字'), 'MAKE ROOM · 已更新'); click('更新文字'); current = await changed(current.revision);
-  aria('撤销').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'MAKE ROOM STUDIO'), 'UI undo failed');
-  aria('重做').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'MAKE ROOM · 已更新'), 'UI redo failed');
+  input(field('字号 · mm'), 8.5); click('更新文字'); current = await changed(current.revision);
+  aria('撤销').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.id === text.id && o.content === 'MY MAKER BOX' && o.sizeMm === 8), 'UI undo failed');
+  aria('重做').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.id === text.id && o.content === 'MY MAKER BOX' && o.sizeMm === 8.5), 'UI redo failed');
+  const manualWidth = Number(field('W · mm').value) * 1.1, manualHeight = Number(field('H · mm').value) * 1.1;
+  input(field('X · mm'), 18); input(field('Y · mm'), 20); input(field('W · mm'), manualWidth); input(field('H · mm'), manualHeight);
+  click('应用位置与尺寸'); current = await changed(current.revision);
+  const placedText = current.scene.objects.find(o => o.id === text.id);
+  check(placedText?.content === 'MY MAKER BOX' && Math.abs(placedText.transform[0] - 1.1) < .0001
+    && Math.abs(placedText.transform[3] - 1.1) < .0001 && placedText.transform[4] === 18 && placedText.transform[5] === 20
+    && current.scene.space3d.surfaceBindings.find(b => b.id === binding.id)?.objectIds.includes(text.id), 'manual layout changed object/binding or did not reach SDK');
   const texturesBefore = artworkDraws;
   click('整体'); await wait(() => !aria('三维画布').hidden && artworkDraws > texturesBefore, 'front artwork did not draw in 3D');
   check(['webgpu', 'webgl2'].includes(aria('三维画布').dataset.renderBackend) && aria('三维画布').dataset.renderState === 'ready', 'three backend not ready');
@@ -233,7 +239,7 @@ async function rendererFlow(baseUrl, navigate) {
   await wait(() => [...document.querySelectorAll('.work-card')].some(c => c.textContent.includes(savedTitle)), 'saved project absent from home recents');
   [...document.querySelectorAll('.work-card')].find(c => c.textContent.includes(savedTitle)).click();
   current = await wait(async () => { const s = await state(); return s?.root === savedRoot && s.id !== applied.id && s; }, 'recent project did not reopen');
-  check(current.scene.objects.some(o => o.content === 'MAKE ROOM · 已更新') && !current.dirty, 'reopen lost saved edit');
+  check(current.scene.objects.some(o => o.content === 'MY MAKER BOX' && o.transform[4] === 18 && o.transform[5] === 20) && !current.dirty, 'reopen lost saved manual layout');
   click('编辑');
   const savedFront = current.scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
   const reopenedParts = aria('选中板件'); reopenedParts.value = savedFront.id; reopenedParts.dispatchEvent(new Event('change', { bubbles: true }));
@@ -270,6 +276,9 @@ async function rendererFlow(baseUrl, navigate) {
   const prepared = (await call('connections.status')).device.preparation;
   check(prepared.scope.target === 'surface' && prepared.scope.surfaceBindingId === board.job.surfaceBindingId
     && prepared.artifactHash === board.job.sha256 && prepared.sizeBytes === board.job.sizeBytes && !prepared.startSent, 'prepared board identity differs or started early');
+  const preparedDevice = (await call('connections.status')).device;
+  check(document.querySelector('[data-device-runtime]')?.dataset.deviceRuntime === preparedDevice.runtimeId
+    && document.querySelector('[data-device-job]')?.dataset.deviceJob === prepared.jobId, 'device identity is absent from production panel');
   check(!document.querySelector('[aria-label="权威设备作业进度"]'), 'invented device progress before running');
   click('确认启动…'); await wait(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'board start confirmation absent');
   check(document.querySelector('dialog').textContent.includes('板面雕刻') && !(await call('connections.status')).device.preparation.startSent, 'start confirmation lost board scope');
@@ -277,6 +286,18 @@ async function rendererFlow(baseUrl, navigate) {
   await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 23, 'authoritative board progress absent');
   click('请求停止'); await wait(async () => (await call('connections.status')).device.preparation.stage === 'cancelled', 'board stop did not reach authoritative terminal');
   check(!(await state()).readOnly, 'board terminal left project locked');
+  click('准备加工'); await wait(() => document.querySelector('[data-device-start]'), 'second board preparation failed');
+  const finishing = (await call('connections.status')).device;
+  check(finishing.preparation.jobId !== prepared.jobId && finishing.runtimeId === preparedDevice.runtimeId && !finishing.preparation.startSent, 'next job reused old identity or started before confirmation');
+  click('确认启动…'); await wait(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'finish start confirmation absent');
+  click('确认启动', document.querySelector('dialog footer'));
+  await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 23, 'finish run progress absent');
+  await wait(async () => (await call('connections.status')).device.preparation.stage === 'finished', 'authoritative finish did not reach production UI');
+  await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 100
+    && document.querySelector('[data-device-job]')?.dataset.deviceJob === finishing.preparation.jobId
+    && document.querySelector('[data-device-runtime]')?.dataset.deviceRuntime === finishing.runtimeId
+    && document.querySelector('.device-panel')?.textContent.includes('已完成'), 'finished UI lost authority identity or progress');
+  check(!(await state()).readOnly, 'finished job left the project locked');
   click('编辑');
   if(document.querySelector('.chat-host').hidden) aria('AI 助手').click();
   send('开始后停止'); await wait(() => document.querySelector('.chat-message.assistant:last-child')?.textContent.includes('正在处理'), 'stop test stream missing');
@@ -291,11 +312,12 @@ async function rendererFlow(baseUrl, navigate) {
   click('移除记录', document.querySelector('.recent-card')); await wait(() => document.querySelector('dialog'), 'recent remove confirmation missing');
   click('移除', document.querySelector('dialog footer')); await wait(async () => (await call('app.bootstrap')).recent.length === recentCount - 1, 'recent removal failed');
   return { ...navigation, candidateMeshDrawn: true, frontArtworkDrawn3d: true, frontTextDrawn2d: true, sheetLayoutDrawn: true, frontYDownFrame: true,
-    sameChatParameterEdit: true, sameObjectTextEdit: true, makeRoomFrontSurface: true, productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true, parameterHoleSurfaceEdit: true,
+    sameChatParameterEdit: true, sameProjectWidth300to320: true, sameObjectTextEdit: true, myMakerBoxManualLayout: true, makeRoomFrontSurface: true, productionHomeSubmit: true, candidateRejectApply: true, sameChatContinued: true,
     viewModes: true, explosionZeroConfirmed: true, explosionDragTransient: true, explosionCancelRestores: true, assemblyPartsDrawn: true,
     assemblyLabelsAndLimits: true, viewTexturesReused: true, viewPlaybackPreservesSdk: true,
     undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true,
-    productionSurfaceCam: true, sharedGpuCanvasForCamAnd3d: true, boardArtifactIdentity: true, controlledDevicePrepareStartProgressStop: true, physicalDeviceVerified: false, coreStopDrained: true };
+    productionSurfaceCam: true, sharedGpuCanvasForCamAnd3d: true, boardArtifactIdentity: true, visibleRuntimeJobIdentity: true, controlledDevicePrepareStartProgressStop: true,
+    controlledDevicePrepareStartProgressFinish: true, realCloudMqttVerified: false, physicalDeviceVerified: false, coreStopDrained: true };
   } finally {
     THREE.Scene.prototype.onBeforeRender = beforeScene; THREE.Mesh.prototype.onAfterRender = afterMesh;
     CanvasRenderingContext2D.prototype.fill = fill; CanvasRenderingContext2D.prototype.stroke = stroke;

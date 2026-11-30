@@ -157,3 +157,71 @@ test('SDK reader bytes must match declared job size, digest, profile and coordin
     await assert.rejects(call('cam.generate', { target: 'surface' }), { code: 'conflict' });
   } finally { native.invoke = invoke; }
 }));
+
+test('changing from sheet layout to a plate invalidates dispatch before upload or download', () => fixture(async ({ app, call, transport, cloud }) => {
+  const before = app.workspace.snapshot(), front = before.scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+  const surface = await call('studio.view', { mode: 'surface', nodeId: front.id });
+  assert.equal(surface.revision, before.revision);
+  assert.equal(surface.cam.state, 'stale'); assert.equal(surface.cam.jobAvailable, false);
+  await assert.rejects(call('device.prepare'), { code: 'conflict' });
+  assert.equal(cloud.objects.size, 0);
+  assert.equal(transport.sent.some(request => request.method === 'device.job.download'), false);
+}));
+
+test('surface authority remains frozen through preparation and the single start confirmation', () => fixture(async ({ app, call, transport: t, device: d, cloud }) => {
+  const front = app.workspace.snapshot().scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+  await call('studio.view', { mode: 'surface', nodeId: front.id });
+  await call('artwork.text', { text: 'MY MAKER BOX', sizeMm: 8, transform: [1, 0, 0, 1, 12, 12] });
+  await call('cam.generate', { target: 'surface' });
+  const artifact = app.workspace.camService.artifact(app.workspace.current());
+  const original = structuredClone({ plan: artifact.plan, poll: artifact.poll, jobMetadata: artifact.jobMetadata });
+  for (const mutate of [
+    value => { value.plan.surfacePlacement.instances[0].definitionToWorld[12] += 1; },
+    value => { value.plan.surfacePlacement.sheetLayout.executionCoordinates = true; },
+    value => { value.plan.operations[0].sourceObjectId = 'another-board'; },
+    value => { value.jobMetadata.coordinateSpace = 'sheet-layout'; },
+    value => { value.jobMetadata.profile.id = 'physical'; },
+    value => { value.poll.sourceRevision += 1; }
+  ]) {
+    mutate(artifact);
+    await assert.rejects(call('device.prepare'), { code: 'conflict' });
+    assert.equal(cloud.objects.size, 0);
+    Object.assign(artifact, structuredClone(original));
+  }
+  await call('device.prepare');
+  t.ackLast({ accepted: 'download', job_id: 'frozen-front' }); t.job('downloaded', 'frozen-front');
+  t.ackLast({ accepted: 'load' }); t.job('loaded'); t.ackLast({ accepted: 'home' }); t.position('homed');
+  assert.equal(d.canStart(), true);
+  const confirmation = { preparationId: d.owner.id, jobId: d.owner.jobId, confirmed: true };
+  artifact.plan.surfacePlacement.instances[0].definitionToWorld[12] += 1;
+  assert.equal(d.canStart(), false);
+  await assert.rejects(call('device.start', confirmation), { code: 'conflict' });
+  assert.equal(t.sent.some(request => request.method === 'device.job.start'), false);
+  Object.assign(artifact, structuredClone(original));
+  await call('device.start', confirmation);
+  t.ackLast({ accepted: 'start' }); t.job('running', 'frozen-front', { progress: { mode: 'determinate', percent: 17 } });
+  assert.equal(d.owner.stage, 'running');
+  t.job('finished', 'frozen-front', { progress: { mode: 'determinate', percent: 100 } });
+  assert.equal(d.owner.stage, 'finished'); assert.equal(d.owner.terminal, true);
+  assert.equal(app.workspace.workflowLocked, false); assert.equal(d.job.progress.percent, 100);
+  assert.equal(t.sent.filter(request => request.method === 'device.job.start').length, 1);
+}));
+
+test('authority changes while OSS upload is pending never reach device download', () => fixture(async ({ app, call, transport, cloud }) => {
+  const front = app.workspace.snapshot().scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
+  await call('studio.view', { mode: 'surface', nodeId: front.id });
+  await call('artwork.text', { text: 'MY MAKER BOX', sizeMm: 8, transform: [1, 0, 0, 1, 12, 12] });
+  await call('cam.generate', { target: 'surface' });
+  const artifact = app.workspace.camService.artifact(app.workspace.current());
+  const assets = app.connections.assets, upload = assets.upload.bind(assets);
+  assets.upload = async (...args) => {
+    const result = await upload(...args);
+    artifact.plan.surfacePlacement.origin.uvMm[0] = 1;
+    return result;
+  };
+  await assert.rejects(call('device.prepare'), { code: 'conflict' });
+  assert.equal(cloud.objects.size, 1);
+  assert.equal(transport.sent.some(request => request.method === 'device.job.download'), false);
+  assert.equal(app.connections.device.owner.stage, 'preparation_failed');
+  assert.equal(app.workspace.workflowLocked, false);
+}));

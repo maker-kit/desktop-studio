@@ -192,3 +192,9 @@ PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均�
 本批隐藏 `chain:check` 从生产首页事件通过独立盒候选、Reject/Apply、同 Chat 参数/前板文字修改、2D/3D/装配/排版和保存关闭重开，末端改为真正的板面 CAM→受控 OSS/设备协议下载/装载/回零→唯一启动确认→权威 23%→停止 cancelled；不是整盒切割替代。该页面中的设备传输仍为隔离 fixture，未验证 MQTT/真实设备。另以同一份正式 SDK MAKE ROOM JobArtifact 编译调用仓内正式 IoT C runtime，验证实际 G-code 解析、回零、运行、解析运动驱动的非零进度和取消终态；未复制 runtime 或生成算法。Node 定向回归检查错误摘要/大小/profile/单位/坐标拒绝、物理设备拒绝、ACK 不推进、一次启动和恢复归属。模型仅 localhost 替身，无付费模型、用户窗口输入或截图。当前 SDK release 动态库已具上述摘要/坐标映射字段；剩余实质缺口是物理机型 profile、工装/焦点/限位/标定契约及设备实测，不能据虚拟通过声称物理通过。
 
 普通交互入口为 `cd /Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/electron && node scripts/start.mjs`；先沿现有关闭保护退出旧实例。PID 31680（2026-11-25 08:43:53 启动）本批检查时仍存在，未为此强制关闭或启动第二个同 userData 实例，不能声明普通窗口已加载本批代码。
+
+## Electron 主演示对齐（2026-11-30）
+
+真实 SDK 的隔离复现发现：先生成整盒排版 CAM，再切到前板板面，revision 未变时旧 sheet-layout 仍能进入准备并上传。现已在范围变化时把旧 CAM 标记失效；准备和显式启动均重核当前范围、绑定、修订、机型、原始字节摘要/大小和生成时冻结的计划/poll/JobArtifact 元数据摘要。上传期间的变化也在设备 download 前拒绝；板面操作必须属于该绑定且为雕刻，不把 sheet 切割替换成板面作业。恢复记录保留无秘密的冻结摘要，原进程重启恢复仍只观察、不重放。
+
+设备面板现在持续显示权威运行实例和作业 ID，便于与设备面板核对同一作业。隐藏生产 UI 已实际检查首页候选拒绝/Apply、同工程宽 300→320、同对象 MAKE ROOM→MY MAKER BOX、手动 X/Y/尺寸、保存重开、真实文字 2D/3D 绑定、爆炸/装配/排版、回原前板 surface CAM、一次确认、停止 cancelled 及下一作业非零进度→finished/100% 和工程解锁。finished 检查等待真实 DOM 更新，主进程状态先到不视为画面已显示。SDK/Core 和生产页面是真实实现；模型、OSS、设备事件仍为隔离替身，输出明确 `realCloudMqttVerified:false`，不能作为真实 Cloud/MQTT 整线通过或录制完成证据。没有启动可见窗口、使用其他应用密钥、访问真实模型或发送真实设备命令。

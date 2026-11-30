@@ -161,6 +161,7 @@ export class WorkspaceService {
       context.selection = { nodeId: surface.nodeId, surfaceBindingId: surface.id, objectId: '' }; }
     context.view = { mode: args.mode, explosion: Math.max(0, Math.min(1, explosion)),
       assemblyStep: Math.max(0, Math.min(Math.max(0, assemblySteps(context.raw.scene).length - 1), step)) };
+    this.camService.invalidateScope(context);
     this.publish(); return this.snapshot();
   }
   setWorkflowLock(value) { this.workflowLocked = Boolean(value); this.publish(); }

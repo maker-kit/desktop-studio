@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { failure } from '../workspace/tasks.mjs';
 import { NativeDeviceTransport } from './transport.mjs';
@@ -137,10 +137,11 @@ export class DeviceSession {
   identityValid({ allowRuntimeChange = false } = {}) {
     const owner = this.owner; if (!owner) return false;
     try {
-      const context = this.workspace.current(), artifact = this.workspace.camService.artifact(context);
+      const context = this.workspace.current(), artifact = this.workspace.camService.dispatchArtifact(context);
       this.workspace.guard(context, owner.frozen);
       return owner.deviceId === this.deviceId && (allowRuntimeChange || owner.runtime === this.runtime) && artifact.id === owner.artifactId && artifact.plan.planHash === owner.planHash
-        && artifact.job?.length === owner.size && createHash('sha256').update(artifact.job).digest('hex') === owner.hash;
+        && artifact.authorityHash === owner.authorityHash
+        && artifact.jobMetadata.sizeBytes === owner.size && artifact.jobMetadata.sha256 === owner.hash;
     } catch { return false; }
   }
   canStart() {
@@ -174,18 +175,13 @@ export class DeviceSession {
     if (this.owner && !this.owner.terminal && !this.owner.abandoned) throw failure('conflict', '原作业尚未结束，不能重复准备');
     if (this.connection !== 'connected' || !this.haveJob || !this.havePosition) throw failure('unavailable', '请先取得同一运行时的作业与位置快照');
     if (['downloading', 'running', 'paused'].includes(this.job.phase)) throw failure('conflict', '设备已有活动作业');
-    const artifact = this.workspace.camService.artifact(context);
-    if (!artifact.job) throw failure('permission_denied', '当前加工计划没有可执行作业，不能下发预览数据');
-    if (artifact.plan.physicalMachine !== false || artifact.plan.validation !== 'virtual-runtime-only'
-      || artifact.plan.machineProfile?.id !== 'cavo-virtual-c-v1' || artifact.plan.machineProfile.version !== '1' || this.job.simulated !== true)
+    const artifact = this.workspace.camService.dispatchArtifact(context);
+    if (this.job.simulated !== true)
       throw failure('permission_denied', '当前 SDK 作业仅支持 cavo-virtual-c-v1 虚拟设备，尚无物理机型契约');
-    if (!artifact.jobMetadata || artifact.jobMetadata.sha256 !== createHash('sha256').update(artifact.job).digest('hex')
-      || artifact.jobMetadata.sizeBytes !== artifact.job.length)
-      throw failure('conflict', 'SDK 作业与生成时冻结的摘要或大小不一致，请重新生成');
     if (!this.access?.principal) throw failure('unavailable', '设备连接缺少持久归属身份');
-    const owner = { id: randomUUID(), frozen: { ...artifact.frozen }, artifactId: artifact.id, planHash: artifact.plan.planHash,
+    const owner = { id: randomUUID(), frozen: { ...artifact.frozen }, artifactId: artifact.id, planHash: artifact.plan.planHash, authorityHash: artifact.authorityHash,
       scope: { target: artifact.target, coordinateSpace: artifact.jobMetadata.coordinateSpace, unit: artifact.jobMetadata.unit,
-        profile: artifact.jobMetadata.profile, ...(artifact.jobMetadata.surfaceBindingId ? { surfaceBindingId: artifact.jobMetadata.surfaceBindingId } : {}) },
+        profile: structuredClone(artifact.jobMetadata.profile), ...(artifact.jobMetadata.surfaceBindingId ? { surfaceBindingId: artifact.jobMetadata.surfaceBindingId } : {}) },
       project: { root: context.root, title: context.raw.projectTitle || '未命名作品', headToken: context.raw.headToken }, principal: this.access.principal,
       hash: artifact.jobMetadata.sha256, size: artifact.job.length, deviceId: this.deviceId, runtime: this.runtime, stage: 'uploading' };
     this.owner = owner; this.workspace.setWorkflowLock(true); this.publish();
