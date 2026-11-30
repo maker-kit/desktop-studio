@@ -34,6 +34,18 @@ npm ci
 npm start
 ```
 
+录制演示可显式使用独立的持久应用数据目录：
+
+```sh
+CAVO_ELECTRON_PROFILE_DIR=/Users/qy/Library/Application\ Support/CavoElectronDemo npm start
+```
+
+该目录要求绝对路径，模型安全凭据、账户/App 身份、最近工程和作业恢复记录均按 profile 隔离；首次需通过正式设置配置模型并登录账户，不复制 Qt 或其他 profile 的凭据。默认仍使用 `CavoElectron`。正常启动以 Electron 单实例锁防止两个进程同时写同一 profile；重复启动唤回该 profile 的原窗口。所有隐藏检查继续使用随机临时目录，忽略此环境变量。
+
+真实桌面演示使用上述普通启动，不带 `--cavo-*-check`：设置 → AI 模型填写已授权 Base URL/Key，获取目录并选择模型后保存；Key 由此 profile 的主进程 safeStorage 加密保存，设置只保存引用。我的 → 我的账户正式登录 → 我的设备刷新并选择已授权设备，连接时由本端生成 `electron-` 独立身份并走正式 enrollment。默认开发服务配置已指向 User 8081、Community 8082、IoT/对象票据 8080；可在我的 → 高级 → 服务配置核对。持久演示保持“仅本次会话”未选中，账户和独立 App 身份写入同一加密存储；恢复既有账户需主动选择“恢复已保存登录”。
+
+随后从首页提出活动盖指接盒需求，Preview/Apply 后在同一 Chat 把宽度改为 320 mm，选前板添加并修改同一文字为 `MY MAKER BOX`，手动调整后展示 3D/爆炸/装配/整盒排版。回到所选前板 → 编辑板面 → 加工 → 生成加工预览 → 准备加工 → 唯一“确认启动”。这条普通入口不注入模型、HTTP 或设备替身，继续使用正式 Core、SDK、账户、OSS 和 native MQTT；应用与虚拟设备面板应核对同一 runtime/job 的权威进度与终态。`chain:check`/`ui:check` 仍是隔离替身回归，不能替代该真实链路的验收或录制结论。完成模型与设备授权配置前，本段只说明产品入口，不代表真实整链已经通过。
+
 固定依赖已有正式 npm registry 生成的 package-lock.json，记录 Electron 37.10.3 的 tarball integrity 及全部包解析。本目录已独立安装并通过官方包内 checksums 校验运行时，准确包/缓存路径、摘要和声明见 docs/runtime-provenance.json。未拼装、复制或软链其他应用的 node_modules。开发也可显式使用本机已核实的 37.10.3 运行时：
 
 ```sh

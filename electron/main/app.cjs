@@ -8,6 +8,7 @@ const { tmpdir } = require('node:os');
 const { validate } = require('./protocol.cjs');
 const { confirmClose } = require('./closing.cjs');
 const { presentWindow } = require('./presentation.cjs');
+const { profileDirectory } = require('./profile.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
 const chainCheck = process.argv.includes('--cavo-chain-check');
@@ -17,7 +18,9 @@ const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--
 const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRequestProbe() : null;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
-app.setPath('userData', temporary || join(app.getPath('appData'), 'CavoElectron'));
+app.setPath('userData', profileDirectory({ temporary, appData: app.getPath('appData'), configured: process.env.CAVO_ELECTRON_PROFILE_DIR }));
+const ownsProfile = smoke || app.requestSingleInstanceLock();
+if (!ownsProfile) app.quit();
 const credentials = require('./credentials.cjs')({ safeStorage, directory: app.getPath('userData') });
 protocol.registerSchemesAsPrivileged([{ scheme: 'cavo', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 let window, host, sequence = 0, initialized, quitting = false, closeChecking = false, shutdownResolve;
@@ -210,10 +213,11 @@ async function createWindow() {
   } else if (smoke) await require('../tests/electron-smoke.cjs')({ window, app, initialized });
 }
 
-app.whenReady().then(() => { if (smoke) app.dock?.hide(); return createWindow(); }).catch(error => {
+app.whenReady().then(() => { if (!ownsProfile) return; if (smoke) app.dock?.hide(); return createWindow(); }).catch(error => {
   console.error(error.stack); app.exitCode = 1; app.quit();
 });
 app.on('activate', () => presentMainWindow('activate'));
+app.on('second-instance', () => presentMainWindow('second-instance'));
 async function closeApplication() {
   if (quitting || closeChecking) return;
   closeChecking = true;
