@@ -1,6 +1,6 @@
 # IoT 演示验证步骤（macOS）
 
-更新时间：2026-11-30。用户当前第一优先交付为桌面端全链路演示视频，Qt 与 Electron 齐头并进，不二选一。两端采用同一收纳盒案例，各自完成真实模型、工程编辑、CAM 与真实 Cloud / OSS / MQTT → 正式 C 虚拟设备链路；哪端先达到可录条件就先交付，另一端继续，不跨端拼接成一条未经验证的单端链路。
+更新时间：2026-11-30。用户当前第一优先交付为桌面端全链路演示视频，**录制第一选择为 Electron**。两端继续并进，Electron 优先对齐 Qt 已验证的产品能力，Qt 保持稳定并提供对照依据。主视频使用 Electron 独立完成真实模型、工程编辑、CAM 与真实 Cloud / OSS / MQTT → 正式 C 虚拟设备链路，不跨端拼接成一条未经验证的单端链路。
 
 当前录制目标：从首页生成活动盖盒并采纳，在同一工程改宽为 320mm，选择前板、添加并修改同一文字为 MY MAKER BOX，手动调整布局并回到三维，展示爆炸／装配与整盒排版，再对该前板生成 surface CAM，经用户一次显式启动确认，观察应用与设备面板同一 job 的权威进度及终态。允许明确展示虚拟设备，不宣称物理加工。下文原整盒切割脚本保留作已有能力参考，不能替代本次板面雕刻整线。
 
@@ -10,6 +10,13 @@
 | Electron | `455649e` 已有 surface JobArtifact 元数据校验、隐藏生产主链和正式 C runtime 接缝验证；`3a347ed` 已交 three.js 共享视口；`3fd6819` 已交独立演示 profile | 独立 profile 配置模型与正式账号，将真实模型、Cloud／MQTT 和正式 C 虚拟 runtime 串在同一次生产作业中 |
 
 当前尚未开始录屏或操作用户现有窗口。根协调可录稳定入口、必要模型／账号／虚拟设备配置及录制；Qt 负责人仅改 Qt，Electron 负责人仅改 Electron，本操作文档由总架构统一维护。
+
+Electron 演示采用独立持久 profile；以下为对齐完成后的普通启动入口，不启用隐藏检查替身。本轮尚未替用户启动可见窗口。模型在“设置 → AI 模型”配置；正式账号从“我的 → 我的账户”登录，经“我的设备”选择为 Electron 预留的 8788 对应设备，再由本端独立身份 enrollment。新 profile 尚需用户指定合法模型配置来源和正式登录，不复制 Qt 的凭据。
+
+```sh
+cd /Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/electron
+env -u ELECTRON_RUN_AS_NODE CAVO_ELECTRON_PROFILE_DIR='/Users/qy/Library/Application Support/CavoElectronDemo' npm start
+```
 
 当前优先收口的是同一收纳盒的板面文字／图案雕刻 → 同源 CAM → IoT 作业链。下文已有整盒排版切割演示仅是现有独立能力，不能替代表面雕刻下发验收。Qt `cbd1350` 已开放前板 surface 准备，原始 Job 字节、摘要、机型和定位贯穿准备与启动；本轮尚未真实模型／Cloud／设备整线验证，不能据接线和替身检查宣称整线已贯通。
 
