@@ -9,11 +9,11 @@
 | Qt | `cbd1350` 已接正式 surface JobArtifact 与前板准备／显式启动／停止；实际 Main 隐藏前板检查 19 项通过 | 真实模型及真实 Cloud／MQTT／C 虚拟 runtime 同线验证；活动盖 surface 另有已知 SDK 失败 |
 | Electron | `7887846` 已交前板范围与冻结产物保护、runtime/job 显示及本轮完整隐藏产品链；`3a347ed` 共享视口、`3fd6819` 独立 profile 保留；演示模型已真实配置并验进程重启恢复 | 正式演示账号与独立设备授权，将真实模型、Cloud／OSS／MQTT 和正式 C 虚拟 runtime 串在同一次生产作业中 |
 
-当前尚未开始录屏或操作用户现有窗口。根协调可录稳定入口、必要模型／账号／虚拟设备配置及录制；Qt 负责人仅改 Qt，Electron 负责人仅改 Electron，本操作文档由总架构统一维护。
+当前尚未开始录屏或操作用户现有窗口。根协调可录稳定入口、必要模型／账号／虚拟设备配置及录制；Qt 负责人仅改 Qt，Electron 由用户转交 Kiro 接手。本操作文档允许 Kiro 按本次实测增量更新 Electron 部分，其他部分由总架构维护。
 
 Electron 演示采用独立持久 profile；以下为普通启动入口，不启用隐藏检查替身。本轮尚未替用户启动可见窗口。模型入口为“设置 → AI 模型”，根已按用户提供资料实际配置完成，无需再次手填：真实目录 11 个 chat/tools 候选、Auto、safeStorage 加密保存，独立 Electron 进程重启恢复通过，尚未发送真实生成。账号从“我的 → 我的账户”正式登录，再以本端独立身份 claim/enroll；没有既有 maker 的合法登录时，不接管其 8788，使用新建的独立演示账号与正式 C 模拟 runtime。此演示配置不复制 Qt 凭据，也不改变默认 CavoElectron profile。
 
-`7887846` 的负责人检查包括本轮 300→320、同对象 MY MAKER BOX、手动布局、保存重开、3D／拆装／排版、返回原前板 surface、显式 Start、停止以及独立新作业 finished/100% 的生产隐藏界面；10 项定向与 112 文件语法通过。模型、OSS、设备仍为隔离替身，明确 `realCloudMqttVerified:false`。本轮代码已停写，后续真实整链与可录收口由用户启动的 Claude 接手，任务提示词位于根交换区 `Claude-Electron视频整链收口.md`。
+`7887846` 的负责人检查包括本轮 300→320、同对象 MY MAKER BOX、手动布局、保存重开、3D／拆装／排版、返回原前板 surface、显式 Start、停止以及独立新作业 finished/100% 的生产隐藏界面；10 项定向与 112 文件语法通过。模型、OSS、设备仍为隔离替身，明确 `realCloudMqttVerified:false`。2026-11-30 总架构再次核对当前 checkout，没有其后的 Electron 新业务提交或未提交修改。用户因 Claude 额度耗尽转交 Kiro，任务提示词位于根交换区 `Kiro-Electron视频整链收口.md`；尚未收到 Kiro 启动或真实整链完成的证据。
 
 ```sh
 cd /Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/electron
