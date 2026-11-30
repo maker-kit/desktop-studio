@@ -6,12 +6,16 @@
 
 | 桌面端 | 已有证据 | 本次可录前须补齐 |
 | --- | --- | --- |
-| Qt | `f80ba8a` 已有首页／候选／同工程编辑／前板绑定／CAM 生产离屏回归 | 正式 surface JobArtifact 的准备与下发接线，真实模型及真实 Cloud／MQTT／C 虚拟 runtime 同线验证 |
-| Electron | `455649e` 已有 surface JobArtifact 元数据校验、隐藏生产主链和正式 C runtime 接缝验证；`3a347ed` 已交 three.js 共享视口 | 以当前稳定入口将真实模型、真实 Cloud／MQTT 与正式 C 虚拟 runtime 串在同一次生产作业中，不能用受控设备协议 fixture 代替 |
+| Qt | `cbd1350` 已接正式 surface JobArtifact 与前板准备／显式启动／停止；实际 Main 隐藏前板检查 19 项通过 | 真实模型及真实 Cloud／MQTT／C 虚拟 runtime 同线验证；活动盖 surface 另有已知 SDK 失败 |
+| Electron | `455649e` 已有 surface JobArtifact 元数据校验、隐藏生产主链和正式 C runtime 接缝验证；`3a347ed` 已交 three.js 共享视口；`3fd6819` 已交独立演示 profile | 独立 profile 配置模型与正式账号，将真实模型、Cloud／MQTT 和正式 C 虚拟 runtime 串在同一次生产作业中 |
 
 当前尚未开始录屏或操作用户现有窗口。根协调可录稳定入口、必要模型／账号／虚拟设备配置及录制；Qt 负责人仅改 Qt，Electron 负责人仅改 Electron，本操作文档由总架构统一维护。
 
-当前优先收口的是同一收纳盒的板面文字／图案雕刻 → 同源 CAM → IoT 作业链。下文已有整盒排版切割演示仅是现有独立能力，不能替代表面雕刻下发验收。Qt 当前能从绑定生成 surface-local 虚拟 JobArtifact，但表面界面仍禁用准备加工，三维作业下发门禁只接受 sheet-layout 切割；正式板面放置／设备坐标接线尚未交付，本轮不声称雕刻整线已贯通。
+当前优先收口的是同一收纳盒的板面文字／图案雕刻 → 同源 CAM → IoT 作业链。下文已有整盒排版切割演示仅是现有独立能力，不能替代表面雕刻下发验收。Qt `cbd1350` 已开放前板 surface 准备，原始 Job 字节、摘要、机型和定位贯穿准备与启动；本轮尚未真实模型／Cloud／设备整线验证，不能据接线和替身检查宣称整线已贯通。
+
+Qt 稳定入口为 `/Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/qt/build/cavo-studio.app`。用户先保存并退出旧 Qt 窗口，再自行打开此构建；本轮没有替用户操作窗口。2026-11-30 14:48:20 CST 构建成功，提交后 app 目标无新增构建工作。负责人报告 scene3d 定向 3 passed／0 failed、准备及确认检查 25 passed／1 failed（唯一 `lid-confirm`）、生产 Main 前板 19 checks／0 failures。根亲核 `cbd1350` 只含 14 项 Qt 文件、提交差异检查通过，bundle SDK SHA-256 与 manifest 一致为 `5ed6adcee41e96dbd53de78655b84c7b37963176b4a636db0faeb0fd6c84e7a3`；未重复已通过的隐藏检查。
+
+活动盖限制：正式 fixture 的 removable lid、clearanceMm 0.2，添加文字后生成 surface CAM，SDK 返回 `surface definition bounds do not match the audited sheet part`。默认双板隐藏检查与盒盖强断言保留；可用 `python3 qt/tests/run_home_proposal_ui_test.py --surface-only --surface-role front` 单独检查主视频前板。盒盖修复在隔离 SDK 快照进行，不阻塞前板交付，也不记作通过。
 
 本文是这条演示链路的唯一操作文档：主案例的提示词、点击步骤、画面与讲解在下一节；四场景入口、启动连接、验证记录和故障排查也统一在本文维护，不另建演示提纲。Qt 源码与脚本现位于仓根 `qt/`，新构建在 `qt/build/`；共享文档与范例仍在根 `docs/`、`example/`。迁移前根 `build/cavo-studio.app` 保留供继续体验，不搬用其 CMake cache。
 
@@ -149,7 +153,7 @@
 | CAM 与下发 | 25秒 | 原前板 surface 预览、准备阶段、启动确认 | 板面加工文件与 IoT 链路 |
 | 设备反馈与完成 | 15秒 | 应用进度、设备面板、完成状态 | 双向状态闭环 |
 
-内部事实边界：上述步骤是本轮目标脚本，尚未完成两端各自的真实模型／Cloud／MQTT／正式 C runtime 整线验收。Qt surface 准备与下发接线正在补齐，Electron 现有受控通道检查不等于真实整线通过。历史已验的整盒切割继续作为独立参考能力，不计作本轮 surface 成功，也不宣称实体机加工验收。Agent 当前不提供准备或启动设备工具，第 8 步由用户点击现有应用入口。
+内部事实边界：上述步骤是本轮目标脚本，尚未完成两端各自的真实模型／Cloud／MQTT／正式 C runtime 整线验收。Qt 已交前板 surface 接线与隐藏检查，活动盖仍有已知 SDK 失败；Electron 现有受控通道检查也不等于真实整线通过。历史已验的整盒切割继续作为独立参考能力，不计作本轮 surface 成功，也不宣称实体机加工验收。Agent 当前不提供准备或启动设备工具，第 8 步由用户点击现有应用入口。
 
 空白起步定向验证：`realCoreBlankProjectLiddedBoxProposalOpensEditableProject` 使用生产 AppController／Core、localhost 模型协议替身与真实 SDK，从空白工程创建完整 300×200×120mm 活动盖盒候选，验证原空白工程及修订不变、正常打开独立工程、六板与完整参数／工艺、六板排版，再用现有工具将同一盒子宽度改为 320mm。单一用例通过（含初始化／清理共 3 passed／0 failed）。生成回合由本地替身正常结束；改宽使用宿主工具契约。这不是上述自然语言提示词的真实模型理解或整线性能验收。
 
