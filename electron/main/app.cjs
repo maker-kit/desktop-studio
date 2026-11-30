@@ -14,10 +14,16 @@ if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证
 const chainCheck = process.argv.includes('--cavo-chain-check');
 const renderCheck = process.argv.includes('--cavo-render-check');
 const routingCheck = process.argv.includes('--cavo-routing-check');
+const demoPrepare = process.argv.includes('--cavo-demo-prepare');
+const realChain = process.argv.includes('--cavo-real-chain');
+// Real-service modes use the configured demo profile and production connections; only the window is hidden.
+const realService = demoPrepare || realChain;
 const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck || renderCheck;
 const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRequestProbe() : null;
+const hidden = smoke || realService;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
+if (realService && !process.env.CAVO_ELECTRON_PROFILE_DIR) throw new Error('真实服务验证必须通过 CAVO_ELECTRON_PROFILE_DIR 指定独立演示 profile');
 app.setPath('userData', profileDirectory({ temporary, appData: app.getPath('appData'), configured: process.env.CAVO_ELECTRON_PROFILE_DIR }));
 const ownsProfile = smoke || app.requestSingleInstanceLock();
 if (!ownsProfile) app.quit();
@@ -29,7 +35,7 @@ const failPending = error => { for (const item of pending.values()) item.reject(
 const errorValue = error => ({ code: error.code || 'failed', message: error.message, details: error.details });
 function presentMainWindow(reason) {
   if (quitting || closeChecking) return;
-  const state = presentWindow({ app, window, hidden: smoke });
+  const state = presentWindow({ app, window, hidden });
   if (state) console.log('CAVO_WINDOW_SHOWN ' + JSON.stringify({ pid: process.pid, reason, ...state }));
 }
 const request = async (method, params = {}) => {
@@ -111,6 +117,7 @@ ipcMain.handle('cavo:request', async (event, payload) => {
     // native method names, process options, or filesystem capabilities.
     const args = { ...params }; delete args.hostPath;
     if (pickers[method]) {
+      if (realService) throw new Error('真实服务验证禁止打开系统选择器');
       if (smoke) {
         if (!['studio.export', 'studio.import', 'model.import'].includes(method)) throw new Error('隐藏测试禁止打开系统选择器');
         args.hostPath = join(temporary, method === 'model.import' ? 'ui-model.glb' : 'ui-roundtrip.cavo');
@@ -152,10 +159,10 @@ async function createWindow() {
     callback({ cancel: !['cavo:', 'blob:', 'data:', 'devtools:'].includes(url.protocol) });
   });
   initializeHost();
-  window = new BrowserWindow({ width: 1440, height: 900, minWidth: 1144, minHeight: 700, show: !smoke,
+  window = new BrowserWindow({ width: 1440, height: 900, minWidth: 1144, minHeight: 700, show: !hidden,
     backgroundColor: '#f1f3f6', title: 'Cavo', webPreferences: { preload: join(__dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true,
-      ...(smoke ? { offscreen: true } : {}) } });
+      ...(hidden ? { offscreen: true } : {}) } });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('will-attach-webview', event => event.preventDefault());
@@ -210,10 +217,21 @@ async function createWindow() {
       app.exitCode = 0;
     } catch (error) { console.error('CAVO_CHAIN_CHECK_FAILED ' + error.stack); app.exitCode = 1; }
     app.quit();
+  } else if (demoPrepare || realChain) {
+    try {
+      await initialized;
+      const demo = require('./demo.cjs'), prepared = await demo.prepare({ request, credentials, log: line => console.log('CAVO_DEMO ' + line), relogin: process.argv.includes('--relogin') });
+      if (realChain) {
+        const result = await require('../tests/electron-real-chain.cjs')(window, request, prepared);
+        console.log('CAVO_REAL_CHAIN ' + JSON.stringify({ electron: process.versions.electron, ...result }));
+      } else console.log('CAVO_DEMO_READY ' + JSON.stringify(prepared));
+      app.exitCode = 0;
+    } catch (error) { console.error((realChain ? 'CAVO_REAL_CHAIN_FAILED ' : 'CAVO_DEMO_PREPARE_FAILED ') + error.stack); app.exitCode = 1; }
+    app.quit();
   } else if (smoke) await require('../tests/electron-smoke.cjs')({ window, app, initialized });
 }
 
-app.whenReady().then(() => { if (!ownsProfile) return; if (smoke) app.dock?.hide(); return createWindow(); }).catch(error => {
+app.whenReady().then(() => { if (!ownsProfile) return; if (hidden) app.dock?.hide(); return createWindow(); }).catch(error => {
   console.error(error.stack); app.exitCode = 1; app.quit();
 });
 app.on('activate', () => presentMainWindow('activate'));
@@ -222,7 +240,7 @@ async function closeApplication() {
   if (quitting || closeChecking) return;
   closeChecking = true;
   try {
-    if (!smoke) {
+    if (!hidden) {
       const choose = async options => (await dialog.showMessageBox(window || undefined, options)).response;
       const report = (message, detail) => choose({ type: 'warning', title: 'Cavo', message, detail, buttons: ['返回工程'], defaultId: 0, cancelId: 0 });
       const allowed = host ? await confirmClose({ request, choose, report }) : await choose({ type: 'warning', title: 'Cavo',

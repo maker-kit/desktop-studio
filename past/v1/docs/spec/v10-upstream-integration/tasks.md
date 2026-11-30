@@ -1,78 +1,100 @@
-# V10 · 上游集成 — Tasks
+# V10 · 上游集成（第 1.2 期：mako-core）— Tasks
 
-> 实现期任务清单。**本期（spec 期）不执行**。
-> 硬约束：桌面 UI 技术栈未拍板 → P4 的 UI 落地部分暂停在"端口/状态机"，等拍板；P0–P3、P5 与壳无关，可先做。
+> 当前只起草规格，未放行实现。以下是实现顺序，不是多层阶段门禁。
+> 不调用付费模型；真实 C ABI 集成统一使用本地 fake OpenAI-compatible endpoint。
 
-## 前置（已完成，作为基线）
+## 0. 总架构先裁决
 
-- [x] 只读摸排：HEAD `a24123b`（核UI解耦 + 真2.5D），工作区仅 `semantic-review/` 未跟踪与一处 sample 时间戳。
-- [x] 基线全绿：单测 169/169、`src/core` 独立 tsc、build、E2E 12/12（沙箱内 Electron 启动 `kill EPERM`，沙箱外通过）。
+- [ ] D1：批准 koffi 2.16.3 精确依赖，或选择 mako-core Node-API shim。
+- [ ] D2：批准现有 MCP stdio adapter，或要求 mako-core 新增宿主工具 C ABI。
+- [ ] D3：接受 maker_write 临时映射为 network，或要求 mako-core 增加 host_write / external_write；禁止伪造 path 或标 read_only。
+- [ ] D4：确认 adapter 用 process.execPath + ELECTRON_RUN_AS_NODE，或另带 helper。
+- [ ] D5：接受第一方 adapter 短暂继承 API key，或要求 mako-core 对 MCP child 执行 env_clear + 环境白名单。
+- [ ] 未完成以上裁决前，不安装依赖、不改 mako-core、不进入业务实现。
 
-## P0 · 端口接线（不依赖上游，先做）
+## 1. 先完成创建矩形并可撤销的纵向通路
 
-- [ ] `src/core/index.ts` 导出 `agent.ts` / `device.ts`（现在没有导出，等于死代码）。
-- [ ] core 加注入点：端口实现由宿主传入，core 内不出现任何具体实现 import。
-- [ ] 实现 `UnavailableAgentHost` / `UnavailableDeviceDispatch`（行为见 design §6）。
-- [ ] 端口契约测试：同一套用例覆盖 `StubAgentHost` / `UnavailableAgentHost`（句柄合法、不抛、事件顺序、dispose 幂等）。
-- [ ] `IAgentHost` 加法扩展：`cancel?`、`capabilities`（可选，不破坏既有实现）。
+- [ ] 定义 main <-> MakoSessionWorker 的 typed message union，requestId / sessionId 全链路关联。
+- [ ] 将无调用方的 src/core/agent.ts 演进为纯数据 command / event / snapshot 类型，移除同步 Stub，不保留第二套 agent 抽象。
+- [ ] 建 worker_thread；C ABI binding、engine / run / last_error 全部只存在于 worker。
+- [ ] 按 D1 实现最小函数表：create、submit、continue、poll、decide、cancel、status、run destroy、engine destroy、last_error。
+- [ ] 建 maker MCP adapter，严格实现 Content-Length stdio framing 和 initialize / tools/list / tools/call。
+- [ ] main 增加 EngineCreateCoordinator，串行设置 / 恢复原生 std::env 所需的 key 与 bridge 变量；不得依赖 worker process.env 隔离假设。
+- [ ] 建 main ToolRouter 与 renderer MakerToolHost；session token / webContents / document token 校验。
+- [ ] 只开放 rectangle_create；renderer 使用 geometryFromRect + createObject + AddObjectsCommand。
+- [ ] 跑通：自然语言 -> fake model -> mako-core -> rectangle_create -> SceneStore -> 画布 -> Undo。
+- [ ] 证明 ActionRequest 仅展示，没有第二次执行。
 
-**验收**：`npm test` 全绿且新增用例覆盖四种状态（idle/unavailable/running/terminal 的端口侧）；`src/core` 独立 tsc 仍通过；`boundary.test.ts` 仍零命中（端口不得引 DOM/Node）。
+## 2. 补齐聊天生命周期
 
-## P1 · mako 适配器骨架
+- [ ] TextDelta / StreamReset / Text / Done / Error reducer。
+- [ ] 首轮 submit、终态后 continue_task，多轮共用同 engine。
+- [ ] NeedConfirm -> decide(approve / reject)，不静默批准写工具。
+- [ ] cancel 后继续 poll 到终态；run_destroy 后回 idle。
+- [ ] unavailable / idle / running / awaiting-confirmation / cancelling / error UI。
+- [ ] 同一会话禁止并发 run；本期不接 enqueue / steer。
 
-- [ ] 绑定落地：按架构裁决选 `koffi` 或 Node-API shim；**依赖未批准则本项停**。
-- [ ] 函数表 loader 可注入（为测试替身留缝）：真实实现按平台解析 dylib，假实现由测试注入。
-- [ ] 句柄表：`string` 会话 id ↔ `{engine, run}`，单线程所有权，destroy 顺序 run→engine。
-- [ ] 纯映射：错误码 → 稳定错误枚举；`EventEnvelope` → `AgentEvent`（未知类型丢弃并计数）。
-- [ ] `BUFFER_TOO_SMALL` 重取一次；`poll_event` 空轮询退避。
+## 3. 扩展 maker 工具
 
-**验收**：假 C ABI 下跑通 create/submit/poll/终态/dispose；无 dylib 时构造即返回 `unavailable`，不抛。
+- [ ] scene_get：有界画布 / 对象摘要。
+- [ ] selection_get：当前 selectionRef 的有效对象。
+- [ ] circle_create：diameter / 2 传 geometryFromCircle。
+- [ ] objects_move：TranslateObjectsCommand。
+- [ ] objects_scale：正比例校验后单个 TransformObjectsCommand。
+- [ ] objects_delete：DeleteObjectsCommand。
+- [ ] objects_set_laser：合并、校验最终 LaserAttr 后单个 SetLaserAttrCommand。
+- [ ] history_undo / history_redo：复用 SceneStore 同一历史。
+- [ ] 每个写工具完整预校验、一次 Command、一次 revision；错误零写入。
+- [ ] 删除 / 撤销后过滤不存在的 selection id。
 
-## P2 · 生命周期、恢复、超时
+## 4. 隔离、关闭与失败
 
-- [ ] poison 检测（`POLL_CLOSED` 早于终态）→ destroy → `engine_create` → `mako_resume`，只重试 1 次。
-- [ ] 取消：`mako_cancel` 后继续轮询到终态，UI 状态正确。
-- [ ] 无事件长尾提示（不改 core 超时，不双层超时）。
-- [ ] 事件洪峰：单次上限 64 条 + 让出，测主线程单帧开销。
+- [ ] sessionId 唯一绑定 worker、taskdir、webContentsId、documentToken。
+- [ ] 打开 / 替换工程或 renderer reload 后旧工具调用返回 stale_session。
+- [ ] toolRequestId 在会话存活期内幂等；超时重试不重复执行 Command。
+- [ ] renderer / adapter / socket 断开时失败所有 pending request。
+- [ ] 关闭按 cancel -> poll terminal / CLOSED -> run destroy -> engine destroy -> disposed ACK。
+- [ ] 清理超时进入 quarantined，不提前 destroy 活动 handle。
+- [ ] 缺 dylib / key / adapter 时 AI unavailable，编辑、预览、导出和设备功能仍可用。
+- [ ] API key、bridge token、完整 args 和路径不进 renderer / 日志 / config_json。
+- [ ] 按 D5 验证 adapter 环境：接受方案必须启动即删除 key 且测试不泄漏；env_clear 方案必须由 mako-core owner 提交并冻结跨平台白名单。
 
-**验收**：故障注入 6 条（删库、删 key、create 失败、中途 CLOSED、洪峰、慢调用）各一条测试；任一条都不得让应用不可用。
+## 5. 打包与现有入口
 
-## P3 · 打包
+- [ ] dylib、worker bundle、adapter 放入可解析的包内位置；dylib 在 asar 外。
+- [ ] 按 D4 验证 macOS / Windows / Linux adapter 启动形态。
+- [ ] allowed_tools 只列 maker MCP 工具，并提供最小 mako skill_dir 过滤 ToolRegistry；模型不得看到 shell / read_file / write_file / http_request。
+- [ ] agent 修改后，现有 Preview 可读取同一 SceneStore。
+- [ ] 现有 Export 可生成 G-code。
+- [ ] 现有 Dispatch 保持用户手动触发；不得新增自动加工 tool。
 
-- [ ] dylib 进包（asar 外置），按平台解析路径；懒加载。
-- [ ] 缺库/架构不匹配 → `unavailable` 降级，无异常栈。
-- [ ] 一台机器上验"装完即可用"（.app / 免安装目录）。
+## 6. 验收用例
 
-**验收**：删掉包内 dylib 后应用照常启动，本地功能 100%；放回 dylib 后 AI 可用。
+- [ ] 创建 100 x 60 mm 矩形。
+- [ ] 创建直径 20 mm 圆。
+- [ ] 圆向右移动 10 mm。
+- [ ] Undo 恢复移动前位置，Redo 再次右移。
+- [ ] 现有 Preview 显示两对象。
+- [ ] 现有 Export 生成 G-code。
+- [ ] 参数错误、未知 id、stale session、取消、adapter 断开均不产生部分写入。
+- [ ] 真实 dylib 集成只连本地 fake endpoint，不调用付费模型。
 
-## P4 · UI 接通（**等桌面 UI 技术栈拍板**）
+## 7. 最小必要验收命令
 
-- [ ] AI 面板状态机：`unavailable / idle / running / error`，只读端口数据，不直连适配器。
-- [ ] 停止按钮走 `cancel`；错误展示走 i18n key（不写死文案）。
-- [ ] **暂停条件**：UI 栈未定 → 只做状态机与端口，不写具体组件。
+实现期新增对应测试文件后，最小收口命令为：
 
-**验收**：无 dylib 启动，AI 入口标注不可用且不误报；有 dylib 时可提交并看到事件流。
+~~~bash
+npm test -- src/main/mako src/renderer/src/mako src/core
+npm run build
+env -u ELECTRON_RUN_AS_NODE npm run e2e:only -- e2e/mako.spec.ts
+~~~
 
-## P5 · 上游冻结跟进（不主动改上游）
+另提供一个显式手动命令，使用真实 libmako_core + 本地 fake endpoint 跑 C ABI / MCP adapter 纵向通路；该命令不得进入普通 unit / E2E，也不得读取真实付费模型凭据。命令名在实现时统一落到 package.json，不在 spec 期先造空脚本。
 
-- [ ] 向上游提出两项请求：`mako_abi_version()`（或等价版本查询）、`EventEnvelope` 未知事件/未知字段的兼容承诺。
-- [ ] 拿到版本函数后，用显式版本断言替换符号探测。
-- [ ] iot 出口出现后（cdylib+C 头 或 宿主进程 bin），按 design §4 接 `send/recv`；此前只维护 `Unavailable`。
-- [ ] cloud 不排期。
+## 8. 实现约束
 
-## 每项收口门禁
-
-1. `npm test` 全绿（当前 169，只增不减）；
-2. `npx tsc -p src/core/tsconfig.json --noEmit` 通过；
-3. `npm run build` 通过；
-4. `npm run e2e` 12/12（沙箱内会 `EPERM`，沙箱外跑）；
-5. 无巨型文件、无重复抽象、不改 `.cavo` 格式、不动 `window.__cavoTest`。
-
-## 停报点（遇到先停，不要自行决定）
-
-- 需要新增运行时依赖（含 FFI 绑定、i18n 之外的库）；
-- 需要改动 core 的几何/CAM/命令/渲染接口；
-- 需要改 `.cavo` 格式或工程目录结构；
-- 需要动 mako/iot/cloud 任一仓；
-- 需要确定桌面 UI 技术栈相关实现；
-- 上游出现破坏性变更（签名改动、事件 schema 变更）。
+- 只改 maker-desktop；mako-core 与 mako-desktop 只读。
+- 不搬 mako-desktop 整套 runtime / renderer。
+- 不修改 .cavo，不新增 preview / export / dispatch agent tool。
+- 不加第二套画布状态、命令历史或 selection 真相。
+- 不新建平行规格或交付报告。

@@ -1,0 +1,14 @@
+[package]
+name = "slicer-sim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Benchmark stand-in for the slicer worker process: reads a source asset and writes a compact preview file."
+
+# 独立于 maker-kit 的任何 workspace。
+[workspace]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,46 @@
+{
+  "canvas": {
+    "width": 400.0,
+    "height": 400.0,
+    "unit": "mm",
+    "background": "#F7F4EE"
+  },
+  "layers": [
+    {
+      "id": "layer-default",
+      "name": "Design",
+      "visible": true,
+      "locked": false
+    }
+  ],
+  "objects": [
+    {
+      "id": "pattern-6e3d4906-9dd9-468a-a36e-5aaee082f6ae",
+      "layerId": "layer-default",
+      "name": "圆形",
+      "transform": [
+        0.4,
+        0.0,
+        0.0,
+        0.4,
+        52.0,
+        52.0
+      ],
+      "output": true,
+      "laser": {
+        "mode": "engraveFill",
+        "powerPercent": 18.0,
+        "feedMmMin": 1200.0,
+        "repeat": 1,
+        "airAssist": false,
+        "lineIntervalMm": 0.2
+      },
+      "kind": "path",
+      "d": "M50 0 C77.614237 0 100 22.385763 100 50 C100 77.614237 77.614237 100 50 100 C22.385763 100 0 77.614237 0 50 C0 22.385763 22.385763 0 50 0 Z",
+      "fillRule": "nonzero",
+      "extensions": {
+        "cavoPattern": "circle"
+      }
+    }
+  ]
+}

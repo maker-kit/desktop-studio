@@ -1,0 +1,17 @@
+{
+  "canvas": {
+    "width": 400.0,
+    "height": 400.0,
+    "unit": "mm",
+    "background": "#F7F4EE"
+  },
+  "layers": [
+    {
+      "id": "layer-default",
+      "name": "Design",
+      "visible": true,
+      "locked": false
+    }
+  ],
+  "objects": []
+}

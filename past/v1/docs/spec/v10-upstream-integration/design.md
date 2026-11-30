@@ -1,199 +1,292 @@
-# V10 · 上游集成 — Design
+# V10 · 上游集成（第 1.2 期：mako-core）— Design
 
-> 对应 `requirements.md`。本文钉死端口位置、适配器边界、mako 接缝细节、降级行为、测试缝。
-> **前提未定项**：桌面 UI 技术栈尚未拍板。因此本文把接缝定义在 core 端口上，宿主侧适配器可随壳替换；**不按任何特定壳（Electron/Qt/Flutter）写死实现细节**。
+> 对应 requirements.md。当前只起草接缝，不实现、不装依赖。
 
-## 0. 结论先行
+## 0. 推荐结构
 
-- **端口在 core，适配器在宿主侧**：`src/core/agent.ts` / `src/core/device.ts` 已存在但未接线；V10 把它们变成唯一接缝，不让 UI 直接认识 mako/iot。
-- **core 零依赖**：端口只含类型与纯逻辑，不 import Node、Electron、DOM、任何上游 SDK。这条与 V9 的边界测试同源。
-- **适配器是"可替换的壳"**：今天宿主是 Electron，未来若换 Qt/Flutter，重写的是适配器，不是端口、不是事件模型、不是 C ABI 调用面。
-- **mako 用最小面接入**：只调 v3 基线函数，上游 v6/v8 继续加函数不影响我们。
+~~~text
+renderer Chat UI
+  | typed preload IPC
+Electron main: MakoSessionRegistry + ToolRouter + EngineCreateCoordinator
+  | requestId / sessionId
+MakoSessionWorker (Node worker_thread)
+  | 同线程持有 engine / run，执行全部 C ABI
+mako-core dylib
+  | MCP JSON-RPC stdio: Content-Length frame
+maker-mcp-adapter child
+  | authenticated local socket / named pipe
+Electron main ToolRouter
+  | fixed preload IPC
+renderer MakerToolHost
+  | validate -> SceneStore.execute(Command)
+真实 SceneStore -> 现有 Preview / Export / Dispatch
+~~~
 
-## 1. 分层与依赖方向
+原则：
 
-```
-        ┌──────────────────────────── UI（壳相关，可替换）────────────────────────────┐
-        │  面板/状态展示  ← 只认 AgentEvent / DispatchResult 这类纯数据                 │
-        └───────────────────────────────────┬───────────────────────────────────────┘
-                                            │ 端口（core 定义，壳无关）
-        ┌───────────────────────────────────▼───────────────────────────────────────┐
-        │  src/core/agent.ts   IAgentHost      src/core/device.ts   IDeviceDispatch   │
-        │  纯类型 + 纯逻辑，无 Node/DOM/上游 import                                     │
-        └───────────────────────────────────┬───────────────────────────────────────┘
-                                            │ 注入（构造时给实现）
-        ┌───────────────────────────────────▼───────────────────────────────────────┐
-        │  宿主侧适配器（壳相关，可替换）                                             │
-        │  MakoAgentHost（C ABI 绑定） / UnavailableAgentHost                         │
-        │  IotDeviceDispatch（今日仅 Unavailable）                                     │
-        └───────────────────────────────────┬───────────────────────────────────────┘
-                                            │ 唯一接缝
-        ┌───────────────────────────────────▼───────────────────────────────────────┐
-        │  mako-core.dylib（C ABI）        iot SDK（send/recv）      cloud（MCP/HTTP）  │
-        └───────────────────────────────────────────────────────────────────────────┘
-```
+- C ABI 句柄只在 worker；Electron main 不轮询、不跑长任务。
+- adapter 只翻译协议；maker 规则只在 renderer ToolHost。
+- ActionRequest 只展示。真正执行和结果回传只走 MCP tools/call。
+- SceneStore、selection 和 undo / redo 各只有现有一份。
 
-依赖方向单向：UI → 端口 → 适配器 → 上游。反向一律禁止（core 不认识适配器，适配器不认识 UI）。
+src/core/agent.ts 当前无调用方。实现时把同步 IAgentHost / StubAgentHost 演进为纯数据 AgentCommand / AgentEvent / AgentSnapshot，不能保留平行 agent 抽象。
 
-## 2. 端口定义（在 core，向后兼容地补）
+## 1. C ABI worker
 
-现有形状（已存在于代码，未导出、无调用方）：
+### 1.1 所有权
 
-```ts
-// src/core/agent.ts
-interface AgentEvent { type: 'status' | 'tool' | 'message' | 'done' | 'error'; payload: unknown }
-interface IAgentHost {
-  createSession(): string;
-  submit(handle: string, goal: string): void;
-  pollEvents(handle: string): AgentEvent[];
-  dispose(handle: string): void;
-}
+每个活动 AI 会话一个 MakoSessionWorker：
 
-// src/core/device.ts
-interface IDeviceDispatch { dispatch(job: LaserJob, target: string): DispatchResult }
-```
+~~~text
+main registry:
+sessionId -> worker + documentToken + webContentsId + phase
 
-只做**加法**：
+worker:
+engine + activeRun + taskdir + lastEventSeq + phase
+~~~
 
-| 增补 | 原因 | 兼容性 |
+一个 worker 只持有一个 engine 和至多一个 activeRun。main / renderer 永不接触指针。
+
+main -> worker：
+
+| op | 关键字段 |
+|---|---|
+| init | sessionId、taskdir、dylib / adapter path、非秘密 config |
+| submit / continue | requestId、text |
+| decide | requestId、callId、approve |
+| cancel / dispose | requestId |
+
+worker -> main：
+
+| type | 关键字段 |
+|---|---|
+| ready / response | requestId、ok、error? |
+| event | sessionId、runId、seq、event |
+| state / fatal / disposed | sessionId、phase / error |
+
+requestId 关联命令应答；EventEnvelope.run_id + seq 关联事件并去重。
+
+### 1.2 运行规则
+
+- 首轮 submit，终态后 continue_task。
+- poll_event 非阻塞；EMPTY 退避；BUFFER_TOO_SMALL 按返回长度重取。
+- TextDelta 追加；StreamReset 清空；Text 固化；Done / Error 终止当前 run。
+- 终态后 run_destroy，engine 留给下一轮。
+- cancel 只调用一次并进入 cancelling；继续 poll 到终态 / CLOSED。
+- 同步负码后在同一 worker 立即 last_error。
+- 关闭时活动 run 未终止前不得 engine_destroy。
+
+### 1.3 进程环境临界区
+
+mako-core 通过原生 std::env 读取 MAKO_API_KEY 和 MCP child 变量，不能假设 worker 的 process.env 与原生环境隔离。
+
+main 用一个 EngineCreateCoordinator 串行所有 create / recreate：
+
+1. 保存进程环境旧值；
+2. 临时设置 MAKO_API_KEY、ELECTRON_RUN_AS_NODE、bridge endpoint / token / session；
+3. 命令目标 worker 执行 engine_create 并等待应答；
+4. finally 恢复旧值；
+5. 再允许下一会话创建。
+
+C ABI 仍在 worker 调用；config_json 只写环境变量名称，不写值。
+
+## 2. maker MCP adapter
+
+### 2.1 为什么用 MCP
+
+C ABI 没有宿主工具注册和结果提交函数。core 的顺序是 ActionRequest -> 内部工具查找 / 批准 / 执行 -> ActionResult；监听 ActionRequest 执行会造成无法回传或重复副作用。
+
+现有 MCP 已完成工具注册和结果回传，因此最小桥是 maker-desktop 自带的 MCP stdio adapter。推荐启动：
+
+~~~text
+command = process.execPath
+args = [adapterScriptPath]
+env names = [
+  ELECTRON_RUN_AS_NODE,
+  MAKER_TOOL_BRIDGE_ENDPOINT,
+  MAKER_TOOL_BRIDGE_TOKEN,
+  MAKER_TOOL_SESSION_ID
+]
+~~~
+
+adapter 实现 initialize、notifications/initialized、tools/list、tools/call。framing 必须是：
+
+~~~text
+Content-Length: <UTF-8 JSON byte length>\r\n
+\r\n
+<exact JSON bytes>
+~~~
+
+不能换成 newline JSON；响应 id 必须匹配请求 id。
+
+### 2.2 adapter 到 renderer
+
+adapter 用 Node net 连接 main：
+
+- macOS / Linux 用 userData 下 0600 Unix socket；Windows 用随机 named pipe；
+- 每会话随机 256-bit token，首帧认证 sessionId + token；
+- 后续有界 NDJSON 传 toolRequestId / tool / args / result；
+- main 绑定 token + webContentsId + documentToken；
+- renderer 回传时再次校验 sender 和 toolRequestId；
+- 超时、断开、renderer reload 均返回 MCP isError=true；
+- token、完整 args、路径和栈不进日志。
+
+renderer -> main -> adapter -> MCP response 是唯一结果路径。
+
+### 2.3 当前权限缺口
+
+core 给 MCP 工具加 mcp__SERVER__ 前缀。配置同时：
+
+- allowed_tools 只允许 maker 工具；
+- skill_dir 使用随包的最小 mako skill.json，过滤 default registry 并加入画布说明；否则 shell / read_file / write_file / http_request 仍会出现在模型列表。
+
+当前 effect 是 server 级，且 effect=write 强制校验 args.path。画布写没有文件路径，不能伪造。
+
+无需改 core 的兼容方案：
+
+- maker_read：scene_get / selection_get，effect=read_only；
+- maker_write：八个写工具，effect=network + approval_mode=on-request。
+
+MCP execution=InProcess，因此 network 不要求 URL 且仍需批准，但分类语义不准确。干净方案是 mako-core 新增 host_write / external_write，或支持 MCP 逐工具 effect。由 D3 决定。
+
+### 2.4 当前环境继承缺口
+
+StdioTransport 使用 Command.envs 但没有 env_clear，adapter 会继承 engine_create 临界区的全部进程环境，包括 MAKO_API_KEY。
+
+maker-desktop 无法单边彻底规避，因为模型 client 和 MCP child 在同一次 engine_create 装配。由 D5 决定：
+
+- 接受第一方 adapter 为同一信任边界：启动立即删除 key，禁止枚举 / 记录环境；
+- 或由 mako-core env_clear，再显式传跨平台最小环境。
+
+## 3. renderer MakerToolHost
+
+MakerToolHost 由 App 创建，直接引用当前 SceneStore、selectionRef / setSelection、documentToken 和 revision。它不进入 src/core；preload 只暴露固定聊天和工具方法。
+
+### 3.1 工具映射
+
+| MCP 工具 | 当前代码 |
+|---|---|
+| scene_get / selection_get | 读取 canvas、有效 selection 和对象有界摘要 |
+| rectangle_create | geometryFromRect + createObject + AddObjectsCommand |
+| circle_create | geometryFromCircle(diameter / 2) + createObject + AddObjectsCommand |
+| objects_move | TranslateObjectsCommand |
+| objects_scale | 计算目标 scale，单个 TransformObjectsCommand |
+| objects_delete | DeleteObjectsCommand |
+| objects_set_laser | 合并、校验最终 LaserAttr，单个 SetLaserAttrCommand |
+| history_undo / history_redo | SceneStore.undo / redo |
+
+摘要只含 canvas、revision、对象 id / name / layer / bounds / transform / laser；不返回 asset bytes、完整高密度 geometry 或路径，超限返回 total + truncated。
+
+### 3.2 校验与原子性
+
+- 拒绝 NaN / Infinity、非正尺寸和比例、越界加工参数、空 / 重复 / 未知 ids。
+- 先校验全部对象和参数，再执行一次；禁止部分成功。
+- 每个成功写工具恰好一个 Command / undo step；多对象仍是一次。
+- 错误、stale session 或 commit 前取消：零写入、零历史。
+- commit 后取消：返回真实成功，不自动回滚；随后 run 可取消。
+- 删除 / 撤销后过滤不存在的 selection id；selection 本身不伪装为 Command。
+
+成功结果：
+
+~~~json
+{"ok":true,"revision":12,"affected_ids":["obj_x"],"summary":"created rectangle 100 x 60 mm"}
+~~~
+
+失败结果：
+
+~~~json
+{"ok":false,"code":"invalid_args | stale_session | object_not_found | cancelled | unavailable | internal","message":"bounded text"}
+~~~
+
+adapter 映射为 MCP content + structuredContent；失败设置 isError=true。
+
+## 4. 隔离、取消和关闭
+
+- sessionId 唯一绑定 worker、taskdir、BrowserWindow 和 documentToken。
+- editor 挂载或加载替换工程时更新 documentToken；旧请求返回 stale_session。
+- 同会话 toolRequest 串行；toolRequestId 在会话存活期内缓存完成结果，bridge 重试不重复执行。
+- 不同会话不共享 engine、run、taskdir 或 pending result。
+- tool 未 commit 时取消 / 关闭 -> cancelled；已 commit -> 成功结果 + run 后续取消。
+- NeedConfirm 等待中取消后不再接受 decide。
+- renderer / adapter 断开立即失败 pending tool。
+
+关闭顺序：
+
+~~~text
+block new calls
+ -> reject pending not committed
+ -> mako_cancel(activeRun)
+ -> poll terminal / CLOSED
+ -> run_destroy
+ -> engine_destroy
+ -> close bridge
+ -> worker disposed ACK
+ -> terminate worker
+~~~
+
+清理超时则 quarantined，不提前 destroy 活动 handle，不复用 taskdir。
+
+## 5. UI 与现有加工入口
+
+最小状态：unavailable / idle / running / awaiting-confirmation / cancelling / error。
+
+事件：
+
+- TextDelta / StreamReset / Text：流式草稿和完整消息；
+- ActionRequest：只显示准备调用，不执行；
+- NeedConfirm：批准 / 拒绝；
+- ActionResult：展示结果；
+- Done：回 idle；
+- Error：按 reason / retryable / http_status 展示，不解析 message 猜原因。
+
+agent 修改真实 SceneStore 后，用户继续使用：
+
+- App.togglePreview；
+- useProjectIO.exportGcode；
+- useProjectIO.dispatchJob。
+
+本期不注册 preview / export / dispatch tool，不自动启动加工。
+
+## 6. 依赖、打包与裁决
+
+唯一建议的新依赖：
+
+| 依赖 | 建议 | 用途 |
 |---|---|---|
-| `cancel?(handle): void` | mako 有 `mako_cancel`，UI 需要停止按钮 | 可选方法，`StubAgentHost` 不实现也成立 |
-| `pollEvents` 单次返回上限语义 | 一次轮询不能把主线程喂饱 | 调用方按批处理，签名不变 |
-| `IAgentHost` 增加只读 `capabilities` | UI 需要区分"真实 agent"和"不可用/占位" | 可选字段 |
+| koffi | 精确锁 2.16.3 | worker 内绑定 C ABI |
 
-**不新增第二个 agent/device 抽象**。iot 的异步问题（见 §4）在 `IDeviceDispatch` 内部演进，不另起 `IDeviceSession`。
+worker_threads / net / crypto / path 均为内置模块。dylib 放 asar 外；worker、adapter、skill 作为随包资源。缺任何资源只让 AI unavailable，不阻断本地编辑与加工入口。
 
-## 3. mako 接缝
+待总架构裁决：
 
-### 3.1 函数映射（一期只用这些）
+- D1 绑定：A（推荐）koffi 2.16.3；B mako-core Node-API shim。
+- D2 回传：A（推荐）现有 MCP adapter；B 新增宿主工具 C ABI。
+- D3 effect：A maker_write 临时映射 network；B mako-core 新增 host_write；C 再加逐工具 effect。
+- D4 adapter 宿主：A（推荐）process.execPath + ELECTRON_RUN_AS_NODE；B 独立 helper。
+- D5 child env：A 接受第一方 adapter 短暂继承 key 并启动即删除；B mako-core env_clear + 显式环境白名单。
 
-| 端口动作 | C ABI | 备注 |
-|---|---|---|
-| 建会话 | `mako_engine_create(config_json)` | taskdir 指向应用数据目录下的工程子目录；密钥只从 `MAKO_API_KEY` |
-| 首次提交 | `mako_submit(engine, goal)` | 返回 run 句柄 |
-| 续作 | `mako_continue_task(engine, goal)` | 上一 run 到终态后 |
-| 取事件 | `mako_poll_event(run, buf, cap, len)` | 非阻塞；`BUFFER_TOO_SMALL` 用返回的所需长度重取一次 |
-| 审批 | `mako_decide(run, call_id, code)` | 仅在事件要求确认时 |
-| 取消 | `mako_cancel(run)` | 只发信号，继续轮询到终态 |
-| 状态 | `mako_task_status(engine)` | 崩溃恢复时用于判定 |
-| 恢复 | `mako_resume(engine)` | poisoned 后重建 engine 再调 |
-| 导出 | `mako_export(engine, upto_seq)` | 原样存 envelope，不解析内部结构 |
-| 释放 | `mako_run_destroy` → `mako_engine_destroy` | 顺序固定：先 run 后 engine |
-| 诊断 | `mako_last_error()` | 失败后取一次，转成稳定错误枚举 + 文案 |
+## 7. 验收
 
-一期不调：`mako_steer`、`mako_enqueue`、`mako_cancel_queued`、`mako_queue_snapshot`、`mako_next_run`、`mako_submit_input`、`mako_continue_task_input`。
+先打通唯一纵向切片：
 
-### 3.2 绑定方式（待裁决）
+~~~text
+“创建 100 x 60 mm 矩形”
+ -> worker submit
+ -> fake model tool call
+ -> core MCP
+ -> adapter / bridge / ToolHost
+ -> SceneStore.execute(AddObjectsCommand)
+ -> 真实画布出现
+ -> Undo 后消失
+ -> core 收到结果并 Done
+~~~
 
-两个选项，必须由架构定，不许实现期自己选：
+再扩展：直径 20 mm 圆 -> 右移 10 mm -> Undo / Redo -> 现有 Preview -> 现有 Export。
 
-1. **`koffi`（Node FFI）**：只加一个运行时依赖，头文件可直接映射，无需改 mako 仓。代价=新增依赖 + 需要打包时带上 dylib 与 koffi 的预编译二进制。
-2. **mako 侧出 Node-API shim**：无第三方 FFI，类型更硬。代价=跨仓改动，且 shim 的 ABI/发布矩阵要 mako 维护。
+测试：
 
-本文按 ① 写设计（因为不需要动别的仓），但**落地前必须拿到依赖批准**；未批准则整期停在 §5 的降级形态。
-
-### 3.3 线程与进程归属
-
-头文件写明：同一 handle 的所有调用 + `mako_last_error` 必须同一 OS 线程，core 不加锁。因此：
-
-- 适配器持有"单线程所有权"：句柄表与调用点固定在宿主的一个线程上，句柄不跨线程传递；
-- 一期把适配器放在**宿主主线程**：Node/单线程宿主天然满足约束，且少一层进程管理；
-- 轮询用非阻塞 `poll_event` + 定时器（空闲 200ms / 活跃 100ms），单次最多取 64 条事件，取完让出；
-- 升级到独立进程的**触发条件写死**：出现非错误码的进程级崩溃；或单次调用阻塞主线程 > 50ms；或需要多工程并发。未触发不提前做（奥卡姆）。
-
-### 3.4 事件映射
-
-- `EventEnvelope` JSON → `AgentEvent`：已知类型直映；**未知类型丢弃并计数**（不许抛、不许把未知 payload 塞进 UI）；
-- 终态：`done` / `error` 各映射一次，随后 `dispose` 释放 run；
-- `POLL_CLOSED` 早于终态 = 异常终止 → poisoned 路径（§3.5）；
-- 事件里的路径/大字段不原样进渲染层，只传展示所需最小字段。
-
-### 3.5 恢复与超时
-
-```
-create ──ok──▶ idle ──submit──▶ running ──终态──▶ idle ──continue──▶ running
-  │                                │
-  │                                └─ POLL_CLOSED 无终态 ─▶ poison
-  │                                                            │
-  └─ 失败 ─▶ unavailable                          destroy → engine_create → resume
-                                                             │失败（只重试 1 次）
-                                                             ▼
-                                                        unavailable
-```
-
-- 超时由 core 内的 `model_timeout_ms` / `tool_timeout_ms` 管；宿主只做"长时间无事件"的 UI 提示，**不重复实现超时**，避免双层超时互相打架；
-- 重试上限：poison 恢复 1 次；恢复失败即降级，不进入重启循环。
-
-### 3.6 打包
-
-- dylib 随包携带，放在 asar 外（`extraResources` 或 `asarUnpack`），路径由适配器按平台解析；
-- 加载是**懒加载**：应用启动不加载、不校验、不阻塞；首次使用 AI 才加载；
-- 缺库/架构不匹配/签名拒绝 → 统一走 `unavailable` 降级，不弹异常栈；
-- 签名与公证随壳进行；dylib 的签名属于发布流水线，不在本期实现范围。
-
-## 4. iot 接缝（本期只立端口）
-
-现有 `IDeviceDispatch.dispatch(job, target): DispatchResult` 是同步布尔，和真实设备语义不符（真实下发是异步 + 事件流）。演进方式：
-
-- 保留同步签名不动（不破坏现有调用与测试）；
-- 增补可选异步面：`dispatchAsync?(job, target): Promise<DispatchResult>` 与 `onEvent?(cb)`；
-- 一期**只实现 `UnavailableDeviceDispatch`**：不假装成功、不显示"已连接"，导出 G-code 到文件仍可用。
-
-目标形状（等 iot 出可调用面后按此接）：`send(method, params)` ↔ `AppIpcCommand{op:"send"}`、`recv` ↔ `{op:"recv"}`、长度前缀 JSON（u32 大端）。传输未定（stdin/stdout 还是本地 socket），**不自造**。
-
-## 5. cloud（本期不接）
-
-只记录事实：MCP Streamable HTTP + `account.*` 五个 tool（`server.go`）。没有产品入口前**不建端口**——没有消费者的抽象是负债。
-
-## 6. 降级实现（`Unavailable*`）
-
-`UnavailableAgentHost` 的行为必须可判定：
-
-- `createSession()` 返回合法句柄（UI 不必分支）；
-- `submit()` 不抛异常，产出一条 `{type:'error', payload:{code:'unavailable'}}`；
-- `pollEvents()` 首次返回该事件，之后空数组；
-- `dispose()` 幂等；
-- `capabilities = { available: false }`。
-
-`UnavailableDeviceDispatch`：`dispatch()` 返回 `{ok:false, message:'device integration unavailable'}`（i18n key，不写死文案），不伪造成功。
-
-## 7. 安全
-
-- 密钥：`MAKO_API_KEY`（环境变量）→ 壳的钥匙串；**永不**进 `config_json`、工程文件、日志；
-- 日志：错误文案可记，事件 payload 里的路径与用户内容不落盘；
-- 边界：mako 的读写白名单由 `read_paths`/`write_paths` 显式给到工程目录，不给全盘；
-- 网络：上游出网失败不得影响本地功能（见 §8）。
-
-## 8. 降级矩阵（实现口径）
-
-| 场景 | 适配器状态 | UI | 主链路 |
-|---|---|---|---|
-| 无 dylib | `unavailable` | AI 入口可见但标注不可用 | 全可用 |
-| 有 dylib 无 key | `unavailable`（附配置提示） | 同上 | 全可用 |
-| create 失败 | `unavailable` + 错误码 | 展示一次错误，可手动重试 | 全可用 |
-| 运行中断线/异常关闭 | `poison → resume`（1 次） | 显示"重连中"，失败转不可用 | 全可用 |
-| 事件洪峰 | 批量 + 定时让出 | 不卡画布 | 全可用 |
-| iot 未接 | `unavailable` | 设备入口禁用态 | 导出仍可用 |
-
-## 9. 测试缝
-
-- **端口契约测试**：同一套用例跑 `StubAgentHost` 与 `UnavailableAgentHost`（句柄合法性、异常不抛、事件顺序、幂等 dispose）；
-- **纯映射单测**：错误码→枚举、事件→`AgentEvent`、句柄表增删；
-- **假 C ABI 替身**：适配器通过可注入的 loader 取函数表；测试注入 fake 实现，覆盖状态机、poison、恢复失败、`BUFFER_TOO_SMALL` 重取；
-- **e2e**：不依赖真实 dylib；新增一条"无 dylib 启动仍可用"；
-- **故障注入清单**：删库、删 key、create 失败、中途 CLOSED、事件洪峰、单次调用慢。
-
-## 10. 版本与兼容
-
-- 无 `mako_abi_version()` → 用**符号探测**（缺函数即视为不可用，不猜）；
-- 未知事件类型、未知 `config_json` 字段：忽略，不报错；
-- 兼容承诺以头文件为准（v3 签名不动、v6/v8 只增）；
-- 一旦上游提供版本函数，改为显式版本断言，删掉符号探测（记录在 tasks 的 P5）。
-
-## 11. 边界（不碰）
-
-- 不改 core 的几何/CAM/命令/渲染；
-- 不改 `.cavo` 格式；
-- 不改画布交互与视觉体系；
-- 不动 `window.__cavoTest`（e2e 缝）；
-- 不引入第二个 agent/device 抽象，不建 cloud 抽象。
+- 单测：schema、边界、Command 原子性、selection、事件 reducer；
+- worker：fake binding 验证 requestId、生命周期、cancel / dispose；
+- adapter：Content-Length、initialize / list / call、超时 / isError；
+- 集成：真实 dylib + 本地 fake OpenAI-compatible endpoint；
+- Electron E2E：真实 SceneStore、聊天、Undo、Preview、Export；不调用付费模型。

@@ -1,0 +1,5 @@
+# 大文件与构建产物不入库；全部可由 assets/gen-assets.mjs 与构建命令重新生成。
+assets/out/
+producer/target/
+qt/build/
+results/
