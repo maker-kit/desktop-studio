@@ -43,17 +43,18 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       while (!(viewport = document.querySelector('canvas[aria-label="三维画布"]')) && Date.now() < loadedUntil) await new Promise(resolve => setTimeout(resolve, 20));
       while (viewport?.hidden && Date.now() < loadedUntil) await new Promise(resolve => setTimeout(resolve, 20));
       if (!viewport) throw new Error('example workspace did not mount');
-      const gl = viewport.getContext('webgl2');
-      if (viewport.hidden || !gl || gl.getError() !== gl.NO_ERROR) throw new Error('WebGL2 viewport failed');
+      while (viewport.dataset.renderState !== 'ready' && Date.now() < loadedUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      if (viewport.hidden || !['webgpu','webgl2'].includes(viewport.dataset.renderBackend)) throw new Error('three viewport failed');
       const box = (await call('app.bootstrap')).workspace;
       const paths = await call('cam.generate', { workspaceId: box.id, epoch: box.epoch, expectedRevision: box.revision, target: 'layout' });
       [...document.querySelectorAll('.inspector-tab')].find(b => b.textContent === '加工').click();
       const readyUntil = Date.now() + 5000;
       while (document.querySelector('[data-cam-view]')?.disabled && Date.now() < readyUntil) await new Promise(resolve => setTimeout(resolve, 20));
       document.querySelector('[data-cam-view]').click();
-      const plane = document.querySelector('canvas[aria-label="二维画布"]'), pathUntil = Date.now() + 5000;
+      const pathUntil = Date.now() + 5000; let plane;
+      while (!(plane = document.querySelector('canvas[aria-label="二维加工画布"]')) && Date.now() < pathUntil) await new Promise(resolve => setTimeout(resolve, 20));
       while ((plane.hidden || plane.dataset.camPreview !== paths.id) && Date.now() < pathUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      if (plane.hidden || plane.dataset.camPreview !== paths.id) throw new Error('SDK toolpaths did not reach Canvas2D: ' + JSON.stringify({ hidden: plane.hidden, preview: plane.dataset.camPreview, errors: document.querySelector('#notifications').textContent }));
+      if (plane.hidden || plane.dataset.camPreview !== paths.id) throw new Error('SDK toolpaths did not reach GPU camera: ' + JSON.stringify({ hidden: plane.hidden, preview: plane.dataset.camPreview, errors: document.querySelector('#notifications').textContent }));
       const fraction = document.querySelector('input[aria-label="软件刀路查看比例"]');
       fraction.value = .35; fraction.dispatchEvent(new Event('input'));
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -62,7 +63,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       const points = await call('cam.generate', { workspaceId: glass.id, epoch: glass.epoch, expectedRevision: glass.revision, target: 'glass' });
       const previewUntil = Date.now() + 5000;
       while (viewport.dataset.pointPreview !== points.id && Date.now() < previewUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      if (viewport.dataset.pointPreview !== points.id || gl.getError() !== gl.NO_ERROR) throw new Error('SDK point stream did not reach WebGL2');
+      if (viewport.dataset.pointPreview !== points.id || viewport.dataset.renderState !== 'ready') throw new Error('SDK point stream did not reach WebGL2');
       await call('studio.new');
       const scoped = async (method, args = {}) => { const current = (await call('app.bootstrap')).workspace; return call(method, { workspaceId: current.id, epoch: current.epoch, expectedRevision: current.revision, ...args }); };
       const first = await scoped('artwork.addPath', { pathD: 'M0 0 L10 0 L10 5 L0 5 Z', transform: [1,0,0,1,20,20] });
@@ -80,7 +81,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       await scoped('studio.undo');
       if ((await call('app.bootstrap')).workspace.scene.objects.find(o => o.id === second.sceneObjectId).transform[4] !== 50) throw new Error('batch alignment undo missing');
       await scoped('layout.addMaterial');
-      const waitFor = async (predicate, message) => { const until = Date.now() + 8000; while (Date.now() < until) { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(message + ': ' + document.querySelector('#notifications').textContent); };
+      const waitFor = async (predicate, message) => { const until = Date.now() + 8000; while (Date.now() < until) { if (await predicate()) return; await new Promise(resolve => setTimeout(resolve, 20)); } throw new Error(message + ': ' + document.querySelector('#notifications').textContent + ' device=' + JSON.stringify((await call('connections.status')).device)); };
       const clickText = (text, root = document) => { const button = [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text); if (!button || button.disabled) throw new Error('missing/enabled UI action ' + text); button.click(); };
       const accountField = label => [...document.querySelectorAll('dialog label.field')].find(n => n.firstChild.textContent === label).querySelector('input');
       document.querySelector('[aria-label="我的"]').click();
@@ -103,8 +104,9 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       await call('camera.list'); await call('camera.connect', { id: 'camera-test-1' });
       while (!(await call('connections.status')).device.camera.available && Date.now() < cameraUntil) await new Promise(resolve => setTimeout(resolve, 20));
       const captured = await scoped('camera.capture');
-      while (plane.dataset.photoPreview !== captured.photoId && Date.now() < cameraUntil) await new Promise(resolve => setTimeout(resolve, 20));
-      if (plane.dataset.photoPreview !== captured.photoId) throw new Error('validated JPEG did not reach calibrated Canvas2D background');
+      const editPlane = document.querySelector('canvas[aria-label="二维画布"]');
+      while (editPlane.dataset.photoPreview !== captured.photoId && Date.now() < cameraUntil) await new Promise(resolve => setTimeout(resolve, 20));
+      if (editPlane.dataset.photoPreview !== captured.photoId) throw new Error('validated JPEG did not reach calibrated Canvas2D background');
       await scoped('layout.lock');
       const locatedPlan = await scoped('cam.generate');
       if (locatedPlan.plan.operations.some(op => op.sourceObjectId === captured.photoId)) throw new Error('photo leaked into SDK machining');
@@ -118,7 +120,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       clickText('请求停止'); await waitFor(async () => (await call('connections.status')).device.preparation.stage === 'cancelled', 'device stop did not wait for terminal');
       if ((await call('app.bootstrap')).workspace.readOnly) throw new Error('terminal did not release project');
       return { sandbox: true, bridge: true, examples: boot.examples.length, revision: edited.revision, nativeEditSaved: true,
-        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, webgl2Context: true, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount,
+        ipcAllowlist: true, editableInk: true, inkUpdateUndo: true, threeBackend: viewport.dataset.renderBackend, sdkToolpaths: true, sdkPointPreview: points.plan.pointCount,
         sdkBatchAlignment: true, calibratedJpegBackground: true, photoExcludedFromCam: true, productionDevicePrepareStartStop: true, fixedCloudTransport: true };
     })()`);
     const models = await require('./electron-models.cjs')(window);

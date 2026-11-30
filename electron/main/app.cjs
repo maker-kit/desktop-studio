@@ -11,8 +11,9 @@ const { presentWindow } = require('./presentation.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
 const chainCheck = process.argv.includes('--cavo-chain-check');
+const renderCheck = process.argv.includes('--cavo-render-check');
 const routingCheck = process.argv.includes('--cavo-routing-check');
-const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck;
+const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck || renderCheck;
 const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRequestProbe() : null;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
@@ -131,8 +132,11 @@ async function createWindow() {
     const url = new URL(requested.url);
     const icon = /^\/icons\/([a-z0-9-]+\.svg)$/.exec(url.pathname);
     const brandAsset = url.pathname === '/brand/loading-v.svg' ? resolve(__dirname, '../../docs/design/ui/assets/home/loading-v.svg') : null;
-    const path = brandAsset || (icon ? resolve(__dirname, '../../qt/app/shell/assets/icons', icon[1]) : resolve(renderer, '.' + decodeURIComponent(url.pathname)));
-    if (url.host !== 'desktop' || (!icon && !brandAsset && !path.startsWith(renderer + sep))) return new Response('Forbidden', { status: 403 });
+    const threeRoot = resolve(__dirname, '../node_modules/three');
+    const threeAsset = /^\/vendor\/three\/(build\/(?:three\.core|three\.webgpu|three\.tsl)\.js|examples\/jsm\/[a-zA-Z0-9_/-]+\.js)$/.exec(url.pathname);
+    const vendor = threeAsset ? resolve(threeRoot, threeAsset[1]) : null;
+    const path = vendor || brandAsset || (icon ? resolve(__dirname, '../../qt/app/shell/assets/icons', icon[1]) : resolve(renderer, '.' + decodeURIComponent(url.pathname)));
+    if (url.host !== 'desktop' || (vendor && !path.startsWith(threeRoot + sep)) || (!vendor && !icon && !brandAsset && !path.startsWith(renderer + sep))) return new Response('Forbidden', { status: 403 });
     try {
       const type = path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript';
       return new Response(await readFile(path), { headers: { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' } });
@@ -160,7 +164,14 @@ async function createWindow() {
   window.on('close', event => { if (!quitting) { event.preventDefault(); void closeApplication(); } });
   window.on('closed', () => { window = null; if (!quitting) void closeApplication(); });
   await window.loadURL('cavo://desktop/index.html');
-  if (routingCheck) {
+  if (renderCheck) {
+    try {
+      await initialized;
+      const result = await require('../tests/electron-render.cjs')(window);
+      console.log('CAVO_RENDER_CHECK ' + JSON.stringify({ electron: process.versions.electron, gpu: app.getGPUFeatureStatus(), ...result })); app.exitCode = 0;
+    } catch (error) { console.error('CAVO_RENDER_CHECK_FAILED ' + error.stack); app.exitCode = 1; }
+    app.quit();
+  } else if (routingCheck) {
     try {
       await initialized;
       const restartHost = async () => {

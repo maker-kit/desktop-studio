@@ -4,10 +4,13 @@
   "private": true,
   "type": "module",
   "main": "main/app.cjs",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "native:build": "node scripts/build-native.mjs",
     "start": "node scripts/start.mjs",
+    "render:check": "node scripts/start.mjs --cavo-render-check",
     "ui:check": "node scripts/start.mjs --cavo-ui-check",
     "chain:check": "node scripts/start.mjs --cavo-chain-check",
     "routing:check": "node scripts/start.mjs --cavo-routing-check",
@@ -15,5 +18,10 @@
     "test": "node --test tests/*.test.mjs",
     "check": "node scripts/check.mjs"
   },
-  "devDependencies": { "electron": "37.10.3" }
+  "devDependencies": {
+    "electron": "37.10.3"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  }
 }

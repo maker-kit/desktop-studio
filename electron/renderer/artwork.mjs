@@ -27,14 +27,23 @@ export function objectPath(object) {
 export const objectTransform = object => object.transform?.length === 6 ? object.transform : [1, 0, 0, 1, 0, 0];
 
 export class AssetCache {
-  constructor(request, changed, failed) { this.request = request; this.changed = changed; this.failed = failed; this.images = new Map(); this.bytes = new Map(); }
+  constructor(request, changed, failed) { this.request = request; this.changed = changed; this.failed = failed; this.images = new Map(); this.bytes = new Map(); this.byteSizes = new Map(); }
+  activate(source = {}) { const key = source.proposalId || source.id || ''; if (key !== this.sourceKey) { this.dispose(); this.sourceKey = key; } }
   key(hash, source) { return `${source?.proposalId || source?.id || ''}:${hash}`; }
   async read(hash, source = {}) {
     const key = this.key(hash, source);
     if (!this.bytes.has(key)) {
-      const pending = this.request('asset.read', { hash, id: source.id, proposalId: source.proposalId }).then(assetBytes);
+      const pending = this.request('asset.read', { hash, id: source.id, proposalId: source.proposalId }).then(assetBytes).then(bytes => {
+        if (bytes.byteLength > 256 * 1024 * 1024) throw new Error('资产超过 256 MiB 显示缓存上限');
+        if (this.bytes.get(key) === pending) {
+          this.byteSizes.set(key, bytes.byteLength);
+          let size = [...this.byteSizes.values()].reduce((sum, value) => sum + value, 0);
+          for (const [old, length] of this.byteSizes) if (size > 256 * 1024 * 1024 && old !== key) { this.bytes.delete(old); this.byteSizes.delete(old); size -= length; }
+        }
+        return bytes;
+      });
       this.bytes.set(key, pending);
-      pending.catch(() => this.bytes.delete(key));
+      pending.catch(() => { if (this.bytes.get(key) === pending) { this.bytes.delete(key); this.byteSizes.delete(key); } });
     }
     return this.bytes.get(key);
   }
@@ -43,11 +52,15 @@ export class AssetCache {
     if (cached) return cached.bitmap;
     const entry = { bitmap: null }; this.images.set(key, entry);
     this.read(hash, source).then(bytes => createImageBitmap(new Blob([bytes]))).then(bitmap => {
+      if (this.images.get(key) !== entry) { bitmap.close(); return; }
+      const used = [...this.images.values()].reduce((sum, value) => sum + (value.bitmap ? value.bitmap.width * value.bitmap.height * 4 : 0), 0);
+      if (used + bitmap.width * bitmap.height * 4 > 128 * 1024 * 1024) { bitmap.close(); throw new Error('图片超过 128 MiB 解码显示缓存上限'); }
       entry.bitmap = bitmap; this.changed();
-    }).catch(error => { this.images.delete(key); this.failed?.(error); });
+    }).catch(error => { if (this.images.get(key) === entry) { entry.error = error; this.failed?.(error); } });
     return null;
   }
-  dispose() { for (const value of this.images.values()) value.bitmap?.close(); this.images.clear(); this.bytes.clear(); }
+  imageVersion(hash, source = {}) { return this.images.get(this.key(hash, source))?.bitmap ? 1 : 0; }
+  dispose() { for (const value of this.images.values()) value.bitmap?.close(); this.images.clear(); this.bytes.clear(); this.byteSizes.clear(); }
 }
 
 export function paintArtwork(context, objects, { scale = 1, assets, source, alpha = 1, pathColor = '#c66b48', textColor = '#24786e' } = {}) {

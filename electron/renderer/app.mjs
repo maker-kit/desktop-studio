@@ -3,6 +3,7 @@ import { applyTheme } from './themes.mjs';
 import { AssetCache } from './artwork.mjs';
 import { Canvas2d } from './canvas2d.mjs';
 import { Viewport3d } from './viewport3d.mjs';
+import { CamView } from './rendering/cam-view.mjs';
 import { ChatPanel } from './chat.mjs';
 import { Inspector, stamp } from './inspector.mjs';
 import { homeView, recentView } from './home.mjs';
@@ -16,7 +17,7 @@ import { CreationPanel } from './creation.mjs';
 import { inlineTextEditor } from './inline-text.mjs';
 import { modelImportDialog } from './models.mjs';
 
-let boot, workspace, connections, canvas2d, viewport3d, page = 'home', chatVisible = false, studio;
+let boot, workspace, connections, canvas2d, viewport3d, camView, page = 'home', chatVisible = false, studio;
 const chats = new Map();
 const inkDrafts = new Map();
 const chatOpen = new Map();
@@ -62,15 +63,25 @@ async function showRecents() {
 let accountModal;
 const account = (initial = 'account') => accountModal = accountDialog({ request, onError, state: connections, initial });
 inspector.onAccount = () => account('devices');
+function ensureGpuViewport() {
+  if (!viewport3d) viewport3d = new Viewport3d(glCanvas, { request, assets, onError });
+  if (!camView) camView = new CamView(glCanvas, { runtime: viewport3d.runtime, request, onError });
+}
+function activateCanvas() {
+  const three = uses3d(), cam = camView?.enabled;
+  canvas.hidden = Boolean(three || cam); glCanvas.hidden = !three && !cam;
+  glCanvas.setAttribute('aria-label', cam ? '二维加工画布' : '三维画布');
+  if (cam) viewport3d.runtime.activate('cam'); else viewport3d?.setActive(three);
+}
+const fitCanvas = () => camView?.enabled ? camView.fit() : uses3d() ? viewport3d?.fit() : canvas2d.fit();
 inspector.camView = async (enabled, fraction = 1) => {
   try {
-    await canvas2d.showCam(enabled, fraction);
-    const three = uses3d(); canvas.hidden = three; glCanvas.hidden = !three;
-    if (three) viewport3d?.update(workspace);
-    else { canvas2d.resize(); if (canvas2d.needsCamFit) { canvas2d.fit(); canvas2d.needsCamFit = false; } }
+    if (enabled) ensureGpuViewport();
+    await camView?.show(enabled, workspace, fraction); activateCanvas();
+    if (uses3d()) viewport3d?.update(workspace); else if (!camView?.enabled) canvas2d.resize();
   } catch (error) { onError(error); }
 };
-const uses3d = () => !canvas2d.camPreview && workspace.view.mode !== 'surface' && workspace.view.mode !== 'layout' && Boolean(workspace.scene.space3d?.nodes?.length);
+const uses3d = () => !camView?.enabled && workspace?.view.mode !== 'surface' && workspace?.view.mode !== 'layout' && Boolean(workspace?.scene.space3d?.nodes?.length);
 const toolButton = (name, label, action) => button(icon(name), action, 'icon-button', { title: label, 'aria-label': label });
 function chatFor(id) {
   if (!chats.has(id)) {
@@ -95,13 +106,15 @@ function updateWorkspace() {
   if (!workspace || page !== 'workspace') return;
   const editing = viewport.querySelector('.inline-text-editor');
   if (editing && (editing.dataset.workspace !== workspace.id || editing.dataset.revision !== String(workspace.revision) || workspace.readOnly)) editing.remove();
+  assets.activate({ id: workspace.id, proposalId: workspace.proposalId });
   canvas2d.update(workspace);
+  camView?.invalidate(workspace);
   const three = uses3d();
-  canvas.hidden = three; glCanvas.hidden = !three;
   if (three) {
-    if (!viewport3d) { try { viewport3d = new Viewport3d(glCanvas, { request, assets, onError }); } catch (error) { onError(error); } }
+    try { ensureGpuViewport(); } catch (error) { onError(error); }
     viewport3d?.update(workspace);
-  }
+  } else viewport3d?.update(workspace);
+  activateCanvas();
   inspectorHost.hidden = Boolean(workspace.proposalId);
   inspector.update(workspace); creation.update(); constrainChat();
   const chat = chatFor(workspace.id); if (!chatHost.contains(chat.container)) chatHost.replaceChildren(splitter, chat.container);
@@ -118,7 +131,7 @@ function updateWorkspace() {
   }
   const views = workspace.view.assemblySteps?.length ? ['whole', 'layout', 'explode', 'assembly'] : [];
   tools.replaceChildren(toolButton('select', '选择 · V', () => { canvas2d.tool = 'select'; }), toolButton('pan', '平移 · H', () => { canvas2d.tool = 'pan'; }),
-    toolButton('fit', '适合画布 · F', () => three ? viewport3d?.fit() : canvas2d.fit()),
+    toolButton('fit', '适合画布 · F', fitCanvas),
     button(icon('undo'), () => act('studio.undo'), 'icon-button', { 'aria-label': '撤销', title: '撤销 · ⌘Z', disabled: !workspace.canUndo || workspace.readOnly }),
     button(icon('redo'), () => act('studio.redo'), 'icon-button', { 'aria-label': '重做', title: '重做 · ⇧⌘Z', disabled: !workspace.canRedo || workspace.readOnly }),
     ...views.map(mode => button(({ whole: '整体', layout: '排版', explode: '爆炸', assembly: '装配' })[mode], () => act('studio.view', { mode }), workspace.view.mode === mode ? 'active' : '')));
@@ -230,6 +243,7 @@ function setChat(value) {
   constrainChat();
 }
 function renderLayout() {
+  if (page !== 'workspace') viewport3d?.setActive(false);
   home?.dispose(); home = null;
   creation.closeMenu(); body.replaceChildren(rail); rail.replaceChildren();
   if (page === 'workspace' || page === 'starting') {
@@ -298,7 +312,7 @@ document.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (workspace && page !== 'starting') act('studio.save'); }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); setChat(!chatVisible); return; }
   if (typing || page !== 'workspace') return;
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && glCanvas.hidden && !canvas2d.camPreview && !workspace.readOnly) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && glCanvas.hidden && !camView?.enabled && !workspace.readOnly) {
     event.preventDefault(); act('studio.select', { objectIds: canvas2d.objects.slice(0, 256).map(o => o.id) });
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd' && !workspace.readOnly) {
@@ -307,7 +321,7 @@ document.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); act(event.shiftKey ? 'studio.redo' : 'studio.undo'); }
   else if (!event.metaKey && !event.ctrlKey) {
     if (event.key.toLowerCase() === 't') textDialog(); if (event.key.toLowerCase() === 'v') canvas2d.tool = 'select';
-    if (event.key.toLowerCase() === 'h') canvas2d.tool = 'pan'; if (event.key.toLowerCase() === 'f') glCanvas.hidden ? canvas2d.fit() : viewport3d?.fit();
+    if (event.key.toLowerCase() === 'h') canvas2d.tool = 'pan'; if (event.key.toLowerCase() === 'f') fitCanvas();
     if (event.code === 'Space') { event.preventDefault(); canvas2d.space = true; }
   }
 });

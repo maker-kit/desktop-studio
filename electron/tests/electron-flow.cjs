@@ -67,16 +67,20 @@ async function rendererFlow(baseUrl, navigate) {
   // Observe actual drawing calls without reading pixels or exposing production
   // test hooks. Restore the prototypes when this isolated flow finishes.
   let meshDraws = 0, artworkDraws = 0, planePaths = 0, textureUploads = 0, frameMeshes = [], frameArtworks = [];
-  const drawElements = WebGL2RenderingContext.prototype.drawElements, fill = CanvasRenderingContext2D.prototype.fill, stroke = CanvasRenderingContext2D.prototype.stroke;
-  const clear = WebGL2RenderingContext.prototype.clear, texImage = WebGL2RenderingContext.prototype.texImage2D;
-  WebGL2RenderingContext.prototype.clear = function (...args) { clear.apply(this, args); frameMeshes = []; frameArtworks = []; };
-  WebGL2RenderingContext.prototype.texImage2D = function (...args) { texImage.apply(this, args); textureUploads++; };
-  WebGL2RenderingContext.prototype.drawElements = function (...args) {
-    drawElements.apply(this, args);
-    const program = this.getParameter(this.CURRENT_PROGRAM), mode = this.getUniform(program, this.getUniformLocation(program, 'mode'));
-    const matrix = Array.from(this.getUniform(program, this.getUniformLocation(program, 'model')));
-    if (mode === 1) { artworkDraws++; frameArtworks.push(matrix); }
-    else { meshDraws++; frameMeshes.push(matrix); }
+  const THREE = await import('three/webgpu');
+  const beforeScene = THREE.Scene.prototype.onBeforeRender, afterMesh = THREE.Mesh.prototype.onAfterRender;
+  const textureIds = new Set();
+  const fill = CanvasRenderingContext2D.prototype.fill, stroke = CanvasRenderingContext2D.prototype.stroke;
+  THREE.Scene.prototype.onBeforeRender = function (...args) {
+    beforeScene.apply(this, args);
+    if (this.children.some(object => object.userData.nodeId || object.userData.surfaceBindingId)) { frameMeshes = []; frameArtworks = []; }
+  };
+  THREE.Mesh.prototype.onAfterRender = function (...args) {
+    afterMesh.apply(this, args);
+    if (this.userData.surfaceBindingId) {
+      artworkDraws++; frameArtworks.push([...this.matrixWorld.elements]);
+      if (this.material.map && !textureIds.has(this.material.map.uuid)) { textureIds.add(this.material.map.uuid); textureUploads++; }
+    } else if (this.userData.nodeId) { meshDraws++; frameMeshes.push([...this.matrixWorld.elements]); }
   };
   const observePlane = context => { if (context.canvas === document.querySelector('canvas[aria-label="二维画布"]')) planePaths++; };
   CanvasRenderingContext2D.prototype.fill = function (...args) { fill.apply(this, args); if (args[0] instanceof Path2D) observePlane(this); };
@@ -110,6 +114,7 @@ async function rendererFlow(baseUrl, navigate) {
   check(candidate.readOnly && candidate.proposalId && candidate.scene.space3d.nodes.length, 'candidate not readonly in canvas');
   const navigation = await navigate();
   await wait(() => meshDraws > 0 && !aria('三维画布').hidden, 'candidate SDK meshes did not draw');
+  const sharedCanvas = aria('三维画布');
   const candidateBanner=document.querySelector('.preview-banner').getBoundingClientRect(), candidateCanvas=document.querySelector('.viewport-wrap').getBoundingClientRect();
   check(document.querySelector('.inspector').hidden && candidateBanner.left>=candidateCanvas.left && candidateBanner.right<=candidateCanvas.right && candidateBanner.bottom<=candidateCanvas.bottom,'candidate layout not central/readonly');
   check(document.querySelectorAll('.chat-host .chat-message.user').length === 1, 'home prompt duplicated or Chat missing');
@@ -169,7 +174,7 @@ async function rendererFlow(baseUrl, navigate) {
   aria('重做').click(); current = await changed(current.revision); check(current.scene.objects.some(o => o.content === 'MAKE ROOM · 已更新'), 'UI redo failed');
   const texturesBefore = artworkDraws;
   click('整体'); await wait(() => !aria('三维画布').hidden && artworkDraws > texturesBefore, 'front artwork did not draw in 3D');
-  const gl = aria('三维画布').getContext('webgl2'); check(gl.getError() === gl.NO_ERROR, 'WebGL error drawing front artwork');
+  check(['webgpu', 'webgl2'].includes(aria('三维画布').dataset.renderBackend) && aria('三维画布').dataset.renderState === 'ready', 'three backend not ready');
   click('爆炸'); await wait(() => document.querySelector('[aria-label="爆炸程度"]'), 'explode not displayed');
   const originalView = await state(), savedScene = JSON.stringify(originalView.scene), originalTextures = textureUploads;
   const authorMatrices = sceneNodes(originalView.scene.space3d).map(n => n.world);
@@ -242,7 +247,8 @@ async function rendererFlow(baseUrl, navigate) {
   check(board.jobAvailable && board.job.coordinateSpace === 'surface-local' && board.job.unit === 'mm' && board.job.sizeBytes > 0
     && board.job.surfaceBindingId === current.selection.surfaceBindingId && !board.plan.panelLayoutId, 'board JobArtifact missing or substituted with sheet cutting');
   document.querySelector('[data-cam-view]').click();
-  await wait(() => aria('二维画布').dataset.camPreview === current.cam.id, 'CAM did not display');
+  await wait(() => document.querySelector('[aria-label="二维加工画布"]')?.dataset.camPreview === current.cam.id, 'CAM did not display');
+  check(aria('二维加工画布') === sharedCanvas, 'CAM allocated a second GPU canvas');
   // Protected test OSS/device APIs use an isolated controlled account. All AI
   // and local production actions above ran without an application login.
   aria('我的').click();
@@ -289,10 +295,9 @@ async function rendererFlow(baseUrl, navigate) {
     viewModes: true, explosionZeroConfirmed: true, explosionDragTransient: true, explosionCancelRestores: true, assemblyPartsDrawn: true,
     assemblyLabelsAndLimits: true, viewTexturesReused: true, viewPlaybackPreservesSdk: true,
     undoRedo: true, projectMenuCheckoutRefresh: true, productionArchiveRoundtrip: true, productionRecentManagement: true, savedCloseReopen: true,
-    productionSurfaceCam: true, boardArtifactIdentity: true, controlledDevicePrepareStartProgressStop: true, physicalDeviceVerified: false, coreStopDrained: true };
+    productionSurfaceCam: true, sharedGpuCanvasForCamAnd3d: true, boardArtifactIdentity: true, controlledDevicePrepareStartProgressStop: true, physicalDeviceVerified: false, coreStopDrained: true };
   } finally {
-    WebGL2RenderingContext.prototype.drawElements = drawElements;
-    WebGL2RenderingContext.prototype.clear = clear; WebGL2RenderingContext.prototype.texImage2D = texImage;
+    THREE.Scene.prototype.onBeforeRender = beforeScene; THREE.Mesh.prototype.onAfterRender = afterMesh;
     CanvasRenderingContext2D.prototype.fill = fill; CanvasRenderingContext2D.prototype.stroke = stroke;
   }
 }

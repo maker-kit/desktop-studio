@@ -131,7 +131,7 @@ async function productionLayout(expected, width, height, dark) {
   aria('取消文字编辑').click(); aria('关闭图形面板').click();
   await goHome();
   const box=[...document.querySelectorAll('.work-card')].find(n=>n.textContent.includes('活动盖收纳盒')); check(box,'box example'); phase='box 3D'; box.click();
-  await wait(()=>aria('三维画布') && !aria('三维画布').hidden); check(aria('三维画布').getContext('webgl2'),'3D production context');
+  await wait(()=>aria('三维画布') && !aria('三维画布').hidden); await wait(()=>aria('三维画布').dataset.renderState === 'ready'); check(['webgpu','webgl2'].includes(aria('三维画布').dataset.renderBackend),'three production backend');
   await goHome();
   return { viewport:[width,height], dark, homeReference:true, panelsCoexist:true, independentClose:true, resizeKeyboardPersist:true, projectChatState:true, settings:true, markdownSafe:true, inlineText:true, sdkBorder:true, real3d:true };
 }

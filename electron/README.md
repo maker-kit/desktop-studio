@@ -2,11 +2,30 @@
 
 本目录是同一 Desktop 仓库中的 Electron 实现，唯一生产写入方为 maker-desktop-electron-gpt 会话。共享视觉规范读取 ../docs/design/ui/，范例读取 ../example/proj/；不复制 CAD/CAM、字体塑形、mesh、采样或 Agent 引擎。
 
+2026-11-30 开始共享渲染迁移，尚未宣称二维或双后端验收完成。采用精确 `three@0.187.0`（官方 npm、MIT、无 runtime 传递依赖），由总架构核验并安装，依赖与锁文件一起提交；本地静态模块与 MIT 声明随包提供，不依赖 CDN。`renderer/rendering/` 只收浏览器 canvas 与资产端口，不引用 Electron/Node，也不写工程；Desktop 负责协议资源路由与 SDK 资产读取，PWA 由其唯一负责人从同一源码锁打包。当前正式 3D 和 SDK CAM 路径预览共用 WebGPURenderer 的 WebGPU 优先/WebGL2 内建回退，保留 SDK cavomesh、点资产与板面绑定。CAM 按加工样式合批并保留原始流顺序的比例截断，正交相机只更新显示状态。旧二维 Canvas2D 主编辑器和板面临时栅格适配仍在，必须等 SDK 正式几何合同后替换，不计为完整二维迁移。
+
+最小资源模型为单一 GPU canvas/context、一个 renderer，2D 正交 y-down 与 3D 透视/必要正交各自保留 scene/camera；互斥视图切换只激活一个，后续分屏也应使用同 canvas viewport/scissor。DPR 上限 2，按实际 CSS 尺寸 resize；隐藏/闲置视图暂停提交。GPU 资源归该 runtime，视图只 retain/release 自己的缓存引用，绝不声称跨独立 context 共享 buffer。丢失后以保留的只读 typed array 重建，释放 view 不写 SDK。几何缓存以工程 id/epoch/候选身份和不可变 assetHash 为键，变换/选中/相机不进入几何键；后续二维再加入对象 geometryVersion/公差档位。当前几何预算 256 MiB，未引用资源按 LRU 淘汰；点/线批次最多 65536 primitive/chunk，禁止逐段 Object3D。屏幕粗线使用正式 LineSegments2 + Line2NodeMaterial，点用两后端共有的一像素 primitive；未复制 shader/三角化算法。
+
+SDK 最小缺口已交总架构转唯一实施方：输入选定 object IDs/sourceRevision/离散公差档位；输出局部 mm 三角形 position/index 缓冲、轮廓点/contour ranges、对象及 border/content 映射、bounds/fillRule、独立 geometryVersion/几何 hash、公差与 glyph/asset 依赖版本，明确 byte offset/count/type/endianness 和 reader/stale/释放语义。对象 transform、可见性和样式与几何版本分离；开放曲线允许只有轮廓。SDK 负责非零/evenOdd、孔洞、自交与字形，Native/WASM 同 schema；宿主不把相机/缩放写回 SDK，不用 Path2D 或 JS 三角化替代正式输出。API 名称以 SDK 最终合同为准，当前没有伪造该接口。
+
+2026-11-30 渲染检查：`node --test tests/rendering.test.mjs` 的 4 项检查覆盖共享 retain/release、关闭后异步资产失效、预算/批次/局部更新与正式 CAM min/max 边界适配。110 个 JS 文件语法及 importmap CSP 摘要核对通过。隐藏生产 `ui:check` 覆盖六组尺寸/主题、真实 SDK/Core 盒子候选/拒绝/Apply、同 Chat 编辑、板面文字/3D、爆炸/装配、保存重开、GPU CAM 共用同一 canvas 与虚拟设备 Prepare/Start/Stop；该检查不代表最终视觉验收。扩展 `smoke` 已经过点序、CAM 比例、照片背景与设备流程，随后在未改动的 GLB 导入用例失败；当前实际动态库返回 `scene3d.gltfImport=false`、`gltfImportModes=[]`，独立 `tests/models.test.mjs` 同样失败，因此不记录全量 smoke 通过，也不更改 SDK 能力声明。隐藏设备替身为连续作业提供独立 ID，并先发布新作业快照再确认下载，避免沿用旧作业停止终态。
+
+`npm run render:check` 使用独立临时 userData、隐藏 offscreen 800×600/DPR 1，在 Apple M1、Electron 37.10.3/Chromium 138 上串行测量。每类 100 万 primitive、16 chunks、17 次 draw（含输出 pass），预热 15 帧后记录 60 个 rAF 样本；CPU 提交耗时与 GPU 完成 fence 分开，以下完成耗时包含等待，不是可见窗口 FPS。WebGPU 首选、真实 adapter 初始化拒绝后的 WebGL2 回退、设备销毁/WebGL context loss 后保留数据重建均通过。SRGB/NoToneMapping 输出使用 UnsignedByte 缓冲；Windows 与 PWA 集成尚未验证。
+
+| 后端 / 数据 | 首帧上传与完成 ms | 首帧几何 bytes | GPU 完成 P50 / P95 ms | CPU 提交 P50 / P95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| WebGPU / 百万线段 | 45.2 | 24,003,136 | 11.6 / 12.7 | 0.6 / 0.9 |
+| WebGPU / 百万点 | 74.6 | 12,000,000 | 8.0 / 8.8 | 0.6 / 1.1 |
+| WebGL2 / 百万线段 | 77.8 | 24,003,136 | 17.8 / 22.8 | 1.0 / 1.5 |
+| WebGL2 / 百万点 | 58.0 | 12,000,000 | 12.7 / 13.4 | 0.5 / 0.9 |
+
+WebGL2 百万粗线 P95 仍超过 16.7ms，未达到该性能目标。实际 buffer API 观察到相机/材质变化均为 0 几何上传；单线段更新 24 B、单点更新 12 B。释放数据后 renderer.info 的几何/纹理内存分别回到 WebGPU 3,843,115 B、WebGL2 3,843,713 B 基线，基线是保留的 renderer 输出资源；没有把 CPU 提交时间或 offscreen rAF 间隔称作 GPU 帧率。当前 CPU 资产 256 MiB、解码图片 128 MiB 上限，临时板面纹理逐项释放但尚无独立累计预算，正式二维几何仍待 SDK 合同。
+
 2026-11-23：用户实际启动后指出界面与 Qt / v2 原型明显不一致，本轮 UI 验收未通过。之前的功能回归不能作为外观对齐结论，也不能据功能入口清单宣称整体交付完成。本批按唯一共享原型重排生产界面，并保留实际 SDK/Core/IoT 链路；具体修改和已做检查见下文。真实设备加工、付费模型、签名分发、跨平台和最终用户视觉验收仍未进行。
 
 ## 运行
 
-Node >=22，固定 Electron **37.10.3**（MIT），Canvas2D / WebGL2，无新增渲染依赖。Node-API v8 薄桥动态加载 Maker SDK、Mako Core、IoT App 正式 C ABI，原生句柄留在 utilityProcess。
+Node >=22，固定 Electron **37.10.3**（MIT）与 three **0.187.0**（MIT）；当前使用 WebGPURenderer 双后端与待迁移的 Canvas2D 编辑器。Node-API v8 薄桥动态加载 Maker SDK、Mako Core、IoT App 正式 C ABI，原生句柄留在 utilityProcess。
 
 ```sh
 cd /Users/qy/code/my-github/xt-line/maker-kit/desktop-studio/electron

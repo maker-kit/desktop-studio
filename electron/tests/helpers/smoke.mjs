@@ -19,7 +19,13 @@ export async function smokeConnections() {
     send(method, params) {
       const id = super.send(method, params);
       queueMicrotask(() => {
-        if (method === 'device.job.download') { this.ack(id, { accepted: 'download', job_id: 'ui-job-1' }); this.job('downloaded', 'ui-job-1'); }
+        if (method === 'device.job.download') {
+          const jobId = `ui-job-${this.jobCount = (this.jobCount || 0) + 1}`;
+          // Publish the new authoritative identity before acknowledging it;
+          // the previous job's terminal snapshot must not describe this job.
+          this.job('downloading', jobId);
+          this.ack(id, { accepted: 'download', job_id: jobId }); this.job('downloaded', jobId);
+        }
         if (method === 'device.job.load') { this.ack(id, { accepted: 'load' }); this.job('loaded'); }
         if (method === 'device.device.home') { this.ack(id, { accepted: 'home' }); this.position('homed'); }
         if (method === 'device.job.start') { this.ack(id, { accepted: 'start' }); this.job('running', this.jobId, { progress: { mode: 'determinate', percent: 23 } }); }
