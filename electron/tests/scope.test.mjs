@@ -20,9 +20,9 @@ test('frozen selected part restricts SDK design edits and surface view', async (
     const original = structuredClone(c.raw.scene), signal = new AbortController().signal;
     await assert.rejects(w.executeTool('mako__furniture__generate', { action: 'edit', scope: 'whole_project', expected_revision: scope.revision, design }, scope, signal), { code: 'permission_denied' });
     await assert.rejects(w.executeTool('mako__scene__view', { mode: 'surface', node_id: other.id }, scope, signal), { code: 'permission_denied' });
-    await assert.rejects(w.executeTool('mako__furniture__generate', { action: 'edit', scope: 'selected_part', node_id: front.id, design: { ...design, widthMm: design.widthMm + 1 } }, scope, signal), { code: 'permission_denied' });
+    await assert.rejects(w.executeTool('mako__furniture__generate', { action: 'edit', scope: 'selected_part', expected_revision: scope.revision, node_id: front.id, design: { ...design, widthMm: design.widthMm + 1 } }, scope, signal), { code: 'permission_denied' });
     assert.deepEqual(c.raw.scene, original);
-    const edited = await w.executeTool('mako__furniture__generate', { action: 'edit', scope: 'selected_part', node_id: front.id,
+    const edited = await w.executeTool('mako__furniture__generate', { action: 'edit', scope: 'selected_part', expected_revision: scope.revision, node_id: front.id,
       design: { ...design, holeArrays: [...design.holeArrays, { id: 'front-test', partRole: 'front', rows: 2, columns: 3, holeDiameterMm: 4, rowSpacingMm: 12, columnSpacingMm: 12, originXMm: 30, originYMm: 30, edgeMarginMm: 4 }] } }, scope, signal);
     assert.ok(edited.confirmedRevision > scope.revision); scope.revision = edited.confirmedRevision;
     await w.executeTool('mako__scene__view', { mode: 'surface', node_id: front.id }, scope, signal);

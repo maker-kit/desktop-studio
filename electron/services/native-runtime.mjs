@@ -1,15 +1,18 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { resolve, dirname } from 'node:path';
-import { existsSync } from 'node:fs';
+import { resolve, dirname, isAbsolute } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
 
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repository = resolve(root, '../../..');
 export class NativeRuntime {
   constructor(paths = {}) {
+    const maker = paths.maker ?? process.env.CAVO_MAKER_SDK_LIBRARY;
+    if (maker !== undefined && (!isAbsolute(maker) || !/\.(dylib|so)$/.test(maker) || !statSync(maker, { throwIfNoEntry: false })?.isFile()))
+      throw Object.assign(new Error('CAVO_MAKER_SDK_LIBRARY 必须是已存在的本地 SDK 动态库绝对路径'), { code: 'invalid_arguments' });
     this.paths = {
-      maker: paths.maker || resolve(repository, 'maker-kit/maker-sdk/target/release/libmaker_sdk.dylib'),
+      maker: maker ?? resolve(repository, 'maker-kit/maker-sdk/target/release/libmaker_sdk.dylib'),
       core: paths.core || resolve(repository, 'mako-kit/mako-core/target/release/libmako_core.dylib'),
       iot: paths.iot || resolve(repository, 'iot-kit/sdk/target/release/libiot_app_ffi.dylib'),
     };

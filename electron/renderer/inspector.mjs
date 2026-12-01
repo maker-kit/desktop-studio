@@ -73,7 +73,8 @@ export class Inspector {
       }
     }
     const generator = generatorFor(workspace);
-    if (generator) this.furniture(generator, run);
+    if (['finger-joint-box', 'single-sheet-table'].includes(generator?.id)) this.furniture(generator, run);
+    else if (generator) this.content.append(notice('此板件组合没有参数面板，请在聊天中描述要修改的设计。'));
     if (workspace.modelImportWarnings?.length) this.content.append(notice('上次模型导入的 SDK 警告：'),
       el('pre', { className: 'error-message' }, JSON.stringify(workspace.modelImportWarnings, null, 2)));
   }

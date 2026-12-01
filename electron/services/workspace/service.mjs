@@ -9,7 +9,7 @@ import { ProposalService, copyProject } from './proposals.mjs';
 import { surfaceTarget } from './surfaces.mjs';
 import { CamService } from './cam.mjs';
 import { GlassService } from './glass.mjs';
-import { sceneOverview, frozenAuthority, assertObjectScope, assertFurnitureScope } from './authority.mjs';
+import { sceneOverview, frozenAuthority, assertObjectScope, furnitureToolRequest } from './authority.mjs';
 import { BatchArtwork } from './batch-artwork.mjs';
 import { LayoutService } from './layout.mjs';
 import { ModelService } from './models.mjs';
@@ -182,7 +182,11 @@ export class WorkspaceService {
     if (name === 'mako__project__check') return context.request('check');
     if (name === 'mako__cam__status') return context.cam || { state: 'missing' };
     if (name === 'mako__cam__cancel') { for (const task of this.tasks.pending.values()) if (task.project === context.handle) this.native.invoke('maker', 'cancelTask', task.handle); return { stopping: true }; }
-    if (name === 'mako__furniture__generate') { assertFurnitureScope(context, args, scope); if (args.action !== 'edit') return this.proposals.generate(args, scope, signal); }
+    let furniture;
+    if (name === 'mako__furniture__generate') {
+      furniture = furnitureToolRequest(context, args, scope, this.capabilities);
+      if (args.action !== 'edit') return this.proposals.generate(furniture, scope, signal);
+    }
     if (name === 'mako__scene__view') {
       const authority = frozenAuthority(scope), selected = authority.selection.nodeId;
       if (authority.view.mode === 'surface' && args.mode !== 'surface') throw failure('permission_denied', '本轮不能离开提交时的板面范围');
@@ -209,10 +213,7 @@ export class WorkspaceService {
         if (args.action === 'save') return current.request('save');
         await current.history.replay(args.action === 'undo'); return { revision: current.raw.revision };
       }
-      if (name === 'mako__furniture__generate') {
-        const generator = current.raw.scene.space3d.definitions.map(d => d.extensions?.generator).find(g => g?.params);
-        return current.request('generateFurniture', args.design ? { design: args.design } : { params: { ...generator.params, ...args.params } }, { history: true });
-      }
+      if (furniture) return current.request('generateFurniture', furniture, { history: true, expectedRevision: scope.revision });
       if (name === 'mako__project__checkout') return current.request('checkout');
       if (name === 'mako__project__refresh') return current.request('refresh', { workspaceBaseToken: args.workspace_base_token }, { history: true });
       if (name === 'mako__image__trace') { assertObjectScope(current, scope, args.object_id); return this.artwork.trace(current, args, { signal, scope }); }
@@ -220,7 +221,19 @@ export class WorkspaceService {
         const path = this.assets.get(args.asset_id); if (!path) throw failure('permission_denied', '请先通过系统选择器选择图片');
         return this.artwork.image(current, { path, widthMm: args.width_mm, heightMm: args.height_mm }, { signal, scope });
       }
-      if (name === 'mako__cam__generate') return this.generateCam(current, args, signal);
+      if (name === 'mako__cam__generate') {
+        const layout = current.raw.scene.layers?.map(layer => layer.cavoFurnitureLayout).find(Boolean);
+        if (args.kind === 'table_router' || (args.kind === 'box_virtual' && layout?.generator?.id === 'single-sheet-table'))
+          throw failure('invalid_arguments', '请在加工面板设置单板桌的刀具、板厚、分层与连接桥，再生成预览');
+        if (!['box_virtual', 'nameplate', 'selected_surface', 'glass_points'].includes(args.kind))
+          throw failure('invalid_arguments', '未指定有效的加工预览类型');
+        const mode = current.view.mode;
+        if (frozenAuthority(scope).view.mode === 'surface' && args.kind !== 'selected_surface')
+          throw failure('permission_denied', '本轮加工预览仅限提交时选中的板面');
+        if (args.kind === 'selected_surface' && (mode !== 'surface' || (args.node_id && args.node_id !== current.selection.nodeId)))
+          throw failure('permission_denied', '加工预览需要当前板面及对应部件');
+        return this.generateCam(current, { kind: args.kind, nodeId: args.node_id }, signal);
+      }
       throw failure('unavailable', `尚未接通的宿主工具：${name}`);
     }, { scope, signal });
   }

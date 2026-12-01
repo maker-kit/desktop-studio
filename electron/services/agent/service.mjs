@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setImmediate as immediate } from 'node:timers/promises';
 import { configuration, modelPreferences, engineIdentity, modelContextProfiles, fault, runOptions, catalogEntry, catalogExclusion, redact, trustedEndpoint } from './configuration.mjs';
-import { hostManifest, systemPrompt } from './manifest.mjs';
+import { buildHostManifest, systemPrompt } from './manifest.mjs';
 import { NativeRun } from './run.mjs';
 
 const emptyImages = Buffer.alloc(4);
@@ -193,7 +193,7 @@ export class AgentService {
     try {
       engine = this.call(envelope ? 'load' : 'create', 0, engineConfig, Buffer.from(config.apiKey), envelope ? JSON.stringify(envelope) : '').handle;
       if (!engine) throw fault('failed', 'AI 会话创建失败');
-      this.call('registerTools', engine, hostManifest);
+      this.call('registerTools', engine, buildHostManifest(this.workspace.capabilities));
       signal.throwIfAborted(); await immediate(); signal.throwIfAborted();
       const pending = join(root, `.active-${randomUUID()}.json`);
       await writeFile(pending, JSON.stringify({ directory }), { mode: 0o600 });

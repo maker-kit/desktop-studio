@@ -51,7 +51,7 @@ export class ProposalService {
     this.invalidate(source, '已有后续候选，旧候选已过期');
     source.busy = true;
     const id = randomUUID(), frozen = { id: source.id, epoch: source.epoch, revision: source.raw.revision };
-    const entry = { id, source, frozen, state: 'generating', title: args.design ? '规则盒方案' : '单板桌方案' };
+    const entry = { id, source, frozen, state: 'generating', title: '家具方案' };
     this.entries.set(id, entry); source.proposalLease = id; source.proposal = this.summary(entry); workspace.publish();
     try {
       await mkdir(join(workspace.storageRoot, 'candidates'), { recursive: true });
@@ -60,6 +60,8 @@ export class ProposalService {
       entry.context = await workspace.openContext(entry.root, true);
       signal?.throwIfAborted(); this.assertCurrent(entry);
       const generated = entry.context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params });
+      entry.title = { 'finger-joint-box': '规则盒方案', 'single-sheet-table': '单板桌方案',
+        'explicit-panel-composition': '板件组合方案' }[generated.generator] || entry.title;
       entry.context.apply([{ kind: 'setProjectTitle', title: entry.title }]);
       signal?.throwIfAborted(); this.assertCurrent(entry);
       entry.context.request('save');
@@ -67,7 +69,7 @@ export class ProposalService {
       source.proposal = this.summary(entry);
       workspace.publish();
       return { proposal_id: id, state: 'ready', source_revision: frozen.revision, opens_new_project: true,
-        partCount: entry.partCount, summary: '独立方案已在画布预览，等待用户应用或拒绝' };
+        generator: generated.generator, designId: generated.designId, partCount: entry.partCount, summary: '独立方案已在画布预览，等待用户应用或拒绝' };
     } catch (error) {
       if (entry.state !== 'expired') {
         entry.state = signal?.aborted ? 'discarded' : 'error'; entry.message = error.message;
