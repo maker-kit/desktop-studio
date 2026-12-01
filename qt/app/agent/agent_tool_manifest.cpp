@@ -114,9 +114,8 @@ QJsonObject studioToolManifest(const QJsonObject &furnitureDiscoverySchema)
         required.append("expected_revision");
         schema.insert("required", required);
         tools.append(QJsonObject{{"name", "mako__furniture__generate"},
-            {"description", "Scene furniture_schema=params|design.kind; schema_property optional. "
-                "New:proposal+Apply. Edit:same ID, dimensions:unselect; selected_part:front holes. "
-                "Unsupported:ask before substitution."},
+            {"description", "Scene furniture_schema=params|design.kind. New:proposal+Apply. "
+                "Edit:same ID; selected_part:front holes. Ask before substitution."},
             {"input_schema", schema}, {"effect", "side_effect"}, {"timeout_ms", 60000}});
     }
     add("mako__project__history", "History.",
