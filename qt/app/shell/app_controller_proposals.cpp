@@ -103,8 +103,7 @@ void AppController::startFurnitureProposal(ProjectContext *source, const QString
     QJsonObject request;
     if (args.contains("design")) request.insert("design", args.value("design"));
     else {
-        auto params = source->scene3d.furnitureKind() == "single-sheet-table"
-            ? QJsonObject::fromVariantMap(source->scene3d.furnitureParams()) : QJsonObject{};
+        auto params = source->project.currentFurnitureRequest().value("params").toObject();
         const auto changes = args.value("params").toObject();
         for (auto it = changes.begin(); it != changes.end(); ++it) params.insert(it.key(), it.value());
         request.insert("params", params);
@@ -126,7 +125,7 @@ void AppController::startFurnitureProposal(ProjectContext *source, const QString
         });
     QPointer<agent::AgentSession> owner(source->agent.get());
     connect(proposal, &FurnitureProposal::finished, source,
-        [owner, requestId, proposal, hostCancelled, args](bool ok, const QString &code, const QString &message) {
+        [owner, requestId, proposal, hostCancelled](bool ok, const QString &code, const QString &message) {
             if (*hostCancelled || !owner) return;
             if (ok) owner->completeHostTool(requestId, {{"ok", true},
                 {"content", QJsonObject{{"proposal_id", proposal->id}, {"state", "ready"},
@@ -134,12 +133,8 @@ void AppController::startFurnitureProposal(ProjectContext *source, const QString
                     {"requires_user_apply", true}, {"preview_only", true}}},
                 {"summary", "SDK candidate ready; source unchanged. User chooses Reject/Apply on canvas. Only Apply adopts an editable project; generation complete."}});
             else {
-                auto explanation = message;
-                const auto lid = args.value("design").toObject().value("lid").toObject();
-                if (code == "invalid_argument" && lid.value("kind") == "removable" && !lid.contains("clearanceMm"))
-                    explanation += QStringLiteral("；请补 design.lid.clearanceMm（如0.2）。");
                 owner->completeHostTool(requestId, {{"ok", false}, {"error", QJsonObject{
-                    {"code", code}, {"message", explanation}, {"retryable", code != "cancelled"}, {"details", QJsonObject{}}}}});
+                    {"code", code}, {"message", message}, {"retryable", code != "cancelled"}, {"details", QJsonObject{}}}}});
             }
         });
     emit furnitureProposalsChanged();

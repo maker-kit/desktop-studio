@@ -131,7 +131,7 @@ void AgentDiagnostics::record(const QString &phase, const QJsonObject &metadata)
         if (!id.isEmpty()) entry.insert(key, id);
     }
     const auto tool = metadata.value("tool").toString();
-    if (tool == "mako__core__detail_get") entry.insert("tool", tool);
+    if (tool == "mako__core__detail_get" || tool == "mako__furniture__generate") entry.insert("tool", tool);
     for (const auto &value : studioToolManifest().value("tools").toArray())
         if (value.toObject().value("name").toString() == tool) entry.insert("tool", tool);
     for (const auto &key : {"state", "terminal"}) {

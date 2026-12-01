@@ -186,6 +186,32 @@ void AppController::executeHostTool(ProjectContext *source, const QString &reque
             return;
         content = {{QStringLiteral("error"), QStringLiteral("project or arguments unavailable")}};
     } else if (tool == QStringLiteral("mako__project__scene")) {
+        if (arguments.contains("furniture_schema")) {
+            const auto properties = source->project.furnitureRequestSchema().value("properties").toObject();
+            if (properties.isEmpty()) {
+                reject("unsupported", QStringLiteral("当前 Maker SDK 未提供家具生成请求结构，请更新 SDK 后重试"));
+                return;
+            }
+            const auto family = arguments.value("furniture_schema").toString();
+            QJsonObject schema;
+            if (family == "params") schema = properties.value(family).toObject();
+            else {
+                for (const auto &entry : properties.value("design").toObject().value("oneOf").toArray()) {
+                    const auto variant = entry.toObject();
+                    if (variant.value("properties").toObject().value("kind").toObject().value("const") != family) continue;
+                    schema = variant;
+                    break;
+                }
+            }
+            if (arguments.contains("schema_property"))
+                schema = schema.value("properties").toObject().value(arguments.value("schema_property").toString()).toObject();
+            if (schema.isEmpty()) {
+                reject("invalid_argument", QStringLiteral("未找到指定的家具类型或参数"));
+                return;
+            }
+            source->agent->completeHostTool(requestId, {{"ok", true}, {"content", schema}});
+            return;
+        }
         if (source->project.snapshotHostProject(requestId)) {
             if (!arguments.value("detail").toBool()) m_agentSceneOverviews.insert(source->id + "/" + requestId);
             return;

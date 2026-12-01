@@ -15,7 +15,9 @@ FurnitureProposal::FurnitureProposal(const QString &source, const QString &conve
       conversationId(conversation), turnId(turn), sourceRevision(project->revision()), m_source(project),
       m_storage(QDir::tempPath() + "/cavo-proposal-XXXXXX"),
       m_project(std::make_unique<project::MakerSdkAdapter>(libraryPath)), m_request(request),
-      m_title(request.contains("design") ? QStringLiteral("指接板式盒方案") : QStringLiteral("单板榫卯桌方案"))
+      m_title(!request.contains("design") ? QStringLiteral("单板榫卯桌方案")
+            : request.value("design").toObject().value("kind") == "fingerJointBox" ? QStringLiteral("指接板式盒方案")
+            : QStringLiteral("板件组合方案"))
 {
     connect(project, &project::ProjectSession::revisionChanged, this, [this] {
         if (!current() && m_state != "opened" && m_state != "discarded")
@@ -49,10 +51,11 @@ QVariantMap FurnitureProposal::data() const
     const auto definitions = m_project.space3d().value("definitions").toArray();
     if (!definitions.isEmpty()) params = definitions.first().toObject().value("extensions").toObject()
         .value("generator").toObject().value("params").toObject();
-    const bool box = m_request.contains("design");
+    const bool table = m_request.contains("params");
+    const bool box = m_request.value("design").toObject().value("kind") == "fingerJointBox";
     return {{"id", id}, {"turnId", turnId}, {"conversationId", conversationId},
         {"title", m_title}, {"state", m_state}, {"message", m_message},
-        {"kind", box ? "box" : "table"}, {"sourceRevision", sourceRevision},
+        {"kind", table ? "table" : box ? "box" : "composition"}, {"sourceRevision", sourceRevision},
         {"widthMm", params.value(box ? "widthMm" : "tableLengthMm").toDouble()},
         {"depthMm", params.value(box ? "depthMm" : "tableWidthMm").toDouble()},
         {"heightMm", params.value(box ? "heightMm" : "tableHeightMm").toDouble()},

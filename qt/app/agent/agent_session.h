@@ -37,7 +37,8 @@ class AgentSession final : public QObject {
     Q_PROPERTY(QVariantMap outcome READ outcome NOTIFY stateChanged)
 
 public:
-    explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {}, AgentSettings *settings = nullptr);
+    explicit AgentSession(QObject *parent = nullptr, QString taskDirectory = {}, AgentSettings *settings = nullptr,
+                          const QJsonObject &furnitureDiscoverySchema = {});
     ~AgentSession() override;
 
     [[nodiscard]] QString state() const;

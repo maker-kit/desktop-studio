@@ -10,8 +10,11 @@ Item {
     objectName: "furnitureProposal_" + proposal.id
     readonly property bool available: proposal.state === "ready"
     readonly property bool opened: proposal.state === "opened"
-    readonly property string bodyText: proposal.title + "\n" + proposal.widthMm + " × " + proposal.depthMm + " × " + proposal.heightMm
-        + " mm · 板厚 " + proposal.thicknessMm + " mm\n" + proposal.partCount + " 个板件 · 源版本 r" + proposal.sourceRevision
+    readonly property string dimensions: (proposal.kind === "composition" ? ""
+        : proposal.widthMm + " × " + proposal.depthMm + " × " + proposal.heightMm + " mm · ")
+        + "板厚 " + proposal.thicknessMm + " mm"
+    readonly property string bodyText: proposal.title + "\n" + dimensions
+        + "\n" + proposal.partCount + " 个板件 · 源版本 r" + proposal.sourceRevision
     implicitHeight: bubble.height + 4 + applyActions.implicitHeight + 2 + actions.implicitHeight
     Rectangle {
         id: bubble
@@ -35,7 +38,7 @@ Item {
                 }
             }
             Text { Layout.fillWidth: true; text: root.proposal.title; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 13; font.weight: Font.Medium; wrapMode: Text.WordWrap }
-            Text { Layout.fillWidth: true; text: root.proposal.widthMm + " × " + root.proposal.depthMm + " × " + root.proposal.heightMm + " mm · 板厚 " + root.proposal.thicknessMm + " mm"; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
+            Text { Layout.fillWidth: true; text: root.dimensions; color: Theme.text; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
             Text { visible: root.proposal.partCount > 0; Layout.fillWidth: true; text: root.proposal.partCount + " 个板件 · " + (root.opened ? "可继续编辑" : "应用后可编辑"); color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11 }
             Text { Layout.fillWidth: true; text: root.proposal.message || "源工程保持原样"; color: Theme.textMuted; font.family: Theme.fontFamily; font.pixelSize: 11; wrapMode: Text.WordWrap }
         }

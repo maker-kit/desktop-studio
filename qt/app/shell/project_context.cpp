@@ -8,7 +8,7 @@ namespace cavo::shell {
 ProjectContext::ProjectContext(const QString &libraryPath, QObject *parent)
     : QObject(parent), project(std::make_unique<project::MakerSdkAdapter>(libraryPath), this),
       agent(std::make_unique<agent::AgentSession>(this, QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
-                  + QStringLiteral("/agent-task/") + id))
+                  + QStringLiteral("/agent-task/") + id, nullptr, project.furnitureDiscoverySchema()))
 {
     // Derived plates remain attached to this authoritative project, even off screen.
     layout.bindProject(&project);

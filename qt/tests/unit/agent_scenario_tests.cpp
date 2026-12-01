@@ -752,7 +752,7 @@ private slots:
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
         QCOMPARE(results.size(), 4); QCOMPARE(provider.requests.size(), 5 + detailPages);
         for (const auto &row : results) QVERIFY2(row.at(1).toJsonObject().value("ok").toBool(), QJsonDocument(row.at(1).toJsonObject()).toJson().constData());
-        const auto hostTools = cavo::agent::studioToolManifest().value("tools").toArray();
+        const auto hostTools = cavo::agent::studioToolManifest(app.project()->furnitureDiscoverySchema()).value("tools").toArray();
         QCOMPARE(hostTools.size(), 14);
         const auto registered = QJsonDocument(provider.requests.first().value("tools").toArray()).toJson();
         for (const auto &tool : hostTools) QVERIFY(registered.contains(tool.toObject().value("name").toString().toUtf8()));

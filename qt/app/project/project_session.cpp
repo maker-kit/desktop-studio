@@ -12,6 +12,30 @@
 
 namespace cavo::project {
 
+QJsonObject ProjectSession::currentFurnitureRequest() const
+{
+    const auto selectors = m_scene3dCapabilities.value("parametricFurniture").toObject()
+        .value("requestSelectors").toArray();
+    const auto definitions = space3d().value("definitions").toArray();
+    for (const auto &value : definitions) {
+        const auto generator = value.toObject().value("extensions").toObject().value("generator").toObject();
+        if (!generator.value("params").isObject()) continue;
+        for (const auto &entry : selectors) {
+            const auto selector = entry.toObject();
+            if (selector.value("id") != generator.value("id") || selector.value("version") != generator.value("version"))
+                continue;
+            const auto field = selector.value("field").toString();
+            auto params = generator.value("params").toObject();
+            if (field == "params") return {{field, params}};
+            if (field == "design" && selector.value("kind").isString()) {
+                params.insert("kind", selector.value("kind"));
+                return {{field, params}};
+            }
+        }
+    }
+    return {};
+}
+
 ProjectSession::ProjectSession(std::unique_ptr<MakerSdkPort> port, QObject *parent)
     : QObject(parent)
 {

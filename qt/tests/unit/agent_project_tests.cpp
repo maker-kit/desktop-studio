@@ -28,6 +28,14 @@ QJsonObject tableParams()
     return scene.value("space3d").toObject().value("definitions").toArray().first().toObject()
         .value("extensions").toObject().value("generator").toObject().value("params").toObject();
 }
+bool retainsFurnitureToolFact(const QJsonObject &message, const QString &detail)
+{
+    if (message.value("role") != "system") return false;
+    auto fact = message.value("content").toString();
+    for (const auto &part : message.value("content").toArray()) fact += part.toObject().value("text").toString();
+    return fact.contains("Succeeded mako__furniture__generate (")
+        && fact.contains("/call-table); do not repeat.") && fact.contains(detail);
+}
 using ToolProvider = cavo::test::ToolProvider;
 }
 
@@ -54,7 +62,7 @@ private slots:
         QVERIFY2(session->state() == "ready", qPrintable(session->statusLabel()));
         QCOMPARE(completions.size(), 2); QCOMPARE(session->toolSteps().size(), 2);
         QVERIFY(!completions.first()[1].toJsonObject().value("ok").toBool());
-        QVERIFY(completions.first()[1].toJsonObject().value("error").toObject().value("message").toString().contains("design.lid.clearanceMm"));
+        QCOMPARE(completions.first()[1].toJsonObject().value("error").toObject().value("code"), "invalid_argument");
         QCOMPARE(session->outcome().value("execution"), "candidate_ready");
         QCOMPARE(session->outcome().value("recovered_count"), 1); QCOMPARE(session->outcome().value("unresolved_count"), 0);
         QVERIFY(!session->toolSteps().first().toMap().value("recoveredBy").toString().isEmpty());
@@ -375,7 +383,90 @@ private slots:
         QCOMPARE(provider.requests.size(), 1);
         QCOMPARE(dispatched.size(), 0);
         QCOMPARE(app.agent()->messages().last().toMap().value("text").toString(), provider.answer);
-        QVERIFY(provider.requests.first().value("tools").toArray().size() >= 14);
+        const auto tools = provider.requests.first().value("tools").toArray();
+        const auto sdkSchema = app.project()->furnitureRequestSchema();
+        QJsonObject modelSchema;
+        for (const auto &tool : tools) {
+            const auto function = tool.toObject().value("function").toObject();
+            if (function.value("name") == "mako__furniture__generate") modelSchema = function.value("parameters").toObject();
+        }
+        QVERIFY(tools.size() >= 13);
+        if (app.project()->furnitureDiscoverySchema().isEmpty()) {
+            QVERIFY(modelSchema.isEmpty());
+            QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+            emit app.agent()->hostToolRequested("old-sdk", "mako__furniture__generate",
+                {{"expected_revision", qint64(app.project()->revision())}, {"scope", "whole_project"}, {"params", QJsonObject{}}});
+            QCOMPARE(results.size(), 1);
+            QCOMPARE(results.first()[1].toJsonObject().value("error").toObject().value("code"), "unsupported");
+            QVERIFY(app.furnitureProposals().isEmpty());
+        } else {
+            const auto properties = modelSchema.value("properties").toObject();
+            for (const auto &name : {"expected_revision", "scope", "action", "node_id"})
+                QVERIFY(!properties.value(name).toObject().isEmpty());
+            QCOMPARE(modelSchema.value("oneOf"), sdkSchema.value("oneOf"));
+            const auto sdkProperties = sdkSchema.value("properties").toObject();
+            const auto variants = sdkProperties.value("design").toObject().value("oneOf").toArray();
+            const auto advertisedKinds = properties.value("design").toObject().value("properties").toObject()
+                .value("kind").toObject().value("enum").toArray();
+            QSignalSpy results(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+            const auto read = [&](const QString &kind) {
+                emit app.agent()->hostToolRequested(kind, "mako__project__scene", {{"furniture_schema", kind}});
+                return results.last()[1].toJsonObject().value("content").toObject();
+            };
+            const auto tableSchema = read("params");
+            QCOMPARE(tableSchema, sdkProperties.value("params").toObject());
+            for (const auto &field : tableSchema.value("properties").toObject())
+                QVERIFY(field.toObject().contains("default"));
+            QCOMPARE(advertisedKinds.size(), variants.size());
+            for (const auto &variant : variants) {
+                const auto kind = variant.toObject().value("properties").toObject().value("kind").toObject().value("const");
+                QVERIFY(advertisedKinds.contains(kind));
+                QCOMPARE(read(kind.toString()), variant.toObject());
+            }
+        }
+    }
+    void compositionProposalAndEditKeepSdkDesignIdentity() {
+        QTemporaryDir dir;
+        AppController app;
+        QVERIFY(app.createProject("Panel composition source", dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy());
+        auto design = readObject(QStringLiteral(CAVO_TEST_MAKER_SDK_ROOT)
+            + "/contracts/fixtures/control-v1/generate-panel-composition.json").value("design").toObject();
+        QCOMPARE(design.value("kind"), "panelComposition");
+        auto *source = app.agent();
+        QSignalSpy sourceResults(source, &cavo::agent::AgentSession::toolCompletionRequested);
+        const auto revision = app.project()->revision();
+        emit source->hostToolRequested("composition", "mako__furniture__generate", {
+            {"expected_revision", qint64(revision)}, {"scope", "whole_project"}, {"design", design}});
+        QTRY_COMPARE_WITH_TIMEOUT(sourceResults.size(), 1, 15000);
+        QVERIFY2(sourceResults.first()[1].toJsonObject().value("ok").toBool(),
+            QJsonDocument(sourceResults.first()[1].toJsonObject()).toJson().constData());
+        QCOMPARE(app.project()->revision(), revision);
+        QVERIFY(app.project()->space3d().value("definitions").toArray().isEmpty());
+        const auto proposal = app.furnitureProposals().last().toMap();
+        QCOMPARE(proposal.value("kind"), "composition");
+        QVERIFY(app.openFurnitureProposal(proposal.value("id").toString(), dir.path()));
+        QTRY_VERIFY(!app.projectOpening() && !app.project()->busy() && !app.scene3d()->loading());
+        const auto original = app.project()->currentFurnitureRequest().value("design").toObject();
+        QCOMPARE(original.value("kind"), "panelComposition");
+        QCOMPARE(original.value("id"), design.value("id"));
+        const auto newRevision = app.project()->revision();
+        QSignalSpy editResults(app.agent(), &cavo::agent::AgentSession::toolCompletionRequested);
+        emit app.agent()->hostToolRequested("change-family", "mako__furniture__generate", {
+            {"expected_revision", qint64(newRevision)}, {"scope", "whole_project"}, {"action", "edit"}, {"params", QJsonObject{}}});
+        QTRY_COMPARE(editResults.size(), 1);
+        QCOMPARE(editResults.last()[1].toJsonObject().value("error").toObject().value("code"), "unsupported_scope");
+        QCOMPARE(app.project()->revision(), newRevision);
+        auto edited = original;
+        edited.insert("sheetLengthMm", original.value("sheetLengthMm").toDouble() + 100);
+        emit app.agent()->hostToolRequested("edit-composition", "mako__furniture__generate", {
+            {"expected_revision", qint64(newRevision)}, {"scope", "whole_project"}, {"action", "edit"}, {"design", edited}});
+        QTRY_COMPARE_WITH_TIMEOUT(editResults.size(), 2, 15000);
+        QVERIFY2(editResults.last()[1].toJsonObject().value("ok").toBool(),
+            QJsonDocument(editResults.last()[1].toJsonObject()).toJson().constData());
+        const auto actual = app.project()->currentFurnitureRequest().value("design").toObject();
+        QCOMPARE(actual.value("id"), original.value("id"));
+        QCOMPARE(actual.value("sheetLengthMm"), edited.value("sheetLengthMm"));
     }
     void realCoreToolLoopChangesSavedTable() {
         ToolProvider provider;
@@ -391,7 +482,7 @@ private slots:
         QVERIFY(app.agent()->submit("Generate the whole table using these supplied dimensions."));
         QTRY_VERIFY_WITH_TIMEOUT(app.agent()->state() == "ready" || app.agent()->state() == "error", 15000);
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
-        QCOMPARE(provider.requests.size(), 2);
+        QCOMPARE(provider.advanceRequests, 2);
         QCOMPARE(tools.size(), 1);
         QVERIFY(tools.first().at(1).toJsonObject().value("ok").toBool());
         const auto result = tools.first().at(1).toJsonObject().value("content").toObject();
@@ -401,6 +492,7 @@ private slots:
         QCOMPARE(app.agent()->messages().last().toMap().value("text").toString(), "SDK table completed");
         bool sawResult = false;
         bool sawCall = false;
+        bool sawCompactedResult = false;
         for (const auto &value : provider.requests.last().value("messages").toArray()) {
             const auto message = value.toObject();
             if (message.value("role") == "assistant") {
@@ -412,9 +504,10 @@ private slots:
             }
             if (message.value("role") == "tool" && message.value("tool_call_id") == "call-table"
                 && QJsonDocument(message).toJson(QJsonDocument::Compact).contains("1250")) sawResult = true;
+            sawCompactedResult |= retainsFurnitureToolFact(message, QStringLiteral("\"revision\":%1")
+                .arg(result.value("revision").toInteger()));
         }
-        QVERIFY(sawCall);
-        QVERIFY(sawResult);
+        QVERIFY((sawCall && sawResult) || sawCompactedResult);
         QCOMPARE(app.agent()->toolSteps().size(), 1);
         QCOMPARE(app.agent()->toolSteps().first().toMap().value("state").toString(), "done");
         const auto expectedScene = app.project()->space3d();
@@ -478,11 +571,12 @@ private slots:
         QVERIFY2(app.agent()->state() == "ready", qPrintable(app.agent()->statusLabel()));
         QCOMPARE(app.project()->space3d(), original); QCOMPARE(app.project()->revision(), revision);
         QCOMPARE(app.furnitureProposals().size(), 1); QCOMPARE(app.furnitureProposals().first().toMap().value("state").toString(), "ready");
-        QCOMPARE(provider.requests.size(), 2); bool sawProposal = false;
+        QCOMPARE(provider.advanceRequests, 2); bool sawProposal = false;
         for (const auto &value : provider.requests.last().value("messages").toArray()) {
             const auto message = value.toObject();
             if (message.value("role") == "tool" && message.value("tool_call_id") == "call-table"
                 && QJsonDocument(message).toJson(QJsonDocument::Compact).contains("proposal_id")) sawProposal = true;
+            sawProposal |= retainsFurnitureToolFact(message, app.furnitureProposals().first().toMap().value("id").toString());
         }
         QVERIFY(sawProposal);
     }

@@ -102,11 +102,9 @@ QJsonObject AppController::agentContext(ProjectContext *source) const
     // Unselected IDs are available through the scene tool, not repeated on every turn.
     context.insert("object_count", source->project.sceneObjects().size());
     context.insert("node_count", source->project.space3d().value("nodes").toArray().size());
-    auto params = QJsonObject::fromVariantMap(source->scene3d.furnitureParams());
-    if (source->scene3d.furnitureKind() == "finger-joint-box") {
-        params.insert("kind", "fingerJointBox");
-        context.insert("panel_design", params);
-    } else if (!params.isEmpty()) context.insert("furniture_params", params);
+    const auto furniture = source->project.currentFurnitureRequest();
+    if (furniture.contains("design")) context.insert("panel_design", furniture.value("design"));
+    if (furniture.contains("params")) context.insert("furniture_params", furniture.value("params"));
     const auto plan = QJsonObject::fromVariantMap(source->process.plan());
     if (!plan.isEmpty()) {
         auto cam = context.value("cam").toObject();
@@ -318,14 +316,21 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
         return true;
     }
     if (generate) {
-        if (args.contains("params") == args.contains("design"))
-            return fail("invalid_argument", QStringLiteral("params 与 design 必须且只能提供一个"));
+        if (source->project.furnitureDiscoverySchema().isEmpty())
+            return fail("unsupported", QStringLiteral("当前 Maker SDK 未提供家具生成请求结构，请更新 SDK 后重试"));
+        for (auto it = args.begin(); it != args.end(); ++it)
+            if (!QStringList{"scope", "node_id", "action", "expected_revision", "params", "design"}.contains(it.key()))
+                return fail("invalid_argument", QStringLiteral("未知的家具生成请求字段"));
+        if (args.contains("action") && args.value("action") != "proposal" && args.value("action") != "edit")
+            return fail("invalid_argument", QStringLiteral("未知板件生成操作"));
+        if (args.contains("params") == args.contains("design")
+            || !(args.contains("params") ? args.value("params") : args.value("design")).isObject())
+            return fail("invalid_argument", QStringLiteral("params 与 design 必须且只能提供一个对象"));
         const auto frozen = source->agent->state() == "running" ? source->agent->turnContext().value("selected_node_id").toString() : QString{};
         if (args.value("scope") == "selected_part") {
             const auto node = args.value("node_id").toString();
             auto proposed = args.value("design").toObject();
-            auto current = QJsonObject::fromVariantMap(source->scene3d.furnitureParams());
-            current.insert("kind", "fingerJointBox");
+            auto current = source->project.currentFurnitureRequest().value("design").toObject();
             const auto oldHoles = current.take("holeArrays").toArray(), newHoles = proposed.take("holeArrays").toArray();
             if (proposal || args.value("action") != "edit" || source->scene3d.furnitureKind() != "finger-joint-box"
                 || source->scene3d.selectedPanelRole() != "front" || node != source->scene3d.selectedNodeId()
@@ -347,19 +352,19 @@ bool AppController::executeDomainTool(ProjectContext *source, const QString &id,
             return fail("unsupported_scope", QStringLiteral("修改整盒尺寸需要整工程范围，请先清除部件选择"));
         if (proposal) { startFurnitureProposal(source, id, args); return true; }
         if (args.value("action") != "edit") return fail("invalid_argument", QStringLiteral("未知板件生成操作"));
-        if (args.contains("design") && source->scene3d.hasFurniture()
-            && (source->scene3d.furnitureKind() != "finger-joint-box"
-                || args.value("design").toObject().value("id") != QJsonValue::fromVariant(source->scene3d.furnitureParams().value("id"))))
+        const auto current = source->project.currentFurnitureRequest();
+        const auto field = args.contains("design") ? QStringLiteral("design") : QStringLiteral("params");
+        const auto request = args.value(field).toObject();
+        const auto original = current.value(field).toObject();
+        if ((!current.isEmpty() || source->scene3d.hasFurniture())
+            && (!current.contains(field) || (field == "design"
+                && (request.value("kind") != original.value("kind") || request.value("id") != original.value("id")))))
             return fail("unsupported_scope", QStringLiteral("更换工程类型或设计身份请生成独立方案"));
-        runProjectTool(source, id, [source, args] {
-            return args.contains("design")
-                ? source->project.generateFurnitureDesign(source->project.revision(), args.value("design").toObject())
-                : source->project.generateFurniture(source->project.revision(), [&] {
-                    auto params = QJsonObject::fromVariantMap(source->scene3d.furnitureParams());
-                    const auto changes = args.value("params").toObject();
-                    for (auto it = changes.begin(); it != changes.end(); ++it) params.insert(it.key(), it.value());
-                    return params;
-                }());
+        runProjectTool(source, id, [source, field, request, original] {
+            if (field == "design") return source->project.generateFurnitureDesign(source->project.revision(), request);
+            auto params = original;
+            for (auto it = request.begin(); it != request.end(); ++it) params.insert(it.key(), it.value());
+            return source->project.generateFurniture(source->project.revision(), params);
         }, result);
     } else if (history) {
         const auto action = args.value("action").toString();

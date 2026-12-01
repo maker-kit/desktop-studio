@@ -33,7 +33,8 @@ QString makoCoreLibraryPath()
 
 } // namespace
 
-AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings *settings)
+AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings *settings,
+                           const QJsonObject &furnitureDiscoverySchema)
     : QObject(parent), m_settings(settings ? settings : AgentSettings::instance())
 {
     qRegisterMetaType<AgentConfiguration>();
@@ -59,7 +60,7 @@ AgentSession::AgentSession(QObject *parent, QString taskDirectory, AgentSettings
     if (taskDirectory.isEmpty())
         taskDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)
             + QStringLiteral("/agent-task");
-    MakoWorker::Config config{libraryPath, taskDirectory, studioToolManifest()};
+    MakoWorker::Config config{libraryPath, taskDirectory, studioToolManifest(furnitureDiscoverySchema)};
     m_worker = new MakoWorker(std::move(config));
     m_worker->moveToThread(&m_workerThread);
     connect(&m_workerThread, &QThread::finished, m_worker, &QObject::deleteLater);

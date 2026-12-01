@@ -2,7 +2,7 @@
 #include <QJsonArray>
 
 namespace cavo::agent {
-QJsonObject studioToolManifest()
+QJsonObject studioToolManifest(const QJsonObject &furnitureDiscoverySchema)
 {
     // The host strictly validates field values and scope before SDK dispatch.
     // Keep discoverable field types without duplicating those runtime rules.
@@ -86,13 +86,39 @@ QJsonObject studioToolManifest()
             {"input_schema", QJsonObject{{"type", "object"}, {"properties", properties}, {"required", required}}},
             {"effect", readOnly ? "read_only" : "side_effect"}, {"timeout_ms", readOnly ? 5000 : 60000}});
     };
-    add("mako__furniture__generate",
-        "params:table patch(mm) XOR design:{kind:fingerJointBox,id,widthMm,depthMm,heightMm,materialThicknessMm,"
-        "fingerWidthMm,fitClearanceMm,lid:{kind:none} OR {kind:removable,clearanceMm:0.2},holeArrays:[],sheetLengthMm,sheetWidthMm,layoutGapMm,"
-        "virtualLaserCut?:{materialId,powerPercent,feedMmMin,repeat,airAssist}}. "
-        "proposal:new+Apply; edit:same id; unselect dimensions; selected_part:front holes.",
-        {{"scope", choice({"whole_project", "selected_part"})}, {"node_id", QJsonObject{{"type", "string"}}}, {"action", choice({"proposal", "edit"})}, {"params", QJsonObject{{"type", "object"}}},
-         {"design", QJsonObject{{"type", "object"}}}}, {"scope"});
+    if (!furnitureDiscoverySchema.isEmpty()) {
+        // Keep the per-turn schema within the Core input budget. Full SDK
+        // schemas are available from the read-only scene tool by variant.
+        auto schema = furnitureDiscoverySchema;
+        for (qsizetype i = 0; i < tools.size(); ++i) {
+            auto tool = tools.at(i).toObject();
+            if (tool.value("name") != "mako__project__scene") continue;
+            auto input = tool.value("input_schema").toObject();
+            auto reads = input.value("properties").toObject();
+            reads.insert("furniture_schema", QJsonObject{{"type", "string"}});
+            reads.insert("schema_property", QJsonObject{{"type", "string"}});
+            input.insert("properties", reads);
+            tool.insert("input_schema", input);
+            tools.replace(i, tool);
+            break;
+        }
+
+        auto properties = schema.value("properties").toObject();
+        properties.insert("scope", choice({"whole_project", "selected_part"}));
+        properties.insert("node_id", QJsonObject{{"type", "string"}});
+        properties.insert("action", choice({"proposal", "edit"}));
+        properties.insert("expected_revision", revision);
+        schema.insert("properties", properties);
+        auto required = schema.value("required").toArray();
+        required.append("scope");
+        required.append("expected_revision");
+        schema.insert("required", required);
+        tools.append(QJsonObject{{"name", "mako__furniture__generate"},
+            {"description", "Scene furniture_schema=params|design.kind; schema_property optional. "
+                "New:proposal+Apply. Edit:same ID, dimensions:unselect; selected_part:front holes. "
+                "Unsupported:ask before substitution."},
+            {"input_schema", schema}, {"effect", "side_effect"}, {"timeout_ms", 60000}});
+    }
     add("mako__project__history", "History.",
         {{"action", choice({"undo", "redo", "save"})}}, {"action"});
     add("mako__scene__view", "View; surface before text.",

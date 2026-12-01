@@ -61,6 +61,13 @@ public:
     [[nodiscard]] QVariantList sceneObjects() const;
     [[nodiscard]] QVariantMap sceneCanvas() const;
     QVariantMap scene3dCapabilities() const { return m_scene3dCapabilities.toVariantMap(); }
+    QJsonObject currentFurnitureRequest() const;
+    QJsonObject furnitureDiscoverySchema() const {
+        return m_scene3dCapabilities.value("parametricFurniture").toObject().value("requestDiscoverySchema").toObject();
+    }
+    QJsonObject furnitureRequestSchema() const {
+        return m_scene3dCapabilities.value("parametricFurniture").toObject().value("requestSchema").toObject();
+    }
     QStringList furnitureDiagnostics() const { return m_furnitureDiagnostics; }
     QVariantList gltfImportWarnings() const { return m_gltfImportWarnings.toVariantList(); }
     QJsonObject space3d() const { return m_scene.value("space3d").toObject(); }
