@@ -1,5 +1,5 @@
 'use strict';
-// bench 主进程：cavo:// 协议、隐藏窗口、utilityProcess 切片宿主，并按场景驱动 renderer。窗口永不显示。
+// bench 主进程：cavo:// 协议、切片宿主与离屏场景。仅手动入口显示窗口。
 const { app, BrowserWindow, protocol, net, utilityProcess, ipcMain, contentTracing } = require('electron');
 const { join, resolve, sep } = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -7,10 +7,19 @@ const { mkdirSync, writeFileSync } = require('node:fs');
 
 const ROOT = resolve(__dirname, '..'), PROD_RENDERING = resolve(ROOT, '../../electron/renderer/rendering'), THREE = resolve(ROOT, '../../electron/node_modules/three');
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
-const options = { backend: arg('--backend', 'webgpu'), scenario: arg('--scenario', 'smoke'), asset: arg('--asset', 'main'), out: arg('--out', null), loads: +arg('--loads', 4), tier: arg('--tier', 'unlimited') };
+const options = { backend: arg('--backend', 'webgpu'), scenario: arg('--scenario', 'smoke'), asset: arg('--asset', 'main'), out: arg('--out', null), loads: +arg('--loads', 4), tier: arg('--tier', 'unlimited'),
+  opt: Object.fromEntries(arg('--opt', '').split(',').filter(Boolean).map(k => [k, true])), chunk: +arg('--chunk', 65536), pace: +arg('--pace', 0), step: +arg('--step', 0) };
 const traceGc = process.argv.includes('--trace-gc');
+const previewDir = arg('--preview-dir', null);
+const previewSmoke = process.argv.includes('--preview-smoke');
+const showPreview = previewDir && !previewSmoke;
 const wall = () => performance.timeOrigin + performance.now();
-const PREVIEW_DIR = join(ROOT, 'results', 'tmp');
+const PREVIEW_DIR = previewDir ? resolve(previewDir)
+  : join(ROOT, 'results', 'tmp', options.out ? require('node:path').basename(options.out, '.app.json') : 'standalone');
+const profile = join(PREVIEW_DIR, 'user-data');
+mkdirSync(profile, { recursive: true });
+app.setPath('userData', profile);
+if (process.platform === 'darwin') app.setActivationPolicy(showPreview ? 'regular' : 'prohibited');
 
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.commandLine.appendSwitch('enable-unsafe-webgpu');
@@ -50,7 +59,7 @@ const runSlicer = (kind, input, output) => new Promise((resolveRun, reject) => {
 });
 /** 切片结果就绪的墙钟 = 主进程收到 utilityProcess 的"文件已写好"消息的时刻（Qt 侧定义相同）。 */
 const slice = async (kind, input, outputName) => { mkdirSync(PREVIEW_DIR, { recursive: true }); const summary = await runSlicer(kind, input, join(PREVIEW_DIR, outputName)); return { summary, t0: wall() }; };
-const input = async (x, y) => { const t = wall(), reply = once('input'); replies.delete('input'); window.webContents.sendInputEvent({ type: 'mouseMove', x, y }); const r = await reply; replies.delete('input'); return { sendToArrived: r.arrived - t, latencyMs: r.done - t, ...r }; };
+const input = async (x, y) => { const t = wall(), reply = once('input'); replies.delete('input'); window.webContents.sendInputEvent({ type: 'mouseMove', x, y }); const r = await reply; replies.delete('input'); return { ...r, latencyMs: wall() - t, latencyClock: 'main-send-to-fence-reply' }; };
 function summarizeGc(file) {
   const events = JSON.parse(require('node:fs').readFileSync(file, 'utf8')).traceEvents.filter(e => e.ph === 'X' && /^V8\.GC/.test(e.name) && e.dur !== undefined);
   // 只统计整次 GC 的顶层事件（Scavenger / Minor MS / Mark-Compact），不累加子阶段；含 renderer 与主进程。
@@ -62,14 +71,34 @@ function summarizeGc(file) {
 const mark = name => console.log('BENCH_MARK ' + name);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+async function startPreview() {
+  const init = await command('init');
+  if (init.backend !== options.backend) throw new Error(`Requested ${options.backend}, got ${init.backend}`);
+  const data = await command('load', {
+    url: 'cavo://bench/preview/main.xtpv', t0: wall(), chunkSegments: 65536,
+    budgetFraction: 0.3, window: 40, opt: { pool: true, reuse: true }
+  });
+  if (data.segments !== 5055182) throw new Error('Expected the 5,055,182-segment main fixture');
+  const slider = await command('enableSlider', { smoke: previewSmoke });
+  if (showPreview) window.show();
+  console.log('PREVIEW_READY ' + JSON.stringify({ ...init, segments: data.segments, ...slider, visible: window.isVisible() }));
+  if (previewSmoke) app.quit();
+}
+
 app.whenReady().then(async () => {
   registerProtocol();
-  slicer = utilityProcess.fork(join(__dirname, 'utility-slicer.cjs'), [], { serviceName: 'Bench Slicer Host' });
-  slicer.on('message', message => { const w = slicerWaiters.get(message.id); slicerWaiters.delete(message.id); message.error ? w.reject(new Error(message.error)) : w.resolveRun(message.summary); });
-  window = new BrowserWindow({ show: false, width: 1600, height: 1000, useContentSize: true, webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  if (!previewDir) {
+    slicer = utilityProcess.fork(join(__dirname, 'utility-slicer.cjs'), [], { serviceName: 'Bench Slicer Host' });
+    slicer.on('message', message => { const w = slicerWaiters.get(message.id); slicerWaiters.delete(message.id); message.error ? w.reject(new Error(message.error)) : w.resolveRun(message.summary); });
+  }
+  const size = previewDir ? { width: 1120, height: 760 } : { width: 1600, height: 1000 };
+  window = new BrowserWindow({ show: false, ...size, useContentSize: true, webPreferences: { preload: join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+  window.webContents.on('render-process-gone', (_event, details) => { console.error('BENCH_FAILED renderer ' + JSON.stringify(details)); app.exit(1); });
+  if (previewDir) window.on('closed', () => app.quit());
   const boot = once('boot');
-  await window.loadURL(`cavo://bench/app/index.html?backend=${options.backend}`);
+  await window.loadURL(`cavo://bench/app/index.html?backend=${options.backend}${previewDir ? '&preview=1' : ''}`);
   await boot;
+  if (previewDir) { await startPreview(); return; }
   const context = { options, command, slice, input, mark, sleep, wall, root: ROOT, previewDir: PREVIEW_DIR, assetPath: name => join(ROOT, 'assets/out', name) };
   try {
     // GC 暂停：用 Chromium 追踪里的 v8.gc 类别（V8 --trace-gc 在沙箱 renderer 里没有输出）。
@@ -80,5 +109,5 @@ app.whenReady().then(async () => {
     if (options.out) { mkdirSync(resolve(options.out, '..'), { recursive: true }); writeFileSync(options.out, text); }
     console.log('BENCH_RESULT ' + text); app.exitCode = 0;
   } catch (error) { console.error('BENCH_FAILED ' + error.stack); app.exitCode = 1; }
-  app.quit();
-});
+  app.exit(app.exitCode);
+}).catch(error => { console.error('BENCH_FAILED ' + error.stack); app.exit(1); });

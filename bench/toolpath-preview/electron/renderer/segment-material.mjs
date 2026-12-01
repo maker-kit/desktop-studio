@@ -24,8 +24,7 @@ export function createSegmentUniforms(header) {
     layerMin: uniform(0), layerMax: uniform(header.layerCount - 1), progress: uniform(header.total), mode: uniform(0) };
 }
 
-export function createSegmentMaterial(u, chunkBase) {
-  const base = uniform(chunkBase);
+export function createSegmentMaterial(u, base) { // base：每块的全局起始线段序号（uniform 节点，池化时换入后改值）
   const seg = attribute('seg', 'uvec3'), local = positionGeometry; // x: 沿线段 0..1，y: 横向 -1..1
   const mask16 = uint(0xFFFF), word = (w, hi) => float(hi ? w.shiftRight(uint(16)) : w.bitAnd(mask16));
   const layer = seg.z.shiftRight(uint(16)), meta = seg.z.bitAnd(mask16);

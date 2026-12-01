@@ -8,6 +8,8 @@
 #include <QWindow>
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <thread>
 #include <cstdio>
 
 namespace {
@@ -86,19 +88,29 @@ QJsonObject runScenario(const Options &o) {
     const bool budget = o.tier == "budget"; const int window = budget ? kWindow : 0;
     QJsonObject loaded = loadOnce(r, o, o.tier + ".xtpv", budget ? kBudgetFraction : 0, window, !budget);
     if (loaded.contains("error")) return loaded;
+    if (o.step && o.step != 1 && o.step != 10 && o.step != 100) return {{"error", "step must be 1, 10 or 100"}};
     QJsonObject speeds; const int n = int(r.preview.layerCount);
     for (int step : {1, 10, 100}) {
+        if (o.step && o.step != step) continue;
         mark(("speed" + std::to_string(step)).c_str()); QJsonArray rounds;
         auto run = [&](int frames) {
             std::vector<double> total, swapIn, submit; const SwapStats before = r.residency->stats; const uint64_t up = r.uploads.bytes;
+            int lateFrames = 0, missedDeadlines = 0;
+            const double begin = nowMs();
             for (int i = 0; i < frames; ++i) {
+                if (budget && o.paceMs > 0) {
+                    const double wait = begin + i * o.paceMs - nowMs();
+                    if (wait > 1) std::this_thread::sleep_for(std::chrono::duration<double, std::milli>(wait));
+                    else if (i && wait < -1) ++lateFrames;
+                }
                 if (budget) { const Applied a = applyLayer(r, triangle(i, step, window - 1, n), window); total.push_back(a.totalMs); if (a.swapped) swapIn.push_back(a.ensureMs); }
                 else { r.setRange(0, triangle(i, step, 0, n)); const FrameTime f = r.frame(); total.push_back(f.doneMs); submit.push_back(f.submitMs); }
+                if (budget && o.paceMs > 0 && nowMs() > begin + (i + 1) * o.paceMs) ++missedDeadlines;
             }
             QJsonObject out;
             if (budget) out = {{"frame", summarize(total)}, {"swapIn", summarize(swapIn)}, {"swapIns", double(r.residency->stats.swapIns - before.swapIns)},
                 {"swapInSegments", double(r.residency->stats.swapInSegments - before.swapInSegments)}, {"evictions", double(r.residency->stats.evictions - before.evictions)},
-                {"uploadBytes", double(r.uploads.bytes - up)}, {"residentSegments", double(r.residency->residentSegments)}};
+                {"uploadBytes", double(r.uploads.bytes - up)}, {"lateFrames", lateFrames}, {"missedDeadlines", missedDeadlines}, {"residentSegments", double(r.residency->residentSegments)}};
             else out = {{"done", summarize(total)}, {"submit", summarize(submit)}, {"uploadBytes", double(r.uploads.bytes - up)}, {"drawCalls", r.drawCalls}};
             return out;
         };
@@ -109,6 +121,6 @@ QJsonObject runScenario(const Options &o) {
     if (!budget) { std::vector<double> t; for (int i = 0; i < kFrames; ++i) { r.setYaw(-0.8f + i * 0.0209f); t.push_back(r.frame().doneMs); } rotate = QJsonObject{{"done", summarize(t)}}; }
     const double coverage = r.coverage();
     mark("plateau"); sleepMs(4000);
-    return {{"init", init}, {"tier", o.tier}, {"load", loaded["load"]}, {"speeds", speeds}, {"latency", latency}, {"rotate", rotate}, {"coverage", coverage},
+    return {{"init", init}, {"tier", o.tier}, {"pace", o.paceMs}, {"window", window}, {"chunk", double(kChunk)}, {"budgetFraction", budget ? kBudgetFraction : 0}, {"load", loaded["load"]}, {"speeds", speeds}, {"latency", latency}, {"rotate", rotate}, {"coverage", coverage},
             {"memory", QJsonObject{{"uploadBytes", double(r.uploads.bytes)}, {"gpuBufferBytes", double(r.gpuBytes)}}}};
 }

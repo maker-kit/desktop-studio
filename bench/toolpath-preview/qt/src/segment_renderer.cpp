@@ -13,17 +13,28 @@ static double nowMs() { static QElapsedTimer t = [] { QElapsedTimer x; x.start()
 
 SegmentRenderer::~SegmentRenderer() { close(); }
 
-bool SegmentRenderer::init(QString *error) {
+bool SegmentRenderer::init(QString *error, QWindow *window) {
     QRhiMetalInitParams params;
     rhi_.reset(QRhi::create(QRhi::Metal, &params, {}, nullptr));
     if (!rhi_) { *error = "QRhi Metal unavailable"; return false; }
-    const QSize size(kWidth, kHeight);
-    color_.reset(rhi_->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource)); color_->create();
-    msaa_.reset(rhi_->newRenderBuffer(QRhiRenderBuffer::Color, size, 4)); msaa_->create();
-    depth_.reset(rhi_->newRenderBuffer(QRhiRenderBuffer::DepthStencil, size, 4)); depth_->create();
-    QRhiColorAttachment attachment(msaa_.get()); attachment.setResolveTexture(color_.get());
-    QRhiTextureRenderTargetDescription description(attachment); description.setDepthStencilBuffer(depth_.get());
-    target_.reset(rhi_->newTextureRenderTarget(description)); pass_.reset(target_->newCompatibleRenderPassDescriptor()); target_->setRenderPassDescriptor(pass_.get()); target_->create();
+    if (window) {
+        swap_.reset(rhi_->newSwapChain());
+        swap_->setWindow(window);
+        swap_->setSampleCount(4);
+        depth_.reset(rhi_->newRenderBuffer(QRhiRenderBuffer::DepthStencil, QSize(), 4, QRhiRenderBuffer::UsedWithSwapChainOnly));
+        swap_->setDepthStencil(depth_.get());
+        pass_.reset(swap_->newCompatibleRenderPassDescriptor());
+        swap_->setRenderPassDescriptor(pass_.get());
+        if (!swap_->createOrResize()) { *error = "QRhi Metal swap chain unavailable"; return false; }
+    } else {
+        const QSize size(kWidth, kHeight);
+        color_.reset(rhi_->newTexture(QRhiTexture::RGBA8, size, 1, QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource)); color_->create();
+        msaa_.reset(rhi_->newRenderBuffer(QRhiRenderBuffer::Color, size, 4)); msaa_->create();
+        depth_.reset(rhi_->newRenderBuffer(QRhiRenderBuffer::DepthStencil, size, 4)); depth_->create();
+        QRhiColorAttachment attachment(msaa_.get()); attachment.setResolveTexture(color_.get());
+        QRhiTextureRenderTargetDescription description(attachment); description.setDepthStencilBuffer(depth_.get());
+        target_.reset(rhi_->newTextureRenderTarget(description)); pass_.reset(target_->newCompatibleRenderPassDescriptor()); target_->setRenderPassDescriptor(pass_.get()); target_->create();
+    }
 
     static const float corners[] = {0, -1, 0, 0, 1, 0, 1, -1, 0, 1, 1, 0};
     static const quint16 index[] = {0, 1, 2, 2, 1, 3};
@@ -104,7 +115,8 @@ void SegmentRenderer::updateFrameUniforms(QRhiResourceUpdateBatch *u) {
     const QVector3D center((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); const float radius = QVector3D(x1 - x0, y1 - y0, z1 - z0).length() / 2, d = radius * 2.6f;
     const QVector3D eye = center + QVector3D(d * cosf(pitch_) * cosf(yaw_), d * cosf(pitch_) * sinf(yaw_), d * sinf(pitch_));
     QMatrix4x4 view; view.lookAt(eye, center, QVector3D(0, 0, 1));
-    QMatrix4x4 proj; proj.perspective(40.0f, float(kWidth) / kHeight, d * 0.05f, d * 3.0f); proj = clipCorr_ * proj;
+    const QSize size = swap_ ? swap_->currentPixelSize() : QSize(kWidth, kHeight);
+    QMatrix4x4 proj; proj.perspective(40.0f, float(size.width()) / size.height(), d * 0.05f, d * 3.0f); proj = clipCorr_ * proj;
     const float range[4] = {float(layerMin_), float(layerMax_), progress_, mode_}, info[4] = {preview.quant, float(preview.layerCount), 0, 0};
     u->updateDynamicBuffer(frameUbo_.get(), 0, 64, view.constData()); u->updateDynamicBuffer(frameUbo_.get(), 64, 64, proj.constData());
     u->updateDynamicBuffer(frameUbo_.get(), 128, 16, range); u->updateDynamicBuffer(frameUbo_.get(), 144, 16, info);
@@ -112,10 +124,25 @@ void SegmentRenderer::updateFrameUniforms(QRhiResourceUpdateBatch *u) {
 
 FrameTime SegmentRenderer::frame() {
     const double start = nowMs();
-    QRhiCommandBuffer *cb = nullptr; rhi_->beginOffscreenFrame(&cb);
+    QRhiCommandBuffer *cb = nullptr;
+    QRhiRenderTarget *target = target_.get();
+    QSize size(kWidth, kHeight);
+    if (swap_) {
+        const QSize surface = swap_->surfacePixelSize();
+        if (surface.isEmpty()) return {};
+        if (swap_->currentPixelSize() != surface && !swap_->createOrResize()) return {};
+        auto begun = rhi_->beginFrame(swap_.get());
+        if (begun == QRhi::FrameOpSwapChainOutOfDate && swap_->createOrResize()) begun = rhi_->beginFrame(swap_.get());
+        if (begun != QRhi::FrameOpSuccess) return {};
+        size = swap_->currentPixelSize();
+        cb = swap_->currentFrameCommandBuffer();
+        target = swap_->currentFrameRenderTarget();
+    } else if (rhi_->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) {
+        return {};
+    }
     QRhiResourceUpdateBatch *u = batch(); pending_ = nullptr; updateFrameUniforms(u); pendingBytes_ = 0;
-    cb->beginPass(target_.get(), QColor::fromRgb(0x1c, 0x1f, 0x26), {1.0f, 0}, u);
-    cb->setViewport({0, 0, float(kWidth), float(kHeight)}); cb->setGraphicsPipeline(pipeline_.get());
+    cb->beginPass(target, QColor::fromRgb(0x1c, 0x1f, 0x26), {1.0f, 0}, u);
+    cb->setViewport({0, 0, float(size.width()), float(size.height())}); cb->setGraphicsPipeline(pipeline_.get());
     drawCalls = 0;
     for (auto &[i, g] : gpu_) {
         if (!g.visible) continue;
@@ -126,8 +153,10 @@ FrameTime SegmentRenderer::frame() {
         cb->drawIndexed(6, quint32(chunks[i].count)); ++drawCalls;
     }
     cb->endPass();
-    const double submitted = nowMs(); rhi_->endOffscreenFrame(); // 同步：返回时 GPU 已完成
-    return {submitted - start, nowMs() - start};
+    const double submitted = nowMs();
+    // 离屏 endOffscreenFrame 同步等 GPU。窗口 endFrame 只用于提交显示。
+    const auto result = swap_ ? rhi_->endFrame(swap_.get()) : rhi_->endOffscreenFrame();
+    return {submitted - start, nowMs() - start, result == QRhi::FrameOpSuccess};
 }
 
 double SegmentRenderer::coverage() {

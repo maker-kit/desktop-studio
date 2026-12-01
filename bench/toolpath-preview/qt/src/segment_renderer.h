@@ -1,5 +1,5 @@
 #pragma once
-// QRhi 离屏渲染器：线段实例化绘制 + 分块常驻。数据路径 = 内存映射文件 → QRhi 缓冲上传。
+// QRhi 渲染器：从内存映射的文件上传分块，供离屏基准和手动预览共用。
 #include "preview_file.h"
 #include "residency.h"
 #include <QMatrix4x4>
@@ -7,14 +7,16 @@
 #include <memory>
 #include <rhi/qrhi.h>
 
-struct FrameTime { double submitMs = 0, doneMs = 0; };
+class QWindow;
+
+struct FrameTime { double submitMs = 0, doneMs = 0; bool rendered = false; };
 struct UploadCounters { uint64_t bytes = 0, calls = 0; };
 
 class SegmentRenderer {
 public:
     static constexpr int kWidth = 1600, kHeight = 1000;
     ~SegmentRenderer();
-    bool init(QString *error);
+    bool init(QString *error, QWindow *window = nullptr);
     /** budgetFraction<=0 表示不限预算。 */
     bool open(const QString &path, uint64_t chunkSegments, double budgetFraction, QString *error);
     void close();
@@ -43,6 +45,7 @@ private:
     std::unique_ptr<QRhi> rhi_;
     std::unique_ptr<QRhiTexture> color_, layerTex_; std::unique_ptr<QRhiRenderBuffer> msaa_, depth_;
     std::unique_ptr<QRhiTextureRenderTarget> target_; std::unique_ptr<QRhiRenderPassDescriptor> pass_;
+    std::unique_ptr<QRhiSwapChain> swap_;
     std::unique_ptr<QRhiBuffer> corners_, indices_, frameUbo_, chunkUbo_; std::unique_ptr<QRhiSampler> sampler_;
     std::unique_ptr<QRhiShaderResourceBindings> srb_; std::unique_ptr<QRhiGraphicsPipeline> pipeline_;
     std::map<int, GpuChunk> gpu_; QRhiResourceUpdateBatch *pending_ = nullptr; uint32_t chunkStride_ = 256, pendingBytes_ = 0;

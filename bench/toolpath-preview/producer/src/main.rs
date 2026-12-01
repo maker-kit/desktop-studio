@@ -1,5 +1,5 @@
 //! 独立进程：把源资产（未量化刀路 / 点云 / GLB）写成紧凑预览文件，完成后在 stdout 打印一行 JSON。
-//! 两个原型都只通过本进程拿数据，格式见 report.md 附录。
+//! 两个原型都只通过本进程拿数据，格式见《Qt 与 Electron 刀路预览选型实验》的预览文件格式一节。
 mod mesh;
 mod points;
 mod toolpath;
