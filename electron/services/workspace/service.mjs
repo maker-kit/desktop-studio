@@ -9,7 +9,7 @@ import { ProposalService, copyProject } from './proposals.mjs';
 import { surfaceTarget } from './surfaces.mjs';
 import { CamService } from './cam.mjs';
 import { GlassService } from './glass.mjs';
-import { sceneOverview, frozenAuthority, assertObjectScope, furnitureToolRequest } from './authority.mjs';
+import { sceneOverview, frozenAuthority, assertObjectScope, furnitureSchema, furnitureToolRequest } from './authority.mjs';
 import { BatchArtwork } from './batch-artwork.mjs';
 import { LayoutService } from './layout.mjs';
 import { ModelService } from './models.mjs';
@@ -178,7 +178,11 @@ export class WorkspaceService {
     const context = this.current(); this.guard(context, scope); signal.throwIfAborted();
     if (args.expected_revision !== undefined && args.expected_revision !== scope.revision) throw failure('conflict', '工具使用了过期的工程版本');
     if (name === 'mako__studio__status') return { project_id: context.id, revision: context.raw.revision, selection: context.selection, view: context.view };
-    if (name === 'mako__project__scene') return sceneOverview(context.read(), args.detail === true);
+    if (name === 'mako__project__scene') {
+      if (Object.hasOwn(args, 'furniture_schema') || Object.hasOwn(args, 'schema_property'))
+        return furnitureSchema(this.capabilities, args.furniture_schema, args.schema_property);
+      return sceneOverview(context.read(), args.detail === true);
+    }
     if (name === 'mako__project__check') return context.request('check');
     if (name === 'mako__cam__status') return context.cam || { state: 'missing' };
     if (name === 'mako__cam__cancel') { for (const task of this.tasks.pending.values()) if (task.project === context.handle) this.native.invoke('maker', 'cancelTask', task.handle); return { stopping: true }; }
@@ -200,7 +204,8 @@ export class WorkspaceService {
         if (args.text !== undefined || args.object_id) {
           if (args.object_id) assertObjectScope(current, scope, args.object_id);
           else if (frozenAuthority(scope).selection.objectId) throw failure('permission_denied', '请使用提交时选中文字的 object_id');
-          return this.artwork.text(current, args, { signal, scope });
+          const result = await this.artwork.text(current, args, { signal, scope });
+          return { revision: current.raw.revision, sceneObjectId: result.sceneObjectId };
         }
         const allowed = new Set(['setObjectTransform', 'setObjectBorder', 'replacePath', 'offsetPath', 'setRoundedRectangleGeometry', 'adoptRoundedRectangle', 'translateObjects']);
         if (!Array.isArray(args.edits) || !args.edits.length || args.edits.some(e => !allowed.has(e.kind))) throw failure('permission_denied', '此编辑需要专用 SDK 工具或界面确认');
@@ -213,7 +218,11 @@ export class WorkspaceService {
         if (args.action === 'save') return current.request('save');
         await current.history.replay(args.action === 'undo'); return { revision: current.raw.revision };
       }
-      if (furniture) return current.request('generateFurniture', furniture, { history: true, expectedRevision: scope.revision });
+      if (furniture) {
+        const { generator, designId, partCount } = current.request('generateFurniture', furniture,
+          { history: true, expectedRevision: scope.revision });
+        return { revision: current.raw.revision, generator, designId, partCount };
+      }
       if (name === 'mako__project__checkout') return current.request('checkout');
       if (name === 'mako__project__refresh') return current.request('refresh', { workspaceBaseToken: args.workspace_base_token }, { history: true });
       if (name === 'mako__image__trace') { assertObjectScope(current, scope, args.object_id); return this.artwork.trace(current, args, { signal, scope }); }

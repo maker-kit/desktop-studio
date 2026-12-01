@@ -23,6 +23,19 @@ export function sceneOverview(raw, detail = false) {
   result.designs = [...generators.values()]; return result;
 }
 
+export function furnitureSchema(capabilities, family, property) {
+  const furniture = capabilities.scene3d?.parametricFurniture;
+  const fields = furniture?.requestSchema?.properties;
+  if (!fields) throw failure('unavailable', '当前 SDK 缺少家具生成输入契约，请更新 SDK');
+  const selector = furniture.requestSelectors?.find(item => (item.kind || item.field) === family);
+  const field = selector && fields[selector.field];
+  const variant = selector?.kind ? field?.oneOf?.find(item => item.properties?.kind?.const === selector.kind) : field;
+  const schema = property === undefined ? variant
+    : typeof property === 'string' && Object.hasOwn(variant?.properties || {}, property) && variant.properties[property];
+  if (!schema) throw failure('invalid_arguments', '未找到指定的家具类型或参数');
+  return structuredClone(schema);
+}
+
 export function frozenAuthority(scope) { return scope.authority || { selection: scope.selection || {}, view: scope.view || {} }; }
 export function assertObjectScope(context, scope, id) {
   if (context.raw.scene.objects.find(o => o.id === id)?.extensions?.cavoPhotoContext) throw failure('permission_denied', '设备照片不能作为工程加工对象修改');

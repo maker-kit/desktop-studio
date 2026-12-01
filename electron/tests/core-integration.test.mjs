@@ -7,37 +7,44 @@ import { join } from 'node:path';
 import { Application } from '../services/application.mjs';
 import { NativeRuntime } from '../services/native-runtime.mjs';
 
-test('real Core host tools generate candidate, adopt conversation and continue edits', { timeout: 25000 }, async () => {
+test('default-budget Core discovers furniture fields, generates candidates and continues edits', { timeout: 25000 }, async () => {
   const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-core-'));
   const fixture = JSON.parse(await readFile(new URL('../../../maker-sdk/contracts/fixtures/control-v1/generate-finger-joint-box.json', import.meta.url)));
   const requests = [], events = [];
   let turn = 0;
   let waiting;
   const held = new Promise(resolve => { waiting = resolve; });
+  const reply = (response, delta, finish_reason) => {
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\ndata: [DONE]\n\n`);
+  };
   const server = createServer(async (request, response) => {
     const chunks = []; for await (const chunk of request) chunks.push(chunk);
-    const payload = JSON.parse(Buffer.concat(chunks).toString()); requests.push(payload);
-    if (turn >= 8) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.write('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'); waiting(); return; }
-    const scopeText = [...payload.messages].reverse().find(m => m.role === 'user')?.content;
-    const text = typeof scopeText === 'string' ? scopeText : JSON.stringify(scopeText);
-    const match = /<maker_context>(.*?)<\/maker_context>/.exec(text);
-    const scope = match ? JSON.parse(match[1]) : {};
+    const payload = JSON.parse(Buffer.concat(chunks).toString());
+    if (!payload.tools?.length) return reply(response, { content: 'Preserve current project and tool results.' }, 'stop');
+    requests.push(payload);
+    if (turn >= 10) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.write('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'); waiting(); return; }
+    const context = payload.messages.filter(message => message.role === 'user' && typeof message.content === 'string')
+      .map(message => /<maker_context>({"[^\n]*})<\/maker_context>/.exec(message.content)).filter(Boolean).at(-1);
+    const scope = context ? JSON.parse(context[1]) : {};
+    const revision = { expected_revision: scope.project_revision, scope: 'whole_project' };
+    const calls = {
+      0: ['project__scene', { furniture_schema: fixture.design.kind, schema_property: 'lid' }],
+      1: ['furniture__generate', { ...revision, design: fixture.design }],
+      3: ['project__apply', { expected_revision: scope.project_revision, text: 'HELLO 世界', text_style: { sizeMm: 8 } }],
+      5: ['project__scene', { furniture_schema: 'params', schema_property: 'tableLengthMm' }],
+      6: ['furniture__generate', { ...revision, params: { tableLengthMm: 1100, tableWidthMm: 660 } }],
+      8: ['furniture__generate', { ...revision, action: 'edit', params: { tableLengthMm: 1250 } }]
+    };
     let delta, finish_reason;
-    if (turn % 2 === 0) {
-      const revision = { expected_revision: scope.project_revision, scope: 'whole_project' };
-      const args = [
-        { ...revision, design: fixture.design },
-        { expected_revision: scope.project_revision, text: 'HELLO 世界', text_style: { sizeMm: 8 } },
-        { ...revision, params: { tableLengthMm: 1100, tableWidthMm: 660 } },
-        { ...revision, action: 'edit', params: { tableLengthMm: 1250 } }
-      ][turn / 2];
+    if (calls[turn]) {
+      const [name, args] = calls[turn];
       delta = { tool_calls: [{ index: 0, id: `local-${turn}`, type: 'function', function: {
-        name: turn === 2 ? 'mako__project__apply' : 'mako__furniture__generate', arguments: JSON.stringify(args) } }] };
+        name: `mako__${name}`, arguments: JSON.stringify(args) } }] };
       finish_reason = 'tool_calls';
     } else { delta = { content: '操作完成。' }; finish_reason = 'stop'; }
     turn++;
-    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
-    response.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\ndata: [DONE]\n\n`);
+    reply(response, delta, finish_reason);
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   const application = new Application({ native: new NativeRuntime(), storageRoot, emit: event => events.push(event) });
@@ -45,9 +52,9 @@ test('real Core host tools generate candidate, adopt conversation and continue e
     await application.initialize(); await application.request('studio.new');
     const source = application.workspace.current(), original = structuredClone(source.raw.scene);
     application.agent.configure({ baseUrl: `http://127.0.0.1:${server.address().port}/v1`, apiKey: 'local-contract-only', model: 'local-contract', automatic: false,
-      candidates: [{ model: 'local-contract', priority: 100, capabilities: ['chat', 'tools'], context: 262144 }], runTimeoutMs: 5000 });
+      candidates: [{ model: 'local-contract', priority: 100, capabilities: ['chat', 'tools'] }], runTimeoutMs: 5000 });
     const generated = await application.agent.send({ text: 'Create a box' });
-    assert.equal(generated.state, 'done');
+    assert.equal(generated.state, 'done', JSON.stringify({generated, turn, errors: events.filter(e => e.payload?.type === 'error')}));
     assert.deepEqual(source.raw.scene, original);
     assert.equal(source.proposal?.state, 'ready');
     assert.equal(source.proposal?.title, '规则盒方案');
@@ -56,21 +63,32 @@ test('real Core host tools generate candidate, adopt conversation and continue e
     const front = application.workspace.current().raw.scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
     await application.request('studio.view', { mode: 'surface', nodeId: front.id });
     const edited = await application.agent.send({ text: 'Add HELLO 世界' });
-    assert.equal(edited.state, 'done');
+    assert.equal(edited.state, 'done', JSON.stringify({ edited, turn }));
     assert.ok(application.workspace.current().raw.scene.objects.some(o => o.kind === 'text' && o.content === 'HELLO 世界'));
-    assert.ok(JSON.stringify(requests[2].messages).includes('Create a box'));
+    assert.ok(JSON.stringify(requests[3].messages).includes('Create a box'));
     assert.ok(events.some(e => e.type === 'conversation_adopted'));
     assert.equal(JSON.stringify(events).includes('local-contract-only'), false);
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 5);
     await application.request('studio.new');
     const workspace = application.workspace, tableSource = workspace.current(), empty = structuredClone(tableSource.raw.scene);
     const tableResult = await application.agent.send({ text: '生成 1100 × 660 毫米的单板榫卯桌' });
     assert.equal(tableResult.state, 'done');
-    const sdkSchema = workspace.capabilities.scene3d.parametricFurniture.requestSchema;
-    const advertised = requests[4].tools.find(t => t.function?.name === 'mako__furniture__generate').function.parameters;
-    assert.deepEqual(advertised.properties.params, sdkSchema.properties.params);
-    assert.deepEqual(advertised.properties.design, sdkSchema.properties.design);
+    const furniture = workspace.capabilities.scene3d.parametricFurniture;
+    const sdkSchema = furniture.requestSchema;
+    const advertised = requests[5].tools.find(t => t.function?.name === 'mako__furniture__generate').function.parameters;
+    assert.deepEqual(advertised.properties.params, { type: 'object' });
+    assert.deepEqual(advertised.properties.design, { type: 'object', properties: {
+      kind: { type: 'string', enum: furniture.requestSelectors.filter(selector => selector.kind).map(selector => selector.kind) }
+    }, required: ['kind'] });
     assert.deepEqual(advertised.oneOf, sdkSchema.oneOf);
+    if (furniture.requestDiscoverySchema) {
+      const { expected_revision, scope, node_id, action, ...payload } = advertised.properties;
+      assert.deepEqual(payload, furniture.requestDiscoverySchema.properties);
+    }
+    const schemaResults = events.filter(e => e.payload?.type === 'tool_result' && e.payload.tool === 'mako__project__scene');
+    const boxSchema = sdkSchema.properties.design.oneOf.find(schema => schema.properties.kind.const === fixture.design.kind);
+    assert.deepEqual(schemaResults[0]?.payload.result.content, boxSchema.properties.lid);
+    assert.deepEqual(schemaResults[1]?.payload.result.content, sdkSchema.properties.params.properties.tableLengthMm);
     assert.deepEqual(tableSource.raw.scene, empty);
     assert.equal(tableSource.proposal?.state, 'ready');
     assert.equal(tableSource.proposal?.title, '单板桌方案');
@@ -83,12 +101,18 @@ test('real Core host tools generate candidate, adopt conversation and continue e
     const table = workspace.current(), beforeEdit = structuredClone(table.raw);
     assert.notEqual(table.id, tableSource.id);
     const editResult = await application.agent.send({ text: '把这张桌子改长到 1250 毫米，其他不变' });
-    assert.equal(editResult.state, 'done');
+    assert.equal(editResult.state, 'done', JSON.stringify({ editResult, turn }));
     assert.equal(workspace.current(), table);
     assert.ok(table.raw.revision > beforeEdit.revision);
     assert.deepEqual(generator(table.raw.scene).params, { ...generator(beforeEdit.scene).params, tableLengthMm: 1250 });
     assert.deepEqual(table.raw.scene.space3d.nodes.map(n => n.id), beforeEdit.scene.space3d.nodes.map(n => n.id));
     const frozen = workspace.snapshot(), signal = new AbortController().signal;
+    const read = (args, scope = frozen) => workspace.executeTool('mako__project__scene', args, scope, signal);
+    assert.deepEqual(await read({ furniture_schema: 'params' }), sdkSchema.properties.params);
+    assert.deepEqual(await read({ furniture_schema: fixture.design.kind }), boxSchema);
+    await assert.rejects(read({ furniture_schema: 'unknown' }), { code: 'invalid_arguments' });
+    await assert.rejects(read({ furniture_schema: 'params', schema_property: '__proto__' }), { code: 'invalid_arguments' });
+    await assert.rejects(read({ furniture_schema: 'params', expected_revision: frozen.revision - 1 }), { code: 'conflict' });
     const edit = { expected_revision: frozen.revision, scope: 'whole_project', action: 'edit' };
     const execute = args => workspace.executeTool('mako__furniture__generate', { ...edit, ...args }, frozen, signal);
     await assert.rejects(execute({}), { code: 'invalid_arguments' });

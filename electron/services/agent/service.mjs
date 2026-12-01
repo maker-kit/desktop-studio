@@ -141,11 +141,12 @@ export class AgentService {
         if (current.id !== scope.id || current.epoch !== scope.epoch || current.revision !== scope.revision)
           throw fault('conflict', '工程或选择上下文已变化，请按当前版本重新发送');
         await immediate(); controller.signal.throwIfAborted();
+        const { mode, explosion, assemblyStep } = scope.view;
         const makerContext = { owner_context_id: scope.id, project_revision: scope.revision,
           ...(scope.selection.nodeId ? { selected_node_id: scope.selection.nodeId } : {}),
           ...(scope.selection.objectId ? { selected_object_id: scope.selection.objectId } : {}),
           ...(scope.selection.objectIds?.length > 1 ? { selected_object_ids: scope.selection.objectIds } : {}),
-          ...(scope.selection.surfaceBindingId ? { surface_binding_id: scope.selection.surfaceBindingId } : {}), view: scope.view };
+          ...(scope.selection.surfaceBindingId ? { surface_binding_id: scope.selection.surfaceBindingId } : {}), view: { mode, explosion, assemblyStep } };
         const goal = `${text}\n\n<maker_context>${JSON.stringify(makerContext)}</maker_context>`;
         const status = coreStatus(this.call('status', context.engine));
         const method = status === 0 ? 'submit' : 'continue';
