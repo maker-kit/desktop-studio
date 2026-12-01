@@ -10,7 +10,7 @@ const methods = new Set([
   'connections.status', 'connections.cancel', 'account.configure', 'account.login', 'account.restore', 'account.logout', 'account.devices', 'account.claim',
   'device.connect', 'device.recover', 'device.abandon', 'device.disconnect', 'device.sync', 'device.prepare', 'device.start', 'device.stop',
   'camera.list', 'camera.connect', 'camera.capture', 'camera.cancel', 'camera.sync', 'layout.addMaterial', 'layout.lock', 'layout.unlock', 'layout.clearPhoto',
-  'community.list', 'community.detail', 'community.open', 'community.publish'
+  'community.list', 'community.cover', 'community.detail', 'community.open', 'community.publish'
 ]);
 function validate(method, args) {
   if (!methods.has(method)) throw Object.assign(new Error('未开放的应用操作'), { code: 'permission_denied' });

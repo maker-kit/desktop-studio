@@ -12,6 +12,27 @@ export class CommunityService {
     if (!Array.isArray(result.items) || result.items.length > limit || result.items.some(item => typeof item.work_id !== 'string' || !item.work_id)) throw failure('failed', '社区列表无效');
     return { items: result.items, nextOffset: offset + result.items.length, hasMore: result.items.length === limit };
   }
+  async cover({ id, sha256, size_bytes, mime_type }, signal) {
+    if (typeof id !== 'string' || !id || id.length > 128 || !/^[a-f0-9]{64}$/.test(sha256 || '')
+      || !Number.isSafeInteger(size_bytes) || size_bytes <= 0 || size_bytes > 16 * 1024 * 1024
+      || !['image/png', 'image/jpeg'].includes(mime_type))
+      throw failure('invalid_arguments', '封面标识或格式无效');
+    const bytes = await this.downloadPublicArtifact(id, { kind: 'thumbnail', sha256, size_bytes, mime_type }, signal);
+    const signature = mime_type === 'image/png' ? Buffer.from('89504e470d0a1a0a', 'hex') : Buffer.from('ffd8ff', 'hex');
+    if (!bytes.subarray(0, signature.length).equals(signature)) throw failure('failed', '社区封面字节与格式不一致');
+    return { src: `data:${mime_type};base64,${bytes.toString('base64')}` };
+  }
+  async downloadPublicArtifact(id, expected, signal) {
+    const { kind, sha256, size_bytes, mime_type, format_version } = expected;
+    if (!/^[a-f0-9]{64}$/.test(sha256 || '') || !Number.isSafeInteger(size_bytes) || size_bytes <= 0 || size_bytes > 256 * 1024 * 1024)
+      throw failure('failed', '社区产物大小或摘要无效');
+    const result = await this.tool('work.artifact_download', { work_id: id, artifact_kind: kind, artifact_sha256: sha256 }, signal);
+    const artifact = result.artifact;
+    if (result.work_id !== id || artifact?.kind !== kind || artifact.sha256 !== sha256 || artifact.size_bytes !== size_bytes
+      || artifact.mime_type !== mime_type || artifact.format_version !== format_version || !(Date.parse(result.download?.expires_at) > Date.now()))
+      throw failure('failed', '社区下载票据与作品不一致');
+    return this.assets.readSignedDownload(artifact, result.download, signal, this.account.config.communityMcp);
+  }
   async detail(id, signal) {
     if (typeof id !== 'string' || !id || id.length > 128) throw failure('invalid_arguments', '作品标识无效');
     const result = await this.tool('work.get', { work_id: id }, signal);
@@ -25,7 +46,7 @@ export class CommunityService {
     if (detail.support === 'asset') return this.openModel(detail, options, signal);
     const artifact = detail.artifacts.find(a => a.kind === 'project' && a.mime_type === 'application/zip' && Number.isInteger(a.format_version));
     if (!artifact) throw failure('unavailable', '此作品没有可编辑的 SDK 工程归档');
-    const bytes = await this.assets.download(artifact, signal);
+    const bytes = await this.downloadPublicArtifact(id, artifact, signal);
     const root = join(this.storageRoot, 'projects', randomUUID()), path = join(this.storageRoot, 'transfers', `${randomUUID()}.zip`);
     await mkdir(join(this.storageRoot, 'transfers'), { recursive: true }); await writeFile(path, bytes, { mode: 0o600, flag: 'wx' });
     try { await w.tasks.run(0, 'startImportArchive', { schemaVersion: 1, archive: path, root }, undefined, { signal, consume: (_task, poll) => poll }); return await w.open(root); }

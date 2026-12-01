@@ -27,6 +27,7 @@ export class Connections {
     if (method === 'camera.sync') return this.camera.sync();
     if (method === 'camera.cancel') return this.camera.cancel();
     if (method === 'connections.cancel') { for (const request of this.requests) request.abort(failure('cancelled', '连接操作已停止')); return { stopping: true }; }
+    if (method === 'community.cover') return this.run(signal => this.community.cover(args, signal));
     if (method === 'community.list' || method === 'community.detail') return this.run(signal => method === 'community.list' ? this.community.list(args, signal) : this.community.detail(args.id, signal));
     const recovering = this.device.owner?.recovered && !this.device.owner.terminal && !this.device.owner.abandoned;
     const recoveryAction = recovering && ['account.restore', 'account.devices', 'device.recover'].includes(method);

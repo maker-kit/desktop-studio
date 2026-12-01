@@ -27,6 +27,7 @@ test('account, separate identity, real SDK archive publish/download and integrit
     const repeated = await call('community.publish', { title: 'Native contract archive', description: 'Fixed data only' });
     assert.deepEqual(repeated, result); assert.equal(fixed.publications.size, 1);
     assert.equal((await call('community.list')).items.length, 1);
+    await call('account.logout');
     const restored = await call('community.open', { id: result.workId }); assert.deepEqual(restored.scene, scene);
     const artifact = [...fixed.publications.values()][0].artifacts.find(a => a.kind === 'project');
     fixed.objects.set(artifact.url.replace('cavo-object:', ''), Buffer.from('corrupt'));

@@ -32,8 +32,9 @@ async function rendererModels() {
   click('删除所选模型'); await wait(() => document.querySelector('dialog'), 'model delete confirmation missing'); click('删除模型', document.querySelector('dialog footer'));
   current = await wait(async () => { const s = await state(); return !s.readOnly && s.scene.space3d.nodes.length === 0 && s; }, 'SDK subtree delete failed');
   aria('撤销').click(); await wait(async () => (await state()).scene.space3d.nodes.length === 3, 'SDK subtree undo failed');
-  aria('首页').click(); await wait(() => document.querySelector('.home'), 'home entry'); aria('社区').click(); await wait(() => document.querySelector('.community-view h1')?.textContent === '社区灵感', 'community missing'); click('加载作品');
-  await wait(() => document.querySelector('.community-card'), 'community list missing'); click('查看作品', document.querySelector('.community-card'));
+  aria('首页').click(); await wait(() => document.querySelector('.home'), 'home entry'); aria('社区').click();
+  await wait(() => document.querySelector('.community-card .community-cover img')?.naturalWidth > 0, 'community cover did not decode');
+  click('查看作品', document.querySelector('.community-card'));
   await wait(() => aria('社区模型导入方式'), 'community model options missing'); aria('社区模型导入方式').value = 'geometryOnly'; click('导入为独立工程');
   current = await wait(async () => { const s = await state(); return s.title === '社区模型素材验收' && !s.readOnly && s; }, 'community model import failed');
   await wait(() => !document.querySelector('dialog'), 'community dialogs did not close');

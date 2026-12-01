@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { failure } from '../workspace/tasks.mjs';
-import { localHost } from './http.mjs';
+import { localHost, ownInterfaceHost } from './http.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 export class AssetService {
@@ -10,10 +10,12 @@ export class AssetService {
     if (!a.config.assetOrigin) throw failure('unavailable', '尚未配置对象存储服务');
     return (await a.http.request(new URL(path, a.config.assetOrigin), { body, signal, method, headers: { Authorization: `Bearer ${a.token()}` } })).value;
   }
-  signed(ticket, method) {
+  signed(ticket, method, publicOrigin) {
     let url; try { url = new URL(ticket.url); } catch { throw failure('failed', '对象存储票据地址无效'); }
+    const origin = publicOrigin ?? this.account.config.assetOrigin;
+    const developmentHost = (publicOrigin ? ownInterfaceHost : localHost)(url.hostname);
     if (ticket.method !== method || url.username || url.password || url.hash || (url.protocol !== 'https:'
-      && !(url.protocol === 'http:' && localHost(url.hostname) && new URL(this.account.config.assetOrigin).protocol === 'http:')))
+      && !(url.protocol === 'http:' && developmentHost && origin && new URL(origin).protocol === 'http:')))
       throw failure('failed', '对象存储票据方式或安全来源无效');
     return url;
   }
@@ -46,7 +48,10 @@ export class AssetService {
     if (!/^[a-f0-9]{64}$/.test(artifact.sha256 || '') || !Number.isSafeInteger(artifact.size_bytes) || artifact.size_bytes <= 0 || artifact.size_bytes > 256 * 1024 * 1024)
       throw failure('failed', '社区产物大小或摘要无效');
     const ticket = await this.downloadTicket(artifact, signal);
-    const bytes = (await this.account.http.request(this.signed(ticket, 'GET'), { method: 'GET', raw: true, signal, limit: artifact.size_bytes, timeoutMs: 60000 })).value;
+    return this.readSignedDownload(artifact, ticket, signal);
+  }
+  async readSignedDownload(artifact, ticket, signal, publicOrigin) {
+    const bytes = (await this.account.http.request(this.signed(ticket, 'GET', publicOrigin), { method: 'GET', raw: true, signal, limit: artifact.size_bytes, timeoutMs: 60000 })).value;
     if (bytes.length !== artifact.size_bytes || digest(bytes) !== artifact.sha256) throw failure('failed', '社区产物完整性验证失败，未导入工程');
     return bytes;
   }

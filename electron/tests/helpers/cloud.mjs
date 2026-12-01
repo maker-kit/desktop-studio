@@ -29,7 +29,17 @@ export function cloudFixture() {
           case 'account.register': result = { user_id: userId }; break;
           case 'account.login': assert.equal(args.password, password); result = { user_id: userId, token }; break;
           case 'account.get_profile': assert.equal(args.token, token); result = { user_id: userId, name }; break;
-          case 'work.list': result = { items: [...publications.values()].slice(args.offset, args.offset + args.limit) }; break;
+          case 'work.list': result = { items: [...publications.values()].slice(args.offset, args.offset + args.limit)
+            .map(({ artifacts, ...item }) => ({ ...item, thumbnail: artifacts.find(artifact => artifact.kind === 'thumbnail') })) }; break;
+          case 'work.artifact_download': {
+            assert.equal(headers.has('Authorization'), false);
+            const publication = [...publications.values()].find(p => p.work_id === args.work_id);
+            const match = publication?.artifacts.find(artifact => artifact.kind === args.artifact_kind && artifact.sha256 === args.artifact_sha256);
+            assert.ok(match);
+            const { url, ...artifact } = match;
+            result = { work_id: args.work_id, artifact, download: { method: 'GET', url: `https://objects.invalid/${url.slice('cavo-object:'.length)}?signed=fixed`, expires_at: new Date(Date.now() + 300000).toISOString() } };
+            break;
+          }
           case 'work.get': result = [...publications.values()].find(p => p.work_id === args.work_id); break;
           case 'work.publish': {
             assert.equal(args.token, token); assert.equal(args.artifacts.length, 2);

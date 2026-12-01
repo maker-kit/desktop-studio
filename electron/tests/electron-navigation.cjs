@@ -49,6 +49,7 @@ module.exports = async function recentNavigation() {
     currentNav('首页'); await assertSource();
     aria('账户与设备').click(); await wait(() => document.querySelector('dialog.account-dialog'), 'device dialog absent'); currentNav('首页'); aria('关闭').click();
     aria('社区').focus(); aria('社区').click(); await wait(() => document.querySelector('.community-view'), 'community absent'); currentNav('社区');
+    await wait(() => document.querySelector('.community-card .community-cover img')?.naturalWidth > 0, 'community cover did not decode');
     aria('账户与设备').click(); currentNav('社区'); aria('关闭').click();
     aria('首页').focus(); aria('首页').click(); await wait(() => document.querySelector('.home-prompt'), 'home return absent'); currentNav('首页');
     click('最近的工程'); await wait(() => document.querySelector('#recent-projects'), 'recent return absent');
@@ -66,5 +67,5 @@ module.exports = async function recentNavigation() {
   check(!document.querySelector('.preview-banner button.primary').disabled, 'candidate Apply no longer available');
   draft.value = originalDraft; draft.dispatchEvent(new Event('input', { bubbles: true }));
   return { dedicatedRecentPage: true, trueRecentsOverFour: count, homeLimitedToFour: true, exampleSourceSeparate: true,
-    themeNavigationLightDark: true, dialogsPreserveCurrentPage: true, returnPreservesSameChatDraft: true, returnPreservesReadonlyCandidate: true };
+    communityCoverDecoded: true, themeNavigationLightDark: true, dialogsPreserveCurrentPage: true, returnPreservesSameChatDraft: true, returnPreservesReadonlyCandidate: true };
 };

@@ -1,6 +1,9 @@
+import { networkInterfaces } from 'node:os';
 import { failure } from '../workspace/tasks.mjs';
 
 export const localHost = hostname => ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+// A development object store signs URLs with this machine's own interface address; only used when the configured service itself is plaintext loopback.
+export const ownInterfaceHost = hostname => localHost(hostname) || Object.values(networkInterfaces()).flat().some(i => i && i.address === hostname.replace(/^\[|\]$/g, ''));
 export function endpoint(value, { origin = false } = {}) {
   let url; try { url = new URL(value); } catch { throw failure('invalid_arguments', '服务地址无效'); }
   if (url.username || url.password || url.hash || url.search || (url.protocol !== 'https:' && !(url.protocol === 'http:' && localHost(url.hostname)))

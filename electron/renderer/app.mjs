@@ -49,7 +49,12 @@ const agentChanged = agent => {
 const settings = () => settingsDialog({ settings: boot.settings, request, changed: value => { theme(value); agentChanged(value.agent); }, onError, anchor: rail });
 const assets = new AssetCache(request, () => { canvas2d?.draw(); viewport3d?.assetsChanged(); }, onError);
 const inspector = new Inspector(inspectorHost, { request, onError, pointView: value => viewport3d?.pointView(value) });
-const community = () => { page = 'community'; renderLayout(); };
+let communityPage;
+const community = () => {
+  if (page === 'community') return;
+  page = 'community';
+  renderLayout();
+};
 const recentChanged = value => { boot.recent = value; };
 async function showRecents() {
   if (promptStarting || page !== 'home') return;
@@ -244,6 +249,8 @@ function setChat(value) {
 }
 function renderLayout() {
   if (page !== 'workspace') viewport3d?.setActive(false);
+  communityPage?.dispose();
+  communityPage = undefined;
   home?.dispose(); home = null;
   creation.closeMenu(); body.replaceChildren(rail); rail.replaceChildren();
   if (page === 'workspace' || page === 'starting') {
@@ -255,7 +262,9 @@ function renderLayout() {
     const active = rail.querySelector(`[aria-label="${page === 'community' ? '社区' : '首页'}"]`);
     active.classList.add('active'); active.setAttribute('aria-current', 'page');
     if (page === 'community') {
-      const host = el('section'); body.append(host); communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account: () => account('services'), host, onBack: showHome });
+      const host = el('section'); body.append(host);
+      communityPage = communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account: () => account('services'),
+        communityMcp: connections?.account?.config?.communityMcp, coversAvailable: true, host, onBack: showHome });
     } else if (page === 'recents') body.append(recentView({ recent: boot.recent, request, onError, onWorkspace: showWorkspace, onRecentChanged: recentChanged, onBack: showHome }));
     else { home = homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt, onRecents: showRecents, onRecentChanged: recentChanged }); body.append(home); }
     creationHost.hidden = true;
@@ -299,7 +308,11 @@ window.cavo.onEvent(event => {
   else if (event.type === 'tabs') renderTabs(event.payload);
   else if (event.type === 'agent') { const chat = chats.get(event.payload.projectId); chat?.panel.event(event.payload); }
   else if (event.type === 'conversation_adopted') { chatOpen.set(event.payload.targetId, chatOpen.get(event.payload.sourceId) ?? chatVisible); const source = chats.get(event.payload.sourceId); if (source) chatFor(event.payload.targetId).panel.restore(source.panel.exportState()); }
-  else if (event.type === 'account') { if (connections) { connections.account = event.payload; accountModal?.update(connections); } }
+  else if (event.type === 'account' && connections) {
+    connections.account = event.payload;
+    accountModal?.update(connections);
+    communityPage?.updateCommunity(event.payload.config?.communityMcp);
+  }
   else if (event.type === 'device') {
     const cameraChanged = JSON.stringify(inspector.deviceState?.camera) !== JSON.stringify(event.payload.camera);
     if (connections) connections.device = event.payload; inspector.deviceState = event.payload;

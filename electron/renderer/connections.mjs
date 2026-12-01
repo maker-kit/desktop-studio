@@ -96,17 +96,76 @@ export function devicePanel(container, { state, cam, request, onError, account }
   if (preparation.locked) container.append(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || (preparation.stage === 'unknown' && !preparation.canStop) }));
 }
 
-export function communityDialog({ request, onError, onWorkspace, workspace, account, host, onBack }) {
-  let offset = 0, busy = false;
-  const setBusy = value => { busy = value; if (host) host.dataset.busy = String(value); return value; };
-  const items = el('div', { className: 'community-grid' }), status = notice('配置社区服务后读取真实作品。');
+export function communityDialog({ request, onError, onWorkspace, workspace, account, communityMcp, coversAvailable = false, host, onBack }) {
+  let offset = 0, busy = false, listing = false, sourceVersion = 0;
+  const setBusy = value => {
+    busy = value;
+    more.disabled = value || listing;
+    cancel.disabled = !value;
+    if (host) host.dataset.busy = String(value);
+    return value;
+  };
+  const items = el('div', { className: 'community-grid' }), status = notice('');
+  status.setAttribute('role', 'status');
+  const current = version => modal.dialog.isConnected && version === sourceVersion;
+  const covers = new Map();
+  const queue = [];
+  let activeCovers = 0;
+  const loadCovers = () => {
+    while (activeCovers < 3 && queue.length) {
+      const { node, item, version } = queue.shift();
+      if (!current(version)) continue;
+      const { sha256, size_bytes, mime_type } = item.thumbnail;
+      activeCovers++;
+      void (async () => {
+        try {
+          const { src } = await request('community.cover', { id: item.work_id, sha256, size_bytes, mime_type });
+          if (!current(version)) return;
+          const image = el('img', { alt: '', src });
+          await image.decode();
+          if (current(version)) node.replaceChildren(image);
+        } catch {
+          if (current(version)) node.querySelector('small').textContent = '封面暂不可用';
+        } finally {
+          activeCovers--;
+          loadCovers();
+        }
+      })();
+    }
+  };
+  const observer = coversAvailable ? new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      const entry = covers.get(target);
+      if (!isIntersecting || !entry) continue;
+      observer.unobserve(target);
+      covers.delete(target);
+      queue.push(entry);
+    }
+    loadCovers();
+  }, { root: host ?? null, rootMargin: '200px 0px' }) : null;
+  const coverFor = (item, version) => {
+    const pending = observer && item.thumbnail;
+    const node = el('div', { className: 'community-cover' }, icon('community'), el('small', {}, pending ? '正在读取封面…' : '暂无封面'));
+    if (pending) {
+      covers.set(node, { node, item, version });
+      observer.observe(node);
+    }
+    return node;
+  };
   const load = async () => {
-    if (busy) return; setBusy(true);
+    if (busy || listing || !communityMcp) return;
+    const version = sourceVersion;
+    listing = true;
+    more.disabled = true;
+    status.textContent = '正在读取社区作品…';
     try {
-      const page = await request('community.list', { offset, limit: 24 }); offset = page.nextOffset;
-      for (const item of page.items) items.append(el('article', { className: 'community-card' }, el('div', { className: 'community-cover' }, icon('community'), el('small', {}, '暂无封面')), el('strong', {}, item.title || item.work_id), notice(item.description || ''), button('查看作品', async () => {
+      const page = await request('community.list', { offset, limit: 24 });
+      if (!current(version)) return;
+      offset = page.nextOffset;
+      for (const item of page.items) items.append(el('article', { className: 'community-card' }, coverFor(item, version), el('strong', {}, item.title || item.work_id), notice(item.description || ''), button('查看作品', async () => {
         try {
           const detail = await request('community.detail', { id: item.work_id });
+          if (!current(version)) return;
           const model = detail.support === 'asset', artifact = detail.artifacts.find(a => a.kind === 'model');
           const mode = el('select', { 'aria-label': '社区模型导入方式' }, el('option', { value: 'strict' }, '严格导入'), el('option', { value: 'geometryOnly' }, '仅导入几何'));
           const description = el('div', { className: 'stack' }, notice(detail.description || ''), ...(model ? [field('模型导入方式', mode), notice('仅导入几何会省略材质、纹理等外观；实际兼容性由 SDK 校验。')] : []));
@@ -120,13 +179,25 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
           ]);
           detailModal.dialog.addEventListener('cavo-close-request', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
           detailModal.dialog.addEventListener('cancel', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-        } catch (error) { onError(error); }
+        } catch (error) { if (current(version)) onError(error); }
       })));
-      more.hidden = !page.hasMore; status.textContent = offset ? `已读取 ${offset} 件作品` : '社区暂无作品';
-    } catch (error) { status.textContent = error.message; } finally { setBusy(false); }
+      more.hidden = !page.hasMore;
+      more.textContent = '加载更多';
+      status.textContent = offset ? `已读取 ${offset} 件作品` : '社区暂无作品';
+    } catch (error) {
+      if (!current(version)) return;
+      status.textContent = error.message;
+      more.textContent = '重试';
+    } finally {
+      if (current(version)) {
+        listing = false;
+        more.disabled = busy;
+      }
+    }
   };
   const more = button('加载作品', load), title = el('input', { value: workspace?.title || '' }), description = el('textarea', { rows: 3 });
-  const content = el('div', { className: 'stack' }, button('账户与服务配置…', account), items, status, more, button('取消当前操作', () => request('connections.cancel').catch(onError)));
+  const cancel = button('取消当前操作', () => request('connections.cancel').catch(onError), '', { disabled: true });
+  const content = el('div', { className: 'stack' }, button('账户与服务配置…', account), items, status, more, cancel);
   if (workspace) content.append(el('details', {}, el('summary', {}, '发布当前作品'), notice('发布完整 SDK 工程归档和所选 PNG 封面。请先保存工程；发布内容会提交到已配置社区。'),
     button('选择已保存作品的 PNG 封面', () => request('studio.cover').catch(onError)), field('名称', title), field('介绍', description), button('发布到社区', async () => {
       if (busy) return; setBusy(true); status.textContent = '正在导出并上传…';
@@ -141,5 +212,27 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
     modal = { dialog: host, close: () => {} };
   } else modal = showDialog('社区', content);
   modal.dialog.addEventListener('cavo-close-request', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-  return modal;
+  const dispose = () => {
+    sourceVersion++;
+    observer?.disconnect();
+    covers.clear();
+    queue.length = 0;
+  };
+  modal.dialog.addEventListener('close', dispose);
+  const resetList = () => {
+    dispose();
+    offset = 0;
+    listing = false;
+    items.replaceChildren();
+    more.hidden = !communityMcp;
+    more.textContent = '加载作品';
+    if (communityMcp) void load();
+    else status.textContent = '请配置社区服务。';
+  };
+  resetList();
+  return { ...modal, dispose, updateCommunity: endpoint => {
+    if (endpoint === communityMcp) return;
+    communityMcp = endpoint;
+    resetList();
+  } };
 }
