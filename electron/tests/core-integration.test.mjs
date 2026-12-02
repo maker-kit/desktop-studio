@@ -23,7 +23,7 @@ test('default-budget Core discovers furniture fields, generates candidates and c
     const payload = JSON.parse(Buffer.concat(chunks).toString());
     if (!payload.tools?.length) return reply(response, { content: 'Preserve current project and tool results.' }, 'stop');
     requests.push(payload);
-    if (turn >= 10) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.write('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'); waiting(); return; }
+    if (turn >= 14) { response.writeHead(200, { 'Content-Type': 'text/event-stream' }); response.write('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'); waiting(); return; }
     const context = payload.messages.filter(message => message.role === 'user' && typeof message.content === 'string')
       .map(message => /<maker_context>({"[^\n]*})<\/maker_context>/.exec(message.content)).filter(Boolean).at(-1);
     const scope = context ? JSON.parse(context[1]) : {};
@@ -32,9 +32,15 @@ test('default-budget Core discovers furniture fields, generates candidates and c
       0: ['project__scene', { furniture_schema: fixture.design.kind, schema_property: 'lid' }],
       1: ['furniture__generate', { ...revision, design: fixture.design }],
       3: ['project__apply', { expected_revision: scope.project_revision, text: 'HELLO 世界', text_style: { sizeMm: 8 } }],
-      5: ['project__scene', { furniture_schema: 'params', schema_property: 'tableLengthMm' }],
-      6: ['furniture__generate', { ...revision, params: { tableLengthMm: 1100, tableWidthMm: 660 } }],
-      8: ['furniture__generate', { ...revision, action: 'edit', params: { tableLengthMm: 1250 } }]
+      5: ['project__scene', { furniture_schema: 'box_virtual' }],
+      6: ['project__scene', {}],
+      7: ['project__scene', { furniture_schema: 'fingerJointBox' }],
+      8: ['project__scene', { furniture_schema: 'panelComposition' }],
+      9: ['project__scene', { furniture_schema: 'params' }],
+      10: ['furniture__generate', { ...revision, params: {
+        tableLengthMm: 1200, tableWidthMm: 700, tableHeightMm: 740, materialThicknessMm: 18
+      } }],
+      12: ['furniture__generate', { ...revision, action: 'edit', params: { tableLengthMm: 1250 } }]
     };
     let delta, finish_reason;
     if (calls[turn]) {
@@ -71,7 +77,7 @@ test('default-budget Core discovers furniture fields, generates candidates and c
     assert.equal(requests.length, 5);
     await application.request('studio.new');
     const workspace = application.workspace, tableSource = workspace.current(), empty = structuredClone(tableSource.raw.scene);
-    const tableResult = await application.agent.send({ text: '生成 1100 × 660 毫米的单板榫卯桌' });
+    const tableResult = await application.agent.send({ text: '做一张长 1200、宽 700、高 740 毫米的单板榫卯桌，用 18 毫米板材。其余沿用默认参数，先生成方案让我预览。' });
     assert.equal(tableResult.state, 'done');
     const furniture = workspace.capabilities.scene3d.parametricFurniture;
     const sdkSchema = furniture.requestSchema;
@@ -88,7 +94,19 @@ test('default-budget Core discovers furniture fields, generates candidates and c
     const schemaResults = events.filter(e => e.payload?.type === 'tool_result' && e.payload.tool === 'mako__project__scene');
     const boxSchema = sdkSchema.properties.design.oneOf.find(schema => schema.properties.kind.const === fixture.design.kind);
     assert.deepEqual(schemaResults[0]?.payload.result.content, boxSchema.properties.lid);
-    assert.deepEqual(schemaResults[1]?.payload.result.content, sdkSchema.properties.params.properties.tableLengthMm);
+    const catalog = schemaResults[2].payload.result.content.furniture_generators;
+    assert.deepEqual(catalog.map(({ query }) => query.furniture_schema),
+      furniture.requestSelectors.map(({ field, kind }) => kind || field));
+    assert.deepEqual(catalog.find(({ label }) => label === 'single sheet table'), {
+      label: 'single sheet table', query: { furniture_schema: 'params' }, input: { params: {} }
+    });
+    assert.deepEqual(schemaResults[1].payload.result.error.details.furniture_generators, catalog);
+    assert.deepEqual(schemaResults[3].payload.result.content, boxSchema);
+    assert.deepEqual(schemaResults[4].payload.result.content,
+      sdkSchema.properties.design.oneOf.find(schema => schema.properties.kind.const === 'panelComposition'));
+    assert.deepEqual(schemaResults[5].payload.result.content, sdkSchema.properties.params);
+    assert.match(requests[5].tools.find(t => t.function?.name === 'mako__furniture__generate').function.description,
+      /single sheet table=params/);
     assert.deepEqual(tableSource.raw.scene, empty);
     assert.equal(tableSource.proposal?.state, 'ready');
     assert.equal(tableSource.proposal?.title, '单板桌方案');
@@ -96,7 +114,9 @@ test('default-budget Core discovers furniture fields, generates candidates and c
     const preview = workspace.snapshot();
     assert.equal(preview.readOnly, true);
     assert.equal(generator(preview.scene).id, 'single-sheet-table');
-    assert.equal(generator(preview.scene).params.tableLengthMm, 1100);
+    const params = generator(preview.scene).params;
+    assert.deepEqual([params.tableLengthMm, params.tableWidthMm, params.tableHeightMm, params.materialThicknessMm],
+      [1200, 700, 740, 18]);
     await workspace.proposals.apply(tableSource.proposal.id);
     const table = workspace.current(), beforeEdit = structuredClone(table.raw);
     assert.notEqual(table.id, tableSource.id);

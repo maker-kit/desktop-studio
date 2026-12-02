@@ -1,3 +1,5 @@
+import { furnitureDirectory } from '../workspace/authority.mjs';
+
 const object = properties => ({ type: 'object', properties });
 const integer = { type: 'integer' };
 const string = { type: 'string' };
@@ -54,9 +56,10 @@ export function buildHostManifest(capabilities) {
   const request = furniture?.requestSchema;
   if (request?.type !== 'object' || !furniture.requestSelectors?.length) return hostManifest;
   const discovery = furnitureDiscovery(furniture);
-  const description = 'Read scene furniture_schema (params or design.kind) and schema_property. New: proposal + user Apply. Edit: same ID, changed params or complete design. mm. Ask before substituting.';
+  const catalog = furnitureDirectory(furniture).map(({ label, query }) => `${label}=${query.furniture_schema}`).join(', ');
+  const description = `SDK generators (label=furniture_schema): ${catalog}. Read project scene with that key for inputs. New: proposal + user Apply. Edit: same ID. mm.`;
   const tools = hostManifest.tools.map(entry => entry.name === 'mako__project__scene'
-    ? tool(entry.name, entry.description + ' furniture_schema selects variant, schema_property selects field.',
+    ? tool(entry.name, entry.description + ' Lists furniture generators and their schema queries. furniture_schema selects generator, schema_property selects field.',
       { ...entry.input_schema.properties, furniture_schema: string, schema_property: string }, [], true)
     : entry);
   const host = tool('mako__furniture__generate', description, {

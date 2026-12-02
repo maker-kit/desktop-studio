@@ -23,6 +23,14 @@ export function sceneOverview(raw, detail = false) {
   result.designs = [...generators.values()]; return result;
 }
 
+export function furnitureDirectory(furniture) {
+  return (furniture?.requestSelectors || []).map(({ id, field, kind }) => ({
+    label: id.replaceAll('-', ' '),
+    query: { furniture_schema: kind || field },
+    input: kind ? { [field]: { kind } } : { [field]: {} }
+  }));
+}
+
 export function furnitureSchema(capabilities, family, property) {
   const furniture = capabilities.scene3d?.parametricFurniture;
   const fields = furniture?.requestSchema?.properties;
@@ -32,7 +40,8 @@ export function furnitureSchema(capabilities, family, property) {
   const variant = selector?.kind ? field?.oneOf?.find(item => item.properties?.kind?.const === selector.kind) : field;
   const schema = property === undefined ? variant
     : typeof property === 'string' && Object.hasOwn(variant?.properties || {}, property) && variant.properties[property];
-  if (!schema) throw failure('invalid_arguments', '未找到指定的家具类型或参数');
+  if (!schema) throw failure('invalid_arguments', '未找到指定的家具类型或参数，请使用目录中的 query 查询 SDK 参数',
+    { furniture_generators: furnitureDirectory(furniture) });
   return structuredClone(schema);
 }
 

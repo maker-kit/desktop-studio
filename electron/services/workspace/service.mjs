@@ -9,7 +9,7 @@ import { ProposalService, copyProject } from './proposals.mjs';
 import { surfaceTarget } from './surfaces.mjs';
 import { CamService } from './cam.mjs';
 import { GlassService } from './glass.mjs';
-import { sceneOverview, frozenAuthority, assertObjectScope, furnitureSchema, furnitureToolRequest } from './authority.mjs';
+import { sceneOverview, frozenAuthority, assertObjectScope, furnitureDirectory, furnitureSchema, furnitureToolRequest } from './authority.mjs';
 import { BatchArtwork } from './batch-artwork.mjs';
 import { LayoutService } from './layout.mjs';
 import { ModelService } from './models.mjs';
@@ -181,7 +181,9 @@ export class WorkspaceService {
     if (name === 'mako__project__scene') {
       if (Object.hasOwn(args, 'furniture_schema') || Object.hasOwn(args, 'schema_property'))
         return furnitureSchema(this.capabilities, args.furniture_schema, args.schema_property);
-      return sceneOverview(context.read(), args.detail === true);
+      const overview = sceneOverview(context.read(), args.detail === true);
+      const generators = furnitureDirectory(this.capabilities.scene3d?.parametricFurniture);
+      return generators.length ? { ...overview, furniture_generators: generators } : overview;
     }
     if (name === 'mako__project__check') return context.request('check');
     if (name === 'mako__cam__status') return context.cam || { state: 'missing' };
