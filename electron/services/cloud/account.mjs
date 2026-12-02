@@ -3,6 +3,8 @@ import { HttpClient, McpClient, endpoint, localHost } from './http.mjs';
 import { failure } from '../workspace/tasks.mjs';
 
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
+const validIdentity = identity => validId(identity?.app_id)
+  && /^[A-Za-z0-9_-]{43}$/.test(identity.app_secret || '');
 function claims(token, id) {
   try {
     const parts = token.split('.'), header = JSON.parse(Buffer.from(parts[0], 'base64url')), data = JSON.parse(Buffer.from(parts[1], 'base64url'));
@@ -41,11 +43,18 @@ export class AccountService {
   async login({ name, password, register = false }, signal) {
     return this.run(async () => {
       if (!this.user || !name?.trim() || !password) throw failure('invalid_arguments', '请配置账户服务并填写账号密码');
+      const previous = this.session && { session: this.session, identity: this.identity };
       this.session = null; this.identity = null; this.devices = [];
       if (register) { const result = await this.user.call('account.register', { name: name.trim(), password }, signal); if (!validId(result.user_id)) throw failure('failed', '账户注册结果无效'); }
       const result = await this.user.call('account.login', { name: name.trim(), password }, signal), data = claims(result.token, result.user_id);
+      // A fresh service login can bind the saved App identity even when the previous JWT has expired.
+      const saved = !this.sessionOnly && this.store ? await this.store('read', this.key()) : null;
+      const sameUser = entry => entry?.session?.userId === result.user_id && validIdentity(entry.identity);
+      const identity = saved?.version === 1 && sameUser(saved) ? saved.identity
+        : sameUser(previous) ? previous.identity : null;
       this.session = { token: result.token, userId: result.user_id, name: name.trim(), exp: data.exp };
-      try { await this.save(); } catch (error) { this.session = null; throw error; }
+      this.identity = identity;
+      try { await this.save(); } catch (error) { this.session = null; this.identity = null; throw error; }
       return this.public();
     });
   }
@@ -58,7 +67,7 @@ export class AccountService {
       if (profile.user_id !== saved.session.userId || typeof profile.name !== 'string') throw failure('permission_denied', '已保存登录与服务账户不一致');
       this.session = { ...saved.session, name: profile.name, exp: data.exp };
       if (saved.identity) {
-        if (!validId(saved.identity.app_id) || !/^[A-Za-z0-9_-]{43}$/.test(saved.identity.app_secret || '')) throw failure('failed', '已保存 Electron 设备身份无效');
+        if (!validIdentity(saved.identity)) throw failure('failed', '已保存 Electron 设备身份无效');
         this.identity = saved.identity;
       }
       return this.public();
