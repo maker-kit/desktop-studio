@@ -162,6 +162,6 @@ try {
     await runtime();
     if (command === 'prepare') process.exitCode = await electron(['--cavo-demo-prepare', ...rest]);
     else if (command === 'verify') process.exitCode = await electron(['--cavo-real-chain', ...rest]);
-    else if (command === 'up') { process.exitCode = await electron(['--cavo-demo-prepare', ...rest]); if (!process.exitCode) process.exitCode = await electron([]); }
+    else if (command === 'up') process.exitCode = await electron(['--cavo-demo-launch', ...rest]);
   } else throw new Error(`未知命令 ${command}`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

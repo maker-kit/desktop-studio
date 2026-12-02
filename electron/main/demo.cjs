@@ -47,7 +47,13 @@ async function prepare({ request, credentials, log = () => {}, relogin = false }
     if (listed?.claim_state !== 'ready') throw new Error('设备认领后账户设备仍未就绪');
   }
   await call(request, 'device.connect', { deviceId });
-  const device = await until(async () => { const d = (await call(request, 'connections.status')).device; return d.connection === 'connected' && d.runtimeId && d; }, '设备未完成双快照同步');
+  const device = await until(async () => {
+    const d = (await call(request, 'connections.status')).device;
+    if (d.deviceId !== deviceId) throw new Error('当前设备与演示模拟设备不一致');
+    if (d.connection === 'disconnected' && d.syncError) throw new Error(`设备未完成双快照同步（${d.syncError}）`);
+    return d.connection === 'connected' && d.runtimeId && d.job?.runtime_id === d.runtimeId
+      && d.position?.runtime_id === d.runtimeId && d;
+  }, '设备未完成双快照同步');
   log('device connected');
   return { deviceId, runtimeId: device.runtimeId, deviceName: state.device_name };
 }

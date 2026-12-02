@@ -14,6 +14,7 @@ if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证
 const chainCheck = process.argv.includes('--cavo-chain-check');
 const renderCheck = process.argv.includes('--cavo-render-check');
 const routingCheck = process.argv.includes('--cavo-routing-check');
+const demoLaunch = process.argv.includes('--cavo-demo-launch');
 const demoPrepare = process.argv.includes('--cavo-demo-prepare');
 const realChain = process.argv.includes('--cavo-real-chain');
 // Real-service modes use the configured demo profile and production connections; only the window is hidden.
@@ -23,7 +24,7 @@ const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRe
 const hidden = smoke || realService;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
 app.setName('Cavo Electron');
-if (realService && !process.env.CAVO_ELECTRON_PROFILE_DIR) throw new Error('真实服务验证必须通过 CAVO_ELECTRON_PROFILE_DIR 指定独立演示 profile');
+if ((realService || demoLaunch) && !process.env.CAVO_ELECTRON_PROFILE_DIR) throw new Error('真实服务验证必须通过 CAVO_ELECTRON_PROFILE_DIR 指定独立演示 profile');
 app.setPath('userData', profileDirectory({ temporary, appData: app.getPath('appData'), configured: process.env.CAVO_ELECTRON_PROFILE_DIR }));
 const ownsProfile = smoke || app.requestSingleInstanceLock();
 if (!ownsProfile) app.quit();
@@ -217,6 +218,27 @@ async function createWindow() {
       app.exitCode = 0;
     } catch (error) { console.error('CAVO_CHAIN_CHECK_FAILED ' + error.stack); app.exitCode = 1; }
     app.quit();
+  } else if (demoLaunch && !demoPrepare) {
+    let relogin = true;
+    while (window && !quitting) {
+      try {
+        await initialized;
+        const prepared = await require('./demo.cjs').prepare({
+          request, credentials, relogin, log: line => console.log('CAVO_DEMO ' + line),
+        });
+        console.log('CAVO_DEMO_READY ' + JSON.stringify(prepared));
+        break;
+      } catch (error) {
+        console.error('CAVO_DEMO_PREPARE_FAILED ' + error.stack);
+        if (!window || quitting) break;
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'warning', title: '演示设备未就绪', message: error.message,
+          buttons: ['进入编辑器', '重试连接'], defaultId: 0, cancelId: 0,
+        });
+        if (response !== 1) break;
+        relogin = false;
+      }
+    }
   } else if (demoPrepare || realChain) {
     try {
       await initialized;

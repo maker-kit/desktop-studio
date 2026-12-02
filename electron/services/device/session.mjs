@@ -25,7 +25,7 @@ export class DeviceSession {
     this.timer = setInterval(() => this.tick(), 100); this.timer.unref?.();
   }
   public() {
-    return { connection: this.connection, deviceId: this.deviceId || '', runtimeId: this.runtime, recoveryError: this.recoveryError,
+    return { connection: this.connection, syncError: this.syncError || '', deviceId: this.deviceId || '', runtimeId: this.runtime, recoveryError: this.recoveryError,
       recoveryRequired: Boolean(this.owner?.recovered && !this.owner.terminal && !this.owner.abandoned), job: this.job, position: this.position, camera: this.camera?.public(),
       preparation: this.owner ? { id: this.owner.id, stage: this.owner.stage, projectId: this.owner.frozen.id, revision: this.owner.frozen.revision,
         scope: this.owner.scope,
@@ -64,7 +64,7 @@ export class DeviceSession {
   }
   sync() {
     if (!this.access) throw failure('unavailable', '请先连接账户设备');
-    this.haveJob = this.havePosition = false; this.connection = 'recovering'; this.syncDeadline = this.now() + 15000;
+    this.haveJob = this.havePosition = false; this.syncError = ''; this.connection = 'recovering'; this.syncDeadline = this.now() + 15000;
     this.send('device.device.get_status'); this.publish(); return this.public();
   }
   retry() {
@@ -72,7 +72,9 @@ export class DeviceSession {
     if (this.connection === 'disconnected') { this.camera?.disconnected(); this.transport.connect(this.access); }
     return this.sync();
   }
-  disconnected() { this.connection = 'disconnected'; this.haveJob = this.havePosition = false; this.camera?.disconnected(); this.unknown('连接中断，尚未收到作业终态'); this.publish(); }
+  disconnected() {
+    if (this.connection === 'recovering') this.syncError = '收到两份快照前原生通道已断开';
+    this.connection = 'disconnected'; this.haveJob = this.havePosition = false; this.camera?.disconnected(); this.unknown('连接中断，尚未收到作业终态'); this.publish(); }
   unknown(message) {
     if (this.owner && !this.owner.terminal && !this.owner.abandoned) { this.owner.stage = 'unknown'; this.owner.observationOnly = true; this.owner.message = message; this.owner.deadline = null; this.workspace.setWorkflowLock(true); }
   }
@@ -80,7 +82,10 @@ export class DeviceSession {
   tick() {
     let changed = false;
     for (const [id, request] of this.pending) if (request.deadline < this.now()) { this.pending.delete(id); if (request.method !== 'device.device.get_status' || this.connection !== 'connected') this.unknown('设备响应超时，作业状态未知；请同步状态'); changed = true; }
-    if (this.syncDeadline && this.connection === 'recovering' && this.syncDeadline < this.now()) { this.connection = 'disconnected'; this.syncDeadline = null; this.unknown('设备快照超时，状态未知'); changed = true; }
+    if (this.syncDeadline && this.connection === 'recovering' && this.syncDeadline < this.now()) { this.connection = 'disconnected'; this.syncDeadline = null;
+      const missing = [!this.haveJob && '作业', !this.havePosition && '位置'].filter(Boolean).join('、');
+      this.syncError = `等待同一运行时的${missing}快照超时`;
+      this.unknown('设备快照超时，状态未知'); changed = true; }
     if (this.owner?.deadline && this.owner.deadline < this.now()) { this.unknown('等待权威设备状态超时；未重放任何命令'); changed = true; }
     if (changed) this.publish();
   }
@@ -95,7 +100,7 @@ export class DeviceSession {
     const key = position ? 'positionSeq' : 'jobSeq', have = position ? 'havePosition' : 'haveJob';
     if (seq < this[key] || (seq === this[key] && this[have])) return false;
     this[key] = seq; this[have] = true;
-    if (this.haveJob && this.havePosition) { this.connection = 'connected'; this.syncDeadline = null; }
+    if (this.haveJob && this.havePosition) { this.connection = 'connected'; this.syncDeadline = null; this.syncError = ''; }
     return true;
   }
   receive(message, channel = 'main') {
@@ -105,7 +110,15 @@ export class DeviceSession {
         const pending = this.pending.get(message.request_id); if (!pending) return;
         this.pending.delete(message.request_id);
         if (message.type === 'failed' || message.response?.err || !message.response?.ok) {
-          if (pending.method === 'device.device.get_status') this.connection = 'recovering';
+          if (pending.method === 'device.device.get_status' && this.connection === 'recovering') {
+            const reason = message.response?.err?.message;
+            this.syncError = message.type === 'failed' ? '未收到状态请求应答' :
+              reason === 'observer capacity reached' ? '设备观察者席位已满' : '设备拒绝状态请求';
+            if (message.type === 'response') {
+              this.connection = 'disconnected';
+              this.syncDeadline = null;
+            }
+          }
           this.unknown('设备拒绝请求或响应未确认，请同步权威状态'); this.publish(); return;
         }
         if (pending.method === 'device.job.download' && this.owner?.stage === 'awaiting_acceptance' && !this.owner.observationOnly) {
@@ -246,7 +259,7 @@ export class DeviceSession {
   }
   disconnect() {
     if (this.owner && !this.owner.terminal && !this.owner.abandoned) throw failure('conflict', '请先等待作业权威终态');
-    this.camera?.reset(); this.transport.close(); this.pending.clear(); this.connection = 'disconnected'; this.access = null; this.job = this.position = null; this.publish(); return this.public();
+    this.camera?.reset(); this.transport.close(); this.pending.clear(); this.connection = 'disconnected'; this.syncError = ''; this.access = null; this.job = this.position = null; this.publish(); return this.public();
   }
   shutdown() { clearInterval(this.timer); this.disconnected(); this.transport.close(); }
 }
