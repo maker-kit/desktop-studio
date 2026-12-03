@@ -19,7 +19,7 @@ process.parentPort.on('message', ({ data: message }) => {
       const { NativeRuntime } = await import('../services/native-runtime.mjs');
       const { Application } = await import('../services/application.mjs');
       const testConnections = message.smoke ? await (await import('../tests/helpers/smoke.mjs')).smokeConnections() : {};
-      application = new Application({ native: new NativeRuntime(), storageRoot: message.storageRoot,
+      application = new Application({ native: new NativeRuntime({}, message.resourcesPath), storageRoot: message.storageRoot,
         ...testConnections,
         inspectImage: (bytes, signal) => new Promise((resolve, reject) => {
           const id = ++renderSequence;

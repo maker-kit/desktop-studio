@@ -32,8 +32,7 @@ async function rendererFdm({ realModel, prompt }) {
     const draft = aria('今天想做点儿什么？'); draft.value = prompt; draft.dispatchEvent(new Event('input', { bubbles: true })); aria('开始创作').click();
     source = await wait(async () => { const s = await state(); return s?.proposal?.kind === 'model' && s.proposal.state === 'ready' && s; }, 'assistant produced no printable model candidate', 300000);
   } else {
-    aria('新建作品').click(); source = await wait(state, 'new project missing');
-    await call('fdm.sample', { workspaceId: source.id, epoch: source.epoch, expectedRevision: source.revision });
+    document.querySelector('[data-fdm-open-sample]').click();
     source = await wait(async () => { const s = await state(); return s?.proposal?.state === 'ready' && s; }, 'sample candidate missing');
   }
   const candidate = { id: source.proposal.id, title: source.proposal.title, parts: source.fdm.parts.map(part => ({ name: part.name, color: part.color })) };

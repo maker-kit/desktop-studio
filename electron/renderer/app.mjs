@@ -120,6 +120,11 @@ function showWorkspace(value) {
   canvasLoading.querySelector('p').textContent = '正在更新作品';
   renderLayout(); updateWorkspace();
 }
+async function openPrintSample() {
+  const source = await request('studio.new');
+  showWorkspace(source);
+  await request('fdm.sample', stamp(source));
+}
 function updateWorkspace() {
   if (!workspace || page !== 'workspace') return;
   const editing = viewport.querySelector('.inline-text-editor');
@@ -280,7 +285,8 @@ function renderLayout() {
       communityPage = communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account: () => account('services'),
         communityMcp: connections?.account?.config?.communityMcp, coversAvailable: true, modelModes: boot.capabilities?.scene3d?.gltfImportModes, host, onBack: showHome });
     } else if (page === 'recents') body.append(recentView({ recent: boot.recent, request, onError, onWorkspace: showWorkspace, onRecentChanged: recentChanged, onBack: showHome }));
-    else { home = homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt, onRecents: showRecents, onRecentChanged: recentChanged }); body.append(home); }
+    else { home = homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt, onRecents: showRecents, onRecentChanged: recentChanged,
+      onPrintSample: boot.capabilities?.scene3d?.gltfImportModes?.includes('strict') ? openPrintSample : undefined }); body.append(home); }
     creationHost.hidden = true;
     const global = chatFor('global'); chatHost.replaceChildren(splitter, global.container);
   }

@@ -1,23 +1,31 @@
 import { execFile, spawn } from 'node:child_process';
-import { copyFile, mkdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { failure } from '../workspace/tasks.mjs';
 
 // Runs the pinned PrusaSlicer release as a separate process; nothing is linked.
 export class PrusaSlicer {
-  constructor(config, storageRoot) { this.config = config; this.storageRoot = storageRoot; }
+  constructor(config, storageRoot, resourcesPath) {
+    Object.assign(this, { config, storageRoot, resourcesPath });
+  }
   async locate() {
     if (this.executable) return this.executable;
-    const { engine } = this.config, candidates = [process.env.CAVO_PRUSASLICER, ...engine.executables].filter(Boolean).map(path => path.replace(/^~(?=\/)/, homedir()));
+    const { engine } = this.config;
+    const bundled = this.resourcesPath && join(this.resourcesPath, 'slicers/PrusaSlicer.app/Contents/MacOS/PrusaSlicer');
+    const candidates = bundled ? [bundled]
+      : [process.env.CAVO_PRUSASLICER, ...engine.executables].filter(Boolean).map(path => path.replace(/^~(?=\/)/, homedir()));
     for (const path of candidates) {
       if (!(await stat(path).catch(() => null))?.isFile()) continue;
-      const { stdout } = await promisify(execFile)(path, ['--help'], { timeout: 30000, maxBuffer: 4 << 20 });
+      if (bundled && !(await realpath(path)).startsWith(await realpath(this.resourcesPath) + sep)) break;
+      const { stdout } = await promisify(execFile)(path, ['--help'], { timeout: 30000, maxBuffer: 4 << 20 })
+        .catch(error => { throw failure('unavailable', `无法启动 ${engine.id} ${engine.version}：${error.code || error.message}`); });
       const version = /^PrusaSlicer-(\S+)/.exec(stdout)?.[1];
       if (version !== engine.version) throw failure('unavailable', `切片引擎版本为 ${version || '未知'}，需要 ${engine.id} ${engine.version}`);
       return this.executable = path;
     }
+    if (bundled) throw failure('unavailable', `安装包缺少 ${engine.id} ${engine.version}，请重新安装 Maker`);
     throw failure('unavailable', `未找到 ${engine.id} ${engine.version}，请安装后重试或设置 CAVO_PRUSASLICER`);
   }
   async datadir() {

@@ -15,20 +15,25 @@ const palettes = new Set(['laser', 'gradient', 'lavender', 'tiffany', 'orange', 
 export class Application {
   constructor({ native, storageRoot, emit = () => {}, renderInk, inspectImage, secureStore, fetchImpl, deviceTransport }) {
     Object.assign(this, { native, storageRoot, emit, renderInk, inspectImage, secureStore, fetchImpl, deviceTransport });
+    this.sharedAssets = native.resourcesPath && join(native.resourcesPath, 'assets');
     this.settings = { dark: false, lightTheme: 'laser', darkTheme: 'laser', font: {
-      path: resolve(workspaceRoot, 'maker-kit/maker-sdk/target/mobile/ios-simulator-arm64/assets/NotoSansCJKsc-Regular.otf'),
+      path: this.sharedAssets ? join(this.sharedAssets, 'fonts/NotoSansCJKsc-Regular.otf')
+        : resolve(workspaceRoot, 'maker-kit/maker-sdk/target/mobile/ios-simulator-arm64/assets/NotoSansCJKsc-Regular.otf'),
       postscriptName: 'NotoSansCJKsc-Regular', mime: 'font/otf' } };
   }
   async initialize() {
     await mkdir(this.storageRoot, { recursive: true, mode: 0o700 });
     try { const saved = JSON.parse(await readFile(join(this.storageRoot, 'settings.json'), 'utf8')); this.updatePreferences(saved); }
     catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
-    const developmentServices = JSON.parse(await readFile(resolve(electronRoot, 'config/development-services.json'), 'utf8'));
-    this.settings.cloud = { ...developmentServices, ...this.settings.cloud };
+    if (!this.sharedAssets) {
+      const developmentServices = JSON.parse(await readFile(resolve(electronRoot, 'config/development-services.json'), 'utf8'));
+      this.settings.cloud = { ...developmentServices, ...this.settings.cloud };
+    }
     this.workspace = new WorkspaceService({ native: this.native, storageRoot: this.storageRoot,
-      examplesRoot: resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
+      examplesRoot: this.sharedAssets ? join(this.sharedAssets, 'examples') : resolve(electronRoot, '../example/proj'), settings: this.settings, emit: this.emit });
     this.workspace.ink = new InkService(this.workspace, this.renderInk);
-    this.artworkCatalog = JSON.parse(await readFile(resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json'), 'utf8'));
+    const catalog = this.sharedAssets ? join(this.sharedAssets, 'artwork/catalog.json') : resolve(electronRoot, '../qt/app/shell/assets/artwork/catalog.json');
+    this.artworkCatalog = JSON.parse(await readFile(catalog, 'utf8'));
     this.agent = new AgentService({ native: this.native, workspace: this.workspace, storageRoot: this.storageRoot, emit: this.emit, settings: this.settings, fetchImpl: this.fetchImpl });
     if (this.settings.agentCredentialRef) {
       try {

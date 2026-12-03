@@ -199,6 +199,10 @@ PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均�
 
 设备面板现在持续显示权威运行实例和作业 ID，便于与设备面板核对同一作业。隐藏生产 UI 已实际检查首页候选拒绝/Apply、同工程宽 300→320、同对象 MAKE ROOM→MY MAKER BOX、手动 X/Y/尺寸、保存重开、真实文字 2D/3D 绑定、爆炸/装配/排版、回原前板 surface CAM、一次确认、停止 cancelled 及下一作业非零进度→finished/100% 和工程解锁。finished 检查等待真实 DOM 更新，主进程状态先到不视为画面已显示。SDK/Core 和生产页面是真实实现；模型、OSS、设备事件仍为隔离替身，输出明确 `realCloudMqttVerified:false`，不能作为真实 Cloud/MQTT 整线通过或录制完成证据。没有启动可见窗口、使用其他应用密钥、访问真实模型或发送真实设备命令。
 
+## macOS Apple Silicon 安装包
+
+Maker 安装包面向 macOS 26，内置官方 PrusaSlicer 2.9.7。安装后可在首页打开「双色打印样件」，离线切片和查看分层刀路。安装及手动复测见 [安装说明](docs/macos-install.md)，打包和实测证据见 [验收记录](docs/macos-release-verification.md)。
+
 ## 多色 FDM 打印闭环（2026-12-03）
 
 独立于激光 CAM/IoT 作业的 FDM 作业类型，代码在 `services/fdm/` 与 `renderer/fdm.mjs`，配置在 `config/fdm.json`。工程事实仍由 Maker SDK 持有：部件是 SDK 网格节点，摆放是节点变换，耗材槽与部件指派写在 SDK 节点的 `extensions.cavoFdm` 中，保存重开后恢复。
@@ -220,7 +224,7 @@ env -u ELECTRON_RUN_AS_NODE CAVO_ELECTRON_PROFILE_DIR="$HOME/Library/Application
 6. 预检通过后在「打印设备」点「下发」，面板显示虚拟打印机收到的作业 ID、回执、字节数与 SHA-256；「启动打印…」是单独一步。
 7. 拦截演示：把槽 2 改为「未装载」、把中心 X 填到 358 后摆放、或切片后再移动模型，「下发」均不可用并说明原因。
 
-**引擎与配置**：PrusaSlicer 2.9.7 官方发行版（`PrusaSlicer-2.9.7.dmg`，SHA-256 `f735f9d527823d159d9ac1e8f84ce1b74ea571e705e70e723bee546d070db60b`，Developer ID 公证），放在 `~/Library/Application Support/CavoTools/prusaslicer-2.9.7/PrusaSlicer.app`，也可用 `CAVO_PRUSASLICER` 指定；版本不符时拒绝切片。以独立进程调用命令行，输入为带部件工具槽的 3MF，输出文本 G-code。机型 `Original Prusa XL - 2T Input Shaper 0.4 nozzle`（XL2IS，360×360×360 mm），工艺 `0.20mm SPEED @XLIS 0.4`，耗材 `Prusament PLA @XLIS` / `Prusament PETG @XL`。PrusaSlicer 为 AGPL-3.0，本仓库不链接也不随包分发；对外分发方式需法务确认。
+**引擎与配置**：安装版在 `Maker.app/Contents/Resources/slicers` 下定位官方 PrusaSlicer 2.9.7，并检查版本。开发版仍可通过 `CAVO_PRUSASLICER` 指定可执行文件，或使用用户缓存和应用目录。Maker 调用独立进程，输入带部件工具槽的 3MF，输出文本 G-code。机型为 `Original Prusa XL - 2T Input Shaper 0.4 nozzle`（XL2IS，360×360×360 mm），工艺为 `0.20mm SPEED @XLIS 0.4`，耗材为 `Prusament PLA @XLIS` / `Prusament PETG @XL`。安装包随附 [许可和对应源码说明](docs/macos-third-party.md)。
 
 **生成**：助手经 `mako__furniture__generate` 的 `params.print_model` 提交部件描述（回转体、长方体、拉伸棱柱、径向翼片），宿主构造封闭网格并以 GLB 交 SDK 严格导入；先用 `mako__project__scene` 的 `furniture_schema=printModel` 读取语法。这是由模型编写的参数化实体组合，不是任意网格的文生 3D。默认上下文预算放不下新增工具定义，所以复用了该工具的自由 `params` 字段。
 

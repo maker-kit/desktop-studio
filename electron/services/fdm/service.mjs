@@ -23,7 +23,7 @@ export class FdmService {
   constructor(workspace) {
     this.workspace = workspace;
     this.config = JSON.parse(readFileSync(resolve(electronRoot, 'config/fdm.json'), 'utf8'));
-    this.slicer = new PrusaSlicer(this.config, workspace.storageRoot);
+    this.slicer = new PrusaSlicer(this.config, workspace.storageRoot, workspace.native.resourcesPath);
     this.printer = new VirtualPrinter({ ...this.config.virtualPrinter, model: this.config.printer.id, slots: this.config.slots.length,
       spool: join(workspace.storageRoot, 'fdm', 'virtual-printer') });
   }

@@ -11,24 +11,27 @@ const { presentWindow } = require('./presentation.cjs');
 const { profileDirectory } = require('./profile.cjs');
 if (process.versions.electron !== '37.10.3') throw new Error('此实现仅验证并锁定 Electron 37.10.3，请使用对应运行时');
 
-const chainCheck = process.argv.includes('--cavo-chain-check');
-const renderCheck = process.argv.includes('--cavo-render-check');
-const routingCheck = process.argv.includes('--cavo-routing-check');
-const demoLaunch = process.argv.includes('--cavo-demo-launch');
-const demoPrepare = process.argv.includes('--cavo-demo-prepare');
-const realChain = process.argv.includes('--cavo-real-chain');
+const resourcesPath = app.isPackaged ? process.resourcesPath : undefined;
+const devFlag = flag => !app.isPackaged && process.argv.includes(flag);
+const chainCheck = devFlag('--cavo-chain-check');
+const renderCheck = devFlag('--cavo-render-check');
+const routingCheck = devFlag('--cavo-routing-check');
+const demoLaunch = devFlag('--cavo-demo-launch');
+const demoPrepare = devFlag('--cavo-demo-prepare');
+const realChain = devFlag('--cavo-real-chain');
 // FDM print chain in a hidden production page: --cavo-fdm-check uses the labelled sample on a temporary
 // profile; --cavo-fdm-chain asks the configured real model on the profile given by CAVO_ELECTRON_PROFILE_DIR.
-const fdmCheck = process.argv.includes('--cavo-fdm-check'), fdmChain = process.argv.includes('--cavo-fdm-chain');
+const fdmCheck = devFlag('--cavo-fdm-check'), fdmChain = devFlag('--cavo-fdm-chain');
 // Real-service modes use the configured demo profile and production connections; only the window is hidden.
 const realService = demoPrepare || realChain || fdmChain;
-const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck || renderCheck || fdmCheck;
+const smoke = devFlag('--cavo-smoke') || devFlag('--cavo-ui-check') || chainCheck || routingCheck || renderCheck || fdmCheck;
 const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRequestProbe() : null;
 const hidden = smoke || realService;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
-app.setName('Cavo Electron');
+app.setName(resourcesPath ? 'Maker' : 'Cavo Electron');
 if ((realService || demoLaunch) && !process.env.CAVO_ELECTRON_PROFILE_DIR) throw new Error('真实服务验证必须通过 CAVO_ELECTRON_PROFILE_DIR 指定独立演示 profile');
-app.setPath('userData', profileDirectory({ temporary, appData: app.getPath('appData'), configured: process.env.CAVO_ELECTRON_PROFILE_DIR }));
+const configured = app.commandLine.getSwitchValue('user-data-dir') || process.env.CAVO_ELECTRON_PROFILE_DIR;
+app.setPath('userData', profileDirectory({ temporary, appData: app.getPath('appData'), configured, name: resourcesPath ? 'Maker Desktop' : undefined }));
 const ownsProfile = smoke || app.requestSingleInstanceLock();
 if (!ownsProfile) app.quit();
 const credentials = require('./credentials.cjs')({ safeStorage, directory: app.getPath('userData') });
@@ -97,7 +100,7 @@ function initializeHost() {
       rejectReady(error); failPending(error); host = null; shutdownResolve?.();
       if (window && !window.isDestroyed()) window.webContents.send('cavo:event', { type: 'host_error', payload: errorValue(error) });
     });
-    host.postMessage({ type: 'initialize', storageRoot: app.getPath('userData'), smoke });
+    host.postMessage({ type: 'initialize', storageRoot: app.getPath('userData'), smoke, resourcesPath });
   });
   initialized.catch(() => {});
 }
@@ -142,14 +145,16 @@ async function createWindow() {
     await writeFile(join(temporary, 'ui-model.glb'), modelFixture({ appearance: true }));
   }
   const renderer = resolve(__dirname, '../renderer');
+  const brand = resourcesPath ? join(resourcesPath, 'assets/brand') : resolve(__dirname, '../../docs/design/ui/assets/home');
+  const icons = resourcesPath ? join(resourcesPath, 'assets/icons') : resolve(__dirname, '../../qt/app/shell/assets/icons');
   protocol.handle('cavo', async requested => {
     const url = new URL(requested.url);
     const icon = /^\/icons\/([a-z0-9-]+\.svg)$/.exec(url.pathname);
-    const brandAsset = url.pathname === '/brand/loading-v.svg' ? resolve(__dirname, '../../docs/design/ui/assets/home/loading-v.svg') : null;
+    const brandAsset = url.pathname === '/brand/loading-v.svg' ? join(brand, 'loading-v.svg') : null;
     const threeRoot = resolve(__dirname, '../node_modules/three');
     const threeAsset = /^\/vendor\/three\/(build\/(?:three\.core|three\.webgpu|three\.tsl)\.js|examples\/jsm\/[a-zA-Z0-9_/-]+\.js)$/.exec(url.pathname);
     const vendor = threeAsset ? resolve(threeRoot, threeAsset[1]) : null;
-    const path = vendor || brandAsset || (icon ? resolve(__dirname, '../../qt/app/shell/assets/icons', icon[1]) : resolve(renderer, '.' + decodeURIComponent(url.pathname)));
+    const path = vendor || brandAsset || (icon ? join(icons, icon[1]) : resolve(renderer, '.' + decodeURIComponent(url.pathname)));
     if (url.host !== 'desktop' || (vendor && !path.startsWith(threeRoot + sep)) || (!vendor && !icon && !brandAsset && !path.startsWith(renderer + sep))) return new Response('Forbidden', { status: 403 });
     try {
       const type = path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript';
@@ -164,7 +169,7 @@ async function createWindow() {
   });
   initializeHost();
   window = new BrowserWindow({ width: 1440, height: 900, minWidth: 1144, minHeight: 700, show: !hidden,
-    backgroundColor: '#f1f3f6', title: 'Cavo', webPreferences: { preload: join(__dirname, 'preload.cjs'),
+    backgroundColor: '#f1f3f6', title: resourcesPath ? 'Maker' : 'Cavo', webPreferences: { preload: join(__dirname, 'preload.cjs'),
       sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true,
       ...(hidden ? { offscreen: true } : {}) } });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

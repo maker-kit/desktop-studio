@@ -1,0 +1,142 @@
+{
+  "prusa": {
+    "version": "2.9.7",
+    "teamIdentifier": "DKPB65N43Z",
+    "dmg": {
+      "file": "PrusaSlicer-2.9.7.dmg",
+      "url": "https://github.com/prusa3d/PrusaSlicer/releases/download/version_2.9.7/PrusaSlicer-2.9.7.dmg",
+      "sha256": "f735f9d527823d159d9ac1e8f84ce1b74ea571e705e70e723bee546d070db60b"
+    },
+    "source": {
+      "commit": "450d70dd81c9b8990bc6bc8e690e31f82ddceb11",
+      "file": "PrusaSlicer-450d70dd.tar.gz",
+      "url": "https://codeload.github.com/prusa3d/PrusaSlicer/tar.gz/450d70dd81c9b8990bc6bc8e690e31f82ddceb11",
+      "sha256": "7b3973ff702a14821b58a6a07e64bc001965b19693634680aeb2902b1df73298"
+    }
+  },
+  "electron": {
+    "version": "37.10.3",
+    "file": "electron-v37.10.3-darwin-arm64.zip",
+    "url": "https://github.com/electron/electron/releases/download/v37.10.3/electron-v37.10.3-darwin-arm64.zip",
+    "sha256": "24529be1f2f87c587d06c7474607f1b57d1184b3f45d916cac33791de3a70014"
+  },
+  "homebrew": {
+    "harfbuzz": {
+      "version": "15.0.0",
+      "binaries": {
+        "libharfbuzz.0.dylib": "4c2ba2b4f6780c7f799f661dd5a6c3121b393e1079a4b3e5103119775b094bc1"
+      },
+      "notices": [
+        "COPYING"
+      ],
+      "source": "https://github.com/harfbuzz/harfbuzz/releases/download/15.0.0/harfbuzz-15.0.0.tar.xz",
+      "sourceSha256": "968536e9abd782f07f7954044c0c4020199fcdd39b41d221ec42d2a3be4a44df"
+    },
+    "freetype": {
+      "version": "2.15.0",
+      "binaries": {
+        "libfreetype.6.dylib": "9c99ad47dbf9f90b5cc1732a58fbcf62bc7b7175f75a431ddd7207e7457e00d7"
+      },
+      "notices": [
+        "LICENSE.TXT"
+      ],
+      "source": "https://downloads.sourceforge.net/project/freetype/freetype2/2.15.0/freetype-2.15.0.tar.xz",
+      "sourceSha256": "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5",
+      "sourceFile": "freetype-2.15.0.tar.xz",
+      "sourceNotices": [
+        "freetype-2.15.0/docs/FTL.TXT",
+        "freetype-2.15.0/docs/GPLv2.TXT"
+      ]
+    },
+    "glib": {
+      "version": "2.90.1",
+      "binaries": {
+        "libglib-2.0.0.dylib": "e26ce5eb044e7420d616faf29cd2b4956b2a692cd0540aef92c35311b4fe0959"
+      },
+      "notices": [
+        "LGPL-2.1-or-later.txt"
+      ],
+      "source": "https://download.gnome.org/sources/glib/2.90/glib-2.90.1.tar.xz",
+      "sourceSha256": "93c941aa17d5eb1d53fe838365f29a8b4e539c222a256d974ec8f30fc413e396",
+      "sourceFile": "glib-2.90.1.tar.xz"
+    },
+    "graphite2": {
+      "version": "1.3.15",
+      "binaries": {
+        "libgraphite2.3.dylib": "fc59eeb61994433d7dcd349848db14951be1fac332349872ad03f86361473153"
+      },
+      "notices": [
+        "LICENSE",
+        "COPYING"
+      ],
+      "source": "https://github.com/silnrsi/graphite/releases/download/1.3.15/graphite2-1.3.15.tgz",
+      "sourceSha256": "c6bc8b4252724665297f7cad0c55897285c673f9b8e6db3522ace833593fe0b1"
+    },
+    "libpng": {
+      "version": "1.6.59",
+      "binaries": {
+        "libpng16.16.dylib": "ec95a41f112fac5e0b077f129bccc67acf9b5ad1a01f56cc0ecebae2a8727ff2"
+      },
+      "notices": [
+        "LICENSE"
+      ],
+      "source": "https://downloads.sourceforge.net/project/libpng/libpng16/1.6.59/libpng-1.6.59.tar.xz",
+      "sourceSha256": "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389"
+    },
+    "brotli": {
+      "version": "1.2.1",
+      "binaries": {
+        "libbrotlidec.1.dylib": "f9512a0567d34e00af8dfc40cee8f020ecac2440113ab2861cbce419ee184962",
+        "libbrotlicommon.1.dylib": "698009971733006eab6d9e441a61ea0856a72a8d23e4a61eb63fec785e89c927"
+      },
+      "notices": [
+        "LICENSE"
+      ],
+      "source": "https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz",
+      "sourceSha256": "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
+    },
+    "gettext": {
+      "version": "1.0",
+      "binaries": {
+        "libintl.8.dylib": "c84dabdb4ece983eded000a677040666c8496cd55c07db9816bf4a3eb216da58"
+      },
+      "notices": [
+        "COPYING",
+        "AUTHORS"
+      ],
+      "source": "https://ftpmirror.gnu.org/gnu/gettext/gettext-1.0.tar.gz",
+      "sourceSha256": "85d99b79c981a404874c02e0342176cf75c7698e2b51fe41031cf6526d974f1a",
+      "sourceFile": "gettext-1.0.tar.gz",
+      "sourceNotices": [
+        "gettext-1.0/gettext-runtime/intl/COPYING.LIB"
+      ]
+    },
+    "pcre2": {
+      "version": "10.49",
+      "binaries": {
+        "libpcre2-8.0.dylib": "c3adcd954967b7e92812831fe12c614a9ca2d12221e897a87ee379df2ac004fd"
+      },
+      "notices": [
+        "COPYING",
+        "LICENCE.md",
+        "AUTHORS.md"
+      ],
+      "source": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2",
+      "sourceSha256": "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384"
+    }
+  },
+  "nativeLibraries": {
+    "libmaker_sdk.dylib": {
+      "default": "../../maker-sdk/target/release/libmaker_sdk.dylib",
+      "sha256": "2c6cbfc1bce5a1b119207a4cbcc6e9f41b55e72343bd7b725ce7c8f7ec4dc524"
+    },
+    "libmako_core.dylib": {
+      "default": "../../../mako-kit/mako-core/target/release/libmako_core.dylib",
+      "sha256": "325a7165ea519a85e9373afb1900110ad199a8711e4ae60f8d3eb41be729151a"
+    },
+    "libiot_app_ffi.dylib": {
+      "default": "../../../iot-kit/sdk/target/release/libiot_app_ffi.dylib",
+      "sha256": "17b56f6efac4edffcfc1797bfc3fc3e0d446c6eda8780f8f63a054862edec281"
+    }
+  }
+}
