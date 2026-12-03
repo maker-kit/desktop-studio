@@ -5,6 +5,7 @@ import { pointPreview } from './cbor.mjs';
 import { add, decodeMesh, decodePoints, multiply, normalize, scale, sceneNodes, subtract, transform } from './geometry.mjs';
 import { RenderRuntime } from './rendering/runtime.mjs';
 import { GeometryCache } from './rendering/resources.mjs';
+import { FdmOverlay } from './rendering/fdm-view.mjs';
 
 function cornerBounds(node) {
   const bounds = node.definition.boundsMm;
@@ -39,7 +40,7 @@ export class Viewport3d {
     this.orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, .01, 1e6);
     this.camera = this.perspective; this.orbit = { yaw: .55, pitch: .48, distance: 800, center: [0, 0, 0] };
     this.cameraStates = new Map(); this.instances = new Map(); this.textures = new Map(); this.pending = new Map();
-    this.slice = uniform(1e30); this.raycaster = new THREE.Raycaster();
+    this.slice = uniform(1e30); this.raycaster = new THREE.Raycaster(); this.fdm = new FdmOverlay(this.scene, canvas);
     this.detach = this.runtime.attach('3d', this); this.runtime.activate('3d');
     this.runtime.ready.catch(onError);
     this.listeners = new AbortController(); const signal = this.listeners.signal;
@@ -66,7 +67,7 @@ export class Viewport3d {
     try { this.authorNodes = sceneNodes(workspace?.scene?.space3d); this.nodes = viewNodes(this.authorNodes, workspace?.view); }
     catch (error) { this.nodes = []; this.onError(error); }
     this.cache.retain('3d', this.authorNodes.map(node => this.assetKey(node)));
-    this.syncInstances(); this.updateGlass(workspace); this.updatePointPreview(workspace); this.rebuildArtworks();
+    this.fdm.update(workspace?.fdm); this.syncInstances(); this.updateGlass(workspace); this.updatePointPreview(workspace); this.rebuildArtworks();
     if (this.needsFit) { this.needsFit = false; this.fit(); }
     this.draw();
   }
@@ -189,10 +190,10 @@ export class Viewport3d {
     camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     const nodes = new Map((this.nodes || []).map(node => [node.id, node]));
     for (const [id, object] of this.instances) {
-      const node = nodes.get(id); object.visible = Boolean(node) && !(this.pointObject && id === this.workspace?.cam?.plan?.sourceNodeId);
+      const node = nodes.get(id); object.visible = Boolean(node) && !this.fdm.previewing && !(this.pointObject && id === this.workspace?.cam?.plan?.sourceNodeId);
       if (!node) continue;
       object.matrix.fromArray(node.world); object.matrixWorldNeedsUpdate = true;
-      object.material.color.set(id === this.workspace?.selection?.nodeId ? 0x85a6ff : object.userData.points ? 0x479fdf : 0xe0c795);
+      object.material.color.set(id === this.workspace?.selection?.nodeId ? 0x85a6ff : object.userData.points ? 0x479fdf : this.fdm.colors.get(id) ?? 0xe0c795);
     }
     this.slice.value = Number.isFinite(this.pointSettings?.sliceHeight) ? this.pointSettings.sliceHeight : 1e30;
     if (this.pointObject) {
@@ -200,6 +201,8 @@ export class Viewport3d {
       for (const child of this.pointObject.children) { const count = Math.min(child.geometry.attributes.position.count, remaining); child.visible = count > 0; child.geometry.setDrawRange(0, count); remaining -= count; }
     }
   }
+  fdmPreview(job, data, slots) { if (job) this.fdm.show(job, data, slots); else this.fdm.hide(); this.draw(); }
+  fdmLayer(index, show) { this.fdm.layer(index, show); this.draw(); }
   draw() { this.runtime.invalidate(); }
   move(event) {
     if (!this.drag || this.runtime.active !== '3d') return;
@@ -224,7 +227,7 @@ export class Viewport3d {
     for (const object of this.instances.values()) { this.scene.remove(object); object.material.dispose(); } this.instances.clear();
     if (this.pointObject) this.pointObject.material.dispose();
     if (this.glassObject) { this.glassObject.geometry.dispose(); this.glassObject.material.dispose(); }
-    this.cache.release('3d'); this.cache.release('point-preview'); this.scene.clear();
+    this.fdm.dispose(); this.cache.release('3d'); this.cache.release('point-preview'); this.scene.clear();
     if (this.ownsRuntime) { this.cache.dispose(); return this.runtime.dispose(); }
   }
 }

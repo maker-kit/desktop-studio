@@ -17,9 +17,12 @@ const routingCheck = process.argv.includes('--cavo-routing-check');
 const demoLaunch = process.argv.includes('--cavo-demo-launch');
 const demoPrepare = process.argv.includes('--cavo-demo-prepare');
 const realChain = process.argv.includes('--cavo-real-chain');
+// FDM print chain in a hidden production page: --cavo-fdm-check uses the labelled sample on a temporary
+// profile; --cavo-fdm-chain asks the configured real model on the profile given by CAVO_ELECTRON_PROFILE_DIR.
+const fdmCheck = process.argv.includes('--cavo-fdm-check'), fdmChain = process.argv.includes('--cavo-fdm-chain');
 // Real-service modes use the configured demo profile and production connections; only the window is hidden.
-const realService = demoPrepare || realChain;
-const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck || renderCheck;
+const realService = demoPrepare || realChain || fdmChain;
+const smoke = process.argv.includes('--cavo-smoke') || process.argv.includes('--cavo-ui-check') || chainCheck || routingCheck || renderCheck || fdmCheck;
 const requestProbe = chainCheck ? require('../tests/electron-home.cjs').createRequestProbe() : null;
 const hidden = smoke || realService;
 const temporary = smoke ? mkdtempSync(join(tmpdir(), 'cavo-electron-smoke-')) : null;
@@ -249,6 +252,13 @@ async function createWindow() {
       } else console.log('CAVO_DEMO_READY ' + JSON.stringify(prepared));
       app.exitCode = 0;
     } catch (error) { console.error((realChain ? 'CAVO_REAL_CHAIN_FAILED ' : 'CAVO_DEMO_PREPARE_FAILED ') + error.stack); app.exitCode = 1; }
+    app.quit();
+  } else if (fdmCheck || fdmChain) {
+    try {
+      await initialized;
+      console.log('CAVO_FDM ' + JSON.stringify({ electron: process.versions.electron, ...await require('../tests/electron-fdm.cjs')(window, { realModel: fdmChain }) }));
+      app.exitCode = 0;
+    } catch (error) { console.error('CAVO_FDM_FAILED ' + error.stack); app.exitCode = 1; }
     app.quit();
   } else if (smoke) await require('../tests/electron-smoke.cjs')({ window, app, initialized });
 }

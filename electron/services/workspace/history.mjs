@@ -13,6 +13,11 @@ function restoreEdits(from, to) {
     if (previous.has(node.id) && !equal(previous.get(node.id).localTransform, node.localTransform))
       edits.push({ kind: 'set3dNodeTransform', id: node.id, localTransform: node.localTransform });
   }
+  // Definition-less data nodes (FDM print setup) are added one per checkpoint.
+  // The SDK deletes a node only in a transaction of its own.
+  const kept = new Set((target.space3d?.nodes || []).map(node => node.id));
+  for (const node of target.space3d?.nodes || []) if (!previous.has(node.id) && !node.definitionId) edits.push({ kind: 'add3dNode', node });
+  for (const node of before.space3d?.nodes || []) if (!kept.has(node.id) && !node.definitionId) edits.push({ kind: 'delete3dNodeSubtree', id: node.id });
   for (const setup of before.space3d?.pointEngravingSetups || [])
     if (!target.space3d?.pointEngravingSetups?.some(s => s.id === setup.id)) edits.push({ kind: 'setPointEngravingSetup', id: setup.id, setup: null });
   for (const { id, ...setup } of target.space3d?.pointEngravingSetups || []) edits.push({ kind: 'setPointEngravingSetup', id, setup });

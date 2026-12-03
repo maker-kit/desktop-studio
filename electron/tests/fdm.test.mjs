@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Application } from '../services/application.mjs';
+import { NativeRuntime } from '../services/native-runtime.mjs';
+import { setupNode } from '../services/fdm/setup.mjs';
+
+// The labelled sample has the print_model shape the assistant authors.
+const rocketSample = JSON.parse(await readFile(new URL('../config/fdm-sample.json', import.meta.url), 'utf8'));
+
+test('two-colour FDM chain: generated parts, slot mapping, real slice, preflight gates and virtual printer receipt', async t => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-fdm-'));
+  const app = new Application({ native: new NativeRuntime(), storageRoot });
+  const state = () => app.workspace.snapshot();
+  const call = (method, args = {}) => { const s = state(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }), ...args }); };
+  try {
+    await app.initialize();
+    try { await app.workspace.fdm.slicer.locate(); } catch (error) { t.skip(error.message); return; }
+    await call('studio.new');
+    const source = state(), scope = { id: source.id, epoch: source.epoch, revision: source.revision };
+    const proposal = await app.workspace.executeTool('mako__furniture__generate', { expected_revision: source.revision, scope: 'whole_project', params: { print_model: rocketSample } }, scope, new AbortController().signal);
+    assert.equal(proposal.partCount, 2); assert.equal(proposal.sizeMm[2], 80);
+    assert.equal(app.workspace.current().raw.revision, source.revision, 'the source project is untouched before Apply');
+    assert.equal(state().proposal.kind, 'model'); assert.equal(state().fdm.parts.length, 2);
+    await call('proposal.apply', { id: proposal.proposal_id });
+    assert.notEqual(state().id, source.id);
+    const parts = Object.fromEntries(state().fdm.parts.map(part => [part.name, part]));
+    assert.equal(parts['主体'].color, '#1F5FFF'); assert.equal(parts['底座'].color, '#FF7A00');
+    assert.deepEqual(state().fdm.issues.map(issue => issue.code), ['slot_unassigned', 'slot_unassigned']);
+    await assert.rejects(call('fdm.slice'), { code: 'invalid_arguments' });
+
+    await call('fdm.setup', { parts: { [parts['主体'].nodeId]: 0, [parts['底座'].nodeId]: 1 } });
+    assert.deepEqual(state().fdm.issues, []);
+    // Parts, colours and slots are SDK project facts: they survive save and reopen.
+    await call('studio.save'); const root = state().root; await call('studio.close', { confirmed: true }); await app.request('studio.open', { hostPath: root });
+    assert.deepEqual(state().fdm.parts.map(part => [part.name, part.color, part.slot]).sort(), [['主体', '#1F5FFF', 0], ['底座', '#FF7A00', 1]].sort());
+    assert.ok(setupNode(state().scene).extensions.cavoFdm.source.request.parts.length === 2);
+
+    const sliced = await call('fdm.slice'); let job = state().fdm.job;
+    assert.equal(job.id, sliced.jobId); assert.equal(job.stale, false); assert.equal(job.stats.printerModel, 'XL2IS');
+    assert.ok(job.stats.tools.length === 2 && job.stats.tools.every(tool => tool.modelExtrusionMm > 100), 'both tools extrude model material');
+    assert.ok(job.stats.toolChanges >= 1 && job.stats.layers === 400 && job.stats.estimatedTime);
+    const preview = await call('fdm.preview', { jobId: job.id });
+    assert.deepEqual(preview.groups.map(group => group.kind).sort(), ['extrude', 'extrude', 'toolchange', 'travel']);
+    assert.equal(state().fdm.canDispatch, true);
+
+    const receipt = await call('fdm.dispatch', { jobId: job.id, deviceId: state().fdm.device.id });
+    const spooled = await readFile(join(storageRoot, 'fdm', 'virtual-printer', `${job.id}.gcode`));
+    assert.equal(receipt.state, 'received'); assert.equal(receipt.virtual, true); assert.equal(receipt.sha256, job.sha256);
+    assert.equal(createHash('sha256').update(spooled).digest('hex'), job.sha256, 'the printer holds the bytes the preview was parsed from');
+    assert.equal(spooled.length, job.size);
+    await assert.rejects(call('fdm.start', { jobId: job.id, receiptId: receipt.receiptId }), { code: 'conflict' });
+    assert.equal((await call('fdm.start', { jobId: job.id, receiptId: receipt.receiptId, confirmed: true })).state, 'started');
+
+    // Changing filament makes the old job stale and blocks dispatch.
+    await call('fdm.setup', { slots: [{ material: 'pla', color: '#1F5FFF' }, { material: null, color: '#FF7A00' }] });
+    assert.equal(state().fdm.job.stale, true); assert.ok(state().fdm.issues.some(issue => issue.code === 'filament_missing'));
+    await assert.rejects(call('fdm.dispatch', { jobId: job.id, deviceId: receipt.deviceId }), { code: 'conflict' });
+    await assert.rejects(call('fdm.slice'), { code: 'invalid_arguments' });
+    await call('studio.undo'); assert.equal(state().fdm.job.stale, false);
+
+    // Moving the model off the bed is located to its parts and blocks slicing and dispatch.
+    await call('fdm.place', { x: 355, y: 180 });
+    assert.equal(state().fdm.job.stale, true); assert.ok(state().fdm.issues.every(issue => issue.code === 'out_of_bed' && issue.target.nodeId));
+    await assert.rejects(call('fdm.dispatch', { jobId: job.id, deviceId: receipt.deviceId }), { code: 'conflict' });
+    await assert.rejects(call('fdm.slice'), { code: 'invalid_arguments' });
+    await call('fdm.place', { x: 120, y: 200 });
+    assert.equal(state().fdm.job.stale, true); assert.deepEqual(state().fdm.issues, []); assert.equal(state().fdm.canDispatch, false);
+    await call('fdm.slice'); assert.notEqual(state().fdm.job.id, job.id); assert.equal(state().fdm.canDispatch, true);
+  } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
+});
+
+test('3DBenchy regression: single mesh import slices on one slot', async t => {
+  const path = process.env.CAVO_BENCHY_GLB || '/private/tmp/xt-line-3dbenchy-corrected/3DBenchy.glb';
+  const bytes = await readFile(path).catch(() => null);
+  if (!bytes) { t.skip('未提供 3DBenchy GLB（CAVO_BENCHY_GLB）'); return; }
+  const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-fdm-benchy-'));
+  const app = new Application({ native: new NativeRuntime(), storageRoot });
+  const state = () => app.workspace.snapshot();
+  const call = (method, args = {}) => { const s = state(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }), ...args }); };
+  try {
+    await app.initialize();
+    try { await app.workspace.fdm.slicer.locate(); } catch (error) { t.skip(error.message); return; }
+    await call('studio.new'); await call('model.import', { hostPath: path, mode: 'geometryOnly' });
+    assert.equal(state().fdm.parts.length, 1); assert.equal(state().fdm.parts[0].slot, 0);
+    await call('fdm.place'); assert.deepEqual(state().fdm.issues, []);
+    await call('fdm.slice'); const { stats } = state().fdm.job;
+    assert.ok(stats.tools.length === 1 && stats.tools[0].tool === 0 && stats.tools[0].modelExtrusionMm > 1000);
+    assert.ok(stats.layers > 200 && stats.toolChanges === 0); assert.equal(state().fdm.canDispatch, true);
+  } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
+});

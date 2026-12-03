@@ -1,0 +1,52 @@
+import { BufferGeometry, Color, Float32BufferAttribute, LineBasicNodeMaterial, LineSegments } from 'three/webgpu';
+import { PositionBatch } from './batches.mjs';
+
+const styles = { travel: { color: 0x8e9aaa, widthPx: .6 }, toolchange: { color: 0xd13fd1, widthPx: 5 } };
+
+// Print bed, filament colours and the layer preview inside the 3D view. The
+// preview only displays positions parsed from the job's own G-code.
+export class FdmOverlay {
+  constructor(scene, canvas) { this.scene = scene; this.canvas = canvas; this.colors = new Map(); this.batches = []; }
+  update(fdm) {
+    this.colors = new Map((fdm?.parts || []).map(part => [part.nodeId, part.slot !== null ? fdm.slots[part.slot].color : part.color]).filter(([, color]) => color)
+      .map(([id, color]) => [id, new Color(color)]));
+    const key = fdm ? fdm.printer.bedMm.join('x') : '';
+    if (key !== this.bedKey) {
+      this.bedKey = key;
+      if (this.bed) { this.scene.remove(this.bed); this.bed.geometry.dispose(); this.bed.material.dispose(); this.bed = null; }
+      if (fdm) {
+        const [width, depth] = fdm.printer.bedMm, lines = [];
+        for (let x = 0; x <= width; x += 30) lines.push(x, 0, 0, x, depth, 0);
+        for (let y = 0; y <= depth; y += 30) lines.push(0, y, 0, width, y, 0);
+        this.bed = new LineSegments(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(lines, 3)), new LineBasicNodeMaterial({ color: 0x8a94a3, transparent: true, opacity: .55 }));
+        this.scene.add(this.bed);
+      }
+    }
+    if (this.jobId && (fdm?.job?.id !== this.jobId || fdm.job.stale)) this.hide();
+  }
+  get previewing() { return Boolean(this.jobId); }
+  show(job, data, slots) {
+    this.hide(); this.jobId = job.id; this.layers = data.layers;
+    for (const group of data.groups) {
+      const style = group.kind === 'extrude' ? { color: new Color(slots[group.tool]?.color || '#888888').getHex(), widthPx: 1.6 } : styles[group.kind];
+      const batch = new PositionBatch(group.positions, { lines: true, ...style });
+      this.batches.push({ batch, kind: group.kind, layerEnds: group.layerEnds }); this.scene.add(batch.group);
+    }
+    this.canvas.dataset.fdmPreview = job.id; this.layer(data.layers, {});
+  }
+  layer(index, show) {
+    if (!this.jobId) return;
+    const layer = Math.max(1, Math.min(this.layers, Math.round(index))); let visible = 0;
+    for (const { batch, kind, layerEnds } of this.batches) {
+      const count = show[kind] === false ? 0 : layerEnds[layer - 1];
+      batch.setCount(count); if (kind === 'extrude') visible += count;
+    }
+    this.canvas.dataset.fdmLayer = String(layer); this.canvas.dataset.fdmExtrusions = String(visible);
+  }
+  hide() {
+    for (const { batch } of this.batches) { this.scene.remove(batch.group); batch.dispose(); }
+    this.batches = []; this.jobId = null;
+    delete this.canvas.dataset.fdmPreview; delete this.canvas.dataset.fdmLayer; delete this.canvas.dataset.fdmExtrusions;
+  }
+  dispose() { this.hide(); this.update(null); }
+}

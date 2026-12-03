@@ -68,6 +68,19 @@ async function showRecents() {
 let accountModal;
 const account = (initial = 'account') => accountModal = accountDialog({ request, onError, state: connections, initial });
 inspector.onAccount = () => account('devices');
+inspector.fdmView = {
+  async show(job) {
+    try {
+      ensureGpuViewport();
+      const frozen = workspace.id, data = await request('fdm.preview', { jobId: job.id });
+      if (workspace?.id !== frozen || workspace.fdm?.job?.id !== job.id) return;
+      viewport3d.fdmPreview(job, data, workspace.fdm.slots);
+      Object.assign(inspector.fdmState, { previewJob: job.id, layer: data.layers }); inspector.update(workspace);
+    } catch (error) { onError(error); }
+  },
+  layer: (index, show) => viewport3d?.fdmLayer(index, show),
+  hide() { viewport3d?.fdmPreview(null); inspector.fdmState.previewJob = null; inspector.update(workspace); }
+};
 function ensureGpuViewport() {
   if (!viewport3d) viewport3d = new Viewport3d(glCanvas, { request, assets, onError });
   if (!camView) camView = new CamView(glCanvas, { runtime: viewport3d.runtime, request, onError });
@@ -119,6 +132,7 @@ function updateWorkspace() {
     try { ensureGpuViewport(); } catch (error) { onError(error); }
     viewport3d?.update(workspace);
   } else viewport3d?.update(workspace);
+  if (inspector.fdmState.previewJob && !viewport3d?.fdm.previewing) inspector.fdmState.previewJob = null;
   activateCanvas();
   inspectorHost.hidden = Boolean(workspace.proposalId);
   inspector.update(workspace); creation.update(); constrainChat();
@@ -128,7 +142,7 @@ function updateWorkspace() {
   banner.hidden = !workspace.proposalId;
   renderViewControls(three);
   if (workspace.proposalId) banner.replaceChildren(el('strong', {}, '生成预览 · 尚未应用'), button('拒绝', () => act('proposal.reject', { id: workspace.proposalId })),
-    button('应用到画布', () => act('proposal.apply', { id: workspace.proposalId }), 'primary', { disabled: workspace.busy || chat.panel.busy }));
+    button(workspace.proposal?.kind === 'model' ? '应用到工程' : '应用到画布', () => act('proposal.apply', { id: workspace.proposalId }), 'primary', { disabled: workspace.busy || chat.panel.busy }));
   if (workspace.proposalId) {
     tools.replaceChildren(toolButton('fit', '适合画布 · F', () => viewport3d?.fit()));
     canvasContext.replaceChildren();

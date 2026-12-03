@@ -1,4 +1,5 @@
 import { furnitureDirectory } from '../workspace/authority.mjs';
+import { printModelKind } from '../fdm/setup.mjs';
 
 const object = properties => ({ type: 'object', properties });
 const integer = { type: 'integer' };
@@ -56,7 +57,11 @@ export function buildHostManifest(capabilities) {
   const request = furniture?.requestSchema;
   if (request?.type !== 'object' || !furniture.requestSelectors?.length) return hostManifest;
   const discovery = furnitureDiscovery(furniture);
-  const catalog = furnitureDirectory(furniture).map(({ label, query }) => `${label}=${query.furniture_schema}`).join(', ');
+  // The host print-model generator rides this tool's free-form params object
+  // (params.print_model): the default context budget has no room for another
+  // tool definition, and the SDK-derived schema stays exactly as published.
+  const catalog = [...furnitureDirectory(furniture).map(({ label, query }) => `${label}=${query.furniture_schema}`),
+    ...(discovery.properties?.params ? [`FDM print model=${printModelKind}`] : [])].join(', ');
   const description = `SDK generators (label=furniture_schema): ${catalog}. Read project scene with that key for inputs. New: proposal + user Apply. Edit: same ID. mm.`;
   const tools = hostManifest.tools.map(entry => entry.name === 'mako__project__scene'
     ? tool(entry.name, entry.description + ' Lists furniture generators and their schema queries. furniture_schema selects generator, schema_property selects field.',

@@ -13,6 +13,7 @@ import { sceneOverview, frozenAuthority, assertObjectScope, furnitureDirectory, 
 import { BatchArtwork } from './batch-artwork.mjs';
 import { LayoutService } from './layout.mjs';
 import { ModelService } from './models.mjs';
+import { FdmService, printModelKind } from '../fdm/service.mjs';
 
 export class WorkspaceService {
   constructor({ native, storageRoot, examplesRoot, settings = {}, emit = () => {} }) {
@@ -24,6 +25,7 @@ export class WorkspaceService {
     this.layout = new LayoutService(this);
     this.glass = new GlassService(this);
     this.models = new ModelService(this);
+    this.fdm = new FdmService(this);
     this.recent = []; this.assets = new Map();
     this.capabilities = native.invoke('maker', 'capabilities').value;
   }
@@ -35,10 +37,10 @@ export class WorkspaceService {
     const context = this.current(), result = context.snapshot(), proposal = context.proposal;
     if (proposal?.state === 'ready' || proposal?.state === 'opening') {
       const candidate = this.proposals.get(proposal.id).context;
-      return { ...result, scene: candidate.raw.scene, proposalId: proposal.id, readOnly: true, cam: undefined,
+      return { ...result, scene: candidate.raw.scene, fdm: this.fdm.snapshot(candidate), proposalId: proposal.id, readOnly: true, cam: undefined,
         selection: {}, canUndo: false, canRedo: false, view: { ...result.view, mode: 'whole' } };
     }
-    return { ...result, layout: this.layout.snapshot(context), busy: this.contextBusy(context), readOnly: Boolean(this.contextBusy(context) || this.workflowLocked || this.agentBusy?.()) };
+    return { ...result, layout: this.layout.snapshot(context), fdm: this.fdm.snapshot(context), busy: this.contextBusy(context), readOnly: Boolean(this.contextBusy(context) || this.workflowLocked || this.agentBusy?.()) };
   }
   tabs() { return [...this.contexts.values()].map(c => ({ id: c.id, title: c.raw.projectTitle || basename(c.root), dirty: c.raw.dirty })); }
   publish() { this.emit({ type: 'workspace', payload: this.snapshot() }); this.emit({ type: 'tabs', payload: this.tabs() }); }
@@ -179,6 +181,7 @@ export class WorkspaceService {
     if (args.expected_revision !== undefined && args.expected_revision !== scope.revision) throw failure('conflict', '工具使用了过期的工程版本');
     if (name === 'mako__studio__status') return { project_id: context.id, revision: context.raw.revision, selection: context.selection, view: context.view };
     if (name === 'mako__project__scene') {
+      if (args.furniture_schema === printModelKind) return this.fdm.grammar;
       if (Object.hasOwn(args, 'furniture_schema') || Object.hasOwn(args, 'schema_property'))
         return furnitureSchema(this.capabilities, args.furniture_schema, args.schema_property);
       const overview = sceneOverview(context.read(), args.detail === true);
@@ -188,6 +191,10 @@ export class WorkspaceService {
     if (name === 'mako__project__check') return context.request('check');
     if (name === 'mako__cam__status') return context.cam || { state: 'missing' };
     if (name === 'mako__cam__cancel') { for (const task of this.tasks.pending.values()) if (task.project === context.handle) this.native.invoke('maker', 'cancelTask', task.handle); return { stopping: true }; }
+    if (name === 'mako__furniture__generate' && args.params?.print_model) {
+      if (args.action === 'edit') throw failure('invalid_arguments', '打印模型请生成新方案，再由用户应用');
+      return this.proposals.generate({ model: args.params.print_model }, scope, signal);
+    }
     let furniture;
     if (name === 'mako__furniture__generate') {
       furniture = furnitureToolRequest(context, args, scope, this.capabilities);
@@ -249,5 +256,5 @@ export class WorkspaceService {
     }, { scope, signal });
   }
   generateCam(context, args, signal) { return this.camService.generate(context, args, signal); }
-  async shutdown() { await this.tasks.shutdown(); await this.proposals.shutdown(); for (const context of this.contexts.values()) this.native.invoke('maker', 'releaseProject', context.handle); this.contexts.clear(); }
+  async shutdown() { await this.fdm.shutdown(); await this.tasks.shutdown(); await this.proposals.shutdown(); for (const context of this.contexts.values()) this.native.invoke('maker', 'releaseProject', context.handle); this.contexts.clear(); }
 }

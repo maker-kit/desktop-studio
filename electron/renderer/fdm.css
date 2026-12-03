@@ -1,0 +1,11 @@
+.fdm-row{display:flex;align-items:center;gap:8px;margin:6px 0;min-width:0}
+.fdm-row select{flex:0 0 92px;min-width:0}
+.fdm-row input[type=color]{flex:0 0 28px;width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
+.fdm-swatch{flex:0 0 16px;height:16px;border-radius:4px;border:1px solid var(--line)}
+.fdm-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;text-align:left;justify-content:flex-start}
+.fdm-issues{margin:6px 0 10px;padding-left:16px;font-size:12px;color:#c04d5f}
+.fdm-issues button{color:inherit;font-size:12px;text-align:left;white-space:normal;height:auto;padding:2px 0}
+.fdm-pass{color:#2f8f5b}
+.fdm-toggle{display:flex;align-items:center;gap:4px;font-size:12px}
+.panel-content>progress{width:100%}
+.panel-content>output{display:block;font-size:12px;color:var(--muted)}

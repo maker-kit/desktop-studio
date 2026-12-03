@@ -198,3 +198,43 @@ PID 92344 的普通启动诊断中，主进程、utility host 和 renderer 均�
 真实 SDK 的隔离复现发现：先生成整盒排版 CAM，再切到前板板面，revision 未变时旧 sheet-layout 仍能进入准备并上传。现已在范围变化时把旧 CAM 标记失效；准备和显式启动均重核当前范围、绑定、修订、机型、原始字节摘要/大小和生成时冻结的计划/poll/JobArtifact 元数据摘要。上传期间的变化也在设备 download 前拒绝；板面操作必须属于该绑定且为雕刻，不把 sheet 切割替换成板面作业。恢复记录保留无秘密的冻结摘要，原进程重启恢复仍只观察、不重放。
 
 设备面板现在持续显示权威运行实例和作业 ID，便于与设备面板核对同一作业。隐藏生产 UI 已实际检查首页候选拒绝/Apply、同工程宽 300→320、同对象 MAKE ROOM→MY MAKER BOX、手动 X/Y/尺寸、保存重开、真实文字 2D/3D 绑定、爆炸/装配/排版、回原前板 surface CAM、一次确认、停止 cancelled 及下一作业非零进度→finished/100% 和工程解锁。finished 检查等待真实 DOM 更新，主进程状态先到不视为画面已显示。SDK/Core 和生产页面是真实实现；模型、OSS、设备事件仍为隔离替身，输出明确 `realCloudMqttVerified:false`，不能作为真实 Cloud/MQTT 整线通过或录制完成证据。没有启动可见窗口、使用其他应用密钥、访问真实模型或发送真实设备命令。
+
+## 多色 FDM 打印闭环（2026-12-03）
+
+独立于激光 CAM/IoT 作业的 FDM 作业类型，代码在 `services/fdm/` 与 `renderer/fdm.mjs`，配置在 `config/fdm.json`。工程事实仍由 Maker SDK 持有：部件是 SDK 网格节点，摆放是节点变换，耗材槽与部件指派写在 SDK 节点的 `extensions.cavoFdm` 中，保存重开后恢复。
+
+**启动（模型已配置的演示 profile）**
+
+```sh
+cd maker-kit/desktop-studio/electron
+env -u ELECTRON_RUN_AS_NODE CAVO_ELECTRON_PROFILE_DIR="$HOME/Library/Application Support/CavoElectronDemo" npm start
+```
+
+**录制步骤**
+
+1. 首页输入「生成一个适合 FDM 打印的双颜色桌面小火箭，主体蓝色，底座橙色，高约 80 mm。主体和底座分成可独立指派耗材的部件，底面平整。」并开始创作；助手运行期间可停止，失败后可直接重发。
+2. 候选以只读预览出现在三维视图，点「应用到工程」；右侧自动进入「打印」面板。
+3. 「居中」或填中心 X/Y 后「摆放到打印床」；网格为 360×360 mm 打印床。
+4. 把蓝色主体指派到槽 1、橙色底座指派到槽 2（槽的耗材和颜色可改）；未指派时预检列出部件，点问题可在视图中定位。
+5. 「切片」，完成后显示作业 ID、工程 revision、SHA-256、用料与预计时长；「查看逐层预览」后拖动层滑块，勾选挤出 / 空移 / 换料。
+6. 预检通过后在「打印设备」点「下发」，面板显示虚拟打印机收到的作业 ID、回执、字节数与 SHA-256；「启动打印…」是单独一步。
+7. 拦截演示：把槽 2 改为「未装载」、把中心 X 填到 358 后摆放、或切片后再移动模型，「下发」均不可用并说明原因。
+
+**引擎与配置**：PrusaSlicer 2.9.7 官方发行版（`PrusaSlicer-2.9.7.dmg`，SHA-256 `f735f9d527823d159d9ac1e8f84ce1b74ea571e705e70e723bee546d070db60b`，Developer ID 公证），放在 `~/Library/Application Support/CavoTools/prusaslicer-2.9.7/PrusaSlicer.app`，也可用 `CAVO_PRUSASLICER` 指定；版本不符时拒绝切片。以独立进程调用命令行，输入为带部件工具槽的 3MF，输出文本 G-code。机型 `Original Prusa XL - 2T Input Shaper 0.4 nozzle`（XL2IS，360×360×360 mm），工艺 `0.20mm SPEED @XLIS 0.4`，耗材 `Prusament PLA @XLIS` / `Prusament PETG @XL`。PrusaSlicer 为 AGPL-3.0，本仓库不链接也不随包分发；对外分发方式需法务确认。
+
+**生成**：助手经 `mako__furniture__generate` 的 `params.print_model` 提交部件描述（回转体、长方体、拉伸棱柱、径向翼片），宿主构造封闭网格并以 GLB 交 SDK 严格导入；先用 `mako__project__scene` 的 `furniture_schema=printModel` 读取语法。这是由模型编写的参数化实体组合，不是任意网格的文生 3D。默认上下文预算放不下新增工具定义，所以复用了该工具的自由 `params` 字段。
+
+**检查**
+
+```sh
+node --test tests/fdm.test.mjs                               # 真实 SDK + 真实切片 + 虚拟打印机；含 3DBenchy 回归（CAVO_BENCHY_GLB）
+env -u ELECTRON_RUN_AS_NODE npm run fdm:check                # 隐藏生产页面，标注样件，临时 profile
+env -u ELECTRON_RUN_AS_NODE CAVO_ELECTRON_PROFILE_DIR=… npm run fdm:chain   # 隐藏生产页面，已配置的真实模型
+```
+
+**能力限制**
+
+- 设备只有虚拟 FDM 打印机（回环 HTTP，实际接收并校验字节后回执）；未接任何实机，实机接入以确定的机型、固件和官方传输方式为准。
+- SDK 没有修改节点 extensions 的编辑，且删除节点必须独占一个事务，所以每次改耗材设置追加一个编号节点、以最大编号为准。最小跨仓改动：SDK 增加 `set3dNodeExtensions` 编辑；GLB 导入保留按图元的材料分区。
+- 导入的 GLB 材质会被 SDK 丢弃，单网格模型只能整体使用一个槽，面板会说明并提供手动指派。
+- 作业文件在应用数据目录 `fdm/jobs/`，不随工程保存；重开工程后需重新切片。

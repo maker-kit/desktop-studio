@@ -6,6 +6,7 @@ import { imageProperties, laserProperties } from './object-properties.mjs';
 import { devicePanel } from './connections.mjs';
 import { artworkBounds, batchProperties } from './selection.mjs';
 import { layoutTools } from './layout.mjs';
+import { fdmPanel } from './fdm.mjs';
 
 export const stamp = workspace => ({ workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision });
 const numeric = (value, min, max, step = 0.1) => el('input', { type: 'number', value, min, max, step });
@@ -15,21 +16,28 @@ export class Inspector {
     this.request = request; this.onError = onError; this.pointView = pointView; this.mode = 'edit'; this.content = el('div', { className: 'panel-content' });
     this.editButton = button('编辑', () => this.setMode('edit'), 'inspector-tab active');
     this.processButton = button('加工', () => this.setMode('process'), 'inspector-tab');
-    container.append(el('header', { className: 'panel-header' }, this.editButton, this.processButton), this.content);
+    this.printButton = button('打印', () => this.setMode('print'), 'inspector-tab');
+    this.fdmState = { show: {} };
+    container.append(el('header', { className: 'panel-header' }, this.editButton, this.processButton, this.printButton), this.content);
   }
   setMode(mode) { this.mode = mode; if (mode === 'edit') this.camView?.(false); this.update(this.workspace); }
   update(workspace) {
-    this.workspace = workspace; this.content.replaceChildren();
+    // An assistant-generated print model opens on its print panel once.
+    if (workspace?.fdm?.generated && !workspace.proposalId && this.printOpened !== workspace.id) { this.printOpened = workspace.id; this.mode = 'print'; }
+    if (this.mode === 'print' && !workspace?.fdm) this.mode = 'edit';
+    this.workspace = workspace; this.content.replaceChildren(); this.printButton.hidden = !workspace?.fdm;
+    this.printButton.classList.toggle('active', this.mode === 'print');
     this.editButton.classList.toggle('active', this.mode === 'edit'); this.processButton.classList.toggle('active', this.mode === 'process');
     if (!workspace) return;
     const frozen = stamp(workspace);
     const run = (method, args = {}) => this.request(method, { ...frozen, ...args }).catch(this.onError);
-    if (this.mode === 'process') this.process(workspace, run);
+    if (this.mode === 'print') fdmPanel(this.content, { workspace, state: this.fdmState, run, request: this.request, onError: this.onError, view: this.fdmView });
+    else if (this.mode === 'process') this.process(workspace, run);
     else this.edit(workspace, run);
     if (workspace.readOnly) {
       this.content.prepend(notice(workspace.proposalId ? '生成预览 · 尚未应用' : '正在处理工程操作'));
       for (const control of this.content.querySelectorAll('input,textarea,select,button')) if (!control.closest('.device-panel')) control.disabled = true;
-      this.content.querySelector('[data-cancel-cam]')?.removeAttribute('disabled');
+      for (const control of this.content.querySelectorAll('[data-cancel-cam],[data-keep-enabled]')) control.removeAttribute('disabled');
       for (const control of this.content.querySelectorAll('[data-cancel-camera],[data-camera-sync]')) control.removeAttribute('disabled');
     }
   }
@@ -57,7 +65,7 @@ export class Inspector {
         { label: '取消', cancel: true, run: close => close() }, { label: '删除', run: close => { close(); run('artwork.delete', { id: object.id, confirmed: true }); } }
       ]), 'danger'));
     } else this.content.append(notice('点选画布中的内容，调整位置、尺寸与样式。'));
-    const nodes = workspace.scene.space3d?.nodes || [];
+    const nodes = (workspace.scene.space3d?.nodes || []).filter(n => !n.extensions?.cavoFdm);
     if (nodes.length) {
       const node = nodes.find(n => n.id === workspace.selection?.nodeId) || (nodes.length === 1 ? nodes[0] : null), definition = workspace.scene.space3d.definitions.find(d => d.id === node?.definitionId);
       const parts = el('select', { 'aria-label': '选中板件' }, el('option', { value: '' }, '选择板件 / 模型'), nodes.map(n => el('option', { value: n.id }, n.name)));

@@ -51,7 +51,7 @@ export class ProposalService {
     this.invalidate(source, '已有后续候选，旧候选已过期');
     source.busy = true;
     const id = randomUUID(), frozen = { id: source.id, epoch: source.epoch, revision: source.raw.revision };
-    const entry = { id, source, frozen, state: 'generating', title: '家具方案' };
+    const entry = { id, source, frozen, state: 'generating', kind: args.model ? 'model' : 'furniture', title: args.model ? '打印模型方案' : '家具方案' };
     this.entries.set(id, entry); source.proposalLease = id; source.proposal = this.summary(entry); workspace.publish();
     try {
       await mkdir(join(workspace.storageRoot, 'candidates'), { recursive: true });
@@ -59,8 +59,9 @@ export class ProposalService {
       entry.root = await mkdtemp(join(workspace.storageRoot, 'candidates', 'proposal-'));
       entry.context = await workspace.openContext(entry.root, true);
       signal?.throwIfAborted(); this.assertCurrent(entry);
-      const generated = entry.context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params });
-      entry.title = { 'finger-joint-box': '规则盒方案', 'single-sheet-table': '单板桌方案',
+      const generated = args.model ? await workspace.fdm.generate(entry.context, args.model, signal)
+        : entry.context.request('generateFurniture', args.design ? { design: args.design } : { params: args.params });
+      entry.title = generated.title || { 'finger-joint-box': '规则盒方案', 'single-sheet-table': '单板桌方案',
         'explicit-panel-composition': '板件组合方案' }[generated.generator] || entry.title;
       entry.context.apply([{ kind: 'setProjectTitle', title: entry.title }]);
       signal?.throwIfAborted(); this.assertCurrent(entry);
@@ -69,7 +70,7 @@ export class ProposalService {
       source.proposal = this.summary(entry);
       workspace.publish();
       return { proposal_id: id, state: 'ready', source_revision: frozen.revision, opens_new_project: true,
-        generator: generated.generator, designId: generated.designId, partCount: entry.partCount, summary: '独立方案已在画布预览，等待用户应用或拒绝' };
+        generator: generated.generator, designId: generated.designId, partCount: entry.partCount, ...(args.model ? { sizeMm: generated.sizeMm, parts: generated.parts } : {}), summary: '独立方案已在画布预览，等待用户应用或拒绝' };
     } catch (error) {
       if (entry.state !== 'expired') {
         entry.state = signal?.aborted ? 'discarded' : 'error'; entry.message = error.message;
@@ -79,7 +80,7 @@ export class ProposalService {
     } finally { if (['expired', 'discarded', 'error'].includes(entry.state)) this.release(entry); source.busy = false; workspace.publish(); }
   }
   summary(entry) {
-    return { id: entry.id, title: entry.title, state: entry.state, sourceRevision: entry.frozen.revision,
+    return { id: entry.id, kind: entry.kind, title: entry.title, state: entry.state, sourceRevision: entry.frozen.revision,
       partCount: entry.partCount, message: entry.message || (entry.state === 'ready' ? '生成预览 · 尚未应用' : entry.state) };
   }
   async apply(id) {

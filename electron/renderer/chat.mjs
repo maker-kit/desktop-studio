@@ -135,7 +135,7 @@ export class ChatPanel {
     }
     entry.proposal = proposal;
     entry.node.dataset.proposalId = proposal.id; entry.node.dataset.proposalState = proposal.state;
-    entry.apply = button('应用到画布', () => this.request('proposal.apply', { id: proposal.id }).catch(this.onError), 'primary');
+    entry.apply = button(proposal.kind === 'model' ? '应用到工程' : '应用到画布', () => this.request('proposal.apply', { id: proposal.id }).catch(this.onError), 'primary');
     const reject = button('拒绝', () => this.request('proposal.reject', { id: proposal.id }).catch(this.onError));
     entry.apply.disabled = this.busy || proposal.state !== 'ready'; reject.disabled = proposal.state !== 'ready';
     entry.node.replaceChildren(el('strong', {}, proposal.title || '生成方案'), notice(proposal.message || (proposal.state === 'ready' ? '已在画布预览，应用后继续编辑' : proposal.state)),

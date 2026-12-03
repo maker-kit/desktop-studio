@@ -83,7 +83,7 @@ export class Application {
     if (method === 'app.prepareClose') return this.lifecycle.prepare(args);
     if (this.lifecycle.prepared) throw failure('conflict', '应用正在关闭');
     if (/^(connections|account|device|community|camera)\./.test(method)) return this.connections.request(method, args);
-    if (this.connections.busy && !['app.bootstrap', 'asset.read', 'cam.preview', 'cam.cancel', 'agent.stop'].includes(method))
+    if (this.connections.busy && !['app.bootstrap', 'asset.read', 'cam.preview', 'cam.cancel', 'fdm.preview', 'fdm.cancel', 'agent.stop'].includes(method))
       throw failure('conflict', '账户、社区或设备操作尚未结束');
     switch (method) {
       case 'app.bootstrap': return { workspace: w.snapshot(), tabs: w.tabs(), settings: this.publicSettings(),
@@ -144,6 +144,8 @@ export class Application {
       case 'proposal.apply': return w.proposals.apply(args.id);
       case 'proposal.reject': return w.proposals.reject(args.id);
       case 'cam.cancel': this.operation?.abort(failure('cancelled', '加工预览已停止')); return { stopping: Boolean(this.operation) };
+      case 'fdm.cancel': this.operation?.abort(failure('cancelled', '切片已停止')); return { stopping: Boolean(this.operation) };
+      case 'fdm.preview': return w.fdm.preview(w.current(), args.jobId);
       case 'cam.preview': {
         const artifact = w.camService.artifact(w.current());
         if (args.artifactId && artifact.id !== args.artifactId) throw failure('conflict', '加工预览已变化');
@@ -153,6 +155,13 @@ export class Application {
     }
     this.requireScope(args);
     if (method === 'studio.close') return this.close(args);
+    if (method === 'fdm.dispatch' || method === 'fdm.start') {
+      if (w.contextBusy(w.current()) || w.workflowLocked) throw failure('conflict', '当前工程正在执行操作');
+      try { return await (method === 'fdm.dispatch' ? w.fdm.dispatch(w.current(), args) : w.fdm.start(w.current(), args)); }
+      finally { w.publish(); }
+    }
+    // A labelled fixed sample for checking the print chain without a model connection.
+    if (method === 'fdm.sample') return w.proposals.generate({ model: w.fdm.sample() }, w.snapshot(), new AbortController().signal);
     if (method === 'furniture.generate') return w.proposals.generate(args, w.snapshot(), new AbortController().signal);
     const controller = new AbortController();
     this.operation = controller;
@@ -222,6 +231,9 @@ export class Application {
         return result;
       }
       case 'cam.generate': return w.generateCam(context, args, signal);
+      case 'fdm.setup': return w.fdm.setup(context, args);
+      case 'fdm.place': return w.fdm.place(context, args);
+      case 'fdm.slice': return w.fdm.slice(context, signal);
       case 'cam.export': {
         if (!args.hostPath) return null;
         const artifact = w.camService.artifact(context);

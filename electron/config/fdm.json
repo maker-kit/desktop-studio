@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "engine": {
+    "id": "PrusaSlicer",
+    "version": "2.9.7",
+    "executables": [
+      "~/Library/Application Support/CavoTools/prusaslicer-2.9.7/PrusaSlicer.app/Contents/MacOS/PrusaSlicer",
+      "/Applications/PrusaSlicer.app/Contents/MacOS/PrusaSlicer"
+    ],
+    "vendorBundle": "PrusaResearch",
+    "vendorModel": "XL2IS",
+    "vendorVariant": "0.4"
+  },
+  "printer": {
+    "id": "XL2IS",
+    "label": "Original Prusa XL · 2 工具头",
+    "profile": "Original Prusa XL - 2T Input Shaper 0.4 nozzle",
+    "bedMm": [360, 360],
+    "heightMm": 360
+  },
+  "process": { "label": "0.20 mm SPEED", "profile": "0.20mm SPEED @XLIS 0.4" },
+  "materials": [
+    { "id": "pla", "label": "Prusament PLA", "profile": "Prusament PLA @XLIS" },
+    { "id": "petg", "label": "Prusament PETG", "profile": "Prusament PETG @XL" }
+  ],
+  "slots": [
+    { "material": "pla", "color": "#1F5FFF" },
+    { "material": "pla", "color": "#FF7A00" }
+  ],
+  "virtualPrinter": { "id": "virtual-fdm-xl2", "label": "虚拟 FDM 打印机 · Prusa XL 2T（非实机）" }
+}

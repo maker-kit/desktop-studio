@@ -15,6 +15,8 @@
     "chain:check": "node scripts/start.mjs --cavo-chain-check",
     "routing:check": "node scripts/start.mjs --cavo-routing-check",
     "smoke": "node scripts/start.mjs --cavo-smoke",
+    "fdm:check": "node scripts/start.mjs --cavo-fdm-check",
+    "fdm:chain": "node scripts/start.mjs --cavo-fdm-chain",
     "demo": "node scripts/demo.mjs up",
     "demo:runtime": "node scripts/demo.mjs runtime",
     "demo:prepare": "node scripts/demo.mjs prepare",
