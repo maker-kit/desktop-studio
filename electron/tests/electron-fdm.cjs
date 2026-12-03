@@ -36,6 +36,8 @@ async function rendererFdm({ realModel, prompt }) {
   }
   const candidate = { id: source.proposal.id, title: source.proposal.title, parts: source.fdm.parts.map(part => ({ name: part.name, color: part.color })) };
   if (!source.readOnly || !document.querySelector('.preview-banner').textContent.includes('尚未应用')) throw new Error('candidate is not a read-only preview');
+  // Apply stays disabled until the assistant's turn has ended.
+  await wait(() => { const apply = button('应用到工程', document.querySelector('.preview-banner')); return apply && !apply.disabled; }, 'Apply did not become available', 180000);
   click('应用到工程', document.querySelector('.preview-banner'));
   let current = await wait(async () => { const s = await idle(); return s && s.id !== source.id && s.fdm && s; }, 'Apply did not open the printable project', 180000);
   await wait(() => document.querySelector('.inspector-tab.active')?.textContent === '打印', 'print panel did not open');
