@@ -66,8 +66,10 @@ async function rendererFdm({ realModel, prompt }) {
   layer.value = Math.ceil(job.stats.layers / 4); layer.dispatchEvent(new Event('input', { bubbles: true }));
   const partial = Number(canvas().dataset.fdmExtrusions);
   if (!(partial > 0 && partial < all) || Number(canvas().dataset.fdmLayer) !== Number(layer.value)) throw new Error('layer slider did not change the preview');
+  aria('刀路图例').click();
   for (const label of ['显示挤出', '显示空移', '显示换料']) aria(label);
   aria('显示挤出').click(); if (Number(canvas().dataset.fdmExtrusions) !== 0) throw new Error('extrusion toggle ignored'); aria('显示挤出').click();
+  document.querySelector('dialog[open] [aria-label=关闭]').click();
   click('返回模型视图'); await wait(() => !canvas().dataset.fdmPreview, 'preview did not close');
 
   // Gates: missing filament, off-bed placement and a stale job all block dispatch.

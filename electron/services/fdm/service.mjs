@@ -147,14 +147,26 @@ export class FdmService {
   }
   // Mirrors the printer's own job state into the workspace until it ends.
   async follow(context, jobId) {
-    while (this.printer.origin && context.fdm?.receipt?.jobId === jobId && context.fdm.receipt.state === 'printing') {
+    const receiptId = context.fdm?.receipt?.receiptId;
+    const active = () => this.printer.origin && context.fdm?.receipt?.jobId === jobId &&
+      context.fdm.receipt.receiptId === receiptId && context.fdm.receipt.state === 'printing';
+    let failures = 0;
+    while (active()) {
       await delay(500);
+      if (!active()) return;
       try {
-        const response = await fetch(`${this.printer.origin}/jobs/${jobId}`);
-        if (!response.ok || context.fdm?.receipt?.jobId !== jobId) return;
-        context.fdm.receipt = await response.json(); this.workspace.publish();
-      } catch { return; }
+        const response = await fetch(`${this.printer.origin}/jobs/${jobId}`, { signal: AbortSignal.timeout(3000) });
+        if (!response.ok) return;
+        const receipt = await response.json();
+        if (!active()) return;
+        context.fdm.receipt = receipt;
+        this.workspace.publish();
+        failures = 0;
+      } catch {
+        if (++failures >= 4) return;
+      }
     }
   }
+
   async shutdown() { await this.printer.close(); }
 }

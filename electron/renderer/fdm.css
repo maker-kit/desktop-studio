@@ -5,7 +5,6 @@
 .fdm-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;text-align:left;justify-content:flex-start}
 .fdm-issues{margin:6px 0 10px;padding-left:16px;font-size:12px;color:#c04d5f}
 .fdm-issues button{color:inherit;font-size:12px;text-align:left;white-space:normal;height:auto;padding:2px 0}
-.fdm-pass{color:#2f8f5b}
 .fdm-toggle{display:flex;align-items:center;gap:4px;font-size:12px}
 .panel-content>progress{width:100%}
 .panel-content>output{display:block;font-size:12px;color:var(--muted)}
@@ -13,4 +12,14 @@
 .panel-content button.fdm-action:hover{border-color:var(--accent);background:var(--accent-soft)}
 .panel-content button.fdm-wide{width:100%;justify-content:center;min-height:36px;margin:4px 0}
 .device-panel progress{width:100%}
-.fdm-toggles{flex-wrap:wrap;gap:6px 12px}
+
+.fdm-heading{display:flex;align-items:center;gap:7px;margin:12px 0 6px}
+.fdm-heading h3{margin:0}
+.fdm-heading .fdm-help{display:grid;place-items:center;width:20px;height:20px;min-height:0;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--muted);font-size:12px;font-weight:700}
+.fdm-heading .fdm-help:hover,.fdm-heading .fdm-help:focus-visible{color:var(--accent);border-color:var(--accent)}
+.fdm-detail{overflow-wrap:anywhere}
+.fdm-legend{display:flex;gap:10px;flex-wrap:wrap}
+.fdm-status{display:flex;align-items:center;gap:8px;margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--soft);font-weight:650}
+.fdm-status.fdm-complete{background:#dcfce7;color:#14532d}
+.fdm-complete .icon{display:grid;place-items:center;flex:none;width:23px;height:23px;background:#168049;color:white;border-radius:50%}
+.fdm-complete .icon-mask{width:15px;height:15px}

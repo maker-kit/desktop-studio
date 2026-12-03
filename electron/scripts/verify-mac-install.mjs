@@ -9,6 +9,7 @@ import { parseGcode } from '../services/fdm/gcode.mjs';
 
 const args = process.argv.slice(2);
 const standard = args.includes('--standard');
+const checkPrintPanel = args.includes('--print-panel');
 const checkDragging = args.includes('--dragging');
 const image = resolve(args.find(arg => !arg.startsWith('--')) || 'dist/Maker-0.1.0-mac-arm64.dmg');
 const root = mkdtempSync('/private/tmp/maker-install-');
@@ -231,7 +232,12 @@ try {
       return !current?.busy && !current?.readOnly && current?.fdm?.parts.find(part => part.name === name)?.slot === index;
     }, 'Slot assignment did not commit');
   }
+  const beforeCenter = (await snapshot()).revision;
   await click(button('居中'), 'center model');
+  await wait(async () => {
+    const current = await snapshot();
+    return !current?.busy && current?.revision > beforeCenter;
+  }, 'Center placement did not commit');
   await click(find('[data-fdm-slice]:enabled'), 'slice');
   const slicerCommand = await wait(() => run('/bin/ps', ['-ww', '-axo', 'pid=,command=']).split('\n')
     .find(line => line.includes(engine + ' --datadir ') && line.includes('--export-gcode')), 'Did not observe a live bundled slicer');
@@ -310,9 +316,49 @@ try {
     const capture = await cdp('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(root, 'placement.png'), Buffer.from(capture.data, 'base64'));
   }
+  let printPanel;
+  if (checkPrintPanel) {
+    const assertStatus = async (selector, label, complete) => {
+      const status = await wait(() => ui(find(selector) + '?.textContent'), 'Missing status ' + label);
+      assert.equal(status, label);
+      assert.equal(await ui('Boolean(' + find(selector) + '.querySelector(".icon-check"))'), complete);
+    };
+    async function detail(label, required) {
+      await click(find('[aria-label=' + JSON.stringify(label) + ']'), label);
+      const dialog = find('dialog[open]');
+      assert.ok((await ui(dialog + '.textContent')).includes(required), label + ' is missing its detail');
+      await click(find('dialog[open] [aria-label="关闭"]'), 'close ' + label);
+    }
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    await assertStatus('[data-fdm-preflight="passed"]', '切片完成', true);
+    assert.equal(await ui('document.querySelector(".inspector").textContent.includes("SHA-256")'), false);
+    await detail('切片作业明细', hash);
+    await detail('刀路图例', '换料塔');
+    await detail('摆放说明', '模型底面贴床');
+    await click(button('返回模型视图'), 'close layer preview');
+    await click(find('[data-fdm-dispatch]:enabled'), 'dispatch');
+    await assertStatus('[data-fdm-receipt="received"]', '已接收 · 待启动', false);
+    const received = (await snapshot()).fdm.receipt;
+    assert.equal(received.jobId, job);
+    assert.equal(received.sha256, hash);
+    assert.equal(received.receivedBytes, bytes.length);
+    await detail('虚拟打印说明与回执', received.receiptId);
+    await click(button('启动打印…'), 'start virtual print');
+    await click(button('确认启动'), 'confirm virtual print');
+    await assertStatus('[data-fdm-receipt="printing"]', '打印中', false);
+    await wait(() => ui('(' + find('[data-fdm-progress="printing"]') + '?.value || 0) > 0'), 'No intermediate progress');
+    await assertStatus('[data-fdm-receipt="finished"]', '虚拟打印完成', true);
+    assert.equal(await ui(find('[data-fdm-progress="finished"]') + '.value'), 100);
+    const finished = (await snapshot()).fdm.receipt;
+    await detail('虚拟打印说明与回执', finished.finishedAt);
+    printPanel = { states: ['切片完成', '已接收 · 待启动', '打印中', '虚拟打印完成'], receipt: finished };
+    await ui(find('[data-fdm-receipt="finished"]') + '.scrollIntoView({block:"center"})');
+    const capture = await cdp('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(root, 'print-finished.png'), Buffer.from(capture.data, 'base64'));
+  }
   const report = { image, installed: app, swVers: run('/usr/bin/sw_vers', []), arch: process.arch,
     sandbox: standard ? null : sandbox, chromiumSandboxDisabledForTest: !standard, networkProbe, externalReadsDenied: standard ? [] : external, CAVO_PRUSASLICER: 'unset', version, slicerCommand: slicerCommand.trim(),
-    ...(checkDragging ? { controls } : {}), normalEntry: target.url, parts, job, gcode: { path: files[0], bytes: bytes.length,
+    ...(checkDragging ? { controls } : {}), printPanel, normalEntry: target.url, parts, job, gcode: { path: files[0], bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'), stats }, preview, canvasBackend: await ui(canvas + '.dataset.renderBackend') };
   writeFileSync(join(root, 'result.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
