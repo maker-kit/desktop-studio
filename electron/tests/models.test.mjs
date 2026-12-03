@@ -30,6 +30,7 @@ test('explicit model modes, SDK warnings, checkpointed subtree delete and indepe
     const cover = await readFile(new URL('../../example/proj/open-tray/thumbnails/cover.png', import.meta.url));
     const thumbnail = await app.connections.assets.upload(cover, 'image/png', { kind: 'thumbnail' });
     cloud.publications.set('model-fixture', { work_id: 'model-fixture', title: '社区模型验收', support: 'asset', artifacts: [artifact, thumbnail] });
+    await call('account.logout');
     const source = app.workspace.snapshot();
     await assert.rejects(call('community.open', { id: 'model-fixture', mode: 'geometryOnly', artifactHash: 'changed' }), { code: 'conflict' });
     await assert.rejects(call('community.open', { id: 'model-fixture', mode: 'strict', artifactHash: artifact.sha256 }));
@@ -37,5 +38,6 @@ test('explicit model modes, SDK warnings, checkpointed subtree delete and indepe
     const imported = await call('community.open', { id: 'model-fixture', mode: 'geometryOnly', artifactHash: artifact.sha256 });
     assert.notEqual(imported.id, source.id); assert.equal(imported.title, '社区模型验收'); assert.equal(imported.dirty, false);
     assert.equal(imported.scene.space3d.nodes.length, 3); assert.ok(imported.modelImportWarnings.length);
+    assert.equal(cloud.calls.filter(call => new URL(call.url).pathname === '/v1/files/downloads').length, 0);
   } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
 });

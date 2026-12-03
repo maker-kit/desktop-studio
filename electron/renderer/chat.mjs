@@ -1,5 +1,7 @@
 import { button, el, icon, markdown, notice } from './dom.mjs';
 
+const processEvents = new Set(['action_request', 'action_result', 'tool_result', 'tool_error', 'host_tool', 'execution_fact']);
+
 export class ChatPanel {
   constructor(container, { request, onError, onSettings, onClose, onStart, agent, onAgentChanged = () => {} }) {
     this.onAgentChanged = onAgentChanged;
@@ -57,13 +59,17 @@ export class ChatPanel {
     if (!recorded) { const entry = this.append('user', goal); if (quoted) entry.content.prepend(el('blockquote', {}, quoted)); }
     if (!recorded || !this.current) this.current = this.append('assistant');
     this.current.automatic = this.models.value === 'auto';
+    const turn = this.current;
+    const isCurrentTurn = () => (this.current?.processOwner || this.current) === turn;
     this.setBusy(true); this.status.textContent = '正在准备';
     try {
       const result = await this.request('agent.send', { text: quoted ? `引用：\n${quoted}\n\n${goal}` : goal, model: this.models.value });
+      if (!isCurrentTurn()) return;
       if (this.draft.value.trim() === goal) this.draft.value = ''; this.clearQuote();
       if (result?.text && !this.current.text) { this.current.text = result.text; this.current.content.replaceChildren(markdown(result.text)); }
       if (['done', 'failed', 'cancelled', 'stopped'].includes(result?.state)) this.setBusy(false);
     } catch (error) {
+      if (!isCurrentTurn()) return;
       this.fact({ type: 'error', message: error.message }); this.status.textContent = '未能发送'; this.setBusy(false); this.onError(error);
       if (!this.draft.value) this.draft.value = goal;
     }
@@ -93,14 +99,16 @@ export class ChatPanel {
         this.fact({ type: 'previous_attempt', text: previous.text, message: '上一轮输出' });
         previous.pending.hidden = true;
         this.current = this.append('assistant'); this.current.automatic = previous.automatic;
+        this.current.processOwner = previous.processOwner || previous;
         for (const route of previous.routeEvents) this.route(route);
       } else if (!previous) this.current = this.append('assistant');
       this.current.pending.hidden = !this.busy;
     } else if (['done', 'stopped', 'cancelled', 'error'].includes(type)) {
       this.setBusy(false); this.status.textContent = type === 'done' ? '回复已结束 · 修改见执行记录' : type === 'error' ? '本轮未完成' : '已停止';
       if (type === 'error') this.fact(event);
-      if (event.text && !this.current?.text) { if (!this.current) this.current = this.append('assistant'); this.current.content.replaceChildren(markdown(event.text)); this.current.text = event.text; }
-    } else if (['action_result', 'tool_result', 'tool_error', 'action_request', 'host_tool', 'execution_fact'].includes(type)) this.fact(event);
+      const answer = event.text || (type === 'done' && event.answer);
+      if (answer && !this.current?.text) { if (!this.current) this.current = this.append('assistant'); this.current.content.replaceChildren(markdown(answer)); this.current.text = answer; }
+    } else if (processEvents.has(type) || type === 'need_confirm') this.fact(event);
     else if (type === 'proposal') this.proposal(event.proposal || event);
     this.scroll();
   }
@@ -118,14 +126,23 @@ export class ChatPanel {
     entry.routeStatus.title = `实际模型：${event.model}`;
   }
   fact(event) {
-    if (this.current) this.current.facts.push(event);
+    const grouped = processEvents.has(event.type) && !event.requires_approval && this.current?.role === 'assistant';
+    const entry = grouped ? this.current.processOwner || this.current : this.current;
+    if (entry) entry.facts.push(event);
     const failed = Boolean(event.is_error || event.ok === false || ['error', 'tool_error'].includes(event.type));
     const label = event.summary || event.message || event.tool_name || event.tool || event.name || (failed ? '操作未完成' : '执行记录');
     const raw = JSON.stringify(event, null, 2), details = el('details', { className: `execution-fact${failed ? ' attempt-failed' : ''}` }, el('summary', {}, label));
     const content = el('pre'); let populated = false;
     details.addEventListener('toggle', () => { if (details.open && !populated) { content.textContent = raw.length > 24000 ? `${raw.slice(0, 24000)}\n…完整记录可复制` : raw; populated = true; } });
     details.append(content, button('复制原始记录', () => navigator.clipboard.writeText(raw).catch(this.onError), 'text-button'));
-    (this.current?.node || this.list).append(details); this.scroll();
+    if (grouped) {
+      if (!entry.process) {
+        entry.process = el('details', { className: 'generation-process', open: this.busy }, el('summary', {}, '生成过程'));
+        entry.node.append(entry.process);
+      }
+      entry.process.append(details);
+    } else (entry?.node || this.list).append(details);
+    this.scroll();
   }
   proposal(proposal) {
     if (!proposal?.id) return;
@@ -147,6 +164,8 @@ export class ChatPanel {
   setBusy(busy) {
     this.sendButton.disabled = Boolean(this.resetting || (this.selecting && !busy));
     if (this.current?.pending) this.current.pending.hidden = !busy;
+    const process = (this.current?.processOwner || this.current)?.process;
+    if (this.busy && !busy && process) process.open = false;
     this.busy = busy; this.sendButton.replaceChildren(icon(busy ? 'stop' : 'send')); this.sendButton.setAttribute('aria-label', busy ? '停止' : '发送');
     this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = Boolean(this.selecting); this.refresh.disabled = Boolean(this.refreshing);
     for (const entry of this.proposals.values()) if (entry.apply) entry.apply.disabled = busy || entry.proposal.state !== 'ready';
@@ -200,6 +219,7 @@ export class ChatPanel {
   exportState() { return { messages: this.messages.map(({ role, text, facts, routeEvents, automatic }) => ({ role, text, facts, routeEvents, automatic })), draft: this.draft.value, quoted: this.quoted,
     proposals: [...this.proposals.values()].map(entry => entry.proposal) }; }
   restore(state) {
+    this.setBusy(false);
     if (state.quoted) this.quote({ text: state.quoted });
     this.list.replaceChildren(); this.messages = []; this.current = null;
     for (const message of state.messages) { this.current = this.append(message.role, message.text); this.current.automatic = message.automatic;

@@ -37,3 +37,12 @@ test('account, separate identity, real SDK archive publish/download and integrit
     assert.equal(JSON.stringify(events).includes(fixed.token), false); assert.equal(JSON.stringify(events).includes('app_secret'), false);
   } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
 });
+test('object tickets accept plaintext only for loopback or this machine\'s own interface address', async () => {
+  const { networkInterfaces } = await import('node:os');
+  const { ownInterfaceHost } = await import('../services/cloud/http.mjs');
+  const own = Object.values(networkInterfaces()).flat().find(i => i && !i.internal && i.family === 'IPv4')?.address;
+  assert.equal(ownInterfaceHost('127.0.0.1'), true);
+  if (own) assert.equal(ownInterfaceHost(own), true);
+  assert.equal(ownInterfaceHost('203.0.113.9'), false);
+  assert.equal(ownInterfaceHost('storage.example.com'), false);
+});

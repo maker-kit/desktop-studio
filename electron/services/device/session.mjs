@@ -226,7 +226,11 @@ export class DeviceSession {
     }
     if (o.observationOnly) return;
     if (!this.identityValid()) { this.unknown('工程、计划或作业归属已变化'); return; }
-    if (this.job?.job_id && this.job.job_id !== o.jobId) { this.unknown('权威设备作业与当前准备的作业不一致'); return; }
+    if (this.job?.job_id && this.job.job_id !== o.jobId) {
+      // The real device may acknowledge a download before its first state event; only the previous job's terminal snapshot can still be current then.
+      if (o.stage === 'awaiting_downloaded' && terminal.has(this.job.phase)) return;
+      this.unknown('权威设备作业与当前准备的作业不一致'); return;
+    }
     if (this.connection !== 'connected') return;
     if (o.cancelRequested && !o.cancelSent) { o.cancelSent = true; this.transition('awaiting_cancelled'); this.send('device.job.cancel', { job_id: o.jobId }); return; }
     if (this.job?.job_id !== o.jobId) return;

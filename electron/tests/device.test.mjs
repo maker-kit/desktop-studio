@@ -225,3 +225,12 @@ test('authority changes while OSS upload is pending never reach device download'
   assert.equal(app.connections.device.owner.stage, 'preparation_failed');
   assert.equal(app.workspace.workflowLocked, false);
 }));
+test('download ACK before the new job event does not mistake the previous terminal job for a mismatch', () => fixture(async ({ call, transport: t, device: d }) => {
+  t.job('finished', 'job-0'); const prepared = await call('device.prepare'); assert.equal(prepared.preparation.stage, 'awaiting_acceptance');
+  t.ackLast({ accepted: 'download', job_id: 'job-2' }); assert.equal(d.owner.stage, 'awaiting_downloaded'); assert.equal(d.owner.observationOnly, undefined);
+  t.job('downloading', 'job-2'); t.job('downloaded', 'job-2'); assert.equal(t.sent.at(-1).method, 'device.job.load'); assert.equal(d.owner.stage, 'awaiting_loaded');
+}));
+test('a different non-terminal authoritative job still blocks the prepared job', () => fixture(async ({ call, transport: t, device: d }) => {
+  t.job('finished', 'job-0'); await call('device.prepare'); t.ackLast({ accepted: 'download', job_id: 'job-2' });
+  t.job('downloading', 'job-other'); assert.equal(d.owner.stage, 'unknown');
+}));

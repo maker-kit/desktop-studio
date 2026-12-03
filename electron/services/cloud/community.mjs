@@ -57,8 +57,8 @@ export class CommunityService {
     if (models.length !== 1 || detail.artifacts.length !== 2 || detail.artifacts.filter(a => a.kind === 'thumbnail').length !== 1
       || !['model/gltf-binary', 'model/gltf+json'].includes(artifact.mime_type) || Object.hasOwn(artifact, 'format_version'))
       throw failure('unavailable', '此素材没有唯一可导入的 glTF 模型');
-    if (options.artifactHash !== artifact.sha256) throw failure('conflict', '素材已变化，请重新打开详情选择导入方式');
-    const bytes = await this.assets.download(artifact, signal), root = join(this.storageRoot, 'projects', randomUUID());
+    if (options.artifactHash !== artifact.sha256) throw failure('conflict', '素材已变化，请重新选择作品');
+    const bytes = await this.downloadPublicArtifact(detail.work_id, artifact, signal), root = join(this.storageRoot, 'projects', randomUUID());
     const context = await w.openContext(root, true); let activated = false;
     try {
       await w.models.import(context, { name: artifact.mime_type === 'model/gltf-binary' ? 'community.glb' : 'community.gltf', mode: options.mode || 'strict' }, signal, bytes);

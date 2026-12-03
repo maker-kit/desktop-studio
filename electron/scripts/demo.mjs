@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+// Service JWT lives ~1h with no refresh, so up/verify always log in again with the stored demo account.
 // Repeatable Electron demo: own simulated C runtime + prepared demo profile + visible app.
-//   node scripts/demo.mjs [up] | runtime | prepare [--relogin] | verify | stop | status
+//   node scripts/demo.mjs [up] | runtime | prepare [--relogin] | verify | stop | reset | status
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -152,6 +153,10 @@ try {
     const own = bound[0] && pid && ownsListener(pid, verifiedRuntimePath(), bound);
     console.log(JSON.stringify({ profile, runtimePid: own ? pid : null, port8793: Boolean(bound[0]) }));
   }
+  else if (command === 'reset') {
+    // Only this profile's own simulated runtime and its job-ownership record; never a physical or other-user device.
+    await stop(); rmSync(join(profile, 'device-job.json'), { force: true }); await runtime(); console.log('demo device job record cleared; run npm run demo');
+  }
   else if (command === 'runtime') await runtime();
   else if (['up', 'prepare', 'verify'].includes(command)) {
     const cloudExit = await run('python3', [cloudScript]);
@@ -161,7 +166,7 @@ try {
     }
     await runtime();
     if (command === 'prepare') process.exitCode = await electron(['--cavo-demo-prepare', ...rest]);
-    else if (command === 'verify') process.exitCode = await electron(['--cavo-real-chain', ...rest]);
+    else if (command === 'verify') process.exitCode = await electron(['--cavo-real-chain', '--relogin', ...rest]);
     else if (command === 'up') process.exitCode = await electron(['--cavo-demo-launch', ...rest]);
   } else throw new Error(`未知命令 ${command}`);
 } catch (error) { console.error(error.message); process.exitCode = 1; }

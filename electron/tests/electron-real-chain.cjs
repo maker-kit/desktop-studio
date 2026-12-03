@@ -5,7 +5,7 @@ const prompts = {
   generate: '从零生成活动盖榫卯收纳盒独立方案：fingerJointBox，宽300、深200、高120毫米，板厚3毫米，榫宽15毫米，配合间隙0.2毫米；removable活动盖，盖间隙0.2毫米，无孔。单张板1000×700毫米，间距10毫米。virtualLaserCut：材料demo-plywood-3mm，功率60%，速度900毫米/分钟，重复1次，气辅开启。供我预览并应用到画布，保持来源不变。',
   regenerate: '再生成一次同样规格的活动盖榫卯收纳盒独立方案，供我预览并应用到画布。',
   width: '把当前同一个盒子的宽度从300改为320毫米，保留其他设计参数和虚拟激光切割工艺，直接修改当前工程并保存，不生成新方案。',
-  text: '在选中的板面添加文字 MAKE ROOM。',
+  text: '在选中的板面添加文字 MAKE ROOM，字高10毫米。',
   edit: '把选中的同一个文字从MAKE ROOM改成MY MAKER BOX，保留原对象，不新增文字。'
 };
 module.exports = async function realChain(window, request, prepared) {
@@ -13,7 +13,7 @@ module.exports = async function realChain(window, request, prepared) {
   const flow = await window.webContents.executeJavaScript(`(${rendererFlow})(${JSON.stringify(prompts)}, ${JSON.stringify(timeouts)})`);
   const deviceUrl = process.env.CAVO_DEMO_DEVICE_URL || 'http://127.0.0.1:8793';
   const state = await (await fetch(new URL('/api/state', deviceUrl))).json();
-  const device = { runtimeId: state.runtime?.runtime_id, runtimeSeq: state.runtime?.seq, runtimeState: state.runtime?.state, deviceId: state.device_id, claimState: state.claim_state };
+  const device = { runtimeId: state.runtime?.runtime_id, runtimeSeq: state.runtime?.seq, jobPhase: state.runtime?.state?.job?.phase, jobId: state.runtime?.state?.job?.job_id, progress: state.runtime?.state?.job?.progress?.percent, deviceId: state.device_id, claimState: state.claim_state };
   if (device.runtimeId !== flow.runtimeId || device.runtimeId !== prepared.runtimeId) throw new Error('设备 runtime 与应用显示不一致');
   const status = (await request('connections.status')).value.device;
   if (status.preparation?.jobId !== flow.jobId || status.preparation.stage !== 'finished' || status.runtimeId !== device.runtimeId) throw new Error('应用权威作业与产品面板不一致');
@@ -137,7 +137,9 @@ async function rendererFlow(prompts, timeouts) {
   const p = prepared.preparation;
   check(p.scope.target === 'surface' && p.scope.surfaceBindingId === cam.job.surfaceBindingId && p.artifactHash === cam.job.sha256 && p.sizeBytes === cam.job.sizeBytes && !p.startSent, 'prepared identity differs or started early');
   check(document.querySelector('[data-device-runtime]')?.dataset.deviceRuntime === prepared.runtimeId && document.querySelector('[data-device-job]')?.dataset.deviceJob === p.jobId, 'runtime/job not shown');
-  check(!document.querySelector('[aria-label="权威设备作业进度"]'), 'invented progress before start');
+  const shown = document.querySelector('[aria-label="权威设备作业进度"]')?.value ?? null, reported = prepared.job?.progress?.percent ?? null;
+  check(shown === reported && prepared.job?.phase !== 'running', `pre-start progress ${shown} differs from device report ${reported}`);
+  const preStart = { phase: prepared.job?.phase, deviceProgress: reported };
   step('prepared');
   click('确认启动…'); await wait(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'start confirmation missing');
   check(document.querySelector('dialog').textContent.includes('板面雕刻') && !(await call('connections.status')).device.preparation.startSent, 'confirmation lost board scope');
@@ -146,18 +148,18 @@ async function rendererFlow(prompts, timeouts) {
   const end = Date.now() + 240000; let finished = false;
   while (Date.now() < end && !finished) {
     const progress = document.querySelector('[aria-label="权威设备作业进度"]')?.value, d = (await call('connections.status')).device;
-    const key = `${d.preparation.stage}:${progress}`; if (!seen.has(key)) { seen.add(key); phases.push({ stage: d.preparation.stage, domProgress: progress ?? null, jobProgress: d.job?.progress?.percent ?? null }); }
+    const key = `${d.preparation.stage}:${d.job?.phase}:${progress}`; if (!seen.has(key)) { seen.add(key); phases.push({ stage: d.preparation.stage, phase: d.job?.phase, domProgress: progress ?? null, jobProgress: d.job?.progress?.percent ?? null }); }
     finished = d.preparation.stage === 'finished'; if (['failed', 'cancelled', 'unknown'].includes(d.preparation.stage)) throw new Error('job ended with ' + d.preparation.stage + ' ' + d.preparation.message);
     if (!finished) await sleep(100);
   }
   check(finished, 'authoritative finished not received');
-  const nonzero = phases.some(x => typeof x.domProgress === 'number' && x.domProgress > 0 && x.domProgress < 100);
+  const nonzero = phases.some(x => typeof x.domProgress === 'number' && x.phase === 'running' && x.domProgress > 0 && x.domProgress < 100);
   await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 100 && document.querySelector('.device-panel')?.textContent.includes('已完成')
     && document.querySelector('[data-device-job]')?.dataset.deviceJob === p.jobId && document.querySelector('[data-device-runtime]')?.dataset.deviceRuntime === prepared.runtimeId, 'finished UI lost identity or 100%');
   check(!(await state()).readOnly, 'finished job left the project locked');
   step('finished');
   const routed = [...new Set([...document.querySelectorAll('.chat-host')].map(n => n.textContent).join(' ').match(/Auto → [^\s]+?(?=mako__|复制|$)/g) || [])];
   return { routedModels: routed, projectId: current.id, revision: current.revision, widthMm: params(current)?.widthMm, jobSha256: cam.job.sha256, jobSizeBytes: cam.job.sizeBytes,
-    runtimeId: prepared.runtimeId, jobId: p.jobId, phases, nonzeroProgressObserved: nonzero, finalDomProgress: 100, projectUnlocked: true,
+    runtimeId: prepared.runtimeId, jobId: p.jobId, preStart, phaseSamples: phases.length, runningMaxProgress: Math.max(...phases.filter(x => x.phase === 'running').map(x => x.domProgress ?? 0)), phases: phases.filter((x, i) => i < 3 || i >= phases.length - 3 || i % 20 === 0), nonzeroProgressObserved: nonzero, finalDomProgress: 100, projectUnlocked: true,
     chatUserMessages: document.querySelectorAll('.chat-host .chat-message.user').length, timeline: log.map((x, i) => ({ name: x.name, seconds: Math.round((x.at - (log[0]?.at || x.at)) / 1000) })) };
 }

@@ -34,8 +34,18 @@ async function rendererModels() {
   aria('撤销').click(); await wait(async () => (await state()).scene.space3d.nodes.length === 3, 'SDK subtree undo failed');
   aria('首页').click(); await wait(() => document.querySelector('.home'), 'home entry'); aria('社区').click();
   await wait(() => document.querySelector('.community-card .community-cover img')?.naturalWidth > 0, 'community cover did not decode');
-  click('查看作品', document.querySelector('.community-card'));
-  await wait(() => aria('社区模型导入方式'), 'community model options missing'); aria('社区模型导入方式').value = 'geometryOnly'; click('导入为独立工程');
+  const card = document.querySelector('.community-card');
+  const main = card.querySelector('button.community-card-main');
+  const clickable = [main, main?.querySelector('img'), main?.querySelector('strong')];
+  if (clickable.some(node => !node || getComputedStyle(node).cursor !== 'pointer')
+    || [...card.querySelectorAll('button')].some(button => button.textContent.trim() === '查看作品')) {
+    throw new Error('community cover and title are not directly actionable');
+  }
+  const priorToasts = document.querySelector('#notifications').childElementCount;
+  main.querySelector('img').click();
+  await wait(() => document.querySelector('#notifications').childElementCount > priorToasts, 'direct strict import should reject unsupported appearance');
+  click('仅导入几何…', card);
+  click('仅导入几何', document.querySelector('dialog footer'));
   current = await wait(async () => { const s = await state(); return s.title === '社区模型素材验收' && !s.readOnly && s; }, 'community model import failed');
   await wait(() => !document.querySelector('dialog'), 'community dialogs did not close');
   if (current.dirty || current.scene.space3d.nodes.length !== 3 || !current.modelImportWarnings?.length) throw new Error('community model not independent saved SDK project');

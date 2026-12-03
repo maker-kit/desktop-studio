@@ -1,29 +1,43 @@
 import { button, el, field, notice, showDialog, icon } from './dom.mjs';
 
 export function accountDialog({ request, onError, state, changed = () => {}, initial = 'account' }) {
-  let account = state?.account || {}, busy = false;
+  let account = state?.account || {}, operation, selected, needsDevices = false;
   const config = account.config || {}, endpoints = ['userMcp', 'communityMcp', 'iotOrigin', 'assetOrigin'].map(key => [key, el('input', { type: 'url', value: config[key] || '', placeholder: 'https://…', autocomplete: 'off' })]);
   const sessionOnly = el('input', { type: 'checkbox', checked: config.sessionOnly }), status = notice('登录可选；创作和 AI 可直接使用。');
   status.setAttribute('role', 'status');
   const name = el('input', { autocomplete: 'username', value: account.name || '' }), password = el('input', { type: 'password', autocomplete: 'current-password' });
   const devices = el('div', { className: 'stack' }), identity = notice(''), recovery = el('div', { className: 'stack' });
   let deviceState = state?.device;
+  const canReadDevices = () => account.authenticated && account.config?.iotOrigin;
+  const readDevicesOnEntry = () => {
+    if (!needsDevices || operation || account.busy || !canReadDevices() || !modal.dialog.open) return;
+    needsDevices = false;
+    void run('account.devices');
+  };
   const run = async (method, args = {}) => {
-    if (busy) return; busy = true; render(); status.textContent = method === 'account.login' ? '正在登录…' : '正在处理…';
+    if (operation) return;
+    operation = method;
+    render();
+    status.textContent = method === 'account.login' ? '正在登录…' : method === 'account.devices' ? '正在读取账户设备…' : '正在处理…';
     try {
       const result = await request(method, args); changed(result);
       if (method.startsWith('account.')) account = result;
       if (method === 'account.login' && account.authenticated) password.value = '';
       const fresh = await request('connections.status'); account = fresh.account; deviceState = fresh.device;
-      status.textContent = method === 'account.login' ? (account.authenticated ? '已登录' : '登录未完成，请重试') : '操作已确认';
+      if (method === 'account.devices') {
+        status.textContent = account.devices.length ? `已读取 ${account.devices.length} 台设备` : '账户暂无设备';
+      } else {
+        status.textContent = method === 'account.login' ? (account.authenticated ? '已登录' : '登录未完成，请重试') : '操作已确认';
+      }
       return result;
     } catch (error) { status.textContent = error.message; }
-    finally { busy = false; render(); }
+    finally { operation = undefined; render(); readDevicesOnEntry(); }
   };
   const render = () => {
+    const busy = Boolean(operation || account.busy);
     loginForm.hidden = Boolean(account.authenticated); logout.hidden = !account.authenticated;
     login.disabled = busy; logout.disabled = busy; name.disabled = busy; password.disabled = busy;
-    refresh.disabled = busy || !account.authenticated || !account.config?.iotOrigin;
+    refresh.disabled = busy || !canReadDevices();
     recovery.replaceChildren();
     if (deviceState?.recoveryError) recovery.append(notice(deviceState.recoveryError, 'error-message'));
     if (deviceState?.recoveryRequired) recovery.append(el('h3', {}, '上次未结束的作业'),
@@ -32,9 +46,13 @@ export function accountDialog({ request, onError, state, changed = () => {}, ini
       button('恢复原作业观察', () => run('device.recover')), button('读取恢复状态', () => run('connections.status')),
       button('请求停止原作业', () => run('device.stop'), 'danger', { disabled: !deviceState.preparation.canStop }));
     identity.textContent = account.authenticated ? `${account.name} · ${account.sessionOnly ? '仅本次会话' : '系统加密凭据'}` : '尚未登录';
+    if (!canReadDevices()) {
+      devices.replaceChildren(notice(account.authenticated ? '请先配置 IoT 服务。' : '请先在“我的账户”登录。'));
+      return;
+    }
     devices.replaceChildren(...(account.devices || []).map(device => el('div', { className: 'device-row' }, el('strong', {}, device.device_name),
       notice(`${device.device_id} · ${device.presence} · ${device.claim_state}`), button('连接', () => run('device.connect', { deviceId: device.device_id }), '',
-        { disabled: device.lifecycle !== 'active' || device.claim_state !== 'ready' || device.provisioning_state !== 'ready' }))));
+        { disabled: busy || device.lifecycle !== 'active' || device.claim_state !== 'ready' || device.provisioning_state !== 'ready' }))));
   };
   const login = button('登录', () => {}, 'primary', { type: 'submit' });
   const loginForm = el('form', { className: 'stack', onsubmit: event => { event.preventDefault(); void run('account.login', { name: name.value, password: password.value }); } }, field('账号', name), field('密码', password), login);
@@ -54,13 +72,36 @@ export function accountDialog({ request, onError, state, changed = () => {}, ini
   const serviceSection = el('section', { className: 'account-section' }, sections[0]); sections[0].open = true;
   const navigation = el('nav', { className: 'account-nav', 'aria-label': '账户与设备分组' });
   const groups = [['account','我的账户',accountSection],['devices','我的设备',deviceSection],['services','服务配置',serviceSection]];
-  const select = key => { for (const [id,, section] of groups) section.hidden = id !== key; for (const tab of navigation.children) tab.classList.toggle('active', tab.dataset.page === key); };
+  const select = key => {
+    if (selected === key) return;
+    selected = key;
+    needsDevices = key === 'devices' && operation !== 'account.devices';
+    for (const [id,, section] of groups) section.hidden = id !== key;
+    for (const tab of navigation.children) tab.classList.toggle('active', tab.dataset.page === key);
+    readDevicesOnEntry();
+  };
   navigation.append(...groups.filter(([id]) => id !== 'services').map(([id,label]) => button(label, () => select(id), '', { 'data-page': id })));
   content.className = 'account-layout'; content.replaceChildren(navigation, el('main', { className: 'account-main' }, accountSection, deviceSection, serviceSection, status));
-  select(initial); render(); const modal = showDialog('账户与设备', content); modal.dialog.classList.add('account-dialog');
-  modal.dialog.addEventListener('cavo-close-request', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-  modal.dialog.addEventListener('cancel', event => { if (busy) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-  return { ...modal, update: value => { account = value.account; deviceState = value.device; render(); } };
+  const modal = showDialog('账户与设备', content);
+  modal.dialog.classList.add('account-dialog');
+  render();
+  select(initial);
+  const cancelOperation = event => {
+    if (!operation || operation === 'account.devices') return;
+    event.preventDefault();
+    request('connections.cancel').catch(onError);
+  };
+  modal.dialog.addEventListener('cavo-close-request', cancelOperation);
+  modal.dialog.addEventListener('cancel', cancelOperation);
+  return { ...modal, update: value => {
+    if (!modal.dialog.open) return;
+    const previousAccount = account;
+    account = value.account;
+    deviceState = value.device;
+    if (selected === 'devices' && (account.userId !== previousAccount.userId || account.config?.iotOrigin !== previousAccount.config?.iotOrigin)) needsDevices = true;
+    render();
+    readDevicesOnEntry();
+  } };
 }
 
 export function devicePanel(container, { state, cam, request, onError, account }) {
@@ -96,7 +137,7 @@ export function devicePanel(container, { state, cam, request, onError, account }
   if (preparation.locked) container.append(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || (preparation.stage === 'unknown' && !preparation.canStop) }));
 }
 
-export function communityDialog({ request, onError, onWorkspace, workspace, account, communityMcp, coversAvailable = false, host, onBack }) {
+export function communityDialog({ request, onError, onWorkspace, workspace, account, communityMcp, coversAvailable = false, modelModes = [], host, onBack }) {
   let offset = 0, busy = false, listing = false, sourceVersion = 0;
   const setBusy = value => {
     busy = value;
@@ -145,7 +186,7 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
   }, { root: host ?? null, rootMargin: '200px 0px' }) : null;
   const coverFor = (item, version) => {
     const pending = observer && item.thumbnail;
-    const node = el('div', { className: 'community-cover' }, icon('community'), el('small', {}, pending ? '正在读取封面…' : '暂无封面'));
+    const node = el('span', { className: 'community-cover' }, icon('community'), el('small', {}, pending ? '正在读取封面…' : '暂无封面'));
     if (pending) {
       covers.set(node, { node, item, version });
       observer.observe(node);
@@ -162,25 +203,58 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
       const page = await request('community.list', { offset, limit: 24 });
       if (!current(version)) return;
       offset = page.nextOffset;
-      for (const item of page.items) items.append(el('article', { className: 'community-card' }, coverFor(item, version), el('strong', {}, item.title || item.work_id), notice(item.description || ''), button('查看作品', async () => {
-        try {
-          const detail = await request('community.detail', { id: item.work_id });
-          if (!current(version)) return;
-          const model = detail.support === 'asset', artifact = detail.artifacts.find(a => a.kind === 'model');
-          const mode = el('select', { 'aria-label': '社区模型导入方式' }, el('option', { value: 'strict' }, '严格导入'), el('option', { value: 'geometryOnly' }, '仅导入几何'));
-          const description = el('div', { className: 'stack' }, notice(detail.description || ''), ...(model ? [field('模型导入方式', mode), notice('仅导入几何会省略材质、纹理等外观；实际兼容性由 SDK 校验。')] : []));
-          let opening = false;
-          const detailModal = showDialog(detail.title || '社区作品', description, [
-            { label: '关闭', cancel: true, run: close => close() }, { label: model ? '导入为独立工程' : '打开独立工程', primary: true, run: async close => {
-              if (opening) return; opening = setBusy(true);
-              try { const result = await request('community.open', { id: item.work_id, ...(model ? { mode: mode.value, artifactHash: artifact?.sha256 } : {}) }); opening = setBusy(false); close(); modal.close(); onWorkspace(result); }
-              catch (error) { onError(error); } finally { opening = setBusy(false); }
-            } }
-          ]);
-          detailModal.dialog.addEventListener('cavo-close-request', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-          detailModal.dialog.addEventListener('cancel', event => { if (opening) { event.preventDefault(); request('connections.cancel').catch(onError); } });
-        } catch (error) { if (current(version)) onError(error); }
-      })));
+      for (const item of page.items) {
+        const title = item.title || item.work_id;
+        const model = item.support === 'asset';
+        const editable = item.support === 'editable';
+        const defaultMode = modelModes.includes('strict') ? 'strict' : modelModes[0];
+        const activate = async mode => {
+          if (busy || !current(version)) return;
+          setBusy(true);
+          status.textContent = model ? '正在导入模型…' : editable ? '正在打开工程…' : '正在读取作品…';
+          try {
+            let args = { id: item.work_id };
+            if (!editable) {
+              const detail = await request('community.detail', args);
+              if (!current(version)) return;
+              if (!model) {
+                showDialog(detail.title || '社区作品', notice(detail.description || '暂无介绍'));
+                return;
+              }
+              const artifactHash = detail.artifacts.find(artifact => artifact.kind === 'model')?.sha256;
+              args = { ...args, mode, artifactHash };
+            }
+            const result = await request('community.open', args);
+            if (!current(version)) return;
+            setBusy(false);
+            modal.close();
+            onWorkspace(result);
+          } catch (error) {
+            if (current(version)) onError(error);
+          } finally {
+            if (current(version)) {
+              setBusy(false);
+              status.textContent = `已读取 ${offset} 件作品`;
+            }
+          }
+        };
+        const card = el('article', { className: 'community-card' }, button(
+          [coverFor(item, version), el('strong', {}, title)],
+          () => model && !defaultMode ? onError(new Error('当前 SDK 不支持导入社区模型')) : activate(defaultMode),
+          'community-card-main'
+        ));
+        if (item.description) card.append(notice(item.description));
+        if (model && defaultMode === 'strict' && modelModes.includes('geometryOnly')) {
+          card.append(button('仅导入几何…', () => {
+            if (busy) return;
+            showDialog(title, notice('保留模型的形状和层级，省略材质和纹理。'), [
+              { label: '取消', cancel: true, run: close => close() },
+              { label: '仅导入几何', primary: true, run: close => { close(); return activate('geometryOnly'); } }
+            ]);
+          }, 'community-card-option'));
+        }
+        items.append(card);
+      }
       more.hidden = !page.hasMore;
       more.textContent = '加载更多';
       status.textContent = offset ? `已读取 ${offset} 件作品` : '社区暂无作品';
@@ -223,6 +297,7 @@ export function communityDialog({ request, onError, onWorkspace, workspace, acco
     dispose();
     offset = 0;
     listing = false;
+    setBusy(false);
     items.replaceChildren();
     more.hidden = !communityMcp;
     more.textContent = '加载作品';

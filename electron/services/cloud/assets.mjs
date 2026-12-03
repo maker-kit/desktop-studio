@@ -13,7 +13,7 @@ export class AssetService {
   signed(ticket, method, publicOrigin) {
     let url; try { url = new URL(ticket.url); } catch { throw failure('failed', '对象存储票据地址无效'); }
     const origin = publicOrigin ?? this.account.config.assetOrigin;
-    const developmentHost = (publicOrigin ? ownInterfaceHost : localHost)(url.hostname);
+    const developmentHost = ownInterfaceHost(url.hostname);
     if (ticket.method !== method || url.username || url.password || url.hash || (url.protocol !== 'https:'
       && !(url.protocol === 'http:' && developmentHost && origin && new URL(origin).protocol === 'http:')))
       throw failure('failed', '对象存储票据方式或安全来源无效');

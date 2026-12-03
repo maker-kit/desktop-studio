@@ -278,7 +278,7 @@ function renderLayout() {
     if (page === 'community') {
       const host = el('section'); body.append(host);
       communityPage = communityDialog({ request, onError, workspace, onWorkspace: showWorkspace, account: () => account('services'),
-        communityMcp: connections?.account?.config?.communityMcp, coversAvailable: true, host, onBack: showHome });
+        communityMcp: connections?.account?.config?.communityMcp, coversAvailable: true, modelModes: boot.capabilities?.scene3d?.gltfImportModes, host, onBack: showHome });
     } else if (page === 'recents') body.append(recentView({ recent: boot.recent, request, onError, onWorkspace: showWorkspace, onRecentChanged: recentChanged, onBack: showHome }));
     else { home = homeView({ examples: boot.examples, recent: boot.recent, request, onError, onWorkspace: showWorkspace, onCommunity: community, onPrompt: startPrompt, onRecents: showRecents, onRecentChanged: recentChanged }); body.append(home); }
     creationHost.hidden = true;

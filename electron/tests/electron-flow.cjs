@@ -266,8 +266,8 @@ async function rendererFlow(baseUrl, navigate) {
   click('我的账户', document.querySelector('.account-nav'));
   input(field('账号'), 'contract'); input(field('密码'), 'test-only-password'); click('登录');
   await wait(() => document.querySelector('dialog').textContent.includes('contract · 仅本次会话'), 'controlled account login failed');
-  click('我的设备', document.querySelector('.account-nav')); click('刷新账户设备');
-  await wait(() => document.querySelector('dialog .device-row'), 'controlled device absent');
+  click('我的设备', document.querySelector('.account-nav'));
+  await wait(() => document.querySelector('dialog .device-row button:enabled'), 'controlled device did not load on entry');
   click('连接', document.querySelector('dialog .device-row'));
   await wait(async () => (await call('connections.status')).device.connection === 'connected'
     && document.querySelector('dialog').textContent.includes('操作已确认'), 'controlled device did not connect');

@@ -94,7 +94,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       accountField('账号').value = 'contract'; accountField('密码').value = 'test-only-password'; clickText('登录');
       await waitFor(() => document.querySelector('dialog').textContent.includes('contract · 仅本次会话'), 'production account login');
       clickText('我的设备', document.querySelector('.account-nav'));
-      clickText('刷新账户设备'); await waitFor(() => document.querySelector('dialog .device-row'), 'production device list');
+      await waitFor(() => document.querySelector('dialog .device-row button:enabled'), 'device list did not load on entry');
       clickText('连接', document.querySelector('dialog .device-row'));
       const cameraUntil = Date.now() + 8000;
       while ((await call('connections.status')).device.connection !== 'connected' && Date.now() < cameraUntil) await new Promise(resolve => setTimeout(resolve, 20));

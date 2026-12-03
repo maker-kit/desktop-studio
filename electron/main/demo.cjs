@@ -35,6 +35,8 @@ async function prepare({ request, credentials, log = () => {}, relogin = false }
   let state = await deviceState(url).catch(() => { throw new Error('独立模拟设备未运行，请先执行 npm run demo:runtime'); });
   if (state.registration_state !== 'ready') { await registerDevice(url); state = await until(async () => { const s = await deviceState(url); return s.registration_state === 'ready' && s; }, '模拟设备注册未就绪'); }
   const deviceId = state.device_id;
+  const held = (await call(request, 'connections.status')).device.preparation;
+  if (held && held.locked) throw new Error(`演示 profile 留有未结束的设备作业 ${held.jobId || held.id}（${held.stage}）。保留的作业保护不会被绕过；这是自建模拟设备，可执行 npm run demo:reset 重建模拟设备与作业记录`);
   await ensureAccount({ request, credentials, log, relogin });
   let listed = (await call(request, 'account.devices')).devices.find(d => d.device_id === deviceId);
   if (!listed || listed.claim_state !== 'ready') {
