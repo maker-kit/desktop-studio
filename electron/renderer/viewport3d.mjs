@@ -30,8 +30,8 @@ function viewNodes(nodes, view) {
   });
 }
 export class Viewport3d {
-  constructor(canvas, { request, assets, onError, runtime }) {
-    Object.assign(this, { canvas, request, assets, onError });
+  constructor(canvas, { request, assets, onError, runtime, placementHandle }) {
+    Object.assign(this, { canvas, request, assets, onError, placementHandle });
     this.runtime = runtime || new RenderRuntime(canvas, { onError }); this.ownsRuntime = !runtime;
     this.cache = this.runtime.geometries ||= new GeometryCache();
     this.scene = new THREE.Scene(); this.scene.add(new THREE.HemisphereLight(0xffffff, 0x555044, 2));
@@ -44,18 +44,43 @@ export class Viewport3d {
     this.detach = this.runtime.attach('3d', this); this.runtime.activate('3d');
     this.runtime.ready.catch(onError);
     this.listeners = new AbortController(); const signal = this.listeners.signal;
-    canvas.addEventListener('pointerdown', event => { if (this.runtime.active !== '3d') return; canvas.setPointerCapture(event.pointerId); this.drag = { x: event.clientX, y: event.clientY, camera: structuredClone(this.orbit), pan: event.button === 2 || event.shiftKey, moved: false }; }, { signal });
+    this.setTool('select');
+    canvas.addEventListener('pointerdown', event => {
+      if (this.runtime.active !== '3d' || this.drag || this.placement || ![0, 2].includes(event.button)) return;
+      const pan = this.tool === 'pan' || event.button === 2 || event.shiftKey;
+      const mode = pan ? 'pan' : this.hit(event) ? 'pick' : 'orbit';
+      canvas.setPointerCapture(event.pointerId);
+      this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, camera: structuredClone(this.orbit), mode, moved: false };
+    }, { signal });
     canvas.addEventListener('pointermove', event => this.move(event), { signal });
-    canvas.addEventListener('pointerup', event => { const drag = this.drag; this.drag = null; if (this.runtime.active === '3d' && drag && !drag.moved) this.pick(event); }, { signal });
-    canvas.addEventListener('pointercancel', () => { this.drag = null; }, { signal });
+    canvas.addEventListener('pointerup', event => {
+      const drag = this.drag;
+      if (drag?.id !== event.pointerId) return;
+      this.move(event);
+      this.drag = null;
+      if (this.runtime.active === '3d' && !drag.moved && drag.mode !== 'pan') this.pick(event);
+    }, { signal });
+    for (const type of ['pointercancel', 'lostpointercapture']) canvas.addEventListener(type, event => {
+      if (this.drag?.id === event.pointerId) this.drag = null;
+    }, { signal });
+    placementHandle?.addEventListener('pointerdown', event => this.beginPlacement(event), { signal });
+    placementHandle?.addEventListener('pointermove', event => this.movePlacement(event), { signal });
+    placementHandle?.addEventListener('pointerup', event => this.endPlacement(event), { signal });
+    for (const type of ['pointercancel', 'lostpointercapture']) placementHandle?.addEventListener(type, event => {
+      if (this.placement?.id === event.pointerId) this.cancelPlacement();
+    }, { signal });
     canvas.addEventListener('contextmenu', event => event.preventDefault(), { signal });
-    canvas.addEventListener('wheel', event => { if (this.runtime.active !== '3d') return; event.preventDefault(); this.orbit.distance = Math.max(.1, Math.min(1e7, this.orbit.distance * Math.exp(event.deltaY * .002))); this.draw(); }, { passive: false, signal });
-    canvas.addEventListener('dblclick', () => { if (this.runtime.active === '3d') this.fit(); }, { signal });
+    canvas.addEventListener('wheel', event => { if (this.runtime.active !== '3d') return; event.preventDefault(); if (this.placement) return; this.orbit.distance = Math.max(.1, Math.min(1e7, this.orbit.distance * Math.exp(event.deltaY * .002))); this.draw(); }, { passive: false, signal });
+    canvas.addEventListener('dblclick', () => { if (this.runtime.active === '3d' && this.tool === 'select') this.fit(); }, { signal });
   }
   assetKey(node) { return `${this.sourceKey}:${node.definition.kind}:${node.definition.assetHash}`; }
   update(workspace) {
     const key = workspace ? `${workspace.id}:${workspace.epoch}:${workspace.proposalId || ''}` : '';
+    if (this.placement && (key !== this.sourceKey || workspace?.revision !== this.workspace?.revision ||
+        workspace?.selection?.nodeId !== this.workspace?.selection?.nodeId || workspace?.readOnly || workspace?.busy ||
+        workspace?.view.mode !== 'whole' || workspace?.fdm?.slicing)) this.cancelPlacement();
     if (key !== this.sourceKey) {
+      this.drag = null;
       this.cache.release('3d'); this.cache.release('point-preview');
       if (this.sourceKey) this.cameraStates.set(this.sourceKey, { orbit: structuredClone(this.orbit), orthographic: this.camera === this.orthographic });
       const saved = this.cameraStates.get(key);
@@ -163,7 +188,100 @@ export class Viewport3d {
   }
   disposeArtwork(item) { for (const object of item.instances.values()) this.scene.remove(object); item.texture.dispose(); item.geometry.dispose(); item.material.dispose(); }
   assetsChanged() { this.rebuildArtworks(); this.draw(); }
-  setActive(active) { if (!active) this.drag = null; this.runtime.activate(active ? '3d' : null); }
+  setActive(active) {
+    if (!active) {
+      this.drag = null;
+      this.cancelPlacement();
+      if (this.placementHandle) this.placementHandle.hidden = true;
+    }
+    this.runtime.activate(active ? '3d' : null);
+  }
+  setTool(tool) {
+    if (tool === this.tool) return;
+    this.drag = null;
+    this.cancelPlacement();
+    this.tool = tool;
+    this.canvas.dataset.viewTool = tool;
+    this.draw();
+  }
+  setPlacementMode(enabled) {
+    if (!enabled) this.cancelPlacement();
+    this.placementMode = enabled;
+    this.draw();
+  }
+  selectedPrintPart() {
+    const w = this.workspace;
+    if (!this.placementMode || this.tool !== 'select' || this.runtime.active !== '3d' || w?.view.mode !== 'whole' ||
+        w.readOnly || w.busy || w.proposalId || w.fdm?.slicing || this.fdm.previewing || this.placing) return null;
+    return w.fdm?.parts.find(part => part.nodeId === w.selection?.nodeId);
+  }
+  updatePlacementHandle() {
+    const handle = this.placementHandle;
+    if (!handle) return;
+    const part = this.selectedPrintPart();
+    if (!part) { handle.hidden = true; return; }
+    const { min, max } = part.boundsMm;
+    const [dx, dy, dz] = this.placement?.delta || [0, 0, 0];
+    const point = new THREE.Vector3((min[0] + max[0]) / 2 + dx, (min[1] + max[1]) / 2 + dy, max[2] + dz).project(this.camera);
+    handle.hidden = ![point.x, point.y, point.z].every(Number.isFinite) || point.z < -1 || point.z > 1;
+    handle.style.left = `clamp(65px, ${(point.x + 1) * 50}%, calc(100% - 65px))`;
+    handle.style.top = `clamp(110px, ${(1 - point.y) * 50}%, calc(100% - 10px))`;
+  }
+  bedPoint(ndc) {
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const { origin, direction } = this.raycaster.ray;
+    if (Math.abs(direction.z) < .0001 || -origin.z / direction.z < 0) return null;
+    return origin.clone().addScaledVector(direction, -origin.z / direction.z);
+  }
+  beginPlacement(event) {
+    if (event.button !== 0 || this.drag || this.placement || !this.selectedPrintPart()) return;
+    const w = this.workspace, parts = w.fdm.parts;
+    const min = [0, 1, 2].map(axis => Math.min(...parts.map(part => part.boundsMm.min[axis])));
+    const max = [0, 1].map(axis => Math.max(...parts.map(part => part.boundsMm.max[axis])));
+    const center = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2];
+    this.beforeRender();
+    const projected = new THREE.Vector3(...center, 0).project(this.camera);
+    const ndc = new THREE.Vector2(projected.x, projected.y);
+    const start = this.bedPoint(ndc);
+    if (!start) return;
+    const parents = new Map(w.scene.space3d.nodes.map(node => [node.id, node.parentId]));
+    const root = id => { while (parents.get(id)) id = parents.get(id); return id; };
+    const roots = new Set(parts.map(part => root(part.nodeId)));
+    const nodes = new Set(this.authorNodes.filter(node => roots.has(root(node.id))).map(node => node.id));
+    this.placementHandle.setPointerCapture(event.pointerId);
+    this.placement = { id: event.pointerId, x: event.clientX, y: event.clientY, center, ndc, start, nodes,
+      bottom: min[2], delta: [0, 0, 0], moved: false, frozen: { workspaceId: w.id, epoch: w.epoch, expectedRevision: w.revision } };
+  }
+  movePlacement(event) {
+    const drag = this.placement;
+    if (drag?.id !== event.pointerId) return;
+    const rect = this.canvas.getBoundingClientRect(), dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    const point = this.bedPoint(drag.ndc.clone().add(new THREE.Vector2(2 * dx / rect.width, -2 * dy / rect.height)));
+    if (!point) return;
+    const x = drag.center[0] + point.x - drag.start.x, y = drag.center[1] + point.y - drag.start.y;
+    if (Math.abs(x) > 10000 || Math.abs(y) > 10000) return;
+    drag.moved = Math.hypot(dx, dy) > 3;
+    drag.delta = drag.moved ? [x - drag.center[0], y - drag.center[1], -drag.bottom] : [0, 0, 0];
+    this.draw();
+  }
+  endPlacement(event) {
+    const drag = this.placement;
+    if (drag?.id !== event.pointerId) return;
+    this.movePlacement(event);
+    if (!drag.moved) { this.cancelPlacement(); return; }
+    this.placing = true;
+    this.cancelPlacement();
+    this.request('fdm.place', { ...drag.frozen, x: drag.center[0] + drag.delta[0], y: drag.center[1] + drag.delta[1] })
+      .catch(this.onError).finally(() => { this.placing = false; this.draw(); });
+  }
+  cancelPlacement() {
+    const drag = this.placement;
+    if (!drag) return false;
+    this.placement = null;
+    if (this.placementHandle.hasPointerCapture(drag.id)) this.placementHandle.releasePointerCapture(drag.id);
+    this.draw();
+    return true;
+  }
   resize(width, height) {
     if (width === undefined) { this.runtime.resize(); return; }
     this.width = width; this.height = height; this.perspective.aspect = width / height; this.draw();
@@ -192,36 +310,55 @@ export class Viewport3d {
     for (const [id, object] of this.instances) {
       const node = nodes.get(id); object.visible = Boolean(node) && !this.fdm.previewing && !(this.pointObject && id === this.workspace?.cam?.plan?.sourceNodeId);
       if (!node) continue;
-      object.matrix.fromArray(node.world); object.matrixWorldNeedsUpdate = true;
+      object.matrix.fromArray(node.world);
+      if (this.placement?.nodes.has(id)) {
+        const elements = object.matrix.elements;
+        this.placement.delta.forEach((value, axis) => { elements[12 + axis] += value; });
+      }
+      object.matrixWorldNeedsUpdate = true;
       object.material.color.set(id === this.workspace?.selection?.nodeId ? 0x85a6ff : object.userData.points ? 0x479fdf : this.fdm.colors.get(id) ?? 0xe0c795);
     }
+    this.updatePlacementHandle();
     this.slice.value = Number.isFinite(this.pointSettings?.sliceHeight) ? this.pointSettings.sliceHeight : 1e30;
     if (this.pointObject) {
       let remaining = Math.floor(this.pointObject.children.reduce((sum, child) => sum + child.geometry.attributes.position.count, 0) * (this.pointSettings?.fraction ?? 1));
       for (const child of this.pointObject.children) { const count = Math.min(child.geometry.attributes.position.count, remaining); child.visible = count > 0; child.geometry.setDrawRange(0, count); remaining -= count; }
     }
   }
-  fdmPreview(job, data, slots, show) { if (job) this.fdm.show(job, data, slots, show); else this.fdm.hide(); this.draw(); }
+  fdmPreview(job, data, slots, show) { this.cancelPlacement(); if (job) this.fdm.show(job, data, slots, show); else this.fdm.hide(); this.draw(); }
   fdmLayer(index, show) { this.fdm.layer(index, show); this.draw(); }
   draw() { this.runtime.invalidate(); }
   move(event) {
-    if (!this.drag || this.runtime.active !== '3d') return;
-    const dx = event.clientX - this.drag.x, dy = event.clientY - this.drag.y;
-    if (Math.hypot(dx, dy) > 3) this.drag.moved = true;
-    if (this.drag.pan) {
-      const c = this.drag.camera, right = [Math.cos(c.yaw), Math.sin(c.yaw), 0], up = [-Math.sin(c.yaw) * Math.sin(c.pitch), Math.cos(c.yaw) * Math.sin(c.pitch), Math.cos(c.pitch)];
-      this.orbit.center = add(c.center, add(scale(right, -dx * c.distance / this.canvas.clientHeight), scale(up, dy * c.distance / this.canvas.clientHeight)));
-    } else { this.orbit.yaw = this.drag.camera.yaw - dx * .008; this.orbit.pitch = Math.max(-1.5, Math.min(1.5, this.drag.camera.pitch + dy * .008)); }
+    const drag = this.drag;
+    if (drag?.id !== event.pointerId || this.runtime.active !== '3d') return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (Math.hypot(dx, dy) > 3) drag.moved = true;
+    if (!drag.moved || drag.mode === 'pick') return;
+    const c = drag.camera;
+    if (drag.mode === 'pan') {
+      const right = [Math.cos(c.yaw), Math.sin(c.yaw), 0];
+      const up = [-Math.sin(c.yaw) * Math.sin(c.pitch), Math.cos(c.yaw) * Math.sin(c.pitch), Math.cos(c.pitch)];
+      const units = 2 * c.distance * Math.tan(Math.PI / 8) / this.canvas.clientHeight;
+      this.orbit.center = add(c.center, add(scale(right, -dx * units), scale(up, dy * units)));
+    } else {
+      this.orbit.yaw = c.yaw - dx * .008;
+      this.orbit.pitch = Math.max(-1.5, Math.min(1.5, c.pitch + dy * .008));
+    }
     this.draw();
   }
-  pick(event) {
-    if (!this.workspace || this.workspace.proposalId || this.workspace.readOnly) return;
+  hit(event) {
+    if (this.fdm.previewing) return null;
     const rect = this.canvas.getBoundingClientRect(); this.beforeRender(); this.scene.updateMatrixWorld(true);
     this.raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2), this.camera);
-    const hit = this.raycaster.intersectObjects([...this.instances.values()].filter(object => object.visible && object.isMesh), false)[0];
+    return this.raycaster.intersectObjects([...this.instances.values()].filter(object => object.visible && object.isMesh), false)[0];
+  }
+  pick(event) {
+    if (!this.workspace || this.workspace.proposalId || this.workspace.readOnly || this.fdm.previewing) return;
+    const hit = this.hit(event);
     this.request('studio.select', { nodeId: hit?.object.userData.nodeId || '', objectId: '' }).catch(this.onError);
   }
   dispose() {
+    this.cancelPlacement();
     this.disposed = true; this.listeners.abort(); this.detach();
     for (const item of this.textures.values()) this.disposeArtwork(item); this.textures.clear();
     for (const object of this.instances.values()) { this.scene.remove(object); object.material.dispose(); } this.instances.clear();

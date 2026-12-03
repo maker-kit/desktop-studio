@@ -25,7 +25,7 @@ export class Inspector {
     // An assistant-generated print model opens on its print panel once.
     if (workspace?.fdm?.generated && !workspace.proposalId && this.printOpened !== workspace.id) { this.printOpened = workspace.id; this.mode = 'print'; }
     if (this.mode === 'print' && !workspace?.fdm) this.mode = 'edit';
-    this.workspace = workspace; this.content.replaceChildren(); this.printButton.hidden = !workspace?.fdm;
+    this.workspace = workspace; this.onUpdate?.(); this.content.replaceChildren(); this.printButton.hidden = !workspace?.fdm;
     this.printButton.classList.toggle('active', this.mode === 'print');
     this.editButton.classList.toggle('active', this.mode === 'edit'); this.processButton.classList.toggle('active', this.mode === 'process');
     if (!workspace) return;

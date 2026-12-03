@@ -27,6 +27,7 @@ let chatToggle, renderedId, home, startingChat, promptStarting = false, currentA
 const topbar = el('header', { className: 'topbar' }), rail = el('nav', { className: 'rail', 'aria-label': '工具' });
 const viewport = el('div', { className: 'viewport-wrap' }), canvas = el('canvas', { 'aria-label': '二维画布' }), glCanvas = el('canvas', { 'aria-label': '三维画布', hidden: true });
 const tools = el('div', { className: 'canvas-tools', role: 'toolbar', 'aria-label': '画布工具' });
+const placementHandle = el('div', { className: 'fdm-move-handle', role: 'img', 'aria-label': '拖动摆放模型', title: '按住左键，沿打印床移动整个模型', hidden: true }, icon('move'), '拖动摆放模型');
 const viewControls = el('div', { className: 'view-controls', role: 'group', 'aria-label': '三维视图控制', hidden: true });
 const canvasLoading = el('div', { className: 'canvas-loading', hidden: true }, el('div', { className: 'brand-status', role: 'status' }, el('span', { className: 'brand-v', 'aria-hidden': 'true' }), el('p', {}, '正在更新作品')));
 const startFailure = el('div', { className: 'empty-state', hidden: true, role: 'status' });
@@ -67,6 +68,7 @@ async function showRecents() {
 }
 let accountModal;
 const account = (initial = 'account') => accountModal = accountDialog({ request, onError, state: connections, initial });
+inspector.onUpdate = () => viewport3d?.setPlacementMode(inspector.mode === 'print');
 inspector.onAccount = () => account('devices');
 inspector.fdmView = {
   async show(job) {
@@ -82,14 +84,14 @@ inspector.fdmView = {
   hide() { viewport3d?.fdmPreview(null); inspector.fdmState.previewJob = null; inspector.update(workspace); }
 };
 function ensureGpuViewport() {
-  if (!viewport3d) viewport3d = new Viewport3d(glCanvas, { request, assets, onError });
+  if (!viewport3d) viewport3d = new Viewport3d(glCanvas, { request, assets, onError, placementHandle });
   if (!camView) camView = new CamView(glCanvas, { runtime: viewport3d.runtime, request, onError });
 }
 function activateCanvas() {
   const three = uses3d(), cam = camView?.enabled;
   canvas.hidden = Boolean(three || cam); glCanvas.hidden = !three && !cam;
   glCanvas.setAttribute('aria-label', cam ? '二维加工画布' : '三维画布');
-  if (cam) viewport3d.runtime.activate('cam'); else viewport3d?.setActive(three);
+  if (cam) { viewport3d.setActive(false); viewport3d.runtime.activate('cam'); } else viewport3d?.setActive(three);
 }
 const fitCanvas = () => camView?.enabled ? camView.fit() : uses3d() ? viewport3d?.fit() : canvas2d.fit();
 inspector.camView = async (enabled, fraction = 1) => {
@@ -100,6 +102,19 @@ inspector.camView = async (enabled, fraction = 1) => {
   } catch (error) { onError(error); }
 };
 const uses3d = () => !camView?.enabled && workspace?.view.mode !== 'surface' && workspace?.view.mode !== 'layout' && Boolean(workspace?.scene.space3d?.nodes?.length);
+function setCanvasTool(tool) {
+  if (uses3d()) viewport3d?.setTool(tool);
+  else if (!camView?.enabled) canvas2d.tool = tool;
+  syncCanvasTools();
+}
+function syncCanvasTools() {
+  const tool = uses3d() ? viewport3d?.tool : camView?.enabled ? null : canvas2d.tool;
+  for (const button of tools.querySelectorAll('[data-canvas-tool]')) {
+    const selected = button.dataset.canvasTool === tool;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+}
 const toolButton = (name, label, action) => button(icon(name), action, 'icon-button', { title: label, 'aria-label': label });
 function chatFor(id) {
   if (!chats.has(id)) {
@@ -154,12 +169,17 @@ function updateWorkspace() {
     return;
   }
   const views = workspace.view.assemblySteps?.length ? ['whole', 'layout', 'explode', 'assembly'] : [];
-  tools.replaceChildren(toolButton('select', '选择 · V', () => { canvas2d.tool = 'select'; }), toolButton('pan', '平移 · H', () => { canvas2d.tool = 'pan'; }),
+  tools.replaceChildren(...['select', 'pan'].map((tool, index) => {
+    const control = toolButton(tool, index === 0 ? '选择 · V' : '平移 · H', () => setCanvasTool(tool));
+    control.dataset.canvasTool = tool;
+    return control;
+  }),
     toolButton('fit', '适合画布 · F', fitCanvas),
     button(icon('undo'), () => act('studio.undo'), 'icon-button', { 'aria-label': '撤销', title: '撤销 · ⌘Z', disabled: !workspace.canUndo || workspace.readOnly }),
     button(icon('redo'), () => act('studio.redo'), 'icon-button', { 'aria-label': '重做', title: '重做 · ⇧⌘Z', disabled: !workspace.canRedo || workspace.readOnly }),
     ...views.map(mode => button(({ whole: '整体', layout: '排版', explode: '爆炸', assembly: '装配' })[mode], () => act('studio.view', { mode }), workspace.view.mode === mode ? 'active' : '')));
   const primary = [...tools.children]; tools.replaceChildren(el('div', { className: 'toolbar-group' }, primary.slice(0, 3)), el('div', { className: 'toolbar-group' }, primary.slice(3, 5)), el('div', { className: 'toolbar-group' }, primary.slice(5)));
+  syncCanvasTools();
   const object = workspace.scene.objects.find(o => o.id === workspace.selection?.objectId);
   if (object && !three) {
     const bounds = artworkBounds(object), angle = Math.atan2(object.transform[1], object.transform[0]) * 180 / Math.PI;
@@ -224,7 +244,7 @@ async function showHome() {
   } catch (error) { onError(error); }
 }
 const creation = new CreationPanel({ rail, host: creationHost, workspace: () => workspace, catalog: () => boot.artwork,
-  request, onError, draw: tool => { canvas2d.tool = tool; }, text: () => textDialog(), image: () => act('artwork.image'),
+  request, onError, draw: setCanvasTool, text: () => textDialog(), image: () => act('artwork.image'),
   ink: editing => { const object = workspace?.scene.objects.find(o => o.id === workspace.selection?.objectId);
     inkEditor({ workspace, ...(editing ? { objectId: object?.id } : {}), request, onError, drafts: inkDrafts }).catch(onError); },
   model: () => modelImportDialog({ workspace, capabilities: boot.capabilities, request, onError }), changed: () => { constrainChat(); canvas2d?.resize(); } });
@@ -345,6 +365,7 @@ document.addEventListener('keydown', event => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (workspace && page !== 'starting') act('studio.save'); }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); setChat(!chatVisible); return; }
   if (typing || page !== 'workspace') return;
+  if (event.key === 'Escape' && viewport3d?.cancelPlacement()) return;
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a' && glCanvas.hidden && !camView?.enabled && !workspace.readOnly) {
     event.preventDefault(); act('studio.select', { objectIds: canvas2d.objects.slice(0, 256).map(o => o.id) });
   }
@@ -353,8 +374,8 @@ document.addEventListener('keydown', event => {
   }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); act(event.shiftKey ? 'studio.redo' : 'studio.undo'); }
   else if (!event.metaKey && !event.ctrlKey) {
-    if (event.key.toLowerCase() === 't') textDialog(); if (event.key.toLowerCase() === 'v') canvas2d.tool = 'select';
-    if (event.key.toLowerCase() === 'h') canvas2d.tool = 'pan'; if (event.key.toLowerCase() === 'f') fitCanvas();
+    if (event.key.toLowerCase() === 't') textDialog(); if (event.key.toLowerCase() === 'v') setCanvasTool('select');
+    if (event.key.toLowerCase() === 'h') setCanvasTool('pan'); if (event.key.toLowerCase() === 'f') fitCanvas();
     if (event.code === 'Space') { event.preventDefault(); canvas2d.space = true; }
   }
 });
@@ -371,7 +392,7 @@ async function initialize() {
     button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError, onModel: creation.model }), '', { 'aria-label': '工程菜单' }),
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),
     chatToggle = toolButton('chat', 'AI 助手', () => setChat(!chatVisible)));
-  viewport.append(canvas, glCanvas, tools, canvasContext, viewControls, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
+  viewport.append(canvas, glCanvas, placementHandle, tools, canvasContext, viewControls, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
   root.replaceChildren(topbar, body);
   canvas2d = new Canvas2d(canvas, { request, assets, onError, onSelection: (object, editing) => { if (editing) textDialog(object); } });
   bindSplitter(); renderLayout(); if (workspace) showWorkspace(workspace);

@@ -13,6 +13,8 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
   const x = numeric(((min[0] + max[0]) / 2).toFixed(1)), y = numeric(((min[1] + max[1]) / 2).toFixed(1));
   container.append(el('h3', {}, '摆放'), el('div', { className: 'field-grid' }, field('中心 X · mm', x), field('中心 Y · mm', y)),
     el('div', { className: 'fdm-row' }, button('居中', () => run('fdm.place', {}), 'fdm-action'), button('摆放到打印床', () => run('fdm.place', { x: Number(x.value), y: Number(y.value) }), 'fdm-action', { 'data-fdm-place': 'true' })), notice(`打印床 ${fdm.printer.bedMm[0]} × ${fdm.printer.bedMm[1]} mm，高 ${fdm.printer.heightMm} mm；模型底面落在床面。`));
+  container.append(notice('用箭头选中一个部件，再拖动画布上的「拖动摆放模型」。所有部件会一起沿打印床移动。'));
+
 
   container.append(el('h3', {}, '部件与耗材槽'));
   if (fdm.parts.length === 1) container.append(notice('该模型只有一个部件，没有可分别指派的材料区域（纹理颜色不能作为耗材区域）。整体使用下面所选的槽；多色打印需要模型拆分为多个部件。'));

@@ -9,7 +9,8 @@ import { parseGcode } from '../services/fdm/gcode.mjs';
 
 const args = process.argv.slice(2);
 const standard = args.includes('--standard');
-const image = resolve(args.find(arg => arg !== '--standard') || 'dist/Maker-0.1.0-mac-arm64.dmg');
+const checkDragging = args.includes('--dragging');
+const image = resolve(args.find(arg => !arg.startsWith('--')) || 'dist/Maker-0.1.0-mac-arm64.dmg');
 const root = mkdtempSync('/private/tmp/maker-install-');
 const app = join(root, 'Applications/Maker.app');
 const volume = join(root, 'volume');
@@ -99,22 +100,25 @@ try {
   });
   async function cdp(method, params) {
     const id = ++sequence;
-    const response = new Promise(done => pending.set(id, done));
+    let timer;
+    const response = new Promise((done, fail) => {
+      timer = setTimeout(() => { pending.delete(id); fail(new Error('DevTools timeout: ' + method + ' ' + JSON.stringify(params).slice(0, 160))); }, 10000);
+      pending.set(id, message => { clearTimeout(timer); done(message); });
+    });
     websocket.send(JSON.stringify({ id, method, params }));
     const message = await response;
     if (message.error) throw new Error(message.error.message);
     return message.result;
   }
   const ui = async expression => {
-    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true });
+    const result = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
     return result.result.value;
   };
   const find = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const button = label => '[...document.querySelectorAll("button")].find(b => b.textContent.trim() === ' + JSON.stringify(label) + ' && !b.disabled)';
   async function click(expression, description) {
-    await wait(() => ui('Boolean(' + expression + ')'), 'Missing ' + description);
-    await ui(expression + '.click()');
+    await wait(() => ui('(() => { const control = ' + expression + '; if (!control || control.disabled) return false; control.click(); return true; })()'), 'Missing ' + description);
   }
   await cdp('Runtime.enable', {});
   await cdp('Log.enable', {});
@@ -122,6 +126,86 @@ try {
     const entry = JSON.parse(event.data);
     if (['Log.entryAdded', 'Runtime.exceptionThrown'].includes(entry.method)) console.error(JSON.stringify(entry));
   });
+  await cdp('Page.bringToFront', {});
+  const mouse = (type, { x, y }, buttons = 0) => cdp('Input.dispatchMouseEvent', {
+    type, x, y, buttons, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1,
+  });
+  const mouseClick = async point => { await mouse('mousePressed', point, 1); await mouse('mouseReleased', point); };
+  const key = async value => {
+    await cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: value });
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: value });
+  };
+  const snapshot = () => ui('import("cavo://desktop/bridge.mjs").then(m => m.nativeRequest("app.bootstrap")).then(s => s.workspace)');
+  const orbit = () => ui('dragProbe.viewport.orbit');
+  const pointOnCanvas = wantHit => ui(`(() => {
+    const view = dragProbe.viewport, r = view.canvas.getBoundingClientRect();
+    for (const dy of [.5, .45, .55, .4, .6, .7, .8]) for (const dx of [.5, .45, .55, .4, .6, .3, .7, .8, .2]) {
+      const x = Math.round(r.left + r.width * dx), y = Math.round(r.top + r.height * dy);
+      if (document.elementFromPoint(x, y) !== view.canvas) continue;
+      const hit = view.hit({clientX: x, clientY: y});
+      if (Boolean(hit) === ${wantHit}) return { x, y, node: hit?.object.userData.nodeId };
+    }
+  })()`);
+  async function dragMouse(start, dx, dy, beforeRelease = async () => {}) {
+    await mouse('mousePressed', start, 1);
+    for (const step of [.25, .5, .75, 1]) await mouse('mouseMoved', { x: start.x + dx * step, y: start.y + dy * step }, 1);
+    await beforeRelease();
+    await mouse('mouseReleased', { x: start.x + dx, y: start.y + dy });
+  }
+  const controls = {};
+  async function testCamera() {
+    const original = await orbit(), revision = (await snapshot()).revision;
+    await click(find('[data-canvas-tool=pan]'), 'hand tool');
+    const empty = await pointOnCanvas(false);
+    assert.ok(empty, 'No empty canvas location');
+    await dragMouse(empty, 45, 0);
+    const horizontal = await orbit();
+    assert.notDeepEqual(horizontal.center, original.center);
+    await click(find('[data-canvas-tool=select]'), 'arrow tool');
+    await key('h');
+    assert.equal(await ui(find('[data-canvas-tool=pan]') + '.getAttribute("aria-pressed")'), 'true');
+    await dragMouse(empty, 0, 45);
+    const vertical = await orbit();
+    assert.notDeepEqual(vertical.center, horizontal.center);
+    const angle = ({ yaw, pitch, distance }) => [yaw, pitch, distance];
+    const delta = (after, before) => after.center.map((value, axis) => value - before.center[axis]);
+    const dx = delta(horizontal, original), dy = delta(vertical, horizontal);
+    assert.ok(Math.abs(dx.reduce((sum, value, axis) => sum + value * dy[axis], 0)) < 1e-6);
+    assert.deepEqual(angle(vertical), angle(original));
+    assert.equal((await snapshot()).revision, revision);
+    await key('v');
+    assert.equal(await ui(find('[data-canvas-tool=select]') + '.getAttribute("aria-pressed")'), 'true');
+    const hit = await wait(() => pointOnCanvas(true), 'No selectable 3D mesh');
+    await mouseClick(hit);
+    await wait(async () => (await snapshot()).selection.nodeId === hit.node, 'Model click did not select');
+    await dragMouse(await pointOnCanvas(false), 42, 24);
+    const rotated = await orbit();
+    assert.notDeepEqual(angle(rotated), angle(vertical));
+    assert.deepEqual(rotated.center, vertical.center);
+    assert.equal((await snapshot()).revision, revision);
+    return { revision, dx, dy, angle: angle(original), rotated: angle(rotated), selected: hit.node };
+  }
+  if (checkDragging) {
+    // Inspect camera and count placement requests without substituting for the rendered UI or SDK.
+    await ui(`import("cavo://desktop/viewport3d.mjs").then(({ Viewport3d }) => {
+      globalThis.dragProbe = { places: 0 };
+      const original = Viewport3d.prototype.beforeRender;
+      Viewport3d.prototype.beforeRender = function () {
+        if (dragProbe.viewport !== this) {
+          dragProbe.viewport = this;
+          const request = this.request;
+          this.request = (...args) => { if (args[0] === 'fdm.place') dragProbe.places++; return request(...args); };
+        }
+        return original.call(this);
+      };
+    })`);
+    await click('[...document.querySelectorAll(".template-card")].find(b => b.textContent.includes("活动盖收纳盒"))', 'normal 3D example');
+    await wait(() => ui('Boolean(globalThis.dragProbe?.viewport?.instances.size)'), 'Normal 3D meshes not loaded');
+    console.log('Testing ordinary 3D camera');
+    controls.ordinary = await testCamera();
+    console.log('Ordinary 3D camera passed');
+    await click(find('[aria-label="首页"]'), 'return home');
+  }
   try { await click(find('[data-fdm-open-sample]'), 'home sample entry'); }
   catch (error) {
     console.error(await ui('document.body.innerText'));
@@ -169,9 +253,58 @@ try {
     const capture = await cdp('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(root, 'layer-' + layer + '.png'), Buffer.from(capture.data, 'base64'));
   }
+  if (checkDragging) {
+    assert.equal(await ui(find('.fdm-move-handle') + '.hidden'), true);
+    await click(button('返回模型视图'), 'close layer preview');
+    console.log('Testing print camera and placement');
+    controls.printCamera = await testCamera();
+    const handle = find('.fdm-move-handle');
+    const handleCenter = () => ui(`(() => {
+      const h = ${handle}; if (h.hidden) return;
+      const r = h.getBoundingClientRect();
+      const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
+      if (h.contains(document.elementFromPoint(x, y))) return { x, y };
+    })()`);
+    const start = await wait(handleCenter, 'No visible placement handle on selected print model');
+    const initial = await snapshot(), camera = await orbit();
+    const fittingBounds = current => current.fdm.parts.map(part => part.boundsMm);
+    // Canceled drag leaves both model and job untouched.
+    await dragMouse(start, 28, 14, async () => {
+      await key('Escape');
+      assert.equal(await ui('dragProbe.places'), 0);
+    });
+    assert.equal((await snapshot()).revision, initial.revision);
+    assert.equal((await snapshot()).fdm.job.stale, false);
+    await dragMouse(await wait(handleCenter, 'Handle missing after cancel'), 30, 15, async () => {
+      assert.equal(await ui('dragProbe.places'), 0);
+      assert.ok(await ui('dragProbe.viewport.placement.moved'));
+      assert.equal((await snapshot()).revision, initial.revision);
+    });
+    const moved = await wait(async () => {
+      const current = await snapshot();
+      return !current.busy && current.fdm.job.stale && current;
+    }, 'Placement did not invalidate the old job');
+    assert.equal(await ui('dragProbe.places'), 1);
+    assert.equal(moved.revision, initial.revision + 1);
+    assert.deepEqual(await orbit(), camera);
+    const before = fittingBounds(initial), after = fittingBounds(moved);
+    const delta = [0, 1].map(axis => after[0].min[axis] - before[0].min[axis]);
+    assert.ok(delta.every(value => Math.abs(value) > .1));
+    for (const [index, bounds] of after.entries()) for (const edge of ['min', 'max']) {
+      delta.forEach((value, axis) => assert.ok(Math.abs(bounds[edge][axis] - before[index][edge][axis] - value) < .001));
+    }
+    assert.ok(Math.abs(Math.min(...after.map(bounds => bounds.min[2]))) < .001);
+    assert.equal(moved.fdm.issues.length, 0);
+    assert.ok(await ui('Boolean(' + find('[data-fdm-issue="job_stale"]') + ') && ' + find('[data-fdm-dispatch]') + '.disabled'));
+    assert.ok(await ui('Boolean(' + find('[data-fdm-place]:enabled') + ')'));
+    controls.placement = { revisions: [initial.revision, moved.revision], delta, bottom: Math.min(...after.map(bounds => bounds.min[2])),
+      jobStale: moved.fdm.job.stale, calls: await ui('dragProbe.places'), cameraPreserved: true, cancelledDragDidNotCommit: true };
+    const capture = await cdp('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(root, 'placement.png'), Buffer.from(capture.data, 'base64'));
+  }
   const report = { image, installed: app, swVers: run('/usr/bin/sw_vers', []), arch: process.arch,
     sandbox: standard ? null : sandbox, chromiumSandboxDisabledForTest: !standard, networkProbe, externalReadsDenied: standard ? [] : external, CAVO_PRUSASLICER: 'unset', version, slicerCommand: slicerCommand.trim(),
-    normalEntry: target.url, parts, job, gcode: { path: files[0], bytes: bytes.length,
+    ...(checkDragging ? { controls } : {}), normalEntry: target.url, parts, job, gcode: { path: files[0], bytes: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'), stats }, preview, canvasBackend: await ui(canvas + '.dataset.renderBackend') };
   writeFileSync(join(root, 'result.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report, null, 2));
