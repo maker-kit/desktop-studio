@@ -44,7 +44,7 @@ test('two-colour FDM chain: generated parts, slot mapping, real slice, preflight
     assert.ok(job.stats.tools.length === 2 && job.stats.tools.every(tool => tool.modelExtrusionMm > 100), 'both tools extrude model material');
     assert.ok(job.stats.toolChanges >= 1 && job.stats.layers === 400 && job.stats.estimatedTime);
     const preview = await call('fdm.preview', { jobId: job.id });
-    assert.deepEqual(preview.groups.map(group => group.kind).sort(), ['extrude', 'extrude', 'toolchange', 'travel']);
+    assert.deepEqual(preview.groups.map(group => group.kind).sort(), ['custom', 'extrude', 'extrude', 'toolchange', 'tower', 'tower', 'travel']);
     assert.equal(state().fdm.canDispatch, true);
 
     const receipt = await call('fdm.dispatch', { jobId: job.id, deviceId: state().fdm.device.id });

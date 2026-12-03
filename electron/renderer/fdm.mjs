@@ -57,16 +57,16 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
       container.append(button(previewing ? '返回模型视图' : '查看逐层预览', () => previewing ? view.hide() : view.show(job), 'fdm-action fdm-wide', { 'data-fdm-preview': 'true' }));
       if (previewing) {
         const layer = el('input', { type: 'range', min: 1, max: stats.layers, step: 1, value: state.layer, 'aria-label': '打印层' }), output = el('output', {});
-        const toggles = [['extrude', '挤出'], ['travel', '空移'], ['toolchange', '换料']].map(([kind, label]) => {
-          const box = el('input', { type: 'checkbox', checked: state.show[kind] !== false, 'aria-label': `显示${label}` });
+        const toggles = [['extrude', '挤出'], ['tower', '换料塔'], ['toolchange', '换料'], ['travel', '空移'], ['custom', '起止动作']].map(([kind, label]) => {
+          const box = el('input', { type: 'checkbox', checked: state.show[kind], 'aria-label': `显示${label}` });
           box.addEventListener('change', () => { state.show[kind] = box.checked; view.layer(state.layer, state.show); });
           return el('label', { className: 'fdm-toggle' }, box, label);
         });
         const describe = () => { output.textContent = `第 ${state.layer} / ${stats.layers} 层`; };
         layer.addEventListener('input', () => { state.layer = Number(layer.value); describe(); view.layer(state.layer, state.show); });
         describe();
-        container.append(field('层', layer), output, el('div', { className: 'fdm-row' }, toggles),
-          notice('彩色为各槽挤出路径，灰色为空移，紫色标记为换料位置，网格为打印床边界；全部来自本作业的 G-code。'));
+        container.append(field('层', layer), output, el('div', { className: 'fdm-row fdm-toggles' }, toggles),
+          notice('彩色为各槽挤出路径；模型旁的墙是切片引擎为换料生成的换料塔，紫色标记为换料位置。空移和起止动作（开头排料、结束停靠）默认隐藏。网格为打印床边界；全部来自本作业的 G-code。'));
       }
     }
   }

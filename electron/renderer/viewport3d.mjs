@@ -201,7 +201,7 @@ export class Viewport3d {
       for (const child of this.pointObject.children) { const count = Math.min(child.geometry.attributes.position.count, remaining); child.visible = count > 0; child.geometry.setDrawRange(0, count); remaining -= count; }
     }
   }
-  fdmPreview(job, data, slots) { if (job) this.fdm.show(job, data, slots); else this.fdm.hide(); this.draw(); }
+  fdmPreview(job, data, slots, show) { if (job) this.fdm.show(job, data, slots, show); else this.fdm.hide(); this.draw(); }
   fdmLayer(index, show) { this.fdm.layer(index, show); this.draw(); }
   draw() { this.runtime.invalidate(); }
   move(event) {

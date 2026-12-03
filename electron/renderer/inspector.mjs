@@ -17,7 +17,7 @@ export class Inspector {
     this.editButton = button('编辑', () => this.setMode('edit'), 'inspector-tab active');
     this.processButton = button('加工', () => this.setMode('process'), 'inspector-tab');
     this.printButton = button('打印', () => this.setMode('print'), 'inspector-tab');
-    this.fdmState = { show: {} };
+    this.fdmState = { show: { extrude: true, tower: true, toolchange: true, travel: false, custom: false } };
     container.append(el('header', { className: 'panel-header' }, this.editButton, this.processButton, this.printButton), this.content);
   }
   setMode(mode) { this.mode = mode; if (mode === 'edit') this.camView?.(false); this.update(this.workspace); }

@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, LineBasicNodeMaterial, LineSegments } from 'three/webgpu';
 import { PositionBatch } from './batches.mjs';
 
-const styles = { travel: { color: 0x8e9aaa, widthPx: .6 }, toolchange: { color: 0xd13fd1, widthPx: 5 } };
+const styles = { travel: { color: 0x8e9aaa, widthPx: .6 }, custom: { color: 0x8e9aaa, widthPx: .6 }, toolchange: { color: 0xd13fd1, widthPx: 5 } };
 
 // Print bed, filament colours and the layer preview inside the 3D view. The
 // preview only displays positions parsed from the job's own G-code.
@@ -25,20 +25,20 @@ export class FdmOverlay {
     if (this.jobId && (fdm?.job?.id !== this.jobId || fdm.job.stale)) this.hide();
   }
   get previewing() { return Boolean(this.jobId); }
-  show(job, data, slots) {
+  show(job, data, slots, show = {}) {
     this.hide(); this.jobId = job.id; this.layers = data.layers;
     for (const group of data.groups) {
-      const style = group.kind === 'extrude' ? { color: new Color(slots[group.tool]?.color || '#888888').getHex(), widthPx: 1.6 } : styles[group.kind];
+      const style = group.tool !== null ? { color: new Color(slots[group.tool]?.color || '#888888').getHex(), widthPx: 1.6 } : styles[group.kind];
       const batch = new PositionBatch(group.positions, { lines: true, ...style });
       this.batches.push({ batch, kind: group.kind, layerEnds: group.layerEnds }); this.scene.add(batch.group);
     }
-    this.canvas.dataset.fdmPreview = job.id; this.layer(data.layers, {});
+    this.canvas.dataset.fdmPreview = job.id; this.layer(data.layers, show);
   }
   layer(index, show) {
     if (!this.jobId) return;
     const layer = Math.max(1, Math.min(this.layers, Math.round(index))); let visible = 0;
     for (const { batch, kind, layerEnds } of this.batches) {
-      const count = show[kind] === false ? 0 : layerEnds[layer - 1];
+      const count = show[kind] ? layerEnds[layer - 1] : 0;
       batch.setCount(count); if (kind === 'extrude') visible += count;
     }
     this.canvas.dataset.fdmLayer = String(layer); this.canvas.dataset.fdmExtrusions = String(visible);

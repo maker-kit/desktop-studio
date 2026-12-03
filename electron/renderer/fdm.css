@@ -13,3 +13,4 @@
 .panel-content button.fdm-action:hover{border-color:var(--accent);background:var(--accent-soft)}
 .panel-content button.fdm-wide{width:100%;justify-content:center;min-height:36px;margin:4px 0}
 .device-panel progress{width:100%}
+.fdm-toggles{flex-wrap:wrap;gap:6px 12px}

@@ -9,12 +9,15 @@ export function parseGcode(text) {
   const group = key => { if (!groups.has(key)) groups.set(key, { positions: [], layers: [] }); return groups.get(key); };
   const usage = () => { if (!tools.has(tool)) tools.set(tool, { tool, modelExtrusionMm: 0, extrusionMm: 0, segments: 0 }); return tools.get(tool); };
   const segment = (nx, ny, nz, extruded) => {
-    const target = group(extruded > 0 ? `extrude:${tool}` : 'travel');
+    // Start and end G-code (purge, parking) and the wipe tower are real moves of
+    // the job but not the model, so the preview keeps them in groups of their own.
+    const custom = layer < 0 || role === 'Custom';
+    const target = group(custom ? 'custom' : extruded <= 0 ? 'travel' : role === 'Wipe tower' ? `tower:${tool}` : `extrude:${tool}`);
     target.positions.push(x, y, z, nx, ny, nz); target.layers.push(Math.max(0, layer));
     if (extruded > 0) {
       const used = usage(); used.extrusionMm += extruded; used.segments++;
       if (modelRoles.has(role)) used.modelExtrusionMm += extruded;
-      if (layer >= 0) for (const point of [[x, y, z], [nx, ny, nz]]) point.forEach((value, axis) => { bounds.min[axis] = Math.min(bounds.min[axis], value); bounds.max[axis] = Math.max(bounds.max[axis], value); });
+      if (!custom) for (const point of [[x, y, z], [nx, ny, nz]]) point.forEach((value, axis) => { bounds.min[axis] = Math.min(bounds.min[axis], value); bounds.max[axis] = Math.max(bounds.max[axis], value); });
     }
     x = nx; y = ny; z = nz;
   };

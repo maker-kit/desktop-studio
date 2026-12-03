@@ -74,7 +74,7 @@ inspector.fdmView = {
       ensureGpuViewport();
       const frozen = workspace.id, data = await request('fdm.preview', { jobId: job.id });
       if (workspace?.id !== frozen || workspace.fdm?.job?.id !== job.id) return;
-      viewport3d.fdmPreview(job, data, workspace.fdm.slots);
+      viewport3d.fdmPreview(job, data, workspace.fdm.slots, inspector.fdmState.show);
       Object.assign(inspector.fdmState, { previewJob: job.id, layer: data.layers }); inspector.update(workspace);
     } catch (error) { onError(error); }
   },
