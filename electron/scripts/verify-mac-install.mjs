@@ -220,8 +220,16 @@ try {
   const body = parts.find(part => /主体|箭体|机身/.test(part)) || parts[0];
   for (const [index, name] of [body, parts.find(part => part !== body)].entries()) {
     const selector = find('[data-fdm-part=' + JSON.stringify(name) + ']');
-    await ui(`(() => { const slot = ${selector}; slot.value = "${index}"; slot.dispatchEvent(new Event("change", {bubbles:true})); })()`);
-    await wait(() => ui(`${selector}?.value === "${index}" && !${selector}.disabled`), 'Slot selection unavailable');
+    await wait(() => ui(`(() => {
+      const slot = ${selector};
+      if (!slot || slot.disabled) return false;
+      slot.value = "${index}"; slot.dispatchEvent(new Event("change", {bubbles:true}));
+      return true;
+    })()`), 'Slot selection unavailable');
+    await wait(async () => {
+      const current = await snapshot();
+      return !current?.busy && !current?.readOnly && current?.fdm?.parts.find(part => part.name === name)?.slot === index;
+    }, 'Slot assignment did not commit');
   }
   await click(button('居中'), 'center model');
   await click(find('[data-fdm-slice]:enabled'), 'slice');
