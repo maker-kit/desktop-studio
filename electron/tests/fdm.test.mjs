@@ -53,7 +53,11 @@ test('two-colour FDM chain: generated parts, slot mapping, real slice, preflight
     assert.equal(createHash('sha256').update(spooled).digest('hex'), job.sha256, 'the printer holds the bytes the preview was parsed from');
     assert.equal(spooled.length, job.size);
     await assert.rejects(call('fdm.start', { jobId: job.id, receiptId: receipt.receiptId }), { code: 'conflict' });
-    assert.equal((await call('fdm.start', { jobId: job.id, receiptId: receipt.receiptId, confirmed: true })).state, 'started');
+    app.workspace.fdm.printer.printMs = 600;
+    assert.equal((await call('fdm.start', { jobId: job.id, receiptId: receipt.receiptId, confirmed: true })).state, 'printing');
+    await assert.rejects(call('fdm.start', { jobId: job.id, receiptId: receipt.receiptId, confirmed: true }), { code: 'failed' });
+    for (let i = 0; i < 40 && state().fdm.receipt.state !== 'finished'; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal(state().fdm.receipt.state, 'finished'); assert.equal(state().fdm.receipt.progress.simulated, true);
 
     // Changing filament makes the old job stale and blocks dispatch.
     await call('fdm.setup', { slots: [{ material: 'pla', color: '#1F5FFF' }, { material: null, color: '#FF7A00' }] });

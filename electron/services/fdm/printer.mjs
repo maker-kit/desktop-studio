@@ -6,9 +6,11 @@ import { parseGcode } from './gcode.mjs';
 
 // A simulated FDM printer, not a real machine: it accepts a job over loopback
 // HTTP, checks the bytes it actually received and answers with a receipt.
-// Receiving a job and starting a print are separate requests.
+// Receiving a job and starting a print are separate requests. A started job
+// advances through its own layer count over printSeconds; that progress is a
+// clock-driven simulation, not a measurement of any machine.
 export class VirtualPrinter {
-  constructor({ id, label, model, slots, spool }) { Object.assign(this, { id, label, model, slots, spool }); this.jobs = new Map(); }
+  constructor({ id, label, model, slots, spool, printSeconds = 20 }) { Object.assign(this, { id, label, model, slots, spool, printMs: printSeconds * 1000 }); this.jobs = new Map(); }
   async listen() {
     if (this.origin) return this.origin;
     this.server = createServer((request, response) => this.handle(request).then(([status, body]) => {
@@ -33,15 +35,21 @@ export class VirtualPrinter {
       if (stats.tools.some(used => used.tool >= this.slots)) return [422, { error: `作业使用了本机没有的工具槽` }];
       await mkdir(this.spool, { recursive: true }); await writeFile(join(this.spool, `${jobId}.gcode`), bytes, { mode: 0o600 });
       const receipt = { receiptId: randomUUID(), jobId, deviceId: this.id, virtual: true, state: 'received', receivedBytes: size, sha256,
-        printerModel: stats.printerModel, tools: stats.tools.map(used => used.tool), receivedAt: new Date().toISOString() };
+        printerModel: stats.printerModel, layers: stats.layers, tools: stats.tools.map(used => used.tool), receivedAt: new Date().toISOString() };
       this.jobs.set(jobId, receipt); return [201, receipt];
     }
     const job = this.jobs.get(jobId);
     if (!job) return [404, { error: '打印机没有收到该作业' }];
+    if (job.state === 'printing') {
+      const fraction = Math.min(1, (Date.now() - Date.parse(job.startedAt)) / this.printMs);
+      job.progress = { percent: Math.floor(fraction * 100), layer: Math.max(1, Math.ceil(fraction * job.layers)), simulated: true };
+      if (fraction >= 1) Object.assign(job, { state: 'finished', finishedAt: new Date().toISOString() });
+    }
     if (request.method === 'GET' && !action) return [200, job];
     if (request.method === 'POST' && action === 'start') {
       if (request.headers['x-receipt-id'] !== job.receiptId) return [409, { error: '回执与打印机收到的作业不一致' }];
-      Object.assign(job, { state: 'started', startedAt: new Date().toISOString() }); return [200, job];
+      if (job.state !== 'received') return [409, { error: '该作业已经启动过' }];
+      Object.assign(job, { state: 'printing', startedAt: new Date().toISOString(), progress: { percent: 0, layer: 1, simulated: true } }); return [200, job];
     }
     return [405, { error: '不支持的打印机操作' }];
   }

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { decodeMesh, transform } from '../../renderer/geometry.mjs';
 import { electronRoot } from '../native-runtime.mjs';
 import { failure } from '../workspace/tasks.mjs';
@@ -141,7 +142,19 @@ export class FdmService {
     const response = await fetch(`${await this.printer.listen()}/jobs/${job.id}/start`, { method: 'POST', headers: { 'x-receipt-id': receipt.receiptId } });
     const result = await response.json();
     if (!response.ok) throw failure('failed', `打印机未启动：${result.error}`);
-    context.fdm.receipt = result; return result;
+    context.fdm.receipt = result; void this.follow(context, job.id);
+    return result;
+  }
+  // Mirrors the printer's own job state into the workspace until it ends.
+  async follow(context, jobId) {
+    while (this.printer.origin && context.fdm?.receipt?.jobId === jobId && context.fdm.receipt.state === 'printing') {
+      await delay(500);
+      try {
+        const response = await fetch(`${this.printer.origin}/jobs/${jobId}`);
+        if (!response.ok || context.fdm?.receipt?.jobId !== jobId) return;
+        context.fdm.receipt = await response.json(); this.workspace.publish();
+      } catch { return; }
+    }
   }
   async shutdown() { await this.printer.close(); }
 }

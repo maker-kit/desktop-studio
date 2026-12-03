@@ -9,3 +9,7 @@
 .fdm-toggle{display:flex;align-items:center;gap:4px;font-size:12px}
 .panel-content>progress{width:100%}
 .panel-content>output{display:block;font-size:12px;color:var(--muted)}
+.panel-content button.fdm-action{border:1px solid var(--line);background:var(--surface);justify-content:center;flex:1;min-height:34px;font-size:12px}
+.panel-content button.fdm-action:hover{border-color:var(--accent);background:var(--accent-soft)}
+.panel-content button.fdm-wide{width:100%;justify-content:center;min-height:36px;margin:4px 0}
+.device-panel progress{width:100%}

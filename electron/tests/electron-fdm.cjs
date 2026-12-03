@@ -17,6 +17,8 @@ async function rendererFdm({ realModel, prompt }) {
   };
   const button = (text, root = document) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text);
   const click = (text, root = document) => { const b = button(text, root); if (!b || b.disabled) throw new Error('missing enabled button ' + text); b.click(); };
+  // Panel buttons are disabled while the project is busy; press waits for them.
+  const press = async text => { await wait(() => { const b = button(text); return b && !b.disabled; }, 'button never enabled: ' + text); click(text); };
   const aria = label => { const node = document.querySelector(`[aria-label="${label}"]`); if (!node) throw new Error('missing control ' + label); return node; };
   const choose = (element, value) => { element.value = value; element.dispatchEvent(new Event('change', { bubbles: true })); };
   const state = async () => (await call('app.bootstrap')).workspace;
@@ -52,7 +54,7 @@ async function rendererFdm({ realModel, prompt }) {
   choose(document.querySelector(`[data-fdm-part="${orange.name}"]`), '1');
   current = await wait(async () => { const s = await idle(); return s?.fdm.issues.length === 0 && s; }, 'slot 2 mapping not saved');
   for (const part of current.fdm.parts.filter(part => part.slot === null)) { choose(document.querySelector(`[data-fdm-part="${part.name}"]`), '1'); await wait(async () => (await idle())?.fdm.parts.find(p => p.nodeId === part.nodeId).slot === 1, 'extra part mapping'); }
-  click('居中'); current = await wait(async () => { const s = await idle(); return s?.fdm.issues.length === 0 && s.revision >= current.revision && s; }, 'placement failed');
+  await press('居中'); current = await wait(async () => { const s = await idle(); return s?.fdm.issues.length === 0 && s.revision >= current.revision && s; }, 'placement failed');
 
   // Slice, then drag the layer slider over the job's own G-code.
   await wait(() => document.querySelector('[data-fdm-slice]:enabled'), 'slice button disabled'); document.querySelector('[data-fdm-slice]').click();
@@ -76,13 +78,13 @@ async function rendererFdm({ realModel, prompt }) {
   gates.filamentMissing = document.querySelector('[data-fdm-dispatch]').disabled && document.querySelector('[data-fdm-slice]').disabled;
   aria('撤销').click(); await wait(async () => (await idle())?.fdm.canDispatch, 'undo did not restore the filament');
   const centerX = [...document.querySelectorAll('label.field')].find(node => node.firstChild.textContent === '中心 X · mm').querySelector('input');
-  centerX.value = current.fdm.printer.bedMm[0] - 2; click('摆放到打印床');
+  centerX.value = current.fdm.printer.bedMm[0] - 2; await press('摆放到打印床');
   await wait(async () => (await idle()) && document.querySelector('[data-fdm-issue="out_of_bed"]'), 'off-bed placement not reported');
   gates.outOfBed = document.querySelector('[data-fdm-dispatch]').disabled && document.querySelector('[data-fdm-slice]').disabled;
   document.querySelector('[data-fdm-issue="out_of_bed"] button').click();
   await wait(async () => (await state()).selection.nodeId, 'issue did not locate its part');
   // Back on the bed but at another position: the old job stays stale.
-  [...document.querySelectorAll('label.field')].find(node => node.firstChild.textContent === '中心 X · mm').querySelector('input').value = 150; click('摆放到打印床');
+  [...document.querySelectorAll('label.field')].find(node => node.firstChild.textContent === '中心 X · mm').querySelector('input').value = 150; await press('摆放到打印床');
   await wait(async () => { const s = await idle(); return s?.fdm.issues.length === 0 && s.fdm.job.stale; }, 'moved model should leave a stale job');
   gates.staleJob = document.querySelector('[data-fdm-dispatch]').disabled && Boolean(document.querySelector('[data-fdm-issue="job_stale"]'));
   const refused = await call('fdm.dispatch', { workspaceId: current.id, epoch: current.epoch, expectedRevision: (await state()).revision, jobId: job.id, deviceId: current.fdm.device.id }).then(() => false, error => error.code === 'conflict');
@@ -97,13 +99,15 @@ async function rendererFdm({ realModel, prompt }) {
   if (shown.dataset.deviceJob !== current.fdm.job.id || receipt.sha256 !== current.fdm.job.sha256 || receipt.receivedBytes !== current.fdm.job.size || receipt.state !== 'received')
     throw new Error('receipt does not match the previewed job');
   click('启动打印…'); await wait(() => document.querySelector('dialog'), 'start confirmation missing'); click('确认启动', document.querySelector('dialog footer'));
-  await wait(async () => (await state()).fdm.receipt.state === 'started', 'virtual print did not start');
+  await wait(() => document.querySelector('[data-fdm-progress="printing"]'), 'virtual print progress missing');
+  const finished = await wait(async () => { const s = await state(); return s.fdm.receipt.state === 'finished' && document.querySelector('[data-fdm-progress="finished"]')?.value === 100 && s.fdm.receipt; }, 'virtual print did not finish', 60000);
   const stats = current.fdm.job.stats;
   return { realModel, candidate, heightMm: Math.round(height * 10) / 10, engine: current.fdm.engine, printer: current.fdm.printer.id, process: current.fdm.process,
     slots: current.fdm.slots, mapping: current.fdm.parts.map(part => ({ name: part.name, slot: part.slot + 1 })),
     job: { id: current.fdm.job.id, revision: current.fdm.job.revision, sha256: current.fdm.job.sha256, size: current.fdm.job.size, layers: stats.layers, toolChanges: stats.toolChanges,
       estimatedTime: stats.estimatedTime, filamentUsedG: stats.filamentUsedG, modelExtrusionMm: stats.tools.map(tool => Math.round(tool.modelExtrusionMm)) },
     preview: { extrusionsAll: all, extrusionsAtQuarter: partial }, gates,
+    print: { state: finished.state, layers: finished.layers, simulatedProgress: true },
     receipt: { receiptId: receipt.receiptId, jobId: receipt.jobId, deviceId: receipt.deviceId, virtual: receipt.virtual, receivedBytes: receipt.receivedBytes, sha256: receipt.sha256 },
     renderBackend: canvas().dataset.renderBackend, physicalPrinterVerified: false };
 }

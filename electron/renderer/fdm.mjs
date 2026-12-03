@@ -12,8 +12,7 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
   const min = [0, 1].map(axis => Math.min(...fdm.parts.map(part => part.boundsMm.min[axis]))), max = [0, 1].map(axis => Math.max(...fdm.parts.map(part => part.boundsMm.max[axis])));
   const x = numeric(((min[0] + max[0]) / 2).toFixed(1)), y = numeric(((min[1] + max[1]) / 2).toFixed(1));
   container.append(el('h3', {}, '摆放'), el('div', { className: 'field-grid' }, field('中心 X · mm', x), field('中心 Y · mm', y)),
-    button('摆放到打印床', () => run('fdm.place', { x: Number(x.value), y: Number(y.value) }), '', { 'data-fdm-place': 'true' }),
-    button('居中', () => run('fdm.place', {})), notice(`打印床 ${fdm.printer.bedMm[0]} × ${fdm.printer.bedMm[1]} mm，高 ${fdm.printer.heightMm} mm；模型底面落在床面。`));
+    el('div', { className: 'fdm-row' }, button('居中', () => run('fdm.place', {}), 'fdm-action'), button('摆放到打印床', () => run('fdm.place', { x: Number(x.value), y: Number(y.value) }), 'fdm-action', { 'data-fdm-place': 'true' })), notice(`打印床 ${fdm.printer.bedMm[0]} × ${fdm.printer.bedMm[1]} mm，高 ${fdm.printer.heightMm} mm；模型底面落在床面。`));
 
   container.append(el('h3', {}, '部件与耗材槽'));
   if (fdm.parts.length === 1) container.append(notice('该模型只有一个部件，没有可分别指派的材料区域（纹理颜色不能作为耗材区域）。整体使用下面所选的槽；多色打印需要模型拆分为多个部件。'));
@@ -41,10 +40,12 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
   else container.append(el('p', { className: 'notice fdm-pass', 'data-fdm-preflight': job ? 'passed' : 'ready' }, job ? '预检通过：打印床范围、耗材槽映射、目标机型与作业版本一致。' : '设置检查通过，可以切片。'));
   if (fdm.slicing) {
     container.append(el('progress', { max: 100, value: fdm.slicing.percent, 'aria-label': '切片进度' }), notice(`${fdm.slicing.percent}% · ${fdm.slicing.message}`),
-      button('停止切片', () => request('fdm.cancel').catch(onError), '', { 'data-keep-enabled': 'true' }));
+      button('停止切片', () => request('fdm.cancel').catch(onError), 'fdm-action fdm-wide', { 'data-keep-enabled': 'true' }));
     return;
   }
-  container.append(button(job ? '重新切片' : '切片', () => run('fdm.slice'), 'primary', { 'data-fdm-slice': 'true', disabled: fdm.issues.length > 0 }));
+  // One primary button at a time: the next step of slice, dispatch, start.
+  const current = Boolean(job) && !job.stale;
+  container.append(button(job ? '重新切片' : '切片', () => run('fdm.slice'), current ? 'fdm-action fdm-wide' : 'primary fdm-wide', { 'data-fdm-slice': 'true', disabled: fdm.issues.length > 0 }));
 
   if (job) {
     const stats = job.stats, used = stats.filamentUsedG.map((grams, index) => `槽 ${index + 1} ${grams.toFixed(2)} g / ${(stats.filamentUsedMm[index] / 1000).toFixed(2)} m`).join('，');
@@ -53,7 +54,7 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
       notice(`用料：${used}`), notice(`预计时长 ${stats.estimatedTime || '未知'} · ${stats.layers} 层 · 换料 ${stats.toolChanges} 次`));
     if (!job.stale) {
       const previewing = state.previewJob === job.id;
-      container.append(button(previewing ? '返回模型视图' : '查看逐层预览', () => previewing ? view.hide() : view.show(job), '', { 'data-fdm-preview': 'true' }));
+      container.append(button(previewing ? '返回模型视图' : '查看逐层预览', () => previewing ? view.hide() : view.show(job), 'fdm-action fdm-wide', { 'data-fdm-preview': 'true' }));
       if (previewing) {
         const layer = el('input', { type: 'range', min: 1, max: stats.layers, step: 1, value: state.layer, 'aria-label': '打印层' }), output = el('output', {});
         const toggles = [['extrude', '挤出'], ['travel', '空移'], ['toolchange', '换料']].map(([kind, label]) => {
@@ -72,15 +73,17 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
 
   const device = el('div', { className: 'device-panel' }), target = el('select', { 'aria-label': '打印设备' }, el('option', { value: fdm.device.id }, fdm.device.label));
   device.append(el('h3', {}, '打印设备'), target, notice('当前只接入虚拟打印机：它实际接收并校验作业字节后返回回执，不代表实机验证。'),
-    button('下发', () => request('fdm.dispatch', { ...frozen, jobId: job.id, deviceId: target.value }).catch(onError), 'primary', { 'data-fdm-dispatch': 'true', disabled: !fdm.canDispatch }));
+    button(fdm.receipt ? '重新下发' : '下发', () => request('fdm.dispatch', { ...frozen, jobId: job.id, deviceId: target.value }).catch(onError), fdm.receipt ? 'fdm-action fdm-wide' : 'primary fdm-wide', { 'data-fdm-dispatch': 'true', disabled: !fdm.canDispatch }));
   if (fdm.receipt) {
     const receipt = fdm.receipt;
     device.append(el('p', { className: 'notice device-identity', 'data-device-job': receipt.jobId, 'data-fdm-receipt': receipt.state }, `打印机已收到作业：${receipt.jobId}`),
       notice(`回执 ${receipt.receiptId} · 收到 ${receipt.receivedBytes} B · SHA-256 ${short(receipt.sha256)}${receipt.sha256 === job.sha256 ? '（与预览作业一致）' : ''}`),
-      notice(receipt.state === 'started' ? `虚拟打印已启动：${receipt.startedAt}` : `状态：已接收，尚未启动 · ${receipt.receivedAt}`));
+      notice(receipt.state === 'received' ? `状态：已接收，尚未启动 · ${receipt.receivedAt}` : receipt.state === 'finished' ? `虚拟打印完成 · ${receipt.finishedAt}` : '虚拟打印进行中'));
+    if (receipt.progress) device.append(el('progress', { max: 100, value: receipt.state === 'finished' ? 100 : receipt.progress.percent, 'aria-label': '虚拟打印进度', 'data-fdm-progress': receipt.state }),
+      notice(`${receipt.state === 'finished' ? 100 : receipt.progress.percent}% · 第 ${receipt.state === 'finished' ? receipt.layers : receipt.progress.layer} / ${receipt.layers} 层 · 虚拟设备按时间模拟的进度，不是实机测量`));
     if (receipt.state === 'received') device.append(button('启动打印…', () => showDialog('启动打印', notice(`将在${fdm.device.label}上启动作业 ${receipt.jobId}。这是虚拟设备，不会驱动实机。`), [
       { label: '取消', cancel: true, run: close => close() },
-      { label: '确认启动', primary: true, run: close => { close(); request('fdm.start', { ...frozen, jobId: job.id, receiptId: receipt.receiptId, confirmed: true }).catch(onError); } }])));
+      { label: '确认启动', primary: true, run: close => { close(); request('fdm.start', { ...frozen, jobId: job.id, receiptId: receipt.receiptId, confirmed: true }).catch(onError); } }]), 'primary fdm-wide'));
   }
   container.append(device);
 }
