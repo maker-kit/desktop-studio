@@ -77,10 +77,10 @@ inspector.fdmView = {
       const frozen = workspace.id, data = await request('fdm.preview', { jobId: job.id });
       if (workspace?.id !== frozen || workspace.fdm?.job?.id !== job.id) return;
       viewport3d.fdmPreview(job, data, workspace.fdm.slots, inspector.fdmState.show);
-      Object.assign(inspector.fdmState, { previewJob: job.id, layer: data.layers }); inspector.update(workspace);
+      Object.assign(inspector.fdmState, { previewJob: job.id, layer: data.layers, layerMode: 'cumulative' }); inspector.update(workspace);
     } catch (error) { onError(error); }
   },
-  layer: (index, show) => viewport3d?.fdmLayer(index, show),
+  layer: (index, show, mode) => viewport3d?.fdmLayer(index, show, mode),
   hide() { viewport3d?.fdmPreview(null); inspector.fdmState.previewJob = null; inspector.update(workspace); }
 };
 function ensureGpuViewport() {

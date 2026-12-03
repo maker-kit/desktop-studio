@@ -326,7 +326,7 @@ export class Viewport3d {
     }
   }
   fdmPreview(job, data, slots, show) { this.cancelPlacement(); if (job) this.fdm.show(job, data, slots, show); else this.fdm.hide(); this.draw(); }
-  fdmLayer(index, show) { this.fdm.layer(index, show); this.draw(); }
+  fdmLayer(index, show, mode) { this.fdm.layer(index, show, mode); this.draw(); }
   draw() { this.runtime.invalidate(); }
   move(event) {
     const drag = this.drag;

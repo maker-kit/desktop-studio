@@ -1,10 +1,10 @@
-import { BufferAttribute, BufferGeometry, Group, Line2NodeMaterial, Points, PointsNodeMaterial } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Line2NodeMaterial, Points, PointsNodeMaterial } from 'three/webgpu';
 import { LineSegments2 } from 'three/addons/lines/webgpu/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
 // Display evaluated SDK positions; no curves, triangulation or CAM algorithms.
 export class PositionBatch {
-  constructor(positions, { lines = false, color = 0x327baf, widthPx = 1.15, chunkSize = 65536 } = {}) {
+  constructor(positions, { lines = false, color = 0x327baf, widthPx = 1.15, chunkSize = 65536, dynamic = false } = {}) {
     const stride = lines ? 6 : 3;
     if (!(positions instanceof Float32Array) || positions.length % stride || !Number.isSafeInteger(chunkSize) || chunkSize < 1)
       throw new Error('渲染批次需要完整 Float32 坐标');
@@ -14,7 +14,14 @@ export class PositionBatch {
     for (let start = 0; start < this.count; start += chunkSize) {
       const data = positions.subarray(start * stride, Math.min(this.count, start + chunkSize) * stride);
       let geometry, object;
-      if (lines) { geometry = new LineSegmentsGeometry().setPositions(data); object = new LineSegments2(geometry, this.material); }
+      if (lines) {
+        geometry = new LineSegmentsGeometry().setPositions(data);
+        object = new LineSegments2(geometry, this.material);
+        if (dynamic) {
+          geometry.attributes.instanceStart.data.setUsage(DynamicDrawUsage);
+          object.frustumCulled = false;
+        }
+      }
       else { geometry = new BufferGeometry().setAttribute('position', new BufferAttribute(data, 3)); geometry.computeBoundingBox(); geometry.computeBoundingSphere(); object = new Points(geometry, this.material); }
       this.group.add(object);
     }
@@ -31,6 +38,20 @@ export class PositionBatch {
       if (this.lines) object.geometry.instanceCount = count;
       else object.geometry.setDrawRange(0, count);
       remaining -= count;
+    }
+  }
+  copyLines(positions) {
+    this.setCount(positions.length / 6);
+    let offset = 0;
+    for (const object of this.group.children) {
+      if (!object.visible) break;
+      const attribute = object.geometry.attributes.instanceStart.data;
+      const length = object.geometry.instanceCount * 6;
+      attribute.array.set(positions.subarray(offset, offset + length));
+      attribute.clearUpdateRanges();
+      attribute.addUpdateRange(0, length);
+      attribute.needsUpdate = true;
+      offset += length;
     }
   }
   update(index, coordinates) {

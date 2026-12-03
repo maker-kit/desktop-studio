@@ -23,3 +23,7 @@
 .fdm-status.fdm-complete{background:#dcfce7;color:#14532d}
 .fdm-complete .icon{display:grid;place-items:center;flex:none;width:23px;height:23px;background:#168049;color:white;border-radius:50%}
 .fdm-complete .icon-mask{width:15px;height:15px}
+
+.fdm-layer-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.fdm-layer-controls input { flex: 1; min-width: 0; }
+.fdm-layer-controls select { width: auto; }

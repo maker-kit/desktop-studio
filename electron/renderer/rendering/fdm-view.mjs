@@ -30,21 +30,43 @@ export class FdmOverlay {
     for (const group of data.groups) {
       const style = group.tool !== null ? { color: new Color(slots[group.tool]?.color || '#888888').getHex(), widthPx: 1.6 } : styles[group.kind];
       const batch = new PositionBatch(group.positions, { lines: true, ...style });
-      this.batches.push({ batch, kind: group.kind, layerEnds: group.layerEnds }); this.scene.add(batch.group);
+      this.batches.push({ batch, style, ...group }); this.scene.add(batch.group);
     }
     this.canvas.dataset.fdmPreview = job.id; this.layer(data.layers, show);
   }
-  layer(index, show) {
+  layer(index, show, mode = 'cumulative') {
     if (!this.jobId) return;
     const layer = Math.max(1, Math.min(this.layers, Math.round(index))); let visible = 0;
-    for (const { batch, kind, layerEnds } of this.batches) {
-      const count = show[kind] ? layerEnds[layer - 1] : 0;
-      batch.setCount(count); if (kind === 'extrude') visible += count;
+    for (const group of this.batches) {
+      const { batch, kind, layerEnds, positions, style } = group;
+      const single = mode === 'single';
+      const start = single && layer > 1 ? layerEnds[layer - 2] : 0;
+      const end = layerEnds[layer - 1];
+      const count = show[kind] ? end - start : 0;
+      batch.setCount(single ? 0 : count);
+      if (single && count > 0) {
+        if (!group.singleBatch) {
+          let capacity = 0;
+          for (let i = 0; i < layerEnds.length; i++)
+            capacity = Math.max(capacity, layerEnds[i] - (layerEnds[i - 1] ?? 0));
+          group.singleBatch = new PositionBatch(new Float32Array(capacity * 6), { lines: true, dynamic: true, ...style });
+          this.scene.add(group.singleBatch.group);
+        }
+        if (group.singleLayer !== layer) {
+          group.singleBatch.copyLines(positions.subarray(start * 6, end * 6));
+          group.singleLayer = layer;
+        }
+      }
+      if (group.singleBatch) group.singleBatch.group.visible = single && count > 0;
+      if (kind === 'extrude') visible += count;
     }
     this.canvas.dataset.fdmLayer = String(layer); this.canvas.dataset.fdmExtrusions = String(visible);
   }
   hide() {
-    for (const { batch } of this.batches) { this.scene.remove(batch.group); batch.dispose(); }
+    for (const { batch, singleBatch } of this.batches) {
+      this.scene.remove(batch.group); batch.dispose();
+      if (singleBatch) { this.scene.remove(singleBatch.group); singleBatch.dispose(); }
+    }
     this.batches = []; this.jobId = null;
     delete this.canvas.dataset.fdmPreview; delete this.canvas.dataset.fdmLayer; delete this.canvas.dataset.fdmExtrusions;
   }
