@@ -13,7 +13,9 @@ import { cloudConfig, cloudFixture, FixedDeviceTransport } from './helpers/cloud
 async function fixture(action) {
   const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-device-')), cloud = cloudFixture(), transport = new FixedDeviceTransport();
   const app = new Application({ native: new NativeRuntime(), storageRoot, fetchImpl: cloud.fetchImpl, deviceTransport: transport });
-  const call = (method, args = {}) => { const s = app.workspace.snapshot(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }), ...args }); };
+  const call = (method, args = {}) => { const s = app.workspace.snapshot(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }),
+      ...(method === 'device.prepare' && { preparationMotionConfirmed: true, deviceId: app.connections.device.deviceId,
+        runtimeId: app.connections.device.runtime, planHash: s?.cam?.planHash }), ...args }); };
   try {
     await app.initialize(); transport.session = app.connections.device;
     await call('account.configure', cloudConfig); await call('account.login', cloud.credentials); await call('account.devices');
@@ -24,6 +26,10 @@ async function fixture(action) {
 }
 
 test('real SDK job → upload → authority download/load/home → explicit once-only start and terminal', () => fixture(async ({ app, call, transport: t, device: d }) => {
+  await assert.rejects(call('device.prepare', { preparationMotionConfirmed: false }), { code: 'permission_denied' });
+  await assert.rejects(call('device.prepare', { runtimeId: 'old-runtime' }), { code: 'conflict' });
+  await assert.rejects(call('device.prepare', { planHash: 'old-plan' }), { code: 'conflict' });
+  assert.equal(t.sent.some(r => r.method === 'device.job.download'), false);
   const prepared = await call('device.prepare'); assert.equal(prepared.preparation.stage, 'awaiting_acceptance');
   assert.equal(app.workspace.workflowLocked, true);
   await assert.rejects(call('studio.new'), { code: 'conflict' });
@@ -33,7 +39,12 @@ test('real SDK job → upload → authority download/load/home → explicit once
   assert.equal(t.sent.filter(r => r.method === 'device.job.load').length, 0);
   t.job('downloaded', 'job-1'); assert.equal(t.sent.at(-1).method, 'device.job.load');
   t.ackLast({ accepted: 'load' }); assert.equal(d.owner.stage, 'awaiting_loaded');
+  t.job('loading'); assert.equal(d.public().job.phase, 'loading');
+  assert.equal(t.sent.some(r => r.method === 'device.device.home'), false);
+  assert.equal(d.canStart(), false);
   t.job('loaded'); assert.equal(t.sent.at(-1).method, 'device.device.home');
+  t.position('homing'); assert.equal(d.public().position.homing, 'homing');
+  assert.equal(d.canStart(), false);
   t.ackLast({ accepted: 'home' }); assert.equal(d.canStart(), false);
   const oldSeq = d.positionSeq;
   d.receive({ type: 'event', method: 'device.jog.position', params: { runtime_id: t.runtime, device_seq: oldSeq, homing: 'homed' } });

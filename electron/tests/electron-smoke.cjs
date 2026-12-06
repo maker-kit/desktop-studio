@@ -110,7 +110,7 @@ module.exports = async function smokeCheck({ window, app, initialized }) {
       await scoped('layout.lock');
       const locatedPlan = await scoped('cam.generate');
       if (locatedPlan.plan.operations.some(op => op.sourceObjectId === captured.photoId)) throw new Error('photo leaked into SDK machining');
-      clickText('加工'); await waitFor(() => [...document.querySelectorAll('.panel-content button')].some(b => b.textContent === '准备加工' && !b.disabled), 'CAM readiness did not reach Process UI'); clickText('准备加工');
+      clickText('加工'); await waitFor(() => [...document.querySelectorAll('.panel-content button')].some(b => b.textContent === '准备加工' && !b.disabled), 'CAM readiness did not reach Process UI'); clickText('准备加工'); clickText('确认准备');
       await waitFor(() => document.querySelector('[data-device-start]'), 'production device preparation did not reach explicit confirmation');
       if (document.querySelector('[aria-label="权威设备作业进度"]')) throw new Error('device progress before authoritative running');
       clickText('确认启动…'); await waitFor(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'start confirmation missing');

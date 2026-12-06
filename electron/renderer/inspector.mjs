@@ -142,7 +142,7 @@ export class Inspector {
         button('查看原始计划', () => showDialog('SDK 加工计划', el('pre', { className: 'error-message' }, JSON.stringify(cam.plan, null, 2)))));
     }
     const device = el('div', { className: 'device-panel' });
-    devicePanel(device, { state: this.deviceState, cam, request: this.request, onError: this.onError, account: () => this.onAccount?.() });
+    devicePanel(device, { state: this.deviceState, cam, workspace, request: this.request, onError: this.onError, account: () => this.onAccount?.() });
     this.content.append(device);
   }
 }

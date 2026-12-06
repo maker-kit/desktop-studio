@@ -50,7 +50,7 @@ export class Connections {
           if (!recovering) throw failure('conflict', '没有待恢复的原设备作业');
           return this.device.recover(await this.run(signal => this.account.access(this.device.owner.deviceId, {}, signal)));
         case 'device.disconnect': return this.device.disconnect();
-        case 'device.prepare': app.requireScope(args); return await this.run(signal => this.device.prepare(w.current(), signal));
+        case 'device.prepare': app.requireScope(args); return await this.run(signal => this.device.prepare(w.current(), signal, args));
         case 'camera.list': return await this.run(signal => this.camera.list(signal));
         case 'camera.connect': return this.camera.connect(args.id);
         case 'camera.capture': app.requireScope(args); return await this.run(signal => w.mutate(args, context => this.camera.capture(context, signal), { signal }));

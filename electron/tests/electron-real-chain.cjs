@@ -129,7 +129,7 @@ async function rendererFlow(prompts, timeouts) {
   // 6/7. Prepare, explicit Start, real progress to authoritative finished.
   const before6 = (await call('connections.status')).device;
   check(before6.connection === 'connected' && before6.runtimeId, 'device is not connected');
-  click('准备加工');
+  click('准备加工'); click('确认准备');
   await wait(() => document.querySelector('[data-device-start]'), 'preparation did not reach start confirmation', 180000).catch(async error => {
     const d = (await call('connections.status')).device; throw new Error(`preparation stuck stage=${d.preparation?.stage} message=${d.preparation?.message} connection=${d.connection} job=${JSON.stringify(d.job)?.slice(0, 300)} panel=${document.querySelector('.device-panel')?.textContent.slice(0, 400)}`);
   });

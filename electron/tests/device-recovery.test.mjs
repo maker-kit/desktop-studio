@@ -14,7 +14,9 @@ async function scenario(action) {
     const t = new FixedDeviceTransport();
     const app = new Application({ native: new NativeRuntime(), storageRoot, fetchImpl: cloud.fetchImpl, secureStore: cloud.secureStore, deviceTransport: t });
     apps.push(app); await app.initialize(); t.session = app.connections.device;
-    const call = (method, args = {}) => { const s = app.workspace.snapshot(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }), ...args }); };
+    const call = (method, args = {}) => { const s = app.workspace.snapshot(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }),
+      ...(method === 'device.prepare' && { preparationMotionConfirmed: true, deviceId: app.connections.device.deviceId,
+        runtimeId: app.connections.device.runtime, planHash: s?.cam?.planHash }), ...args }); };
     return { app, call, t, d: app.connections.device };
   };
   try {

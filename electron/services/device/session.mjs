@@ -4,6 +4,7 @@ import { failure } from '../workspace/tasks.mjs';
 import { NativeDeviceTransport } from './transport.mjs';
 import { JobRecovery } from './recovery.mjs';
 
+const activePhases = new Set(['downloading', 'loading', 'running', 'paused']);
 const terminal = new Set(['finished', 'failed', 'cancelled']);
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9._:-]{1,128}$/.test(value);
 export class DeviceSession {
@@ -133,7 +134,7 @@ export class DeviceSession {
       if (message.type !== 'event') return;
       const p = message.params || {};
       if (['device.job.state', 'job.state'].includes(message.method)) {
-        if (!['empty', 'downloading', 'downloaded', 'loaded', 'running', 'paused', 'finished', 'failed', 'cancelled'].includes(p.phase) || !this.accept(p, false)) return;
+        if (!['empty', 'downloading', 'downloaded', 'loading', 'loaded', 'running', 'paused', 'finished', 'failed', 'cancelled'].includes(p.phase) || !this.accept(p, false)) return;
         this.job = { runtime_id: p.runtime_id, device_seq: p.device_seq, job_id: p.job_id || '', phase: p.phase, simulated: p.simulated === true,
           ...(typeof p.reason === 'string' ? { reason: p.reason } : {}) };
         const progress = p.progress;
@@ -160,7 +161,7 @@ export class DeviceSession {
   canStart() {
     const o = this.owner;
     return Boolean(o && !o.terminal && o.stage === 'ready' && !o.observationOnly && !o.cancelRequested && !o.startSent && this.connection === 'connected'
-      && this.haveJob && this.havePosition && this.job?.job_id === o.jobId && this.job.phase === 'loaded' && this.position?.homing === 'homed'
+      && this.haveJob && this.havePosition && this.job?.job_id === o.jobId && this.job.phase === 'loaded' && this.job.simulated === true && this.position?.homing === 'homed'
       && this.positionSeq > o.homeAfterSeq && this.identityValid());
   }
   canStopRecovered() {
@@ -184,11 +185,15 @@ export class DeviceSession {
     try { this.persist(); } catch (error) { this.owner.abandoned = false; this.owner.stage = 'unknown'; throw error; }
     this.workspace.setWorkflowLock(false); this.publish(); return this.public();
   }
-  async prepare(context, signal) {
+  async prepare(context, signal, authorization) {
+    if (authorization?.preparationMotionConfirmed !== true) throw failure('permission_denied', '请先确认准备阶段可进行虚拟回零');
+    if (authorization.deviceId !== this.deviceId || authorization.runtimeId !== this.runtime)
+      throw failure('conflict', '设备或运行实例已变化，请重新确认准备');
     if (this.owner && !this.owner.terminal && !this.owner.abandoned) throw failure('conflict', '原作业尚未结束，不能重复准备');
     if (this.connection !== 'connected' || !this.haveJob || !this.havePosition) throw failure('unavailable', '请先取得同一运行时的作业与位置快照');
-    if (['downloading', 'running', 'paused'].includes(this.job.phase)) throw failure('conflict', '设备已有活动作业');
+    if (activePhases.has(this.job.phase) || this.position?.homing === 'homing') throw failure('conflict', '设备已有活动作业');
     const artifact = this.workspace.camService.dispatchArtifact(context);
+    if (authorization.planHash !== artifact.plan.planHash) throw failure('conflict', '加工计划已变化，请重新确认准备');
     if (this.job.simulated !== true)
       throw failure('permission_denied', '当前 SDK 作业仅支持 cavo-virtual-c-v1 虚拟设备，尚无物理机型契约');
     if (!this.access?.principal) throw failure('unavailable', '设备连接缺少持久归属身份');
@@ -207,7 +212,7 @@ export class DeviceSession {
       this.transition('synchronizing'); this.sync();
       const deadline = this.now() + 15000;
       while (this.connection === 'recovering' && this.now() < deadline) { signal?.throwIfAborted(); await delay(10); }
-      if (this.connection !== 'connected' || !this.identityValid() || ['downloading', 'running', 'paused'].includes(this.job.phase) || this.job.simulated !== true)
+      if (this.connection !== 'connected' || !this.identityValid() || activePhases.has(this.job.phase) || this.position?.homing === 'homing' || this.job.simulated !== true)
         throw failure('conflict', '下发前快照未通过工程、运行时或虚拟设备核验');
       signal?.throwIfAborted(); this.transition('awaiting_acceptance'); owner.downloadSent = true;
       this.send('device.job.download', { file_url: ticket.url }); this.publish(); return this.public();
@@ -232,6 +237,14 @@ export class DeviceSession {
       this.unknown('权威设备作业与当前准备的作业不一致'); return;
     }
     if (this.connection !== 'connected') return;
+    if (this.job?.job_id === o.jobId && this.job.simulated !== true) {
+      this.unknown('设备未确认虚拟作业身份，已停止推进准备');
+      return;
+    }
+    if (o.stage === 'ready' && (this.job?.phase !== 'loaded' || this.position?.homing !== 'homed')) {
+      this.unknown('设备状态已变化，启动确认失效');
+      return;
+    }
     if (o.cancelRequested && !o.cancelSent) { o.cancelSent = true; this.transition('awaiting_cancelled'); this.send('device.job.cancel', { job_id: o.jobId }); return; }
     if (this.job?.job_id !== o.jobId) return;
     if (o.stage === 'awaiting_downloaded' && this.job.phase === 'downloaded') { this.transition('awaiting_loaded'); this.send('device.job.load', { job_id: o.jobId }); }

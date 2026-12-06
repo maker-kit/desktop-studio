@@ -272,7 +272,7 @@ async function rendererFlow(baseUrl, navigate) {
   await wait(async () => (await call('connections.status')).device.connection === 'connected'
     && document.querySelector('dialog').textContent.includes('操作已确认'), 'controlled device did not connect');
   document.querySelector('dialog button[aria-label="关闭"]').click(); await wait(() => !document.querySelector('dialog'), 'device dialog did not close');
-  click('准备加工'); await wait(() => document.querySelector('[data-device-start]'), 'board preparation did not reach start confirmation');
+  click('准备加工'); click('确认准备'); await wait(() => document.querySelector('[data-device-start]'), 'board preparation did not reach start confirmation');
   const prepared = (await call('connections.status')).device.preparation;
   check(prepared.scope.target === 'surface' && prepared.scope.surfaceBindingId === board.job.surfaceBindingId
     && prepared.artifactHash === board.job.sha256 && prepared.sizeBytes === board.job.sizeBytes && !prepared.startSent, 'prepared board identity differs or started early');
@@ -286,7 +286,7 @@ async function rendererFlow(baseUrl, navigate) {
   await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 23, 'authoritative board progress absent');
   click('请求停止'); await wait(async () => (await call('connections.status')).device.preparation.stage === 'cancelled', 'board stop did not reach authoritative terminal');
   check(!(await state()).readOnly, 'board terminal left project locked');
-  click('准备加工'); await wait(() => document.querySelector('[data-device-start]'), 'second board preparation failed');
+  click('准备加工'); click('确认准备'); await wait(() => document.querySelector('[data-device-start]'), 'second board preparation failed');
   const finishing = (await call('connections.status')).device;
   check(finishing.preparation.jobId !== prepared.jobId && finishing.runtimeId === preparedDevice.runtimeId && !finishing.preparation.startSent, 'next job reused old identity or started before confirmation');
   click('确认启动…'); await wait(() => document.querySelector('dialog h2')?.textContent === '启动加工', 'finish start confirmation absent');

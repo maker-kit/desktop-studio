@@ -104,24 +104,42 @@ export function accountDialog({ request, onError, state, changed = () => {}, ini
   } };
 }
 
-export function devicePanel(container, { state, cam, request, onError, account }) {
+export function devicePanel(container, { state, cam, workspace, request, onError, account }) {
   const device = state || { connection: 'disconnected' }, preparation = device.preparation;
   const run = (method, args) => request(method, args).catch(onError);
-  container.append(el('h3', {}, '设备'), notice(device.deviceId ? `${device.deviceId} · ${device.connection}` : '尚未连接设备'), button('账户与设备…', account));
+  const connection = { disconnected: '已断开', connecting: '连接中', recovering: '同步设备状态', connected: '已连接' };
+  container.append(el('h3', {}, '设备'),
+    notice(device.deviceId ? `${device.deviceId} · 云端通道 · ${connection[device.connection]}` : '尚未连接设备'),
+    button('账户与设备…', account));
   if (device.recoveryError) container.append(notice(device.recoveryError, 'error-message'));
   if (!device.deviceId) return;
   container.append(button('同步权威状态', () => run('device.sync')));
   if (device.runtimeId) container.append(el('p', { className: 'notice device-identity', 'data-device-runtime': device.runtimeId }, `运行实例：${device.runtimeId}`));
   if (device.job?.job_id) container.append(el('p', { className: 'notice device-identity', 'data-device-job': device.job.job_id }, `作业：${device.job.job_id}`));
-  if (device.job) container.append(notice(`设备作业：${device.job.phase}${device.job.simulated ? ' · 虚拟设备' : ''}`));
+  const jobPhases = { empty: '无作业', downloading: '下载中', downloaded: '下载完成', loading: '装载中',
+    loaded: '装载完成', running: '运行中', paused: '已暂停', finished: '已完成', failed: '失败', cancelled: '已停止' };
+  if (device.job) container.append(notice(`设备作业 · ${jobPhases[device.job.phase]}${device.job.simulated ? ' · 虚拟设备' : ''}`));
+  const homing = { unhomed: '未回零', homing: '回零中', homed: '已回零', failed: '回零失败', unknown: '回零状态未知' };
+  if (device.position) container.append(notice(homing[device.position.homing]));
+  if (device.syncError) container.append(notice(device.syncError, 'error-message'));
   if (device.job?.reason) container.append(notice(device.job.reason));
-  if (device.job?.progress) container.append(el('progress', { max: 100, value: device.job.progress.percent, 'aria-label': '权威设备作业进度' }), notice(`${device.job.progress.percent}%`));
+  if (['downloading', 'running', 'paused', 'finished'].includes(device.job?.phase) && device.job.progress) container.append(el('progress', { max: 100, value: device.job.progress.percent, 'aria-label': '权威设备作业进度' }), notice(`${device.job.progress.percent}%`));
   if (Number.isSafeInteger(device.job?.bytesReceived)) container.append(notice(`实际下载：${device.job.bytesReceived}${device.job.bytesTotal ? ` / ${device.job.bytesTotal}` : ''} B`));
-  if (cam?.state === 'ready' && cam.jobAvailable && !preparation?.locked) container.append(button('准备加工', () => run('device.prepare'), 'primary'));
+  if (cam?.state === 'ready' && cam.jobAvailable && !preparation?.locked && device.connection === 'connected' && device.job?.simulated) {
+    container.append(button('准备加工', () => {
+      const frozen = { deviceId: device.deviceId, runtimeId: device.runtimeId,
+        workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision, planHash: cam.planHash };
+      showDialog('准备虚拟加工', notice('准备会传输并装载作业，随后触发虚拟设备回零。启动加工需要另行确认。'), [
+        { label: '取消', cancel: true, run: close => close() },
+        { label: '确认准备', primary: true, run: close => { close(); run('device.prepare', { ...frozen, preparationMotionConfirmed: true }); } },
+      ]);
+    }, 'primary', { disabled: ['downloading', 'loading', 'running', 'paused'].includes(device.job.phase) || device.position?.homing === 'homing' }));
+  }
   if (!preparation) return;
   if (preparation.scope?.target === 'surface') container.append(notice(`板面雕刻 · ${preparation.scope.surfaceBindingId} · 局部毫米 · 仅虚拟设备`));
-  const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待下载接受', awaiting_downloaded: '等待下载完成', awaiting_loaded: '等待装载', awaiting_homed: '等待回零', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
-  container.append(notice(labels[preparation.stage] || preparation.stage), notice(preparation.message || ''));
+  const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待设备受理下载', awaiting_downloaded: '设备已受理 · 等待下载完成', awaiting_loaded: '等待装载完成', awaiting_homed: '等待回零完成', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
+  container.append(el('p', { className: 'notice', role: 'status', 'data-device-stage': preparation.stage }, labels[preparation.stage] || preparation.stage));
+  if (preparation.message) container.append(notice(preparation.message));
   if (preparation.canAbandon) container.append(button('放弃旧准备…', () => {
     const frozen = { preparationId: preparation.id, runtimeId: device.runtimeId, jobSequence: device.job.device_seq, positionSequence: device.position.device_seq };
     showDialog('放弃本地旧准备', notice('模拟设备运行实例已变化，且旧准备尚未发送启动。确认仅放弃本地准备，不会把原作业标记为已停止或接管当前设备作业。之后需要重新准备；启动仍需单独确认。'), [

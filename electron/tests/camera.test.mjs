@@ -14,7 +14,9 @@ async function fixture(action) {
   const bytes = await readFile(join(workspaceRoot, 'iot-kit/sdk/device-sdk/c/fixtures/camera/bed-main-v1.jpg'));
   const t = new CameraTransport(cloud, bytes), app = new Application({ native: new NativeRuntime(), storageRoot, fetchImpl: cloud.fetchImpl,
     deviceTransport: t, inspectImage: async value => { assert.deepEqual(value, bytes); return { width: 500, height: 300 }; } });
-  const call = (method, args = {}) => { const s = app.workspace.snapshot(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }), ...args }); };
+  const call = (method, args = {}) => { const s = app.workspace.snapshot(); return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }),
+      ...(method === 'device.prepare' && { preparationMotionConfirmed: true, deviceId: app.connections.device.deviceId,
+        runtimeId: app.connections.device.runtime, planHash: s?.cam?.planHash }), ...args }); };
   try {
     await app.initialize(); t.session = app.connections.device;
     await call('account.configure', cloudConfig); await call('account.login', cloud.credentials); await call('account.devices'); await call('studio.new');
