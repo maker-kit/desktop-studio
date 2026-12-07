@@ -21,15 +21,15 @@ export function homeView({ examples, recent, onPrompt, onPrintSample, request, o
   const recentCards = recentList({ recent, limit: 4, request, onError, onWorkspace, onRecentChanged });
   const greeting = el('h1', { className: 'greeting', 'aria-label': 'hi cavor' },
     ['hi ', 'c', 'a', 'v', 'o', 'r'].map((letter, i) => el('span', { className: `greeting-${i}`, 'aria-hidden': 'true' }, letter)));
-  const view = el('section', { className: 'home', 'aria-label': 'Cavo 首页' }, el('div', { className: 'home-content' },
+  const view = el('section', { className: 'home', 'aria-label': 'Cavo 首页', tabindex: 0 }, el('div', { className: 'home-content' },
     el('div', { className: 'home-top-actions' }, button([icon('add'), '新建作品'], () => open('studio.new')), button([icon('open'), '打开工程'], () => open('studio.open')), ...(sample ? [sample] : [])),
     el('div', { className: 'home-hero' }, greeting, el('p', { className: 'home-question' }, '今天想做点儿什么？')),
     el('div', { className: 'home-prompt' }, input, el('div', { className: 'home-prompt-footer' }, button(['开始创作', icon('promptSend')], send, 'primary', { 'aria-label': '开始创作' }))),
     el('section', { className: 'home-section' }, el('div', { className: 'row spread' }, el('h2', {}, '继续创作'),
       button(['最近的工程', icon('next')], onRecents, 'text-button', { 'aria-controls': 'recent-projects' })), recentCards),
     el('section', { className: 'home-section' }, el('div', { className: 'row spread' }, el('h2', {}, '作品灵感'), button(['社区灵感', icon('next')], onCommunity, 'text-button')),
-      el('div', { className: 'cards templates' }, examples.map(item => button([projectCover(item, 'template-art'),
-        el('span', { className: 'template-caption' }, el('small', { className: 'example-source' }, '本地范例'), el('strong', {}, item.title), el('small', {}, item.description))],
+      el('div', { className: 'cards templates' }, examples.slice(0, 5).map(item => button([projectCover(item, 'template-art'),
+        el('span', { className: 'template-caption' }, el('small', { className: 'example-source' }, '本地范例'), el('strong', {}, item.title))],
       () => open('studio.openExample', { id: item.id }), 'work-card template-card', { 'data-source': 'local-example' }))))));
   view.dispose = () => { disposed = true; suggestion.dispose(); };
   return view;
