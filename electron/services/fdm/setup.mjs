@@ -24,6 +24,31 @@ export function printableParts(scene) {
   });
 }
 
+export function defaultAssignments(parts, defaultSlots) {
+  const slots = defaultSlots.map(slot => ({ ...slot }));
+  const colors = [...new Set(parts.map(part => colour(part.color)).filter(Boolean))].sort();
+  const assignments = new Map();
+  const occupied = new Set();
+  for (const color of colors) {
+    const index = slots.findIndex(slot => colour(slot.color) === color);
+    if (index < 0) continue;
+    assignments.set(color, index);
+    occupied.add(index);
+  }
+  for (const color of colors) {
+    if (assignments.has(color)) continue;
+    const index = slots.findIndex((_, index) => !occupied.has(index));
+    if (index < 0) break;
+    assignments.set(color, index);
+    occupied.add(index);
+    slots[index].color = color;
+  }
+  return { slots, parts: parts.map(part => {
+    const color = colour(part.color);
+    return { ...part, color, slot: color ? assignments.get(color) ?? null : 0 };
+  }) };
+}
+
 export function readSetup(scene, config) {
   const saved = setupNode(scene)?.extensions[KEY];
   const materials = new Set(config.materials.map(material => material.id));

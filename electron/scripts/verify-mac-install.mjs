@@ -219,19 +219,13 @@ try {
     const values = await ui('[...document.querySelectorAll("[data-fdm-part]")].map(e => e.dataset.fdmPart)');
     return values.length === 2 && values;
   }, 'Sample is missing its two parts');
-  const body = parts.find(part => /主体|箭体|机身/.test(part)) || parts[0];
-  for (const [index, name] of [body, parts.find(part => part !== body)].entries()) {
-    const selector = find('[data-fdm-part=' + JSON.stringify(name) + ']');
-    await wait(() => ui(`(() => {
-      const slot = ${selector};
-      if (!slot || slot.disabled) return false;
-      slot.value = "${index}"; slot.dispatchEvent(new Event("change", {bubbles:true}));
-      return true;
-    })()`), 'Slot selection unavailable');
-    await wait(async () => {
-      const current = await snapshot();
-      return !current?.busy && !current?.readOnly && current?.fdm?.parts.find(part => part.name === name)?.slot === index;
-    }, 'Slot assignment did not commit');
+  const defaults = (await snapshot()).fdm;
+  for (const [color, index] of [['#1F5FFF', 0], ['#FF7A00', 1]]) {
+    const part = defaults.parts.find(part => part.color === color);
+    assert.equal(part?.slot, index);
+    assert.equal(defaults.slots[index].material, 'pla');
+    const selector = find('[data-fdm-part=' + JSON.stringify(part.name) + ']');
+    assert.equal(await ui(selector + '.value'), String(index));
   }
   const beforeCenter = (await snapshot()).revision;
   await click(button('居中'), 'center model');

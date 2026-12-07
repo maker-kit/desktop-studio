@@ -8,7 +8,7 @@ import { electronRoot } from '../native-runtime.mjs';
 import { failure } from '../workspace/tasks.mjs';
 import { parseGcode } from './gcode.mjs';
 import { VirtualPrinter } from './printer.mjs';
-import { digests, place, printableParts, printModelKind, readSetup, setupEdits, setupIssues, updateSetup } from './setup.mjs';
+import { defaultAssignments, digests, place, printableParts, printModelKind, readSetup, setupEdits, setupIssues, updateSetup } from './setup.mjs';
 export { printModelKind };
 import { PrusaSlicer } from './slicer.mjs';
 import { buildModel } from './solids.mjs';
@@ -76,9 +76,9 @@ export class FdmService {
     const nodes = printableParts(context.raw.scene), parts = model.parts.map(part => {
       const node = nodes.find(candidate => candidate.name === part.name);
       if (!node) throw failure('failed', `SDK 导入结果缺少部件“${part.name}”`);
-      return { ...node, color: part.color, slot: null };
+      return { ...node, color: part.color };
     });
-    context.apply(setupEdits(context.raw.scene, { slots: readSetup(context.raw.scene, this.config).slots, parts,
+    context.apply(setupEdits(context.raw.scene, { ...defaultAssignments(parts, this.config.slots),
       source: { kind: 'cavo-fdm-solids-v1', sourceAssetHash: imported.sourceAssetHash, request: { title: model.title, parts: spec.parts } } }));
     place(context, this.config, {});
     return { generator: 'fdm-solids', title: model.title, partCount: parts.length, sizeMm: model.sizeMm.map(value => Math.round(value * 10) / 10),

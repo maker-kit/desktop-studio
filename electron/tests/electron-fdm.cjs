@@ -70,14 +70,19 @@ async function rendererFdm({ realModel, prompt }) {
   if (current.fdm.parts.length < 2 || current.fdm.parts.some(part => !part.color)) throw new Error('parts or part colours missing after Apply');
   const height = Math.max(...current.fdm.parts.map(part => part.boundsMm.max[2]));
 
-  // Preflight blocks slicing until every part has a loaded slot.
-  if (!document.querySelector('[data-fdm-issue="slot_unassigned"]') || !document.querySelector('[data-fdm-slice]').disabled) throw new Error('unassigned parts did not block slicing');
-  const blue = current.fdm.parts.find(part => /主体|箭体|机身/.test(part.name)) || current.fdm.parts[0], orange = current.fdm.parts.find(part => part !== blue);
-  choose(document.querySelector(`[data-fdm-part="${blue.name}"]`), '0');
-  await wait(async () => (await idle())?.fdm.parts.find(part => part.nodeId === blue.nodeId).slot === 0, 'slot 1 mapping not saved');
-  choose(document.querySelector(`[data-fdm-part="${orange.name}"]`), '1');
-  current = await wait(async () => { const s = await idle(); return s?.fdm.issues.length === 0 && s; }, 'slot 2 mapping not saved');
-  for (const part of current.fdm.parts.filter(part => part.slot === null)) { choose(document.querySelector(`[data-fdm-part="${part.name}"]`), '1'); await wait(async () => (await idle())?.fdm.parts.find(p => p.nodeId === part.nodeId).slot === 1, 'extra part mapping'); }
+  if (!realModel) {
+    for (const [color, index] of [['#1F5FFF', 0], ['#FF7A00', 1]]) {
+      const part = current.fdm.parts.find(part => part.color === color);
+      const select = [...document.querySelectorAll('[data-fdm-part]')].find(node => node.dataset.fdmPart === part?.name);
+      if (part?.slot !== index || select?.value !== String(index) || current.fdm.slots[index].material !== 'pla')
+        throw new Error('incorrect default sample slot for ' + color);
+    }
+  } else {
+    for (const part of current.fdm.parts.filter(part => part.slot === null)) {
+      choose(document.querySelector(`[data-fdm-part="${part.name}"]`), '1');
+      await wait(async () => (await idle())?.fdm.parts.find(p => p.nodeId === part.nodeId).slot === 1, 'extra part mapping');
+    }
+  }
   await press('居中'); current = await wait(async () => { const s = await idle(); return s?.fdm.issues.length === 0 && s.revision >= current.revision && s; }, 'placement failed');
 
   // Slice, then drag the layer slider over the job's own G-code.

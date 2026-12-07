@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Application } from '../services/application.mjs';
 import { NativeRuntime } from '../services/native-runtime.mjs';
-import { setupNode } from '../services/fdm/setup.mjs';
+import { defaultAssignments, digests, readSetup, setupNode } from '../services/fdm/setup.mjs';
 
 // The labelled sample has the print_model shape the assistant authors.
 const rocketSample = JSON.parse(await readFile(new URL('../config/fdm-sample.json', import.meta.url), 'utf8'));
@@ -29,10 +29,8 @@ test('two-colour FDM chain: generated parts, slot mapping, real slice, preflight
     assert.notEqual(state().id, source.id);
     const parts = Object.fromEntries(state().fdm.parts.map(part => [part.name, part]));
     assert.equal(parts['主体'].color, '#1F5FFF'); assert.equal(parts['底座'].color, '#FF7A00');
-    assert.deepEqual(state().fdm.issues.map(issue => issue.code), ['slot_unassigned', 'slot_unassigned']);
-    await assert.rejects(call('fdm.slice'), { code: 'invalid_arguments' });
-
-    await call('fdm.setup', { parts: { [parts['主体'].nodeId]: 0, [parts['底座'].nodeId]: 1 } });
+    assert.equal(parts['主体'].slot, 0); assert.equal(parts['底座'].slot, 1);
+    assert.deepEqual(state().fdm.slots.map(slot => slot.material), ['pla', 'pla']);
     assert.deepEqual(state().fdm.issues, []);
     // Parts, colours and slots are SDK project facts: they survive save and reopen.
     await call('studio.save'); const root = state().root; await call('studio.close', { confirmed: true }); await app.request('studio.open', { hostPath: root });
@@ -74,6 +72,19 @@ test('two-colour FDM chain: generated parts, slot mapping, real slice, preflight
     await call('fdm.place', { x: 120, y: 200 });
     assert.equal(state().fdm.job.stale, true); assert.deepEqual(state().fdm.issues, []); assert.equal(state().fdm.canDispatch, false);
     await call('fdm.slice'); assert.notEqual(state().fdm.job.id, job.id); assert.equal(state().fdm.canDispatch, true);
+    const slots = [{ material: 'petg', color: '#223344' }, { material: null, color: '#556677' }];
+    await call('fdm.setup', { slots, parts: { [parts['主体'].nodeId]: 1, [parts['底座'].nodeId]: null } });
+    assert.equal(state().fdm.job.stale, true);
+    await call('studio.undo');
+    assert.equal(state().fdm.job.stale, false);
+    await call('studio.redo');
+    const config = app.workspace.fdm.config;
+    const digest = digests(readSetup(state().scene, config), config).configDigest;
+    await call('studio.save'); await call('studio.close', { confirmed: true }); await app.request('studio.open', { hostPath: root });
+    assert.deepEqual(state().fdm.slots, slots);
+    assert.deepEqual(state().fdm.parts.map(part => [part.name, part.slot]).sort(), [['主体', 1], ['底座', null]].sort());
+    assert.deepEqual(state().fdm.issues.map(issue => issue.code).sort(), ['filament_missing', 'slot_unassigned']);
+    assert.equal(digests(readSetup(state().scene, config), config).configDigest, digest);
   } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
 });
 
@@ -95,4 +106,14 @@ test('3DBenchy regression: single mesh import slices on one slot', async t => {
     assert.ok(stats.tools.length === 1 && stats.tools[0].tool === 0 && stats.tools[0].modelExtrusionMm > 1000);
     assert.ok(stats.layers > 200 && stats.toolChanges === 0); assert.equal(state().fdm.canDispatch, true);
   } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
+});
+
+test('default allocation reserves exact matches before assigning new colours', () => {
+  const slots = [{ material: 'pla', color: '#1F5FFF' }, { material: 'pla', color: '#FF7A00' }];
+  const input = ['#000001', '#ff7a00', '#FF7A00', '#000002', null].map(color => ({ color }));
+  const defaults = defaultAssignments(input, slots);
+  assert.deepEqual(defaults.parts.map(part => part.slot), [0, 1, 1, null, 0]);
+  assert.deepEqual(defaults.slots.map(slot => slot.color), ['#000001', '#FF7A00']);
+  assert.equal(slots[0].color, '#1F5FFF');
+  assert.deepEqual(defaultAssignments([{ color: null }, { color: null }], slots).parts.map(part => part.slot), [0, 0]);
 });
