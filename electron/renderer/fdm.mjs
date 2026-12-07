@@ -10,6 +10,36 @@ function status(label, attrs, complete = false) {
     complete ? icon('check') : null, label);
 }
 
+export function fdmLayerBar(state, renderLayer) {
+  const slider = el('input', { type: 'range', min: 1, step: 1, 'aria-label': '打印层' });
+  const count = el('output', {});
+  const refresh = () => {
+    count.textContent = `${state.layer} / ${slider.max} 层`;
+    slider.setAttribute('aria-valuetext', `第 ${count.textContent}`);
+    for (const control of modes.children)
+      control.setAttribute('aria-pressed', String(control.dataset.layerMode === state.layerMode));
+  };
+  const modes = el('div', { className: 'fdm-layer-modes', role: 'group', 'aria-label': '刀路显示模式' },
+    ...[['cumulative', '累计'], ['single', '单层']].map(([mode, label]) => button(label, () => {
+      state.layerMode = mode;
+      refresh();
+      renderLayer();
+    }, '', { 'data-layer-mode': mode })));
+  const node = el('div', { className: 'fdm-layer-bar', role: 'group', 'aria-label': '分层刀路', hidden: true }, slider, count, modes);
+  slider.addEventListener('input', () => {
+    state.layer = Number(slider.value);
+    refresh();
+    renderLayer();
+  });
+  return { node, update(layers) {
+    node.hidden = !layers;
+    if (!layers) return;
+    slider.max = layers;
+    slider.value = state.layer;
+    refresh();
+  } };
+}
+
 // FDM print panel: placement, filament slots, slicing, layer preview, preflight
 // and dispatch. Every value shown comes from the host snapshot of the project.
 export function fdmPanel(container, { workspace, state, run, request, onError, view }) {
@@ -67,28 +97,19 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
   container.append(button(job ? '重新切片' : '切片', () => run('fdm.slice'), current ? 'fdm-action fdm-wide' : 'primary fdm-wide', { 'data-fdm-slice': 'true', disabled: fdm.issues.length > 0 }));
 
   if (job) {
-    const { stats } = job;
     if (current) container.append(status('切片完成', { 'data-fdm-job': job.id, 'data-fdm-preflight': 'passed' }, true));
     if (!job.stale) {
       const previewing = state.previewJob === job.id;
       container.append(button(previewing ? '返回模型视图' : '查看逐层预览', () => previewing ? view.hide() : view.show(job), 'fdm-action fdm-wide', { 'data-fdm-preview': 'true' }));
       if (previewing) {
-        const layer = el('input', { type: 'range', min: 1, max: stats.layers, step: 1, value: state.layer, 'aria-label': '打印层' }), output = el('output', {});
-        const mode = el('select', { 'aria-label': '刀路显示模式' },
-          el('option', { value: 'cumulative' }, '累计'), el('option', { value: 'single' }, '单层'));
-        mode.value = state.layerMode;
         const updateLayer = () => view.layer(state.layer, state.show, state.layerMode);
-        mode.addEventListener('change', () => { state.layerMode = mode.value; updateLayer(); });
         const toggles = () => [['extrude', '挤出'], ['tower', '换料塔'], ['toolchange', '换料'], ['travel', '空移'], ['custom', '起止动作']].map(([kind, label]) => {
           const box = el('input', { type: 'checkbox', checked: state.show[kind], 'aria-label': `显示${label}` });
           box.addEventListener('change', () => { state.show[kind] = box.checked; updateLayer(); });
           return el('label', { className: 'fdm-toggle' }, box, label);
         });
-        const describe = () => { output.textContent = `第 ${state.layer} / ${stats.layers} 层`; };
-        layer.addEventListener('input', () => { state.layer = Number(layer.value); describe(); updateLayer(); });
-        describe();
         container.append(heading('分层刀路', '刀路图例', () => [el('div', { className: 'fdm-legend' }, toggles()),
-          notice('彩色为各槽挤出路径；模型旁的墙是切片引擎为换料生成的换料塔，紫色标记为换料位置。空移和起止动作（开头排料、结束停靠）默认隐藏。网格为打印床边界；全部来自本作业的 G-code。')]), field('层', el('div', { className: 'fdm-layer-controls' }, layer, mode)), output);
+          notice('彩色为各槽挤出路径；模型旁的墙是切片引擎为换料生成的换料塔，紫色标记为换料位置。空移和起止动作（开头排料、结束停靠）默认隐藏。网格为打印床边界；全部来自本作业的 G-code。')]));
       }
     }
   }

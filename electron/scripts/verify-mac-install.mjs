@@ -270,16 +270,13 @@ try {
   }
   const singleLayers = [];
   if (checkSingleLayer) {
-    const mode = find('[aria-label="刀路显示模式"]');
+    const mode = value => find('[data-layer-mode="' + value + '"]');
     const middle = Math.floor(stats.layers / 2);
     const setLayer = layer => ui(`(() => {
       const input = ${slider}; input.value = "${layer}";
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
-    const setMode = value => ui(`(() => {
-      const select = ${mode}; select.value = "${value}";
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    })()`);
+    const setMode = value => click(mode(value), value);
     const arrowRight = async () => {
       await ui(slider + '.focus()');
       for (const type of ['keyDown', 'keyUp']) await cdp('Input.dispatchKeyEvent', {
@@ -293,10 +290,10 @@ try {
       assert.deepEqual(actual, [layer, visible ? count(layer, single) : 0]);
       return actual[1];
     };
-    assert.equal(await ui(mode + '.value'), 'cumulative');
+    assert.equal(await ui(mode('cumulative') + '.getAttribute("aria-pressed")'), 'true');
     await setLayer(middle);
     await setMode('single');
-    assert.equal(await ui(mode + '.value'), 'single');
+    assert.equal(await ui(mode('single') + '.getAttribute("aria-pressed")'), 'true');
     singleLayers.push({ layer: middle, extrusions: await verifyLayer(middle, true) });
     await arrowRight();
     singleLayers.push({ layer: middle + 1, extrusions: await verifyLayer(middle + 1, true) });
@@ -317,7 +314,7 @@ try {
     await click(find('dialog[open] [aria-label="关闭"]'), 'close toolpath controls');
     await verifyLayer(stats.layers, true);
     await setMode('cumulative');
-    assert.equal(await ui(mode + '.value'), 'cumulative');
+    assert.equal(await ui(mode('cumulative') + '.getAttribute("aria-pressed")'), 'true');
     await verifyLayer(stats.layers, false);
   }
   if (checkDragging) {

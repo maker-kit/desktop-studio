@@ -5,7 +5,32 @@
 const prompt = '生成一个适合 FDM 打印的双颜色桌面小火箭，主体蓝色，底座橙色，高约 80 mm。主体和底座分成可独立指派耗材的部件，底面平整。';
 module.exports = async function fdmFlow(window, { realModel }) {
   // Renderer stacks do not cross executeJavaScript; carry them in the message.
-  return window.webContents.executeJavaScript(`(${rendererFdm})(${JSON.stringify({ realModel, prompt })}).catch(error => { throw new Error(error.stack || error.message); })`);
+  const web = window.webContents;
+  const flow = web.executeJavaScript(`(${rendererFdm})(${JSON.stringify({ realModel, prompt })}).catch(error => { throw new Error(error.stack || error.message); })`);
+  let settled = false;
+  flow.then(() => { settled = true; }, () => { settled = true; });
+  const inputs = async () => {
+    let point;
+    while (!settled && !point) {
+      await new Promise(resolve => setTimeout(resolve, 75));
+      point = await web.executeJavaScript(`(() => {
+        const slider = document.querySelector('[data-test-layer-input]');
+        if (!slider) return null;
+        const r = slider.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width * .75), end: Math.round(r.left + r.width * .40), y: Math.round(r.top + r.height / 2) };
+      })()`);
+    }
+    if (!point) return;
+    web.debugger.attach('1.3');
+    try {
+      await web.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x, y: point.y, button: 'left', buttons: 1, clickCount: 1 });
+      await web.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.end, y: point.y, buttons: 1 });
+      await web.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.end, y: point.y, button: 'left', clickCount: 1 });
+      for (const type of ['keyDown', 'keyUp']) await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+    } finally { web.debugger.detach(); }
+  };
+  const [result] = await Promise.all([flow, inputs()]);
+  return result;
 };
 async function rendererFdm({ realModel, prompt }) {
   const { nativeRequest: call } = await import('cavo://desktop/bridge.mjs');
@@ -63,14 +88,56 @@ async function rendererFdm({ realModel, prompt }) {
   await wait(() => document.querySelector('[data-fdm-preflight="passed"]'), 'preflight did not pass');
   click('查看逐层预览'); await wait(() => canvas().dataset.fdmPreview === job.id && aria('打印层'), 'layer preview missing');
   const all = Number(canvas().dataset.fdmExtrusions), layer = aria('打印层');
+  const bar = layer.closest('.fdm-layer-bar'), viewport = canvas().parentElement;
+  const dimensions = () => {
+    const c = canvas().getBoundingClientRect(), b = bar.getBoundingClientRect(), r = layer.getBoundingClientRect();
+    if (bar.parentElement !== viewport || b.left < c.left || b.right > c.right || c.bottom - b.bottom !== 18
+      || Math.abs(b.left + b.right - c.left - c.right) > 1 || r.width < Math.max(120, b.width * .43)
+      || document.querySelector('.panel-content [aria-label="打印层"]'))
+      throw new Error('layer bar geometry: ' + JSON.stringify({ c, b, r }));
+    if (document.elementFromPoint(r.x + 10, r.y + r.height / 2) !== layer
+      || document.elementFromPoint(b.x + 4, b.y + b.height / 2) !== canvas())
+      throw new Error('slider hit target or camera passthrough failed');
+    return { canvas: c.width, bar: b.width, slider: r.width };
+  };
+  const regular = dimensions();
+  let pointerLayer, keyboardLayer, canvasPresses = 0;
+  const canvasPress = () => { canvasPresses++; };
+  canvas().addEventListener('pointerdown', canvasPress);
+  layer.addEventListener('input', event => {
+    if (!event.isTrusted) return;
+    if (document.activeElement === layer && Number(layer.value) === pointerLayer + 1) keyboardLayer = Number(layer.value);
+    else { pointerLayer = Number(layer.value); keyboardLayer = undefined; }
+  });
+  layer.dataset.testLayerInput = '';
+  await wait(() => keyboardLayer && Number(canvas().dataset.fdmLayer) === keyboardLayer, 'native slider drag/keyboard did not update the preview');
+  delete layer.dataset.testLayerInput;
+  canvas().removeEventListener('pointerdown', canvasPress);
+  if (canvasPresses || !bar.querySelector('output').textContent.startsWith(keyboardLayer + ' /'))
+    throw new Error('slider dragged the canvas or layer label did not update');
+
+  const previous = viewport.style.cssText;
+  viewport.style.cssText += ';flex:none;width:320px';
+  let narrow;
+  try { narrow = dimensions(); if (narrow.canvas !== 320) throw new Error('narrow viewport was not applied'); }
+  finally { viewport.style.cssText = previous; }
+
   layer.value = Math.ceil(job.stats.layers / 4); layer.dispatchEvent(new Event('input', { bubbles: true }));
   const partial = Number(canvas().dataset.fdmExtrusions);
   if (!(partial > 0 && partial < all) || Number(canvas().dataset.fdmLayer) !== Number(layer.value)) throw new Error('layer slider did not change the preview');
+  const selectedLayer = layer.value;
+  click('单层', bar);
+  if (layer.value !== selectedLayer || Number(canvas().dataset.fdmExtrusions) >= partial
+    || bar.querySelector('[data-layer-mode="single"]').getAttribute('aria-pressed') !== 'true')
+    throw new Error('single layer mode did not preserve the layer');
+  click('累计', bar);
+  if (Number(canvas().dataset.fdmExtrusions) !== partial || !bar.querySelector('output').textContent.startsWith(selectedLayer + ' /'))
+    throw new Error('layer count or cumulative preview did not restore');
   aria('刀路图例').click();
   for (const label of ['显示挤出', '显示空移', '显示换料']) aria(label);
   aria('显示挤出').click(); if (Number(canvas().dataset.fdmExtrusions) !== 0) throw new Error('extrusion toggle ignored'); aria('显示挤出').click();
   document.querySelector('dialog[open] [aria-label=关闭]').click();
-  click('返回模型视图'); await wait(() => !canvas().dataset.fdmPreview, 'preview did not close');
+  click('返回模型视图'); await wait(() => !canvas().dataset.fdmPreview && bar.hidden, 'preview or layer bar did not close');
 
   // Gates: missing filament, off-bed placement and a stale job all block dispatch.
   const gates = {};
@@ -103,7 +170,7 @@ async function rendererFdm({ realModel, prompt }) {
   await wait(() => document.querySelector('[data-fdm-progress="printing"]'), 'virtual print progress missing');
   const finished = await wait(async () => { const s = await state(); return s.fdm.receipt.state === 'finished' && document.querySelector('[data-fdm-progress="finished"]')?.value === 100 && s.fdm.receipt; }, 'virtual print did not finish', 60000);
   const stats = current.fdm.job.stats;
-  return { realModel, candidate, heightMm: Math.round(height * 10) / 10, engine: current.fdm.engine, printer: current.fdm.printer.id, process: current.fdm.process,
+  return { realModel, candidate, layerBar: { regular, narrow, pointerLayer, keyboardLayer }, heightMm: Math.round(height * 10) / 10, engine: current.fdm.engine, printer: current.fdm.printer.id, process: current.fdm.process,
     slots: current.fdm.slots, mapping: current.fdm.parts.map(part => ({ name: part.name, slot: part.slot + 1 })),
     job: { id: current.fdm.job.id, revision: current.fdm.job.revision, sha256: current.fdm.job.sha256, size: current.fdm.job.size, layers: stats.layers, toolChanges: stats.toolChanges,
       estimatedTime: stats.estimatedTime, filamentUsedG: stats.filamentUsedG, modelExtrusionMm: stats.tools.map(tool => Math.round(tool.modelExtrusionMm)) },

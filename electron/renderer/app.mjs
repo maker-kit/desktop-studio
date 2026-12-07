@@ -5,6 +5,7 @@ import { Canvas2d } from './canvas2d.mjs';
 import { Viewport3d } from './viewport3d.mjs';
 import { CamView } from './rendering/cam-view.mjs';
 import { ChatPanel } from './chat.mjs';
+import { fdmLayerBar } from './fdm.mjs';
 import { Inspector, stamp } from './inspector.mjs';
 import { homeView, recentView } from './home.mjs';
 import { settingsDialog } from './settings.mjs';
@@ -70,6 +71,17 @@ let accountModal;
 const account = (initial = 'account') => accountModal = accountDialog({ request, onError, state: connections, initial });
 inspector.onUpdate = () => viewport3d?.setPlacementMode(inspector.mode === 'print');
 inspector.onAccount = () => account('devices');
+const layerBar = fdmLayerBar(inspector.fdmState, () => {
+  const { layer, show, layerMode } = inspector.fdmState;
+  viewport3d?.fdmLayer(layer, show, layerMode);
+});
+function updateLayerBar() {
+  const job = workspace?.fdm?.job;
+  const active = page === 'workspace' && uses3d() && !camView?.enabled && !workspace.proposalId
+    && job && !job.stale && job.id === inspector.fdmState.previewJob && viewport3d?.fdm.jobId === job.id;
+  layerBar.update(active ? viewport3d.fdm.layers : 0);
+  if (active) viewControls.hidden = true;
+}
 inspector.fdmView = {
   async show(job) {
     try {
@@ -77,11 +89,11 @@ inspector.fdmView = {
       const frozen = workspace.id, data = await request('fdm.preview', { jobId: job.id });
       if (workspace?.id !== frozen || workspace.fdm?.job?.id !== job.id) return;
       viewport3d.fdmPreview(job, data, workspace.fdm.slots, inspector.fdmState.show);
-      Object.assign(inspector.fdmState, { previewJob: job.id, layer: data.layers, layerMode: 'cumulative' }); inspector.update(workspace);
+      Object.assign(inspector.fdmState, { previewJob: job.id, layer: data.layers, layerMode: 'cumulative' }); updateLayerBar(); inspector.update(workspace);
     } catch (error) { onError(error); }
   },
   layer: (index, show, mode) => viewport3d?.fdmLayer(index, show, mode),
-  hide() { viewport3d?.fdmPreview(null); inspector.fdmState.previewJob = null; inspector.update(workspace); }
+  hide() { viewport3d?.fdmPreview(null); inspector.fdmState.previewJob = null; updateLayerBar(); renderViewControls(uses3d()); inspector.update(workspace); }
 };
 function ensureGpuViewport() {
   if (!viewport3d) viewport3d = new Viewport3d(glCanvas, { request, assets, onError, placementHandle });
@@ -92,6 +104,7 @@ function activateCanvas() {
   canvas.hidden = Boolean(three || cam); glCanvas.hidden = !three && !cam;
   glCanvas.setAttribute('aria-label', cam ? '二维加工画布' : '三维画布');
   if (cam) { viewport3d.setActive(false); viewport3d.runtime.activate('cam'); } else viewport3d?.setActive(three);
+  updateLayerBar();
 }
 const fitCanvas = () => camView?.enabled ? camView.fit() : uses3d() ? viewport3d?.fit() : canvas2d.fit();
 inspector.camView = async (enabled, fraction = 1) => {
@@ -196,7 +209,7 @@ function updateWorkspace() {
 }
 function renderViewControls(three) {
   const view = workspace.view, steps = view.assemblySteps || [];
-  viewControls.hidden = Boolean(workspace.proposalId || !three || !['explode', 'assembly'].includes(view.mode));
+  viewControls.hidden = Boolean(workspace.proposalId || !three || !layerBar.node.hidden || !['explode', 'assembly'].includes(view.mode));
   viewControls.replaceChildren(); if (viewControls.hidden) return;
   const frozen = stamp(workspace), commit = patch => request('studio.view', { ...frozen, mode: view.mode, ...patch }).catch(error => {
     if (workspace.id === frozen.workspaceId) viewport3d?.previewView(); onError(error);
@@ -258,7 +271,7 @@ async function startPrompt(text, globalChat) {
   // This is UI state only: no fabricated SDK project, scene or revision.
   chat.panel.workspace = null; chat.panel.scope.textContent = '正在创建工程';
   chat.panel.initialPrompt(text);
-  page = 'starting'; chatVisible = true; renderedId = undefined;
+  page = 'starting'; updateLayerBar(); chatVisible = true; renderedId = undefined;
   canvas.hidden = true; glCanvas.hidden = true; tools.hidden = true; canvasContext.hidden = true; viewControls.hidden = true;
   inspectorHost.hidden = true; banner.hidden = true; startFailure.hidden = true; canvasLoading.hidden = false;
   canvasLoading.querySelector('p').textContent = '正在创建创作空间';
@@ -361,7 +374,7 @@ window.cavo.onEvent(event => {
   else if (event.type === 'host_error') { onError(event.payload); for (const { panel } of chats.values()) panel.setBusy(false); }
 });
 document.addEventListener('keydown', event => {
-  const typing = event.target.closest('input,textarea,select,[contenteditable=true]');
+  const typing = event.target.closest('input,textarea,select,[contenteditable=true],.fdm-layer-bar');
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (workspace && page !== 'starting') act('studio.save'); }
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'j') { event.preventDefault(); setChat(!chatVisible); return; }
   if (typing || page !== 'workspace') return;
@@ -392,7 +405,7 @@ async function initialize() {
     button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError, onModel: creation.model }), '', { 'aria-label': '工程菜单' }),
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),
     chatToggle = toolButton('chat', 'AI 助手', () => setChat(!chatVisible)));
-  viewport.append(canvas, glCanvas, placementHandle, tools, canvasContext, viewControls, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
+  viewport.append(canvas, glCanvas, placementHandle, tools, canvasContext, viewControls, layerBar.node, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
   root.replaceChildren(topbar, body);
   canvas2d = new Canvas2d(canvas, { request, assets, onError, onSelection: (object, editing) => { if (editing) textDialog(object); } });
   bindSplitter(); renderLayout(); if (workspace) showWorkspace(workspace);

@@ -24,6 +24,40 @@
 .fdm-complete .icon{display:grid;place-items:center;flex:none;width:23px;height:23px;background:#168049;color:white;border-radius:50%}
 .fdm-complete .icon-mask{width:15px;height:15px}
 
-.fdm-layer-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.fdm-layer-controls input { flex: 1; min-width: 0; }
-.fdm-layer-controls select { width: auto; }
+.fdm-layer-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 18px;
+  width: min(82%, 680px);
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 3px 14px #18253b26;
+  font-size: 12px;
+  pointer-events: none;
+}
+.fdm-layer-bar[hidden] { display: none; }
+.fdm-layer-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  pointer-events: auto;
+  touch-action: none;
+}
+.fdm-layer-bar output { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fdm-layer-modes { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--soft); }
+.fdm-layer-modes button { min-height: 26px; padding: 0 8px; font-size: inherit; white-space: nowrap; pointer-events: auto; }
+.fdm-layer-modes button[aria-pressed="true"] { background: var(--surface); color: var(--accent); }
+@container (max-width: 460px) {
+  .fdm-layer-bar { width: calc(100% - 24px); gap: 4px; padding-inline: 6px; font-size: 11px; }
+  .fdm-layer-modes button { padding-inline: 4px; }
+}
