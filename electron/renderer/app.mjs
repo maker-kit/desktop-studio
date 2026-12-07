@@ -402,7 +402,7 @@ async function initialize() {
   inspector.catalog = boot.artwork;
   theme(boot.settings);
   topbar.append(button(['ca', el('span', {}, 'v'), 'o'], showHome, 'brand', { 'aria-label': '首页' }), tabs,
-    button('工程', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError, onModel: creation.model }), '', { 'aria-label': '工程菜单' }),
+    toolButton('open', '工程菜单', () => projectDialog({ workspace, request, onWorkspace: showWorkspace, onError, onModel: creation.model })),
     toolButton('add', '新建作品', () => request('studio.new').then(showWorkspace).catch(onError)),
     chatToggle = toolButton('chat', 'AI 助手', () => setChat(!chatVisible)));
   viewport.append(canvas, glCanvas, placementHandle, tools, canvasContext, viewControls, layerBar.node, banner, canvasLoading, startFailure); studio = el('section', { className: 'workspace' }, viewport, inspectorHost); chatHost.append(splitter);
