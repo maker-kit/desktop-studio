@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Application } from '../services/application.mjs';
 import { NativeRuntime } from '../services/native-runtime.mjs';
-import { defaultAssignments, digests, readSetup, setupNode } from '../services/fdm/setup.mjs';
+import { defaultAssignments, digests, readSetup, setupEdits, setupNode } from '../services/fdm/setup.mjs';
+
+import { buildModel } from '../services/fdm/solids.mjs';
 
 // The labelled sample has the print_model shape the assistant authors.
 const rocketSample = JSON.parse(await readFile(new URL('../config/fdm-sample.json', import.meta.url), 'utf8'));
@@ -116,4 +118,49 @@ test('default allocation reserves exact matches before assigning new colours', (
   assert.deepEqual(defaults.slots.map(slot => slot.color), ['#000001', '#FF7A00']);
   assert.equal(slots[0].color, '#1F5FFF');
   assert.deepEqual(defaultAssignments([{ color: null }, { color: null }], slots).parts.map(part => part.slot), [0, 0]);
+});
+
+test('reopening an untouched legacy print setup fills only the original placeholders', async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-fdm-legacy-'));
+  const app = new Application({ native: new NativeRuntime(), storageRoot });
+  const state = () => app.workspace.snapshot();
+  const call = (method, args = {}) => {
+    const s = state();
+    return app.request(method, { ...(s && { workspaceId: s.id, epoch: s.epoch, expectedRevision: s.revision }), ...args });
+  };
+  try {
+    await app.initialize();
+    await call('studio.new');
+    const model = buildModel(rocketSample), hostPath = join(storageRoot, 'legacy.glb');
+    await writeFile(hostPath, model.glb);
+    const imported = await call('model.import', { hostPath });
+    await call('fdm.place');
+    const context = app.workspace.current(), config = app.workspace.fdm.config;
+    const setup = readSetup(context.raw.scene, config);
+    const parts = setup.parts.map(part => ({ ...part, slot: null, color: model.parts.find(source => source.name === part.name).color }));
+    context.apply(setupEdits(context.raw.scene, { slots: setup.slots, parts,
+      source: { kind: 'cavo-fdm-solids-v1', sourceAssetHash: imported.sourceAssetHash, request: { title: model.title, parts: rocketSample.parts } } }));
+    const root = state().root;
+    const reopen = async () => {
+      await call('studio.save');
+      await call('studio.close', { confirmed: true });
+      await app.request('studio.open', { hostPath: root });
+    };
+    await reopen();
+    const observed = () => Object.fromEntries(state().fdm.parts.map(part => [part.color, part.slot]));
+    assert.deepEqual(observed(), { '#1F5FFF': 0, '#FF7A00': 1 });
+    assert.deepEqual(state().fdm.issues, []);
+    assert.equal(state().dirty, false);
+    assert.equal(state().fdm.canDispatch, false);
+    const stored = setupNode(state().scene);
+    assert.equal(stored.id, 'cavo-fdm-setup-1');
+    assert.ok(Object.values(stored.extensions.cavoFdm.parts).every(part => part.slot === null));
+    const slots = [setup.slots[0], { ...setup.slots[1], material: null }];
+    const blue = parts.find(part => part.color === '#1F5FFF'), orange = parts.find(part => part.color === '#FF7A00');
+    await call('fdm.setup', { slots, parts: { [blue.nodeId]: null, [orange.nodeId]: 1 } });
+    await reopen();
+    assert.deepEqual(observed(), { '#1F5FFF': null, '#FF7A00': 1 });
+    assert.deepEqual(state().fdm.slots, slots);
+    assert.deepEqual(state().fdm.issues.map(issue => issue.code).sort(), ['filament_missing', 'slot_unassigned']);
+  } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
 });

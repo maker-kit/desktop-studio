@@ -50,7 +50,7 @@ export function defaultAssignments(parts, defaultSlots) {
 }
 
 export function readSetup(scene, config) {
-  const saved = setupNode(scene)?.extensions[KEY];
+  const node = setupNode(scene), saved = node?.extensions[KEY];
   const materials = new Set(config.materials.map(material => material.id));
   const slots = config.slots.map((slot, index) => {
     const stored = saved?.slots?.[index];
@@ -60,6 +60,18 @@ export function readSetup(scene, config) {
     const stored = saved?.parts?.[part.nodeId];
     return { ...part, color: colour(stored?.color), slot: Number.isInteger(stored?.slot) && stored.slot >= 0 && stored.slot < slots.length ? stored.slot : null };
   });
+  // Older generators wrote all-null placeholders in setup 1. Any manual
+  // edit writes a later setup node, even when the user clears both slots.
+  if (node?.id === `${SETUP_NODE}-1` && saved.schemaVersion === 1
+    && saved.source?.kind === 'cavo-fdm-solids-v1'
+    && saved.slots?.length === config.slots.length
+    && config.slots.every((slot, index) => saved.slots[index]?.material === slot.material
+      && colour(saved.slots[index]?.color) === colour(slot.color))
+    && parts.length > 0 && Object.keys(saved.parts || {}).length === parts.length
+    && parts.every(part => saved.parts[part.nodeId]?.slot === null
+      && part.color && slots.some(slot => slot.material && colour(slot.color) === part.color))) {
+    return { ...defaultAssignments(parts, slots), source: saved.source, stored: true };
+  }
   // A single-part model with no stored assignment has nothing to map; it prints with slot 1.
   if (!saved && parts.length === 1) parts[0].slot = 0;
   return { slots, parts, source: saved?.source || null, stored: Boolean(saved) };
