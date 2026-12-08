@@ -36,9 +36,12 @@ export class PrusaSlicer {
     await writeFile(join(data, 'PrusaSlicer.ini'), `[vendor:${engine.vendorBundle}]\nmodel:${engine.vendorModel} = ${engine.vendorVariant}\n`);
     return this.data = data;
   }
-  async slice({ input, output, materials, colors, signal, onProgress = () => {} }) {
+  async slice({ input, output, materials, colors, vase, signal, onProgress = () => {} }) {
     const args = ['--datadir', await this.datadir(), '--printer-profile', this.config.printer.profile, '--print-profile', this.config.process.profile,
       ...materials.flatMap(profile => ['--material-profile', profile]), '--filament-colour', colors.join(';'),
+      ...(vase ? ['--spiral-vase', '--perimeters', '1', '--fill-density', '0%',
+        '--top-solid-layers', '0', '--top-solid-min-thickness', '0',
+        '--no-support-material', '--no-wipe-tower', '--no-thin-walls'] : []),
       '--binary-gcode=0', '--dont-arrange', '--export-gcode', '--output', output, input];
     signal?.throwIfAborted();
     const child = spawn(await this.locate(), args, { stdio: ['ignore', 'pipe', 'pipe'] });

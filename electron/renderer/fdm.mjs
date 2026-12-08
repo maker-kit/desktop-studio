@@ -79,10 +79,13 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
     if (!job) return [preflight, notice('切片后可查看作业明细。')];
     const stats = job.stats;
     const used = stats.filamentUsedG.map((grams, index) => `槽 ${index + 1} ${grams.toFixed(2)} g / ${(stats.filamentUsedMm[index] / 1000).toFixed(2)} m`).join('，');
-    return [preflight, notice(`作业 ${job.id}`), notice(`工程修订 ${job.revision} · ${job.size} B`),
+    return [preflight, notice(`作业 ${job.id} · ${job.vase ? '花瓶模式' : '标准切片'}`), notice(`工程修订 ${job.revision} · ${job.size} B`),
       notice(`SHA-256 ${job.sha256}`), notice(`用料 ${used}`),
       notice(`预计 ${stats.estimatedTime || '未知'} · ${stats.layers} 层 · 换料 ${stats.toolChanges} 次`)];
   }));
+  const vase = el('input', { type: 'checkbox', checked: fdm.vase, 'aria-label': '花瓶模式' });
+  vase.addEventListener('change', () => run('fdm.setup', { vase: vase.checked }));
+  container.append(el('label', { className: 'fdm-toggle', title: '单件单耗材，保留底层，外壁连续抬升' }, vase, '花瓶模式'));
   const issues = [...fdm.issues, ...(job?.stale ? [{ code: 'job_stale', message: '摆放或耗材已变化，旧作业已过期，需要重新切片' }] : [])];
   if (issues.length) container.append(el('ul', { className: 'fdm-issues', 'aria-label': '预检问题' }, issues.map(issue => el('li', { 'data-fdm-issue': issue.code },
     issue.target?.nodeId ? button(issue.message, () => run('studio.select', { nodeId: issue.target.nodeId }), 'text-button', { title: '在视图中定位该部件' }) : issue.message))));

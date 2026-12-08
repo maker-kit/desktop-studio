@@ -39,6 +39,11 @@ test('two-colour FDM chain: generated parts, slot mapping, real slice, preflight
     assert.deepEqual(state().fdm.parts.map(part => [part.name, part.color, part.slot]).sort(), [['主体', '#1F5FFF', 0], ['底座', '#FF7A00', 1]].sort());
     assert.ok(setupNode(state().scene).extensions.cavoFdm.source.request.parts.length === 2);
 
+    await call('fdm.setup', { vase: true });
+    assert.ok(state().fdm.issues.some(issue => issue.code === 'vase_requires_single_part'));
+    await assert.rejects(call('fdm.slice'), { code: 'invalid_arguments' });
+    await call('studio.undo');
+
     const sliced = await call('fdm.slice'); let job = state().fdm.job;
     assert.equal(job.id, sliced.jobId); assert.equal(job.stale, false); assert.equal(job.stats.printerModel, 'XL2IS');
     assert.ok(job.stats.tools.length === 2 && job.stats.tools.every(tool => tool.modelExtrusionMm > 100), 'both tools extrude model material');
@@ -162,5 +167,41 @@ test('reopening an untouched legacy print setup fills only the original placehol
     assert.deepEqual(observed(), { '#1F5FFF': null, '#FF7A00': 1 });
     assert.deepEqual(state().fdm.slots, slots);
     assert.deepEqual(state().fdm.issues.map(issue => issue.code).sort(), ['filament_missing', 'slot_unassigned']);
+  } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
+});
+
+test('vase mode slices a single solid with rising extrusion and keeps layer preview', async () => {
+  const storageRoot = await mkdtemp(join(tmpdir(), 'cavo-fdm-vase-'));
+  const app = new Application({ native: new NativeRuntime(), storageRoot });
+  const call = (method, args = {}) => {
+    const state = app.workspace.snapshot();
+    return app.request(method, { ...(state && { workspaceId: state.id, epoch: state.epoch, expectedRevision: state.revision }), ...args });
+  };
+  try {
+    await app.initialize();
+    await call('studio.new');
+    const model = buildModel({ title: 'Vase', parts: [{ name: 'Body', color: '#1F5FFF',
+      solids: [{ shape: 'revolve', profile: [[20, 0], [23, 15], [19, 30]] }] }] });
+    const hostPath = join(storageRoot, 'vase.glb');
+    await writeFile(hostPath, model.glb);
+    await call('model.import', { hostPath });
+    await call('fdm.place');
+    await call('fdm.setup', { vase: true });
+    const { jobId } = await call('fdm.slice');
+    const job = app.workspace.snapshot().fdm.job;
+    assert.equal(job.vase, true);
+    assert.ok(job.stats.layers > 100);
+    assert.equal(job.stats.toolChanges, 0);
+    const { groups } = await call('fdm.preview', { jobId });
+    const extrusion = groups.find(group => group.kind === 'extrude');
+    const start = extrusion.layerEnds[49], end = extrusion.layerEnds[50];
+    assert.ok(end > start + 10);
+    let rising = 0;
+    for (let i = start; i < end; i++) if (extrusion.positions[i * 6 + 5] > extrusion.positions[i * 6 + 2]) rising++;
+    assert.ok(rising > 10);
+    await call('fdm.setup', { vase: false });
+    assert.equal(app.workspace.snapshot().fdm.job.stale, true);
+    await call('studio.undo');
+    assert.equal(app.workspace.snapshot().fdm.job.stale, false);
   } finally { await app.shutdown(); await rm(storageRoot, { recursive: true, force: true }); }
 });

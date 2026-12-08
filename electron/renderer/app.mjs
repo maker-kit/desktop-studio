@@ -332,7 +332,10 @@ function textDialog(object) {
 }
 function constrainChat(preferred) {
   let stored = 320; try { stored = Number(localStorage.getItem('cavo-assistant-width')) || 320; } catch {}
-  const reserved = 64 + (page === 'workspace' ? (inspectorHost.hidden ? 0 : 236) + (creation.open ? 244 : 0) + 320 : 420);
+  const available = body.clientWidth - 64 - (creation.open ? 244 : 0) - 320 - (chatVisible ? 280 : 0);
+  const inspectorWidth = Math.max(236, Math.min(320, available));
+  inspectorHost.style.setProperty('--inspector-width', `${inspectorWidth}px`);
+  const reserved = 64 + (page === 'workspace' ? (inspectorHost.hidden ? 0 : inspectorWidth) + (creation.open ? 244 : 0) + 320 : 420);
   const max = Math.max(280, Math.min(560, body.clientWidth - reserved));
   const value = Math.max(280, Math.min(max, preferred ?? stored));
   document.documentElement.style.setProperty('--chat-width', `${value}px`);

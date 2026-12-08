@@ -35,11 +35,11 @@ export class FdmService {
     const issues = [...setupIssues(setup, config), ...(job && !stale ? this.jobIssues(job, setup) : [])];
     return {
       printer: { id: config.printer.id, label: config.printer.label, bedMm: config.printer.bedMm, heightMm: config.printer.heightMm },
-      engine: { id: config.engine.id, version: config.engine.version }, process: config.process.label,
+      engine: { id: config.engine.id, version: config.engine.version }, process: config.process.label, vase: Boolean(setup.vase),
       materials: config.materials.map(({ id, label }) => ({ id, label })), slots: setup.slots, generated: Boolean(setup.source),
       parts: setup.parts.map(({ nodeId, name, color, slot, boundsMm }) => ({ nodeId, name, color, slot, boundsMm })),
       issues, slicing: state.slicing || null, device: this.printer.info(),
-      job: job ? { id: job.id, stale, revision: job.revision, sha256: job.sha256, size: job.size, createdAt: job.createdAt, stats: job.stats } : null,
+      job: job ? { id: job.id, vase: job.vase, stale, revision: job.revision, sha256: job.sha256, size: job.size, createdAt: job.createdAt, stats: job.stats } : null,
       receipt: job && state.receipt?.jobId === job.id ? state.receipt : null,
       canDispatch: Boolean(job) && !stale && !issues.length
     };
@@ -102,12 +102,12 @@ export class FdmService {
       const input = join(directory, 'model.3mf'), output = join(directory, 'job.gcode');
       const profile = material => config.materials.find(item => item.id === material)?.profile;
       await writeFile(input, build3mf(parts), { mode: 0o600 });
-      await this.slicer.slice({ input, output, signal, onProgress: step => progress(step.percent, step.message),
+      await this.slicer.slice({ input, output, vase: setup.vase, signal, onProgress: step => progress(step.percent, step.message),
         materials: setup.slots.map((slot, index) => profile(slot.material) || profile(config.slots[index].material)), colors: setup.slots.map(slot => slot.color) });
       const bytes = await readFile(output), { stats, preview } = parseGcode(bytes.toString('utf8'));
       context.assertRevision(frozen.revision);
       if (state.job) await rm(dirname(state.job.path), { recursive: true, force: true });
-      state.job = { id, ...frozen, path: output, sha256: sha256(bytes), size: bytes.length, stats, preview, createdAt: new Date().toISOString() };
+      state.job = { id, vase: Boolean(setup.vase), ...frozen, path: output, sha256: sha256(bytes), size: bytes.length, stats, preview, createdAt: new Date().toISOString() };
       state.receipt = null;
       return { jobId: id, sha256: state.job.sha256, size: bytes.length };
     } catch (error) { await rm(directory, { recursive: true, force: true }); throw error; }

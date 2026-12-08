@@ -74,12 +74,12 @@ export function readSetup(scene, config) {
   }
   // A single-part model with no stored assignment has nothing to map; it prints with slot 1.
   if (!saved && parts.length === 1) parts[0].slot = 0;
-  return { slots, parts, source: saved?.source || null, stored: Boolean(saved) };
+  return { slots, parts, vase: saved?.vase === true, source: saved?.source || null, stored: Boolean(saved) };
 }
 
-export function setupEdits(scene, { slots, parts, source }) {
+export function setupEdits(scene, { slots, parts, source, vase }) {
   const latest = setupNode(scene), node = { id: `${SETUP_NODE}-${latest ? sequence(latest) + 1 : 1}`, name: 'FDM 打印设置', parentId: null, definitionId: null, localTransform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-    extensions: { [KEY]: { schemaVersion: 1, slots: slots.map(slot => ({ material: slot.material, color: slot.color })),
+    extensions: { [KEY]: { schemaVersion: 1, ...(vase ? { vase: true } : {}), slots: slots.map(slot => ({ material: slot.material, color: slot.color })),
       parts: Object.fromEntries(parts.map(part => [part.nodeId, { ...(part.color ? { color: part.color } : {}), slot: part.slot }])), ...(source ? { source } : {}) } } };
   return [{ kind: 'add3dNode', node }];
 }
@@ -98,7 +98,8 @@ export function updateSetup(context, config, args) {
     if (slot !== null && !(Number.isInteger(slot) && slot >= 0 && slot < slots.length)) throw failure('invalid_arguments', '耗材槽无效');
     return { ...part, slot };
   });
-  return context.apply(setupEdits(context.raw.scene, { slots, parts, source: current.source }));
+  if (Object.hasOwn(args, 'vase') && typeof args.vase !== 'boolean') throw failure('invalid_arguments', '花瓶模式设置无效');
+  return context.apply(setupEdits(context.raw.scene, { slots, parts, source: current.source, vase: args.vase ?? current.vase }));
 }
 
 // Rests the model on the bed and centres its footprint on the given bed point.
@@ -121,11 +122,13 @@ const digest = value => createHash('sha256').update(JSON.stringify(value)).diges
 export function digests(setup, config) {
   return { modelDigest: digest(setup.parts.map(part => [part.nodeId, part.assetHash, part.world])),
     configDigest: digest({ engine: [config.engine.id, config.engine.version], printer: config.printer.profile, process: config.process.profile,
-      slots: setup.slots, parts: setup.parts.map(part => [part.nodeId, part.slot]) }) };
+      vase: Boolean(setup.vase), slots: setup.slots, parts: setup.parts.map(part => [part.nodeId, part.slot]) }) };
 }
 
 export function setupIssues(setup, config) {
   const issues = [], [bedX, bedY] = config.printer.bedMm, height = config.printer.heightMm, mm = value => `${value.toFixed(1)} mm`;
+  if (setup.vase && setup.parts.length !== 1)
+    issues.push({ code: 'vase_requires_single_part', message: '花瓶模式需要一个部件和一个耗材槽' });
   for (const part of setup.parts) {
     const target = { nodeId: part.nodeId };
     if (part.slot === null) issues.push({ code: 'slot_unassigned', message: `部件“${part.name}”尚未指派耗材槽`, target });
