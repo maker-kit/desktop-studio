@@ -51,7 +51,16 @@ module.exports = async function recentNavigation() {
     layout(4, 5);
     check(home.scrollHeight <= home.clientHeight + 1, 'regular home requires scrolling');
     const previous = home.style.cssText;
+    const width = selector => home.querySelector(selector).getBoundingClientRect().width;
+    const regular = ['.home-content', '.home-prompt', '.template-art', '.recent-thumb'].map(width);
     try {
+      home.style.cssText += '; flex:none;width:2496px';
+      layout(4, 5);
+      check(['.home-content', '.home-prompt', '.template-art', '.recent-thumb']
+        .every((selector, i) => width(selector) > regular[i] * 1.2), 'wide home stayed at regular size');
+      const cover = home.querySelector('.template-art').getBoundingClientRect();
+      check(Math.abs(cover.width / cover.height - 25 / 16) < .02, 'wide cover changed aspect ratio');
+      home.style.cssText = previous;
       home.style.cssText += '; flex:none;width:480px;height:330px;align-self:flex-start';
       layout(2, 3);
       check(getComputedStyle(home).scrollbarWidth === 'none', 'home scrollbar visible');
