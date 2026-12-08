@@ -21,7 +21,8 @@ export class ChatPanel {
     const newChat = this.newChatButton = button('+', () => this.newConversation(), 'icon-button', { title: '开启新对话', 'aria-label': '开启新对话' });
     container.replaceChildren(el('header', { className: 'panel-header' }, el('strong', {}, 'AI 助手'), newChat, button(icon('close'), onClose, 'icon-button', { 'aria-label': '收起 AI 助手' })),
       el('div', { className: 'chat-context' }, this.scope), this.list, this.quotePreview = el('div', { className: 'quote-preview', hidden: true }), el('div', { className: 'chat-composer' }, el('div', { className: 'chat-status-line' }, this.status), this.draft,
-        el('div', { className: 'composer-actions' }, this.models, this.refresh, button('设置', onSettings, 'text-button'), this.sendButton)));
+        el('div', { className: 'composer-actions' }, this.models,
+          el('div', { className: 'composer-tools' }, this.refresh, button('设置', onSettings, 'text-button'), this.sendButton))));
     this.list.append(notice('在画布中预览生成方案，确认后应用。你可以随时继续修改。'));
     this.configure(agent || { automatic: true });
   }
