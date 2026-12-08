@@ -207,22 +207,7 @@ Maker 安装包面向 macOS 26，内置官方 PrusaSlicer 2.9.7。安装后可�
 
 独立于激光 CAM/IoT 作业的 FDM 作业类型，代码在 `services/fdm/` 与 `renderer/fdm.mjs`，配置在 `config/fdm.json`。工程事实仍由 Maker SDK 持有：部件是 SDK 网格节点，摆放是节点变换，耗材槽与部件指派写在 SDK 节点的 `extensions.cavoFdm` 中，保存重开后恢复。
 
-**启动（模型已配置的演示 profile）**
-
-```sh
-cd maker-kit/desktop-studio/electron
-env -u ELECTRON_RUN_AS_NODE CAVO_ELECTRON_PROFILE_DIR="$HOME/Library/Application Support/CavoElectronDemo" npm start
-```
-
-**录制步骤**
-
-1. 首页输入「生成一个适合 FDM 打印的双颜色桌面小火箭，主体蓝色，底座橙色，高约 80 mm。主体和底座分成可独立指派耗材的部件，底面平整。」并开始创作；助手运行期间可停止，失败后可直接重发。
-2. 候选以只读预览出现在三维视图，点「应用到工程」；右侧自动进入「打印」面板。
-3. 「居中」或填中心 X/Y 后「摆放到打印床」；网格为 360×360 mm 打印床。
-4. 蓝色主体默认用槽 1，橙色底座默认用槽 2，两槽预选 Prusament PLA。可手动修改槽位、耗材和颜色。不同设计色超出槽位容量时，预检会列出未指派的部件。
-5. 「切片」，完成后显示作业 ID、工程 revision、SHA-256、用料与预计时长；「查看逐层预览」后拖动层滑块，勾选挤出 / 空移 / 换料。
-6. 预检通过后在「打印设备」点「下发」，面板显示虚拟打印机收到的作业 ID、回执、字节数与 SHA-256；「启动打印…」是单独一步。
-7. 拦截演示：把槽 2 改为「未装载」、把中心 X 填到 358 后摆放、或切片后再移动模型，「下发」均不可用并说明原因。
+[Electron 3D 打印录制手册](<../docs/Electron 3D 打印录制手册.md>)
 
 **引擎与配置**：安装版在 `Maker.app/Contents/Resources/slicers` 下定位官方 PrusaSlicer 2.9.7，并检查版本。开发版仍可通过 `CAVO_PRUSASLICER` 指定可执行文件，或使用用户缓存和应用目录。Maker 调用独立进程，输入带部件工具槽的 3MF，输出文本 G-code。机型为 `Original Prusa XL - 2T Input Shaper 0.4 nozzle`（XL2IS，360×360×360 mm），工艺为 `0.20mm SPEED @XLIS 0.4`，耗材为 `Prusament PLA @XLIS` / `Prusament PETG @XL`。安装包随附 [许可和对应源码说明](docs/macos-third-party.md)。
 
