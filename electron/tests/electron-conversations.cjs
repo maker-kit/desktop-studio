@@ -23,7 +23,7 @@ module.exports = async function conversationUI(window) {
       response.writeHead(200, { 'Content-Type': 'text/event-stream' });
       if (goal === 'life-drain') { response.write('data: {"choices":[{"delta":{"content":"等待真实停止"}}]}\n\n'); return; }
       let delta = { content: '本轮已结束，修改以执行记录为准。' }, finish_reason = 'stop';
-      if ((goal === 'life-A' && stage < 2) || (goal === 'life-C' && stage === 0) || (goal === 'life-board' && stage === 0)) {
+      if ((['life-A', 'life-C'].includes(goal) && stage < 2) || (['life-D', 'life-board'].includes(goal) && stage === 0)) {
         const text = goal === 'life-board';
         delta = { tool_calls: [{ index: 0, id: `${goal}-${stage}`, type: 'function', function: {
           name: text ? 'mako__project__apply' : 'mako__furniture__generate',
@@ -65,6 +65,22 @@ async function productionConversationUI(baseUrl) {
   const state = async () => (await call('app.bootstrap')).workspace;
   const settled = async () => wait(async () => { const s = await state(); return !s.busy && !s.readOnly && document.querySelector('[aria-label="发送"]') && s; }, 'turn did not settle');
   const send = text => { input(aria('AI 对话输入'), text); const b = aria('发送'); check(!b.disabled, 'send disabled'); b.click(); };
+  const expiredIds = new Map();
+  const unsubscribe = window.cavo.onEvent(({ type, payload }) => {
+    if (type === 'agent' && payload.proposal?.state === 'expired') expiredIds.set(payload.projectId, payload.proposal.id);
+  });
+  const cards = () => [...document.querySelectorAll('.chat-host .proposal-card')];
+  const card = id => cards().find(n => n.dataset.proposalId === id);
+  const readyCard = id => {
+    const n = card(id);
+    return n?.dataset.proposalState === 'ready' && n.querySelector('.primary:not(:disabled)')
+      && [...n.querySelectorAll('button')].some(b => b.textContent === '拒绝' && !b.disabled) && n;
+  };
+  const appliedCard = id => {
+    const n = card(id);
+    return ['opened', 'applied'].includes(n?.dataset.proposalState) && n.querySelector('.notice')?.textContent === '已应用'
+      && !n.querySelector('button') && n;
+  };
   aria('首页').click(); await wait(() => document.querySelector('.home-prompt'), 'home missing');
   aria('设置').click(); aria('AI 模型设置').click();
   input(field('Base URL'), baseUrl); input(field('API Key'), 'local-lifecycle-only');
@@ -73,10 +89,9 @@ async function productionConversationUI(baseUrl) {
   click('保存'); await wait(() => !document.querySelector('dialog'), 'model configuration failed');
   input(aria('今天想做点儿什么？'), 'life-A'); aria('开始创作').click();
   const preview = await wait(async () => { const s = await state(); return s.proposalId && !s.busy && document.querySelector('[aria-label="发送"]') && s; }, 'two candidates not ready');
-  const cards = [...document.querySelectorAll('.proposal-card')];
-  const expired = check(cards.find(n => n.dataset.proposalState === 'expired'), 'older same-run card did not expire');
-  const oldId = expired.dataset.proposalId, newest = preview.proposalId, sourceId = preview.id;
-  check(expired.querySelector('.primary').disabled, 'old card Apply enabled');
+  const newest = preview.proposalId, sourceId = preview.id;
+  const oldId = check(expiredIds.get(sourceId), 'host did not expire older same-run candidate');
+  check(oldId !== newest && cards().length === 1 && !card(oldId) && readyCard(newest), 'should show only the latest ready card with its actions');
   check([...document.querySelectorAll('.canvas-tools button')].every(b => b.getAttribute('aria-label') === '适合画布 · F'), 'candidate exposed formal view/edit controls');
   aria('适合画布 · F').click();
   for (const mode of ['layout', 'explode', 'assembly', 'surface'])
@@ -89,14 +104,31 @@ async function productionConversationUI(baseUrl) {
   await call('proposal.apply', { id: newest }).then(() => { throw new Error('reset candidate Apply accepted'); }, e => check(e.code === 'conflict', 'reset candidate wrong error'));
   send('life-C');
   const next = await wait(async () => { const s = await state(); return s.proposalId && !s.busy && document.querySelector('[aria-label="发送"]') && s; }, 'new reset conversation blocked');
-  click('应用到画布', document.querySelector('.preview-banner'));
-  const applied = await wait(async () => { const s = await state(); return s.id !== sourceId && !s.readOnly && s; }, 'Apply missing');
+  const replaced = check(expiredIds.get(sourceId), 'second turn did not expire its older same-run candidate');
+  check(replaced !== oldId && replaced !== next.proposalId && !card(replaced), 'second turn showed the expired card');
+  unsubscribe();
+  click('应用到画布', check(readyCard(next.proposalId), 'ready actions missing'));
+  let applied = await wait(async () => { const s = await state(); return s.id !== sourceId && !s.readOnly && appliedCard(next.proposalId) && s; }, 'Apply or non-interactive applied card missing');
+  check(cards().length === 1 && !card(replaced), 'conversation adoption replay showed the expired card');
   check(document.querySelectorAll('.chat-message.user').length === 1 && document.querySelector('.chat-message.user').textContent.includes('life-C'), 'Apply lost same Chat');
   document.querySelector(`[data-project-id="${sourceId}"]>button`).click(); await wait(async () => (await state()).id === sourceId, 'source tab missing');
   await call('proposal.apply', { id: next.proposalId }).then(() => { throw new Error('Apply accepted on old source tab'); }, e => check(e.code === 'conflict', 'opened candidate error'));
   document.querySelector(`[data-project-id="${applied.id}"]>button`).click(); await wait(async () => (await state()).id === applied.id, 'return tab missing');
-  check(document.querySelector('.chat-message.user').textContent.includes('life-C'), 'tab return showed empty Chat');
+  check(document.querySelector('.chat-message.user').textContent.includes('life-C') && appliedCard(next.proposalId) && !card(replaced), 'tab return changed Chat or candidate history');
   send('life-tab'); await settled();
+  send('life-D');
+  const sameTitle = await wait(async () => {
+    const s = await state(); return !s.busy && readyCard(s.proposalId) && s;
+  }, 'new same-title ready card did not appear');
+  check(sameTitle.proposalId !== next.proposalId && appliedCard(next.proposalId)
+    && card(next.proposalId).querySelector('strong').textContent === readyCard(sameTitle.proposalId).querySelector('strong').textContent,
+  'separate same-title proposals should both appear');
+  const firstAppliedId = applied.id;
+  click('应用到画布', readyCard(sameTitle.proposalId));
+  applied = await wait(async () => {
+    const s = await state(); return s.id !== firstAppliedId && !s.readOnly && appliedCard(sameTitle.proposalId) && s;
+  }, 'second same-title Apply missing');
+  check(cards().length === 2 && appliedCard(next.proposalId) && !card(replaced), 'restored Chat should keep both successful IDs and no expired card');
   aria('开启新对话').click(); await wait(() => !document.querySelectorAll('.chat-message').length && !document.querySelectorAll('.proposal-card').length && !aria('开启新对话').disabled, 'adopted proposal survived new Chat');
   send('life-applied-reset'); await settled();
   check(!document.querySelectorAll('.proposal-card').length, 'opened proposal reappeared in new Chat');
@@ -123,7 +155,8 @@ async function productionConversationUI(baseUrl) {
   aria('开启新对话').click(); await wait(() => !document.querySelectorAll('.chat-message').length && document.querySelector('[aria-label="发送"]') && !aria('发送').disabled, 'new conversation did not cancel/drain');
   check(!(await state()).readOnly, 'reset left project locked');
   send('life-after-reset'); await settled();
-  return { uiNewConversationExpiresCandidate: true, uiSameRunReplacementExpiresOldCard: true, hostRejectsOldCandidate: true,
+  return { uiNewConversationExpiresCandidate: true, uiSameRunReplacementHidesOldCard: true, hostRejectsOldCandidate: true,
+    uiAppliedCardHasNoActions: true, uiChatRestoreKeepsSameTitleSuccesses: true,
     candidateViewingPreservesSource: true, uiTabAndApplyPreserveChat: true, uiSameRootReopenFreshCore: true,
     uiNewConversationCancelDrained: true, savedBindingsHeadPreserved: true,
     chatComputedLineHeight: getComputedStyle(document.querySelector('.message-content')).lineHeight, qtChatLeadingMeasured: false };

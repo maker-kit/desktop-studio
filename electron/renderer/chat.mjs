@@ -1,6 +1,11 @@
 import { button, el, icon, markdown, notice } from './dom.mjs';
 
 const processEvents = new Set(['action_request', 'action_result', 'tool_result', 'tool_error', 'host_tool', 'execution_fact']);
+const appliedStates = new Set(['opened', 'applied']);
+const proposalStatus = {
+  generating: '正在生成方案', opening: '正在应用', ready: '已在画布预览，应用后继续编辑',
+  discarded: '已放弃生成方案', error: '生成方案未完成'
+};
 
 export class ChatPanel {
   constructor(container, { request, onError, onSettings, onClose, onStart, agent, onAgentChanged = () => {} }) {
@@ -147,17 +152,32 @@ export class ChatPanel {
   }
   proposal(proposal) {
     if (!proposal?.id) return;
-    let entry = this.proposals.get(proposal.id);
-    if (!entry) {
-      const node = el('div', { className: 'proposal-card' }); this.list.append(node); entry = { node }; this.proposals.set(proposal.id, entry);
-    }
+    const entry = this.proposals.get(proposal.id) || {};
+    const applied = appliedStates.has(proposal.state);
+    // Older snapshots or replayed events must not bring back actions for a finished candidate.
+    if (entry.proposal?.state === 'expired' || (appliedStates.has(entry.proposal?.state) && !applied)) return;
     entry.proposal = proposal;
+    entry.apply = null;
+    this.proposals.set(proposal.id, entry);
+    if (proposal.state === 'expired') {
+      entry.node?.remove();
+      entry.node = null;
+      return;
+    }
+    if (!entry.node) {
+      entry.node = el('div', { className: 'proposal-card' });
+      this.list.append(entry.node);
+    }
     entry.node.dataset.proposalId = proposal.id; entry.node.dataset.proposalState = proposal.state;
-    entry.apply = button(proposal.kind === 'model' ? '应用到工程' : '应用到画布', () => this.request('proposal.apply', { id: proposal.id }).catch(this.onError), 'primary');
-    const reject = button('拒绝', () => this.request('proposal.reject', { id: proposal.id }).catch(this.onError));
-    entry.apply.disabled = this.busy || proposal.state !== 'ready'; reject.disabled = proposal.state !== 'ready';
-    entry.node.replaceChildren(el('strong', {}, proposal.title || '生成方案'), notice(proposal.message || (proposal.state === 'ready' ? '已在画布预览，应用后继续编辑' : proposal.state)),
-      el('div', { className: 'row' }, reject, entry.apply));
+    const detail = proposal.message === proposal.state ? null : proposal.message;
+    const status = applied ? '已应用' : detail || proposalStatus[proposal.state] || '方案状态暂不可用';
+    entry.node.replaceChildren(el('strong', {}, proposal.title || '生成方案'), notice(status));
+    if (proposal.state === 'ready') {
+      entry.apply = button(proposal.kind === 'model' ? '应用到工程' : '应用到画布', () => this.request('proposal.apply', { id: proposal.id }).catch(this.onError), 'primary');
+      const reject = button('拒绝', () => this.request('proposal.reject', { id: proposal.id }).catch(this.onError));
+      entry.apply.disabled = this.busy;
+      entry.node.append(el('div', { className: 'row' }, reject, entry.apply));
+    }
     this.scroll();
   }
   quote(entry) { this.quoted = entry.text; this.quotePreview.hidden = false; this.quotePreview.replaceChildren(el('span', {}, entry.text), button(icon('close'), () => this.clearQuote(), 'icon-button', { 'aria-label': '取消引用' })); this.draft.focus(); }
@@ -169,7 +189,7 @@ export class ChatPanel {
     if (this.busy && !busy && process) process.open = false;
     this.busy = busy; this.sendButton.replaceChildren(icon(busy ? 'stop' : 'send')); this.sendButton.setAttribute('aria-label', busy ? '停止' : '发送');
     this.sendButton.classList.toggle('is-stopping', busy); this.models.disabled = Boolean(this.selecting); this.refresh.disabled = Boolean(this.refreshing);
-    for (const entry of this.proposals.values()) if (entry.apply) entry.apply.disabled = busy || entry.proposal.state !== 'ready';
+    for (const entry of this.proposals.values()) if (entry.apply) entry.apply.disabled = busy;
   }
   async stop() {
     this.status.textContent = '正在停止';
@@ -223,6 +243,7 @@ export class ChatPanel {
     this.setBusy(false);
     if (state.quoted) this.quote({ text: state.quoted });
     this.list.replaceChildren(); this.messages = []; this.current = null;
+    this.proposals.clear();
     for (const message of state.messages) { this.current = this.append(message.role, message.text); this.current.automatic = message.automatic;
       for (const event of message.routeEvents || []) this.route(event); for (const fact of message.facts) this.fact(fact); }
     for (const proposal of state.proposals) this.proposal(proposal);
