@@ -14,6 +14,19 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
 .preview-fit{position:relative;flex-shrink:0;box-shadow:0 12px 36px #11182022;border-radius:10px}
 #cavo-product-frame{position:absolute;top:0;left:0;display:block;border:0;transform-origin:0 0;border-radius:10px;background:light-dark(#fff,#23262d)}
 @media(max-width:560px){.preview-toolbar{padding:7px 10px;gap:6px 9px}.preview-toolbar strong{display:none}#preview-scale{font-size:11px}.preview-stage{padding:12px}}
+
+    #cavo-design #np-job-stages.job-timeline{display:flex;gap:0;padding:0;margin:8px 0;list-style:none;flex-wrap:nowrap;overflow-x:auto}
+    #np-job-stages.job-timeline .timeline-step{flex:1 0 52px;position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;font-size:11px;line-height:1.25;color:inherit}
+    #np-job-stages .timeline-step + .timeline-step::before{content:"";position:absolute;top:10px;right:calc(50% + 15px);width:calc(100% - 30px);height:1px;background:currentColor;opacity:.23}
+    #np-job-stages .timeline-mark{display:grid;place-items:center;width:21px;height:21px;box-sizing:border-box;border:1px solid currentColor;border-radius:50%;font-variant-numeric:tabular-nums}
+    #np-job-stages [data-state="pending"]{color:light-dark(#6a6d75,#a4a8b3)}
+    #np-job-stages [data-state="done"]{color:light-dark(#24734b,#8dd8a9)}
+    #np-job-stages [data-state="warning"]{color:light-dark(#8a6800,#f1ce67)}
+    #np-job-stages [data-state="error"]{color:light-dark(#b32636,#ff9ba4)}
+    #np-job-stages [data-state="active"]{color:var(--accent,#6266d5)}
+    #np-job-stages [data-state="active"] .timeline-mark{border-width:2px;border-right-color:transparent;animation:job-timeline-spin .85s linear infinite}
+    @keyframes job-timeline-spin{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#np-job-stages [data-state="active"] .timeline-mark{animation:none}}
 </style></head><body>
 <div id="cavo-preview">
 <header class="preview-toolbar" aria-label="产品外部预览工具">
@@ -344,6 +357,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
     #cavo-design .cv-recent strong{font-size:12px;white-space:nowrap}
     #cavo-design .cv-recent-thumb b{font-size:6px;padding:11px 5px;letter-spacing:.5px}
     #cavo-design .cv-scene-assembly{background:linear-gradient(135deg,#e8e4dd,#d4ded8)}
+    #cavo-design .cv-scene-print-boat{background:#e9efed}
     #cavo-design .cv-scene-glass{background:linear-gradient(135deg,#dce9ed,#b9d0dc)}
     #cavo-design .cv-scene-cover>svg.cv-scene-art{width:100%;height:100%;max-height:230px;flex:1}
     #cavo-design .cv-scene-thumb>svg.cv-scene-art{width:100%;height:100%}
@@ -927,6 +941,10 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
           <button class="cv-template cursor-interaction" data-community-project="door" aria-haspopup="dialog" aria-controls="cv-community-dialog"><span class="cv-template-art" aria-hidden="true"><img src="data:image/jpeg;base64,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" alt=""></span><span class="cv-template-caption"><strong>给空间一个名字</strong><small>从一块小门牌开始</small></span></button>
           <button class="cv-template cursor-interaction" data-scene-preview="assembly" aria-haspopup="dialog" aria-controls="cv-community-dialog"><span class="cv-template-art cv-scene-cover cv-scene-assembly" data-scene-art="assembly" aria-hidden="true"></span><span class="cv-template-caption"><strong>桌椅装配</strong><small>从部件，到一套桌椅</small></span></button>
           <button class="cv-template cursor-interaction" data-scene-preview="glass" aria-haspopup="dialog" aria-controls="cv-community-dialog"><span class="cv-template-art cv-scene-cover cv-scene-glass" data-scene-art="glass" aria-hidden="true"></span><span class="cv-template-caption"><strong>玻璃内雕</strong><small>把立体图案，留在玻璃里</small></span></button>
+          <button class="cv-template cursor-interaction" data-scene-preview="print-boat" aria-haspopup="dialog" aria-controls="cv-community-dialog">
+            <span class="cv-template-art cv-scene-cover cv-scene-print-boat" data-scene-art="print-boat" aria-hidden="true"></span>
+            <span class="cv-template-caption"><strong>3D 打印小轮船</strong><small>3D 打印 · 船体与驾驶舱</small></span>
+          </button>
         </div></section>
       </main>
     </section>
@@ -1432,7 +1450,7 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       let npTimer=null,npDrag=null,npCounter=0;
       const npActive=()=>state.project==='nameplate';
       const npPreparationPhases=['generate','upload','download','load','home'];
-      const npPreparing=()=>npPreparationPhases.includes(np.phase);
+      const npPreparing=()=>(npPreparationPhases.includes(np.phase)||np.phase==='preflight');
       const npBusy=()=>npPreparing()||['ready','starting','running','stopping'].includes(np.phase);
       const npSelected=()=>np.objects.find(o=>o.id===np.selected);
       const npHeight=o=>o.kind==='sketch'?o.w*(o.aspect||2/3):o.kind==='shape'?o.w:o.kind==='logo'?o.w*.44:o.w/Math.max(1,Array.from(o.text).length)*1.25;
@@ -1586,8 +1604,8 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         npRenderJob();
         npDraw();
       }
-      const npStageNames={generate:'生成 G-code',upload:'上传 OSS',download:'设备下载',load:'装载作业',home:'设备回零'};
-      const npPhaseNames={edit:'编辑',preview:'路径预览',generate:'正在生成 G-code',upload:'正在上传 OSS',download:'设备下载中',load:'装载作业中',home:'设备回零中',ready:'准备就绪 · 等待启动确认',starting:'等待设备启动',running:'正在加工',stopping:'等待设备停止',done:'加工完成',stopped:'加工已停止',cancelled:'准备已取消',failed:'准备失败'};
+      const npTimelineLabels=['上传到云OSS','设备下载','设备装载','回零检验','加工预检','加工'];
+      const npPhaseNames={edit:'编辑',preview:'路径预览',generate:'正在生成 G-code',upload:'正在上传 OSS',download:'设备下载中',load:'装载作业中',home:'设备回零中',preflight:'正在加工预检',ready:'准备就绪 · 等待启动确认',starting:'等待设备启动',running:'正在加工',stopping:'等待设备停止',done:'加工完成',stopped:'加工已停止',cancelled:'准备已取消',failed:'准备失败'};
       let npWorkflowSerial=0;
       function npValidatePreparation(){
         if(!np.objects.length)return '先添加一段文字或一个图案。';
@@ -1631,9 +1649,10 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         const previousPhase=np.phase,previousProgress=np.progress,elapsed=performance.now()-workflow.phaseAt,index=npPreparationPhases.indexOf(np.phase);
         if(index>=0&&elapsed>=(np.phase==='download'?1900:1200)){
           workflow.completed=index+1;workflow.phaseAt=performance.now();
-          if(index===4){np.phase='ready';clearInterval(npTimer);npTimer=null;}
+          if(index===4){np.phase='preflight';}
           else {np.phase=npPreparationPhases[index+1];if(np.phase==='download')workflow.jobId='demo-job-'+workflow.id;}
-        }else if(np.phase==='starting'&&elapsed>=850){np.phase='running';workflow.phaseAt=performance.now();np.progress=0;}
+        }else if(np.phase==='preflight'&&elapsed>=900){np.phase='ready';clearInterval(npTimer);npTimer=null;}
+        else if(np.phase==='starting'&&elapsed>=850){np.phase='running';workflow.phaseAt=performance.now();np.progress=0;}
         else if(np.phase==='running'){
           np.progress=Math.min(100,Math.floor(elapsed/100));if(np.progress===100){np.phase='done';clearInterval(npTimer);npTimer=null;feedback('设备模拟状态：加工完成');}
         }else if(np.phase==='stopping'&&elapsed>=650){np.phase='stopped';clearInterval(npTimer);npTimer=null;feedback('设备模拟状态：加工已停止');}
@@ -1641,16 +1660,28 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
         if(npActive()&&state.view==='studio'){render();icons();if(np.phase==='ready'&&!workflow.offered&&state.inspectorTab==='process') {workflow.offered=true;npConfirmStart();}}
       }
       function npRenderJob(){
-        const workflow=np.workflow,known=['running','stopping','done','stopped'].includes(np.phase),current=npPreparationPhases.indexOf(np.phase);
+        const workflow=np.workflow,known=['running','stopping','done','stopped'].includes(np.phase);
         const meter=$('#np-job-progress').closest('.np-meter');meter.hidden=!known;
         $('#np-progress-label').textContent=npPhaseNames[np.phase]||'加工进度';$('#np-progress-value').textContent=np.progress+'%';$('#np-progress-fill').style.width=np.progress+'%';
         const track=$('#np-job-progress');track.dataset.indeterminate='false';track.setAttribute('aria-valuenow',np.progress);track.setAttribute('aria-label','设备加工进度 · 本地模拟');track.removeAttribute('aria-valuetext');track.setAttribute('aria-busy',String(np.phase==='running'||np.phase==='stopping'));
-        const stages=$('#np-job-stages');stages.replaceChildren();
-        for(const [index,phase] of npPreparationPhases.entries()){
-          const item=document.createElement('div');item.className='np-job-stage';const active=current===index,complete=index<(workflow?.completed||0);item.dataset.current=String(active);item.setAttribute('aria-busy',String(active));
-          const mark=document.createElement('span');if(active){mark.className='cavo-brand-v np-stage-v';mark.setAttribute('aria-hidden','true');mark.textContent='V';}else{mark.innerHTML='<i data-lucide="'+(complete?'check':'circle')+'" aria-hidden="true"></i>';}
-          const title=document.createElement('span');title.textContent=npStageNames[phase];const status=document.createElement('small');status.textContent=complete?'完成':active?'进行中':np.phase==='cancelled'&&workflow?.interrupted===phase?'衔接已取消':'待处理';item.append(mark,title,status);stages.append(item);
-        }
+        const stages=$('#np-job-stages');stages.classList.add('job-timeline');stages.replaceChildren();
+        const timelineIndex={upload:0,download:1,load:2,home:3,preflight:4,ready:5,starting:5,running:5,stopping:5,stopped:5,done:6};
+        const interrupted=np.phase==='cancelled'||np.phase==='failed';
+        const step=timelineIndex[interrupted?workflow?.interrupted:np.phase]??-1;
+        npTimelineLabels.forEach((label,index)=>{
+          const flag=index<step?'done':index!==step?'pending':
+            np.phase==='failed'?'error':['cancelled','stopped'].includes(np.phase)?'warning':
+            np.phase==='ready'?'pending':'active';
+          const item=document.createElement('div');
+          item.className='timeline-step';item.dataset.state=flag;
+          const status={done:'完成',pending:'待执行',active:'进行中',warning:'已停止',error:'失败'}[flag];
+          item.setAttribute('aria-label',label+' · '+status);
+          const mark=document.createElement('span');mark.className='timeline-mark';
+          mark.setAttribute('aria-hidden','true');
+          mark.textContent=({done:'✓',active:'',warning:'!',error:'×'})[flag]??String(index+1);
+          const title=document.createElement('span');title.textContent=label;
+          item.append(mark,title);stages.append(item);
+        });
         const status=npPhaseNames[np.phase]||'';if($('#np-workflow-status').textContent!==status)$('#np-workflow-status').textContent=status;$('#np-job-name').textContent=workflow?' · 空白铭牌.gcode · r'+workflow.revision:' · 尚未准备';
         $('#np-job-context').textContent=workflow?workflow.device+' · 虚拟设备 · '+(workflow.jobId||'尚未分配设备作业'):'目标设备 · Cavo Virtual A（虚拟）';
         $('#np-stop').hidden=!(npPreparing()||np.phase==='ready'||np.phase==='running');$('#np-stop').textContent=np.phase==='running'?'停止加工':'取消准备';
@@ -1941,6 +1972,23 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       function closeCommunity(restore=true){$('#cv-community-overlay').hidden=true;if(restore)communityTrigger?.focus();}
       function sceneArt(scene){
         const svg=npNode('svg',{viewBox:'0 0 240 220',class:'cv-scene-art','aria-hidden':'true'});
+        if(scene==='print-boat'){
+          svg.append(
+            npNode('ellipse',{cx:119,cy:170,rx:83,ry:13,fill:'#314c48',opacity:.15}),
+            npNode('path',{d:'M37 116 Q48 101 74 100 L166 92 Q191 91 207 106 Q198 139 179 151 Q123 176 64 153 Q46 143 37 116 Z',fill:'#247267'}),
+            npNode('path',{d:'M37 116 Q53 94 88 95 L166 92 Q189 91 207 106 Q171 137 107 141 Q64 140 37 116 Z',fill:'#85d6bd'}),
+            npNode('path',{d:'M52 115 Q70 101 93 104 L163 100 Q177 99 191 106 Q155 130 104 132 Q74 132 52 115 Z',fill:'#439683'}),
+            npNode('path',{d:'M85 113 L85 78 L127 65 L163 78 L163 111 L123 126 Z',fill:'#50a58e'}),
+            npNode('path',{d:'M123 93 L163 78 L163 111 L123 126 Z',fill:'#338574'}),
+            npNode('path',{d:'M78 76 L125 59 L172 76 L123 96 Z',fill:'#a4e4cf'}),
+            npNode('path',{d:'M94 110 V89 L113 96 V117 Z M133 99 L153 91 V103 L133 111 Z',fill:'#244c48'}),
+            npNode('path',{d:'M122 71 V51 L139 49 V68 Q135 76 122 71 Z',fill:'#4da48c'}),
+            npNode('ellipse',{cx:130.5,cy:50,rx:8.5,ry:4,fill:'#a4e4cf'}),
+            npNode('ellipse',{cx:130.5,cy:50,rx:4.5,ry:2,fill:'#244c48'}),
+            npNode('path',{d:'M49 132 Q107 162 188 130 M54 139 Q110 167 181 139 M62 146 Q113 172 172 147',fill:'none',stroke:'#75c6af','stroke-width':1,opacity:.55})
+          );
+          return svg;
+        }
         if(scene==='assembly'){
           svg.append(npNode('ellipse',{cx:122,cy:180,rx:90,ry:16,fill:'#354d44',opacity:.1}));
           const leg=(x,y,h)=>svg.append(npNode('path',{d:`M${x} ${y} v${h} l7 3 v-${h} Z`,fill:'#55756b'}));
@@ -1966,9 +2014,12 @@ body{--preview-bg:light-dark(#edf0f2,#15181c);--preview-ink:light-dark(#34404d,#
       }));
       $$('[data-scene-preview]').forEach(b=>b.addEventListener('click',()=>{
         if(b.dataset.scenePreview==='glass'){g3Open();return;}if(b.dataset.scenePreview==='assembly'){a3Open();return;}
-        communityTrigger=b;const assembly=b.dataset.scenePreview==='assembly';$('#cv-community-title').textContent=assembly?'桌椅装配':'玻璃内雕';
-        const art=document.createElement('div');art.className='cv-template-art cv-scene-cover '+(assembly?'cv-scene-assembly':'cv-scene-glass');art.append(sceneArt(b.dataset.scenePreview));$('#cv-community-art').replaceChildren(art);
-        $('#cv-community-description').textContent=assembly?'3D 场景示意 · 部件、装配与爆炸预览，交互待细化。':'3D 场景示意 · 玻璃内的立体点阵，路径与加工交互待细化。';$('.cv-community-actions').hidden=true;
+        if(b.dataset.scenePreview!=='print-boat')return;
+        communityTrigger=b;
+        $('#cv-community-title').textContent='3D 打印小轮船';
+        $('#cv-community-description').textContent='本地作品灵感 · 预览船体、驾驶舱和叠层纹理。';
+        $('#cv-community-art').replaceChildren(b.querySelector('.cv-template-art').cloneNode(true));
+        $('.cv-community-actions').hidden=true;
         $('#cv-community-overlay').hidden=false;$('#cv-community-close').focus();
       }));
       $('#cv-community-close').addEventListener('click',()=>closeCommunity());
