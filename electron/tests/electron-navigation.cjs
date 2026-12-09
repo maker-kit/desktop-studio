@@ -31,7 +31,7 @@ module.exports = async function recentNavigation() {
   const count = (await boot()).recent.length; check(count > 4, 'needs more than four actual recents');
   check(document.querySelectorAll('.home .recent-card').length === 4, 'home did not retain only four recents');
   check(document.querySelectorAll('.template-card').length === Math.min(5, (await boot()).examples.length), 'examples and recents mixed');
-  check([...document.querySelectorAll('.template-card')].every(n => n.dataset.source === 'local-example' && n.querySelector('.example-source')?.textContent === '本地范例'), 'example source missing');
+  check([...document.querySelectorAll('.template-card')].every(n => n.dataset.source === 'local-example' && !n.textContent.includes('本地范例')), 'example cards retained the source label or lost their source identity');
   const currentNav = name => {
     const rail = document.querySelector('.rail'), selected = rail.querySelectorAll('[aria-current="page"]');
     check(selected.length === 1 && selected[0].getAttribute('aria-label') === name && selected[0].classList.contains('active'), 'incorrect current page ' + name);

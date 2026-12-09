@@ -104,6 +104,27 @@ export function accountDialog({ request, onError, state, changed = () => {}, ini
   } };
 }
 
+function jobTimeline(preparation) {
+  const labels = ['上传到云 OSS', '设备下载', '设备装载', '回零检验', '加工预检', '加工'];
+  const marks = { done: '✓', active: '', warning: '!', error: '×' };
+  const statuses = { pending: '待执行', done: '完成', active: '进行中', warning: '告警', error: '失败' };
+  const { step = -1, stage, uploaded, stepFailed } = preparation || {};
+  const interrupted = ['unknown', 'abandoned', 'awaiting_cancelled', 'cancelled'].includes(stage);
+  const failed = stepFailed || ['failed', 'preparation_failed'].includes(stage);
+  return el('ol', { className: 'job-timeline', 'aria-label': '加工阶段' }, labels.map((label, index) => {
+    if (index === 0 && step > 0 && !uploaded) return null;
+    let state = 'pending';
+    if (index < step || (index === 0 && uploaded)) state = 'done';
+    else if (index === step) {
+      if (failed) state = 'error';
+      else if (interrupted) state = 'warning';
+      else if (stage !== 'ready' && stage !== 'finished') state = 'active';
+    }
+    return el('li', { 'data-step': index, 'data-state': state, 'aria-label': `${label} · ${statuses[state]}` },
+      el('span', { className: 'timeline-mark', 'aria-hidden': 'true' }, marks[state] ?? String(index + 1)), el('span', {}, label));
+  }));
+}
+
 export function devicePanel(container, { state, cam, workspace, request, onError, account }) {
   const device = state || { connection: 'disconnected' }, preparation = device.preparation;
   const run = (method, args) => request(method, args).catch(onError);
@@ -111,6 +132,7 @@ export function devicePanel(container, { state, cam, workspace, request, onError
   container.append(el('h3', {}, '设备'),
     notice(device.deviceId ? `${device.deviceId} · 云端通道 · ${connection[device.connection]}` : '尚未连接设备'),
     button('账户与设备…', account));
+  container.append(jobTimeline(preparation));
   if (device.recoveryError) container.append(notice(device.recoveryError, 'error-message'));
   if (!device.deviceId) return;
   container.append(button('同步权威状态', () => run('device.sync')));
@@ -137,7 +159,7 @@ export function devicePanel(container, { state, cam, workspace, request, onError
   }
   if (!preparation) return;
   if (preparation.scope?.target === 'surface') container.append(notice(`板面雕刻 · ${preparation.scope.surfaceBindingId} · 局部毫米 · 仅虚拟设备`));
-  const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待设备受理下载', awaiting_downloaded: '设备已受理 · 等待下载完成', awaiting_loaded: '等待装载完成', awaiting_homed: '等待回零完成', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
+  const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待设备受理下载', awaiting_downloaded: '设备已受理 · 等待下载完成', awaiting_loaded: '等待装载完成', awaiting_homed: '等待回零完成', preflight: '正在加工预检', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
   container.append(el('p', { className: 'notice', role: 'status', 'data-device-stage': preparation.stage }, labels[preparation.stage] || preparation.stage));
   if (preparation.message) container.append(notice(preparation.message));
   if (preparation.canAbandon) container.append(button('放弃旧准备…', () => {

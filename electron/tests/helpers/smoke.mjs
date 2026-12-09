@@ -26,7 +26,12 @@ export async function smokeConnections() {
           this.job('downloading', jobId);
           this.ack(id, { accepted: 'download', job_id: jobId }); this.job('downloaded', jobId);
         }
-        if (method === 'device.job.load') { this.ack(id, { accepted: 'load' }); this.job('loaded'); }
+        if (method === 'device.job.load') {
+          this.ack(id, { accepted: 'load' });
+          this.job('loading');
+          if (this.jobCount === 3) this.job('failed', this.jobId, { reason: '模拟装载失败' });
+          else this.job('loaded');
+        }
         if (method === 'device.device.home') { this.ack(id, { accepted: 'home' }); this.position('homed'); }
         if (method === 'device.job.start') {
           this.ack(id, { accepted: 'start' }); this.job('running', this.jobId, { progress: { mode: 'determinate', percent: 23 } });

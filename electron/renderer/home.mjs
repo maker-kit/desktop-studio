@@ -29,7 +29,7 @@ export function homeView({ examples, recent, onPrompt, onPrintSample, request, o
       button(['最近的工程', icon('next')], onRecents, 'text-button', { 'aria-controls': 'recent-projects' })), recentCards),
     el('section', { className: 'home-section' }, el('div', { className: 'row spread' }, el('h2', {}, '作品灵感'), button(['社区灵感', icon('next')], onCommunity, 'text-button')),
       el('div', { className: 'cards templates' }, examples.slice(0, 5).map(item => button([projectCover(item, 'template-art'),
-        el('span', { className: 'template-caption' }, el('small', { className: 'example-source' }, '本地范例'), el('strong', {}, item.title))],
+        el('span', { className: 'template-caption' }, el('strong', {}, item.title))],
       () => open('studio.openExample', { id: item.id }), 'work-card template-card', { 'data-source': 'local-example' }))))));
   view.dispose = () => { disposed = true; suggestion.dispose(); };
   return view;
