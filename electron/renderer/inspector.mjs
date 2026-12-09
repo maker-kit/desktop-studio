@@ -117,13 +117,22 @@ export class Inspector {
     if (selectedObject) laserProperties(this.content, selectedObject, run);
     const cam = workspace.cam;
     this.content.append(el('h3', {}, '加工预览'), notice(cam?.message || '按当前工程、材料与加工范围生成预览。'));
-    if (workspace.view.mode === 'surface') this.content.append(notice('当前范围：所选板面雕刻 · 局部毫米坐标 · 仅虚拟设备'));
+    if (workspace.view.mode === 'surface') this.content.append(notice('当前范围：所选板面雕刻 · 局部毫米坐标 · 仅虚拟设备'),
+      ...(!workspace.scene.space3d?.surfaceBindings?.some(binding => binding.id === workspace.selection?.surfaceBindingId && binding.objectIds.length)
+        ? [notice('请先在板面导入木纹图片或添加其他雕刻内容。')] : []));
     if (cam?.state === 'running') { this.content.append(button('停止生成', () => this.request('cam.cancel').catch(this.onError), '', { 'data-cancel-cam': 'true' })); return; }
     const generator = generatorFor(workspace);
     const space = workspace.scene.space3d, pointNode = space?.nodes?.find(n => n.id === workspace.selection?.nodeId && space.definitions.some(d => d.id === n.definitionId && d.kind === 'pointSet'))
       || (!generator && space?.nodes?.find(n => space.definitions.some(d => d.id === n.definitionId && d.kind === 'pointSet')));
     let router;
     if (generator?.id === 'single-sheet-table' && workspace.view.mode !== 'surface') {
+      const tabletop = space?.nodes?.find(node => {
+        const definition = space.definitions.find(d => d.id === node.definitionId);
+        const part = definition?.extensions?.generator;
+        return part?.id === 'single-sheet-table' && (node.extensions?.furnitureRole || part.role) === 'top';
+      });
+      this.content.append(notice('整板开料仅供软件预览。桌板雕刻需单独生成板面作业。'));
+      if (tabletop) this.content.append(button('进入桌板雕刻', () => run('studio.view', { mode: 'surface', nodeId: tabletop.id })));
       const diameter = numeric(3, 1, 8), depth = numeric(2, 1, 5);
       this.content.append(field('刀具直径 · mm', diameter), field('每层深度 · mm', depth));
       router = () => ({ toolDiameterMm: Number(diameter.value), stockThicknessMm: generator.params.materialThicknessMm,

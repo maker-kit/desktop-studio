@@ -97,6 +97,16 @@ test('only an unstarted simulated preparation on a changed runtime can be explic
   assert.equal(t.sent.filter(r => r.method === 'device.job.start').length, 0);
 }));
 
+async function runSurfaceRuntime(storageRoot, job, ...args) {
+  const runtimeRoot = join(workspaceRoot, 'iot-kit/sdk/device-sdk/c'), runner = join(storageRoot, 'surface-runtime');
+  const jobPath = join(storageRoot, 'surface.gcode'), run = promisify(execFile);
+  await writeFile(jobPath, job);
+  await run('cc', ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', join(runtimeRoot, 'include'), '-I', join(runtimeRoot, 'src'),
+    new URL('./helpers/surface-runtime.c', import.meta.url).pathname,
+    ...['iot_device', 'iot_gcode', 'iot_projection', 'iot_runtime'].map(name => join(runtimeRoot, 'src', `${name}.c`)), '-lm', '-o', runner]);
+  return (await run(runner, [jobPath, ...args])).stdout;
+}
+
 test('front-bound SDK engraving uploads exact local-mm job and follows authoritative stop', () => fixture(async ({ app, call, transport: t, device: d, cloud }) => {
   const front = app.workspace.snapshot().scene.space3d.nodes.find(n => n.extensions?.furnitureRole === 'front');
   await call('studio.view', { mode: 'surface', nodeId: front.id });
@@ -113,13 +123,7 @@ test('front-bound SDK engraving uploads exact local-mm job and follows authorita
   assert.equal(cam.job.sdkDigestVerified, artifact.poll.jobSha256 !== undefined);
   assert.equal(cam.job.sdkDigestVerified, true); assert.equal(cam.plan.surfacePlacement.coordinateSpace, 'surface-local');
   assert.equal(cam.plan.surfacePlacement.sheetLayout.executionCoordinates, false);
-  const runtimeRoot = join(workspaceRoot, 'iot-kit/sdk/device-sdk/c'), runner = join(app.storageRoot, 'surface-runtime');
-  const jobPath = join(app.storageRoot, 'front.gcode'), run = promisify(execFile);
-  await writeFile(jobPath, artifact.job);
-  await run('cc', ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', join(runtimeRoot, 'include'), '-I', join(runtimeRoot, 'src'),
-    new URL('./helpers/surface-runtime.c', import.meta.url).pathname,
-    ...['iot_device', 'iot_gcode', 'iot_projection', 'iot_runtime'].map(name => join(runtimeRoot, 'src', `${name}.c`)), '-lm', '-o', runner]);
-  const { stdout } = await run(runner, [jobPath]);
+  const stdout = await runSurfaceRuntime(app.storageRoot, artifact.job);
   assert.match(stdout, /exact SDK bytes loaded, homed, running, progressed, cancelled/);
   const runtimeJob = JSON.parse(stdout.split('\n')[0]).state.job;
   assert.equal(runtimeJob.phase, 'running'); assert.ok(runtimeJob.progress.percent > 0 && runtimeJob.progress.percent < 100);
@@ -244,4 +248,44 @@ test('download ACK before the new job event does not mistake the previous termin
 test('a different non-terminal authoritative job still blocks the prepared job', () => fixture(async ({ call, transport: t, device: d }) => {
   t.job('finished', 'job-0'); await call('device.prepare'); t.ackLast({ accepted: 'download', job_id: 'job-2' });
   t.job('downloading', 'job-other'); assert.equal(d.owner.stage, 'unknown');
+}));
+
+test('tabletop grain dispatches the surface artifact from the same table, separate from router preview', () => fixture(async ({ app, call, transport, device, cloud }) => {
+  await call('studio.openExample', { id: 'desk-chair' });
+  const table = app.workspace.snapshot();
+  const top = table.scene.space3d.nodes.find(node => table.scene.space3d.definitions.some(definition =>
+    definition.id === node.definitionId && definition.extensions?.generator?.role === 'top'));
+  assert.ok(top);
+  const router = await call('cam.generate', { target: 'layout', router: { toolDiameterMm: 3, stockThicknessMm: 18,
+    stepDownMm: 2, stockAllowanceMm: 0, insideCornerRelief: 'dogbone', tabs: { widthMm: 8, heightMm: 2, countPerOuterContour: 4 } } });
+  assert.equal(router.jobAvailable, false);
+  await call('studio.view', { mode: 'surface', nodeId: top.id });
+  const image = await call('artwork.image', { hostPath: new URL('../../docs/recording-assets/tabletop-grain.png', import.meta.url).pathname,
+    widthMm: 240, heightMm: 84, transform: [1, 0, 0, 1, 480, 300] });
+  await call('artwork.properties', { id: image.sceneObjectId, laser: { mode: 'raster', powerPercent: 18, feedMmMin: 1200,
+    repeat: 1, airAssist: false, lineIntervalMm: 0.8 } });
+  const cam = await call('cam.generate');
+  assert.equal(app.workspace.snapshot().id, table.id);
+  assert.equal(cam.plan.surfaceBinding.nodeId, top.id);
+  assert.ok(cam.plan.operations.some(operation => operation.mode === 'raster' && operation.sourceObjectId === image.sceneObjectId));
+  const artifact = app.workspace.camService.artifact(app.workspace.current());
+  assert.match(await runSurfaceRuntime(app.storageRoot, artifact.job, '--finish'), /finished 100%/);
+  await call('device.prepare');
+  assert.deepEqual([...cloud.objects.values()], [artifact.job]);
+  transport.ackLast({ accepted: 'download', job_id: 'tabletop-job' });
+  transport.job('downloaded', 'tabletop-job');
+  transport.job('loading');
+  transport.job('loaded', 'tabletop-job', { readiness: { ready_seq: null } });
+  assert.equal(device.canStart(), false);
+  transport.position('homed');
+  assert.equal(device.canStart(), false);
+  transport.job('loaded', 'tabletop-job', { readiness: { ready_seq: '9007199254740993' } });
+  assert.equal(device.canStart(), true);
+  await call('device.start', { preparationId: device.owner.id, jobId: 'tabletop-job', confirmed: true });
+  assert.deepEqual(transport.sent.at(-1).params, { job_id: 'tabletop-job', runtime_id: transport.runtime, ready_seq: '9007199254740993' });
+  transport.job('running');
+  transport.job('finished', 'tabletop-job', { progress: { mode: 'determinate', percent: 100 } });
+  assert.equal(device.public().preparation.stage, 'finished');
+  assert.equal(device.public().preparation.step, 6);
+  assert.equal(device.public().job.progress.percent, 100);
 }));

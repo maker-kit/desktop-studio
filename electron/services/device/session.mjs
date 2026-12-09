@@ -141,7 +141,10 @@ export class DeviceSession {
       if (['device.job.state', 'job.state'].includes(message.method)) {
         if (!['empty', 'downloading', 'downloaded', 'loading', 'loaded', 'running', 'paused', 'finished', 'failed', 'cancelled'].includes(p.phase) || !this.accept(p, false)) return;
         this.job = { runtime_id: p.runtime_id, device_seq: p.device_seq, job_id: p.job_id || '', phase: p.phase, simulated: p.simulated === true,
-          ...(typeof p.reason === 'string' ? { reason: p.reason } : {}) };
+          ...(typeof p.reason === 'string' ? { reason: p.reason } : {}),
+          ...(Object.hasOwn(p, 'readiness') ? { readiness: {
+            readySeq: typeof p.readiness?.ready_seq === 'string' && /^[1-9][0-9]{0,19}$/.test(p.readiness.ready_seq) ? p.readiness.ready_seq : null
+          } } : {}) };
         const progress = p.progress;
         if (progress?.mode === 'determinate' && Number.isFinite(progress.percent) && progress.percent >= 0 && progress.percent <= 100) this.job.progress = { mode: 'determinate', percent: progress.percent };
         if (Number.isSafeInteger(progress?.bytes_received) && progress.bytes_received >= 0) this.job.bytesReceived = progress.bytes_received;
@@ -167,7 +170,7 @@ export class DeviceSession {
     const o = this.owner;
     return Boolean(o && !o.terminal && o.stage === 'ready' && !o.observationOnly && !o.cancelRequested && !o.startSent && this.connection === 'connected'
       && this.haveJob && this.havePosition && this.job?.job_id === o.jobId && this.job.phase === 'loaded' && this.job.simulated === true && this.position?.homing === 'homed'
-      && this.positionSeq > o.homeAfterSeq && this.identityValid());
+      && (!this.job.readiness || this.job.readiness.readySeq) && this.positionSeq > o.homeAfterSeq && this.identityValid());
   }
   canStopRecovered() {
     const o = this.owner;
@@ -262,14 +265,15 @@ export class DeviceSession {
       else if (this.position?.homing === 'homed' && this.job.phase === 'loaded') {
         this.transition('preflight'); this.publish();
         if (!this.identityValid() || this.recoveryError) this.unknown('加工预检未通过，请检查工程和作业归属', true);
-        else this.transition('ready');
       }
     } else if (o.stage === 'awaiting_running' && this.job.phase === 'running') this.transition('running');
+    if (o.stage === 'preflight' && this.job.phase === 'loaded' && (!this.job.readiness || this.job.readiness.readySeq)) this.transition('ready');
   }
   confirm(input) {
     if (input.confirmed !== true || input.preparationId !== this.owner?.id || input.jobId !== this.owner?.jobId || !this.canStart()) throw failure('conflict', '启动确认已过期，请检查工程、设备、作业和回零状态');
     this.owner.startSent = true; this.transition('awaiting_running');
-    try { this.send('device.job.start', { job_id: this.owner.jobId }); } catch (error) { this.unknown('启动命令未确认；等待权威设备状态'); throw error; }
+    const guard = this.job.readiness ? { runtime_id: this.runtime, ready_seq: this.job.readiness.readySeq } : {};
+    try { this.send('device.job.start', { job_id: this.owner.jobId, ...guard }); } catch (error) { this.unknown('启动命令未确认；等待权威设备状态'); throw error; }
     finally { this.publish(); }
     return this.public();
   }

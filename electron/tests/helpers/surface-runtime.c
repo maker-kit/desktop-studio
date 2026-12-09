@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
     long size;
     uint8_t *bytes;
     FILE *file;
-    require(argc == 2, "JobArtifact path");
+    require(argc == 2 || argc == 3, "JobArtifact path");
     file = fopen(argv[1], "rb"); require(file != NULL, "open JobArtifact");
     require(fseek(file, 0, SEEK_END) == 0, "seek job");
     size = ftell(file); require(size > 0, "job bytes");
@@ -69,7 +69,24 @@ int main(int argc, char **argv) {
     require(iot_device_load_gcode(device, action.job_id, bytes, length, &error), "parse exact SDK surface G-code"); drain("\"phase\":\"loaded\"");
     feed("device.device.home", "{}"); drain(NULL);
     require(iot_device_tick(device, 500, &error), "home tick"); drain("\"homing\":\"homed\"");
-    feed("device.job.start", "{\"job_id\":\"surface-check-job-1\"}"); drain("\"phase\":\"running\"");
+    const char *ready = strstr(output, "\"ready_seq\":\"");
+    char ready_seq[21], start[160];
+    require(ready && sscanf(ready, "\"ready_seq\":\"%20[0-9]", ready_seq) == 1, "device readiness");
+    (void)snprintf(start, sizeof(start), "{\"job_id\":\"surface-check-job-1\","
+                   "\"runtime_id\":\"surface-check\",\"ready_seq\":\"%s\"}", ready_seq);
+    feed("device.job.start", start); drain("\"phase\":\"running\"");
+    if (argc == 3) {
+        for (uint64_t time = 1000; time <= 3600000; time += 500) {
+            require(iot_device_tick(device, time, &error), "finish tick");
+            drain(NULL);
+            if (strstr(output, "\"phase\":\"finished\"") && strstr(output, "\"percent\":100")) {
+                puts("surface-runtime: finished 100%");
+                free(bytes); iot_device_free(device);
+                return 0;
+            }
+        }
+        require(0, "finished 100% not reported");
+    }
     require(iot_device_tick(device, 1500, &error), "parsed motion tick"); drain("device.job.progress");
     require(iot_device_snapshot_json(device, (uint8_t *)output, sizeof(output) - 1, &snapshot_length, &error), "snapshot");
     output[snapshot_length] = '\0';
