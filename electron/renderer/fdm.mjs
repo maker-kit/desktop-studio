@@ -1,4 +1,5 @@
 import { button, el, field, icon, notice, showDialog } from './dom.mjs';
+import { jobDispatch } from './job-dispatch.mjs';
 
 const numeric = (value, step = 1) => el('input', { type: 'number', value, step });
 const heading = (title, detail, content) => el('div', { className: 'fdm-heading' }, el('h3', {}, title),
@@ -117,27 +118,31 @@ export function fdmPanel(container, { workspace, state, run, request, onError, v
     }
   }
 
-  const device = el('div', { className: 'device-panel' }), target = el('select', { 'aria-label': '打印设备' }, el('option', { value: fdm.device.id }, fdm.device.label));
-  const receipt = fdm.receipt;
-  device.append(heading('打印设备', '作业回执', () => [
-    ...(receipt ? [notice(`作业 ${receipt.jobId}`), notice(`回执 ${receipt.receiptId}`),
-      notice(`收到 ${receipt.receivedBytes} B`), notice(`SHA-256 ${receipt.sha256}`),
-      notice(`接收时间 ${receipt.receivedAt}`), ...(receipt.finishedAt ? [notice(`完成时间 ${receipt.finishedAt}`)] : [])]
-      : [notice('下发后可查看回执。')]),
-  ]), target,
-    button(receipt ? '重新下发' : '下发', () => request('fdm.dispatch', { ...frozen, jobId: job.id, deviceId: target.value }).catch(onError), receipt ? 'fdm-action fdm-wide' : 'primary fdm-wide', { 'data-fdm-dispatch': 'true', disabled: !fdm.canDispatch }));
-  if (receipt) {
-    const complete = receipt.state === 'finished';
-    const labels = { received: '已接收 · 待启动', printing: '打印中', finished: '作业完成' };
-    device.append(status(labels[receipt.state], { 'data-device-job': receipt.jobId, 'data-fdm-receipt': receipt.state }, complete));
-    if (receipt.progress) {
-      const percent = complete ? 100 : receipt.progress.percent;
-      device.append(el('progress', { max: 100, value: percent, 'aria-label': '作业进度', 'data-fdm-progress': receipt.state }));
-      if (!complete) device.append(notice(`${percent}% · 第 ${receipt.progress.layer} / ${receipt.layers} 层`));
-    }
-    if (receipt.state === 'received') device.append(button('启动打印…', () => showDialog('启动打印', notice(`在「${fdm.device.label}」上启动作业 ${receipt.jobId}？`), [
-      { label: '取消', cancel: true, run: close => close() },
-      { label: '确认启动', primary: true, run: close => { close(); request('fdm.start', { ...frozen, jobId: job.id, receiptId: receipt.receiptId, confirmed: true }).catch(onError); } }]), 'primary fdm-wide'));
-  }
+  const device = el('div', { className: 'device-panel' }), receipt = fdm.receipt;
+  const complete = receipt?.state === 'finished';
+  const labels = { received: '已接收 · 待启动', printing: '打印中', finished: '作业完成' };
+  const start = receipt?.state === 'received';
+  const dispatch = () => button(receipt ? '重新下发' : '下发', () => request('fdm.dispatch',
+    { ...frozen, jobId: job.id, deviceId: fdm.device.id }).catch(onError), 'primary fdm-wide',
+  { 'data-fdm-dispatch': 'true', disabled: !fdm.canDispatch });
+  const startButton = () => button('启动打印…', () => showDialog('启动打印', notice(`在「${fdm.device.label}」上启动作业 ${receipt.jobId}？`), [
+    { label: '取消', cancel: true, run: close => close() },
+    { label: '确认启动', primary: true, run: close => { close(); request('fdm.start', { ...frozen, jobId: job.id, receiptId: receipt.receiptId, confirmed: true }).catch(onError); } },
+  ]), 'primary fdm-wide');
+  const percent = complete ? 100 : receipt?.progress?.percent;
+  jobDispatch(device, {
+    name: fdm.device.label,
+    status: labels[receipt?.state] || (fdm.canDispatch ? '待下发' : '等待有效切片'),
+    attributes: receipt && { 'data-device-job': receipt.jobId, 'data-fdm-receipt': receipt.state },
+    complete,
+    progress: receipt?.progress && { percent, label: `${percent}% · 第 ${receipt.progress.layer} / ${receipt.layers} 层`,
+      attributes: { 'aria-label': '作业进度', 'data-fdm-progress': receipt.state } },
+    actions: start ? [startButton()] : receipt?.state === 'printing' ? [] : [dispatch()],
+    details: () => [notice('本机 HTTP · 模拟打印'),
+      ...(receipt ? [notice(`作业 ${receipt.jobId}`), notice(`回执 ${receipt.receiptId}`),
+        notice(`收到 ${receipt.receivedBytes} B`), notice(`SHA-256 ${receipt.sha256}`),
+        notice(`接收时间 ${receipt.receivedAt}`), ...(receipt.finishedAt ? [notice(`完成时间 ${receipt.finishedAt}`)] : []),
+        ...(start && fdm.canDispatch ? [dispatch()] : [])] : [])],
+  });
   container.append(device);
 }

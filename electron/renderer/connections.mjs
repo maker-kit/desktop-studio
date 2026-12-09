@@ -1,4 +1,5 @@
 import { button, el, field, notice, showDialog, icon } from './dom.mjs';
+import { jobDispatch } from './job-dispatch.mjs';
 
 export function accountDialog({ request, onError, state, changed = () => {}, initial = 'account' }) {
   let account = state?.account || {}, operation, selected, needsDevices = false;
@@ -129,26 +130,15 @@ export function devicePanel(container, { state, cam, workspace, request, onError
   const device = state || { connection: 'disconnected' }, preparation = device.preparation;
   const run = (method, args) => request(method, args).catch(onError);
   const connection = { disconnected: '已断开', connecting: '连接中', recovering: '同步设备状态', connected: '已连接' };
-  container.append(el('h3', {}, '设备'),
-    notice(device.deviceId ? `${device.deviceId} · 云端通道 · ${connection[device.connection]}` : '尚未连接设备'),
-    button('账户与设备…', account));
-  container.append(jobTimeline(preparation));
-  if (device.recoveryError) container.append(notice(device.recoveryError, 'error-message'));
-  if (!device.deviceId) return;
-  container.append(button('同步权威状态', () => run('device.sync')));
-  if (device.runtimeId) container.append(el('p', { className: 'notice device-identity', 'data-device-runtime': device.runtimeId }, `运行实例：${device.runtimeId}`));
-  if (device.job?.job_id) container.append(el('p', { className: 'notice device-identity', 'data-device-job': device.job.job_id }, `作业：${device.job.job_id}`));
-  const jobPhases = { empty: '无作业', downloading: '下载中', downloaded: '下载完成', loading: '装载中',
-    loaded: '装载完成', running: '运行中', paused: '已暂停', finished: '已完成', failed: '失败', cancelled: '已停止' };
-  if (device.job) container.append(notice(`设备作业 · ${jobPhases[device.job.phase]}${device.job.simulated ? ' · 虚拟设备' : ''}`));
-  const homing = { unhomed: '未回零', homing: '回零中', homed: '已回零', failed: '回零失败', unknown: '回零状态未知' };
-  if (device.position) container.append(notice(homing[device.position.homing]));
-  if (device.syncError) container.append(notice(device.syncError, 'error-message'));
-  if (device.job?.reason) container.append(notice(device.job.reason));
-  if (['downloading', 'running', 'paused', 'finished'].includes(device.job?.phase) && device.job.progress) container.append(el('progress', { max: 100, value: device.job.progress.percent, 'aria-label': '权威设备作业进度' }), notice(`${device.job.progress.percent}%`));
-  if (Number.isSafeInteger(device.job?.bytesReceived)) container.append(notice(`实际下载：${device.job.bytesReceived}${device.job.bytesTotal ? ` / ${device.job.bytesTotal}` : ''} B`));
+  const actions = [], secondary = [];
+  const connected = device.connection === 'connected';
+  const syncing = ['connecting', 'recovering'].includes(device.connection);
+  const full = device.syncError === '设备观察者席位已满';
+  if (!connected && !syncing) actions.push(button(device.deviceId ? '重新连接…' : '连接设备…', account, 'primary'));
+  if (connected) secondary.push(button('更换设备…', account));
+  if (device.deviceId) secondary.push(button('同步设备状态', () => run('device.sync'), '', { disabled: syncing }));
   if (cam?.state === 'ready' && cam.jobAvailable && !preparation?.locked && device.connection === 'connected' && device.job?.simulated) {
-    container.append(button('准备加工', () => {
+    actions.push(button('准备加工', () => {
       const frozen = { deviceId: device.deviceId, runtimeId: device.runtimeId,
         workspaceId: workspace.id, epoch: workspace.epoch, expectedRevision: workspace.revision, planHash: cam.planHash };
       showDialog('准备虚拟加工', notice('准备会传输并装载作业，随后触发虚拟设备回零。启动加工需要另行确认。'), [
@@ -157,24 +147,49 @@ export function devicePanel(container, { state, cam, workspace, request, onError
       ]);
     }, 'primary', { disabled: ['downloading', 'loading', 'running', 'paused'].includes(device.job.phase) || device.position?.homing === 'homing' }));
   }
-  if (!preparation) return;
-  if (preparation.scope?.target === 'surface') container.append(notice(`板面雕刻 · ${preparation.scope.surfaceBindingId} · 局部毫米 · 仅虚拟设备`));
   const labels = { uploading: '上传真实作业', synchronizing: '核验最新快照', awaiting_acceptance: '等待设备受理下载', awaiting_downloaded: '设备已受理 · 等待下载完成', awaiting_loaded: '等待装载完成', awaiting_homed: '等待回零完成', preflight: '正在加工预检', ready: '待启动确认', awaiting_running: '等待权威运行状态', running: '运行中', awaiting_cancelled: '等待停止终态', finished: '已完成', cancelled: '已停止', failed: '设备报告失败', preparation_failed: '准备失败', unknown: '状态未知 · 已锁定归属', abandoned: '已放弃本地旧准备 · 原作业终态未知' };
-  container.append(el('p', { className: 'notice', role: 'status', 'data-device-stage': preparation.stage }, labels[preparation.stage] || preparation.stage));
-  if (preparation.message) container.append(notice(preparation.message));
-  if (preparation.canAbandon) container.append(button('放弃旧准备…', () => {
+  if (preparation?.canAbandon) actions.push(button('放弃旧准备…', () => {
     const frozen = { preparationId: preparation.id, runtimeId: device.runtimeId, jobSequence: device.job.device_seq, positionSequence: device.position.device_seq };
     showDialog('放弃本地旧准备', notice('模拟设备运行实例已变化，且旧准备尚未发送启动。确认仅放弃本地准备，不会把原作业标记为已停止或接管当前设备作业。之后需要重新准备；启动仍需单独确认。'), [
       { label: '取消', cancel: true, run: close => close() }, { label: '确认放弃', run: close => { close(); run('device.abandon', { ...frozen, confirmed: true }); } }
     ]);
   }));
-  if (preparation.canStart) container.append(button('确认启动…', () => {
+  if (connected && preparation?.canStart) actions.push(button('确认启动…', () => {
     const frozen = { preparationId: preparation.id, jobId: preparation.jobId };
     showDialog('启动加工', notice(`${preparation.scope?.target === 'surface' ? '板面雕刻 · 局部毫米坐标 · 仅虚拟设备。' : ''}已核对工程 revision ${preparation.revision}、计划、作业 ${preparation.jobId} 和设备回零。确认后发送一次启动命令。`), [
       { label: '取消', cancel: true, run: close => close() }, { label: '确认启动', primary: true, run: async close => { close(); await run('device.start', { ...frozen, confirmed: true }); } }
     ]);
   }, 'primary', { 'data-device-start': 'true' }));
-  if (preparation.locked) container.append(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || (preparation.stage === 'unknown' && !preparation.canStop) }));
+  if (connected && preparation?.locked) actions.push(button('请求停止', () => run('device.stop'), 'danger', { disabled: preparation.cancelSent || (preparation.stage === 'unknown' && !preparation.canStop) }));
+  const phase = device.job?.phase;
+  const currentJob = connected && preparation?.jobId && preparation.jobId === device.job?.job_id;
+  const progress = currentJob && ['downloading', 'running', 'paused', 'finished'].includes(phase) && device.job.progress;
+  jobDispatch(container, {
+    name: device.deviceName || (device.job?.simulated ? '模拟加工设备' : '加工设备'),
+    status: !connected ? (full ? '设备暂不可连接，请稍后重试' : device.deviceId ? connection[device.connection] : '尚未连接设备')
+      : device.recoveryError ? '作业记录异常，请查看详情'
+      : preparation ? (labels[preparation.stage] || preparation.stage)
+      : actions.length ? '待准备' : '已连接',
+    attributes: { 'data-device-stage': preparation?.stage, 'data-device-runtime': device.runtimeId, 'data-device-job': device.job?.job_id },
+    complete: currentJob && preparation.stage === 'finished' && phase === 'finished',
+    progress: progress && { percent: progress.percent, attributes: { 'aria-label': '权威设备作业进度' } },
+    actions,
+    details: () => [
+      notice('云端 IoT'),
+      device.deviceId && notice(`设备 ${device.deviceId}`),
+      device.runtimeId && notice(`运行实例 ${device.runtimeId}`),
+      device.job?.job_id && notice(`作业 ${device.job.job_id} · ${device.job.phase}`),
+      device.position && notice(`回零状态 ${device.position.homing}`),
+      device.syncError && notice(device.syncError, 'error-message'),
+      device.recoveryError && notice(device.recoveryError, 'error-message'),
+      preparation?.message && notice(preparation.message),
+      device.job?.reason && device.job.reason !== preparation?.message && notice(device.job.reason),
+      preparation?.scope?.target === 'surface' && notice(`板面 ${preparation.scope.surfaceBindingId} · 局部毫米`),
+      Number.isSafeInteger(device.job?.bytesReceived) && notice(`实际下载 ${device.job.bytesReceived} / ${device.job.bytesTotal ?? '未知'} B`),
+      ...(preparation ? [jobTimeline(preparation)] : []),
+      ...secondary,
+    ],
+  });
 }
 
 export function communityDialog({ request, onError, onWorkspace, workspace, account, communityMcp, coversAvailable = false, modelModes = [], host, onBack }) {

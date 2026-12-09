@@ -106,7 +106,7 @@ export class AccountService {
         || (url.protocol !== 'mqtts:' && !(url.protocol === 'mqtt:' && new URL(this.config.iotOrigin).protocol === 'http:' && localHost(url.hostname)))
         || result.broker.username !== `app:${identity.app_id}` || result.broker.publish_topic !== `app/${identity.app_id}/send` || result.broker.subscribe_topic !== `app/${identity.app_id}/recv`)
         throw failure('failed', '设备授权与独立 Electron 身份不一致');
-      return { deviceId, principal: { appId: identity.app_id, userId: this.session.userId, accountKey: this.key() }, config: { app_id: identity.app_id, broker: { host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port || (url.protocol === 'mqtts:' ? 8883 : 1883)),
+      return { deviceId, deviceName: this.devices.find(d => d.device_id === deviceId)?.device_name, principal: { appId: identity.app_id, userId: this.session.userId, accountKey: this.key() }, config: { app_id: identity.app_id, broker: { host: url.hostname.replace(/^\[|\]$/g, ''), port: Number(url.port || (url.protocol === 'mqtts:' ? 8883 : 1883)),
         tls: url.protocol === 'mqtts:', password: identity.app_secret, connect_timeout_ms: 5000 } } };
     });
   }

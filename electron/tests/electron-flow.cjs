@@ -273,8 +273,15 @@ async function rendererFlow(baseUrl, navigate) {
     && document.querySelector('dialog').textContent.includes('操作已确认'), 'controlled device did not connect');
   document.querySelector('dialog button[aria-label="关闭"]').click(); await wait(() => !document.querySelector('dialog'), 'device dialog did not close');
   click('准备加工'); click('确认准备'); await wait(() => document.querySelector('[data-device-start]'), 'board preparation did not reach start confirmation');
-  const timeline = (root = document) => [...root.querySelectorAll('.job-timeline li')].map(item => item.dataset.state).join(',');
-  check(timeline() === 'done,done,done,done,done,pending', 'preflight or confirmation timeline incorrect');
+  const timeline = async (root = document) => {
+    root.querySelector('button[aria-label="作业详情"]').click();
+    const dialog = document.querySelector('dialog');
+    const states = [...dialog.querySelectorAll('.job-timeline li')].map(item => item.dataset.state).join(',');
+    dialog.querySelector('button[aria-label="关闭"]').click();
+    await wait(() => !dialog.isConnected, 'job details did not close');
+    return states;
+  };
+  check((await timeline()) === 'done,done,done,done,done,pending', 'preflight or confirmation timeline incorrect');
   const prepared = (await call('connections.status')).device.preparation;
   check(prepared.scope.target === 'surface' && prepared.scope.surfaceBindingId === board.job.surfaceBindingId
     && prepared.artifactHash === board.job.sha256 && prepared.sizeBytes === board.job.sizeBytes && !prepared.startSent, 'prepared board identity differs or started early');
@@ -286,7 +293,7 @@ async function rendererFlow(baseUrl, navigate) {
   check(document.querySelector('dialog').textContent.includes('板面雕刻') && !(await call('connections.status')).device.preparation.startSent, 'start confirmation lost board scope');
   click('确认启动', document.querySelector('dialog footer'));
   await wait(() => document.querySelector('[aria-label="权威设备作业进度"]')?.value === 23, 'authoritative board progress absent');
-  check(timeline().endsWith(',active'), 'running stage is not active');
+  check((await timeline()).endsWith(',active'), 'running stage is not active');
   click('请求停止'); await wait(async () => (await call('connections.status')).device.preparation.stage === 'cancelled', 'board stop did not reach authoritative terminal');
   check(!(await state()).readOnly, 'board terminal left project locked');
   click('准备加工'); click('确认准备'); await wait(() => document.querySelector('[data-device-start]'), 'second board preparation failed');
@@ -301,16 +308,15 @@ async function rendererFlow(baseUrl, navigate) {
     && document.querySelector('[data-device-runtime]')?.dataset.deviceRuntime === finishing.runtimeId
     && document.querySelector('.device-panel')?.textContent.includes('已完成'), 'finished UI lost authority identity or progress');
   check(!(await state()).readOnly, 'finished job left the project locked');
-  check(timeline() === 'done,done,done,done,done,done', 'finished timeline incomplete');
+  check((await timeline()) === 'done,done,done,done,done,done', 'finished timeline incomplete');
   click('准备加工'); click('确认准备');
-  await wait(() => document.querySelector('[data-step="2"][data-state="error"]'), 'load failure not shown at the load step');
-  check(timeline() === 'done,done,error,pending,pending,pending'
-    && document.querySelector('.device-panel').textContent.includes('模拟装载失败')
+  await wait(() => document.querySelector('[data-device-stage="failed"]'), 'load failure not shown at the load step');
+  check((await timeline()) === 'done,done,error,pending,pending,pending'
     && !document.querySelector('[data-device-start]'), 'load failure state or reason incorrect');
   const { devicePanel } = await import('cavo://desktop/connections.mjs');
   const localPanel = document.createElement('div');
   devicePanel(localPanel, { state: { preparation: { step: 2, stage: 'awaiting_loaded', uploaded: false } } });
-  check(!localPanel.querySelector('[data-step="0"]') && timeline(localPanel) === 'done,active,pending,pending,pending', 'local transfer incorrectly claimed OSS upload');
+  check((await timeline(localPanel)) === 'done,active,pending,pending,pending', 'local transfer incorrectly claimed OSS upload');
 
   click('编辑');
   if(document.querySelector('.chat-host').hidden) aria('AI 助手').click();

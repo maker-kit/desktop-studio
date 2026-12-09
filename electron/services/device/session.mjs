@@ -28,7 +28,7 @@ export class DeviceSession {
     this.timer = setInterval(() => this.tick(), 100); this.timer.unref?.();
   }
   public() {
-    return { connection: this.connection, syncError: this.syncError || '', deviceId: this.deviceId || '', runtimeId: this.runtime, recoveryError: this.recoveryError,
+    return { connection: this.connection, syncError: this.syncError || '', deviceId: this.deviceId || '', deviceName: this.access?.deviceId === this.deviceId ? this.access?.deviceName : undefined, runtimeId: this.runtime, recoveryError: this.recoveryError,
       recoveryRequired: Boolean(this.owner?.recovered && !this.owner.terminal && !this.owner.abandoned), job: this.job, position: this.position, camera: this.camera?.public(),
       preparation: this.owner ? { id: this.owner.id, stage: this.owner.stage, projectId: this.owner.frozen.id, revision: this.owner.frozen.revision,
         scope: this.owner.scope, step: this.owner.step, uploaded: this.owner.uploaded === true, stepFailed: this.owner.stepFailed === true,
